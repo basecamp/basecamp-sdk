@@ -47,6 +47,28 @@ read a version just to send it: both always match, and both erase the edit.
   and `ReplaceDocumentRequestContent` have a new `content_version` field.** A
   struct literal that names every field needs it, or `..Default::default()`.
 
+### Activity feed: read any day, and filter by project and person
+
+Basecamp's account-wide activity feed (`GetProgressReport`) serves one day
+per request, today unless told otherwise, and pages within that day. The SDKs
+could send only `page`, so no caller could read past midnight. Every SDK now
+sends `date`, `project_ids[]` and `people_ids[]`; read history by stepping
+`date` back a day at a time. `GetProjectTimeline` and `GetPersonProgress` do
+not take them, because Basecamp ignores them there.
+
+Two server behaviours to know before you send the ID lists. An omitted list
+is not "all": Basecamp applies the projects or people the user last picked in
+the web's activity view. And a list naming no ID the user can see returns no
+events and clears that saved web filter, so send only IDs the API just gave
+you.
+
+Go's `TimelineService.Progress` takes `*ProgressOptions` instead of
+`*TimelineListOptions`, which breaks source that passes options. Rename the
+type: `Limit` and `Page` mean what they did. `ProgressOptions` adds `Date`,
+`ProjectIDs` and `PeopleIDs`, and `Progress` refuses an impossible `Date` or
+a non-positive ID with a usage error rather than sending it. The other SDKs
+only gain optional parameters.
+
 ### The executor conformance suite checks a late 304 (every SDK)
 
 The executor conformance suite in every SDK has a new case, `late-304`
