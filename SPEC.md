@@ -4463,7 +4463,7 @@ Current composites:
 - **Documents** `update` and `edit` — see §5 "Write Surface (Documents)". The raw path is `replace`, and it needs no override: the wire operation is `ReplaceDocument`, so the ordinary naming algorithm produces it.
 - **Schedule entries** `updateEntry` and `editEntry` — see §5 "Write Surface (Schedule Entries)". The raw path is `replaceEntry`. Both read the entry first and refuse a recurring one before any PUT; `updateEntry` reads for nothing else.
 - **Cards** `update` (one PUT of the set fields) — see §5 "Write Surface (Cards)". The raw path is `updateVerbatim`.
-- **Recordings** `MoveAndWait` and `CopyAndWait` (Go only, so far) — start a move or copy once and poll `GetFiling` until it settles; see Appendix F "Filing Waits".
+- **Recordings** move-and-wait and copy-and-wait — start a move or copy once and poll `GetFiling` until it settles; see Appendix F "Filing Waits".
 - **Attachments** `upload` — `createDirectUpload` then `uploadDirectUpload`, the PUT addressed by sgid on the client's origin; see "Attachment Uploads" below.
 - **Reports** `upcomingMerged` and `myUpcomingScheduleMerged` — one generated read of the upcoming schedule, its entries and recurring occurrences merged into one list in bc3's upcoming-first order; see "Merged Upcoming Schedule" below.
 - **Uploads** `download` — composes the generated `get` (GetUpload) with the client-level `downloadURL` primitive (§14), erroring when the upload carries no `download_url`; the result's filename prefers the upload metadata's `filename`.
@@ -4692,7 +4692,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | project-constructions | `project_constructions.json` | §3 Client Architecture (account path construction), §10 Type Fidelity (an optional wire field sent when given and omitted, not nulled, when not), §11 Response Semantics |
 | recording-summary | `recording_summary.json` | §18 Hand-Written Composite Methods, Appendix F (Recording Summaries and Mention Helpers — the composite every runner executes; Go was the reference the ports followed) |
 | recordings-get | `recordings_get.json` | §3 Client Architecture (account path construction), §6 Error Taxonomy, §10 Type Fidelity (an optional member omitted on a dock tool) |
-| recordings-filing-wait | `recordings_filing_wait.json` | §18 Hand-Written Composite Methods, Appendix F (Filing Waits — Go only so far; the six other runners skip it by name) |
+| recordings-filing-wait | `recordings_filing_wait.json` | §18 Hand-Written Composite Methods, Appendix F (Filing Waits — the composite every runner executes; Go was the reference the ports followed) |
 | project-logo | `project_logo.json` | §10 Type Fidelity |
 | request-options | `request_options.json` | §13 HTTP Transport (Per-Call Request Options) |
 | retry | `retry.json` | §7 Retry |
@@ -4866,12 +4866,8 @@ manifests rather than being checked on its own.
 - "RecordingsSummarize refuses a wrong-typed parent id, which is not a person's flexible one" — accepting-direction: `kotlinx.serialization` reads a quoted number into any numeric primitive regardless of `isLenient`, so a plain int64 is not strict here until the generator emits a serializer that makes it so (card 43).
 - "RecordingsSummarize refuses a wrong-typed id on a parent's bucket" — accepting-direction: the same quoted-number read, one member further in.
 
-**Swift** (`conformance/runner/swift/.../Runner.swift` — `temporarySkips` holds the Go-first filing waits; the `link-header` entry comes from the tag branch):
+**Swift** (`conformance/runner/swift/.../Runner.swift` — `temporarySkips` is empty since the Go-first composite was ported; the one entry below comes from the `link-header` tag branch):
 - "List operation returns first page with Link header" — architectural, same as Kotlin: auto-pagination plus a last-consumed-response status model.
-- "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 
 **Rust** (`conformance/runner/rust/src/main.rs` `RUST_SKIPS`) — none; the `link-header` fixture above runs; only its `requestCount` assertion is suppressed.
 
@@ -8094,27 +8090,41 @@ written; a port's unescaper must do the same, or compare the raw attribute.
 ### Filing Waits
 
 Moving or copying a recording into another project, and waiting for Basecamp
-to finish it, is implemented in Go only, first: `RecordingsService.MoveAndWait`
-and `CopyAndWait` (`go/pkg/basecamp/filing_wait.go`). Each starts the filing
-once through MoveRecording or CopyRecording, never resending it (each copy
-request makes another copy), then polls GetFiling with backoff until the
-filing completes or fails, or a caller-bounded wait ends. The outcome is
-typed: a completed filing whose `destination_recording` is the new recording,
-or `FilingRefusedError` (a 4xx answer, or a refusal before the request was
-sent: nothing was filed), `FilingMayHaveStartedError` (a 5xx or a dropped
-connection on the start: it may have been filed), `FilingFailedError`
-(Basecamp reported it failed) or `FilingUnsettledError` (still pending or
-processing when the wait ended, carrying the filing so a caller can poll it).
-`FilingContainerFor` maps a recordable type, and its parent's type, to the
-kind of container a filing names as `filing_destination_id`, by dock name.
+to finish it, is implemented in all seven SDKs, Go first as the reference the
+others ported against (`go/pkg/basecamp/filing_wait.go`). Each SDK's move-and-wait
+and copy-and-wait starts the filing once through MoveRecording or
+CopyRecording, never resending it (each copy request makes another copy), then
+polls GetFiling with backoff (250 ms doubling to 2 s) until the filing
+completes or fails, or a caller-bounded wait ends (a minute by default). The
+outcome is one of four, named alike in every SDK by the fixture vocabulary:
+`filing_refused` (a 4xx answer, or a refusal before the request was sent:
+nothing was filed, so trying again is safe), `filing_may_have_started` (a 5xx
+or a dropped connection on the start: it may have been filed),
+`filing_failed` (Basecamp reported it failed) and `filing_unsettled` (still
+pending or processing when the wait ended, or a GetFiling that failed,
+carrying the filing so a caller can poll it). Only a refusal lends its cause's
+code and retryability: a 404 from a poll or a 503 on a start that may have
+filed must not read as an invitation to start again. Each SDK also carries the
+table from a recordable type, and its parent's type, to the kind of container
+a filing names as `filing_destination_id`, by dock name.
+
 They are composites in §18's sense, held to its rules: every request is a
 generated operation under its own hook identity (1, 3), composition only (2),
 fixture coverage (4) in `conformance/tests/recordings_filing_wait.json`,
-executed by the Go runner, and placement in `go/pkg/basecamp/` (5); rule 6
-does not arise. They shipped in Go first because their consumers are the two
-Go MCP servers and the Go CLI, which must agree on when a copy is safe to
-send again. The six other runners skip the fixture's cases by name, rostered
-in §19, and a port deletes its own entries.
+executed by every runner, and placement in each SDK's hand-written layer (5);
+rule 6 does not arise. The waits are wall-clock bounded and cannot be
+expressed as a static fixture, so the wait-ends case is pinned in each SDK's
+native tests rather than the fixture.
+
+| SDK | Filing waits |
+|-----|--------------|
+| Go | `RecordingsService.MoveAndWait` / `CopyAndWait` with `FilingWaitOptions.Timeout` or the context's deadline; errors `*FilingRefusedError` (unwraps), `*FilingMayHaveStartedError`, `*FilingFailedError`, `*FilingUnsettledError` (neither unwraps); `FilingContainerFor` |
+| TypeScript | `client.recordings.moveAndWait` / `copyAndWait` (`typescript/src/services/filing-wait.ts`, wired through `recordings-extensions.ts`), `{ timeoutMs }`; rejects with a `FilingError` subclass carrying `kind` and `cause`, not a `BasecampError`; `filingContainerFor` |
+| Ruby | `recordings.move_and_wait` / `copy_and_wait` (prepended in `recordings_extensions.rb`, loop in `Basecamp::FilingWait`), `timeout:` in seconds; raises a `Basecamp::FilingError` subclass, outside `Basecamp::Error`, with the cause as `cause`; `Basecamp::FilingWait.container_for` |
+| Python | `recordings.move_and_wait` / `copy_and_wait`, sync and async (`python/src/basecamp/services/filing_wait.py`), `timeout=` in seconds; raises a `FilingError` subclass, outside `BasecampError`, with the cause as `__cause__`; `filing_container_for` |
+| Kotlin | `recordings.moveAndWait` / `copyAndWait` (`services/FilingWait.kt`), `timeout: Duration?`; throws `BasecampException.FilingFailure`, whose `reason` is the vocabulary — a subclass because the hierarchy is sealed, as `RecordingSummaryFailure` is; `FilingContainer.of` |
+| Swift | `recordings.moveAndWait` / `copyAndWait` (`swift/Sources/Basecamp/FilingWait.swift`), `timeout: TimeInterval?`; throws `FilingError` (`refused`, `mayHaveStarted`, `failed`, `unsettled`), not a `BasecampError`; `FilingContainer.of` |
+| Rust | `RecordingsService::move_and_wait` / `copy_and_wait` (`services/filing_wait.rs`), `FilingWaitOptions`; an `Error` carrying a `FilingError`, matched with `FilingError::of`, whose only exposed source is a refusal; `FilingContainer::of` |
 
 ### Retry Strategy (§7)
 
