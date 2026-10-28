@@ -63,6 +63,17 @@ module Basecamp
         end
       end
 
+      # Join the current person to an all-access project (returns 201 Created with
+      # @param project_id [Integer] project id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      def join_project(project_id:, request_options: nil)
+        with_operation(service: "projects", operation: "join_project", is_mutation: true, project_id: project_id) do
+          http_post("/buckets/#{project_id}/admissions.json", request_options: request_options, operation: "JoinProject")
+          nil
+        end
+      end
+
       # Get the current user's home screen: the projects on it (pinned first, then
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data

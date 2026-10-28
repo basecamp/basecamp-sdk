@@ -165,6 +165,48 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertTrue(req.url!.absoluteString.hasSuffix("/projects/7/recent_visit.json"))
     }
 
+    func testJoinProjectSendsBodylessPost() async throws {
+        let transport = MockTransport(statusCode: 201, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        try await account.projects.joinProject(projectId: 7)
+
+        let req = transport.lastRequest!.request
+        XCTAssertEqual(req.httpMethod, "POST")
+        XCTAssertTrue(req.url!.absoluteString.hasSuffix("/buckets/7/admissions.json"))
+        XCTAssertTrue(req.httpBody?.isEmpty ?? true)
+    }
+
+    // A person who already has access gets a 302 to the project. No write's
+    // redirect is followed, so the join throws an API error carrying 302: the
+    // person is on the project either way. The mock transport can't follow one;
+    // the executor conformance suite holds the real transport to the refusal.
+    func testJoinProjectAlreadyOnProjectIsA302ApiError() async throws {
+        let transport = MockTransport(statusCode: 302, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            try await account.projects.joinProject(projectId: 7)
+            XCTFail("Expected an API error")
+        } catch let error as BasecampError {
+            guard case .api = error else { return XCTFail("Expected .api, got \(error)") }
+            XCTAssertEqual(error.httpStatusCode, 302)
+        }
+    }
+
+    // A missing project, or one whose policy doesn't admit the person.
+    func testJoinProjectSurfacesNotFoundError() async throws {
+        let transport = MockTransport(statusCode: 404, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            try await account.projects.joinProject(projectId: 999)
+            XCTFail("Expected not found error")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 404)
+        }
+    }
+
     // An inaccessible project answers 404; archived/trashed ones still 204.
     func testRecordProjectVisitSurfacesNotFoundError() async throws {
         let transport = MockTransport(statusCode: 404, data: Data())
