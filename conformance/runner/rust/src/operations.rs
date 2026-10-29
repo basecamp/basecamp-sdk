@@ -350,6 +350,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             json(account.doors().update(id("doorId"), &request).await?)
         }
         "DeleteDoor" => unit(account.doors().delete(id("doorId")).await),
+        "GetRecording" => json(account.recordings().get(id("recordingId")).await?),
         "GetEmbed" => json(account.embeds().get(&string_param(path, "sgid")).await?),
         "GetTemplateLibraryTodolists" => {
             let library = account.templates().get_library_todolists().await?;
