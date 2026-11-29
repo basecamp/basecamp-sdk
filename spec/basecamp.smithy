@@ -229,6 +229,7 @@ service Basecamp {
     DeleteWebhook,
     ListEvents,
     ListRecordings,
+    GetRecording,
     SpotlightRecording,
     UnspotlightRecording,
     TrashRecording,
@@ -8313,6 +8314,42 @@ structure ListRecordingsInput {
 structure ListRecordingsOutput {
 
   recordings: RecordingList
+}
+
+/// Get any recording by its id, without knowing its type.
+///
+/// Returns the recording's own JSON, as its type-specific read would, plus
+/// `bookmark_url` and `subscription_url`. `type` names the kind of recording,
+/// so a caller holding only an id can follow up with the type-specific read.
+/// `parent` names the recording it sits in, by id and type, and `bucket` its
+/// project. A dock tool itself (a message board, card table, Docs & Files,
+/// schedule, and so on) has no `parent`.
+///
+/// A trashed recording is still returned, with `status` "trashed". 404 when
+/// the recording does not exist or is deleted, when the caller can neither see
+/// nor join its project, and for plumbing recordings that have no URL of their
+/// own. 403 when the caller is not on the project but could ask to join it.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/recordings/{recordingId}")
+operation GetRecording {
+  input: GetRecordingInput
+  output: GetRecordingOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure GetRecordingInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  recordingId: RecordingId
+}
+
+structure GetRecordingOutput {
+  recording: Recording
 }
 
 /// Put a recording's card in the spotlight area on its project or template home page.
