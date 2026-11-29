@@ -19676,7 +19676,7 @@
     },
     "/{accountId}/recordings/{recordingId}": {
       "get": {
-        "description": "Get any recording by its id, without knowing its type.\n\nReturns the recording's own JSON, as its type-specific read would, plus\n`bookmark_url` and `subscription_url`. `type` names the kind of recording,\nso a caller holding only an id can follow up with the type-specific read.\n`parent` names the recording it sits in, by id and type, and `bucket` its\nproject. A dock tool itself (a message board, card table, Docs & Files,\nschedule, and so on) has no `parent`.\n\n404 when the recording does not exist, is deleted, or the caller cannot\nsee it, and for plumbing recordings that have no URL of their own.",
+        "description": "Get any recording by its id, without knowing its type.\n\nReturns the recording's own JSON, as its type-specific read would, plus\n`bookmark_url` and `subscription_url`. `type` names the kind of recording,\nso a caller holding only an id can follow up with the type-specific read.\n`parent` names the recording it sits in, by id and type, and `bucket` its\nproject. A dock tool itself (a message board, card table, Docs & Files,\nschedule, and so on) has no `parent`.\n\nA trashed recording is still returned, with `status` \"trashed\". 404 when\nthe recording does not exist or is deleted, when the caller can neither see\nnor join its project, and for plumbing recordings that have no URL of their\nown. 403 when the caller is not on the project but could ask to join it.",
         "operationId": "GetRecording",
         "parameters": [
           {

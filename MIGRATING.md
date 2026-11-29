@@ -19,8 +19,10 @@ what wrong behaviour you get if you ignore one. This file is that half.
 Recordings service gains `get` (`Get` in Go). It reads any recording by id
 without knowing its type. `type` names the kind of recording, `parent` the
 recording it sits in, and `bucket` its project. A dock tool, such as a message
-board, has no `parent`. A recording that does not exist, is deleted, or that
-you cannot see raises the not-found error.
+board, has no `parent`. A trashed recording is still returned, with `status`
+`"trashed"`. A recording that does not exist or is deleted, or whose project you
+can neither see nor join, raises the not-found error. One in a project you are
+not on but could ask to join raises the forbidden error.
 
 The operation of the same name removed in v0.13.0 (#619) always answered 404,
 because Basecamp had no API view for it. Basecamp now serves one. If you scan

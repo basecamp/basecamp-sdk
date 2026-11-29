@@ -75,8 +75,10 @@ class RecordingsService(BaseService):
         project. A dock tool itself (a message board, card table, Docs & Files,
         schedule, and so on) has no `parent`.
 
-        404 when the recording does not exist, is deleted, or the caller cannot
-        see it, and for plumbing recordings that have no URL of their own.
+        A trashed recording is still returned, with `status` "trashed". 404 when
+        the recording does not exist or is deleted, when the caller can neither see
+        nor join its project, and for plumbing recordings that have no URL of their
+        own. 403 when the caller is not on the project but could ask to join it.
 
         Args:
             recording_id: The recording id.
@@ -388,8 +390,10 @@ class AsyncRecordingsService(AsyncBaseService):
         project. A dock tool itself (a message board, card table, Docs & Files,
         schedule, and so on) has no `parent`.
 
-        404 when the recording does not exist, is deleted, or the caller cannot
-        see it, and for plumbing recordings that have no URL of their own.
+        A trashed recording is still returned, with `status` "trashed". 404 when
+        the recording does not exist or is deleted, when the caller can neither see
+        nor join its project, and for plumbing recordings that have no URL of their
+        own. 403 when the caller is not on the project but could ask to join it.
 
         Args:
             recording_id: The recording id.

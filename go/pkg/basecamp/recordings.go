@@ -306,8 +306,11 @@ func (s *RecordingsService) List(ctx context.Context, recordingType RecordingTyp
 // Get returns any recording by ID, without knowing its type. Type names the
 // kind of recording, Parent the recording it sits in, and Bucket its project.
 // A dock tool, such as a message board or card table, has no Parent. A
-// recording that does not exist, is deleted, or that the caller cannot see is
-// not found, as is a plumbing recording with no URL of its own.
+// trashed recording is still returned, with Status "trashed". A recording that
+// does not exist or is deleted, or whose project the caller can neither see nor
+// join, is not found, as is a plumbing recording with no URL of its own. A
+// recording in a project the caller is not on but could ask to join is
+// forbidden.
 func (s *RecordingsService) Get(ctx context.Context, recordingID int64) (result *Recording, err error) {
 	op := OperationInfo{
 		Service: "Recordings", Operation: "Get",
