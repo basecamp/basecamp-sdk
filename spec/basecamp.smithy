@@ -52,7 +52,7 @@ use basecamp.traits#basecampClearable
 /// Basecamp API
 @restJson1
 service Basecamp {
-  version: "2026-11-05"
+  version: "2026-11-29"
   rename: {
     "smithy.api#Document": "JsonDocument"
   }
@@ -377,6 +377,8 @@ service Basecamp {
 
     // Batch 18 - People (Profile & Preferences)
     UpdateMyProfile,
+    UpdateMyAvatar,
+    DeleteMyAvatar,
     GetMyPreferences,
     UpdateMyPreferences,
 
@@ -6974,6 +6976,52 @@ enum FirstWeekDay {
 }
 
 structure UpdateMyProfileOutput {}
+
+/// Upload or replace the caller's own avatar (returns 204 No Content).
+/// Works for a person or an agent.
+/// Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC.
+@idempotent
+@basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@basecampMultipart(field: "avatar")
+@http(method: "PUT", uri: "/{accountId}/my/avatar.json", code: 204)
+operation UpdateMyAvatar {
+  input: UpdateMyAvatarInput
+  output: UpdateMyAvatarOutput
+  errors: [ValidationError, ForbiddenError, UnauthorizedError, RateLimitError, InternalServerError]
+}
+
+structure UpdateMyAvatarInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpPayload
+  data: Blob
+}
+
+structure UpdateMyAvatarOutput {}
+
+/// Remove the caller's own avatar, leaving their initials (returns 204 No Content).
+/// Works for a person or an agent.
+@idempotent
+@basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "DELETE", uri: "/{accountId}/my/avatar.json", code: 204)
+operation DeleteMyAvatar {
+  input: DeleteMyAvatarInput
+  output: DeleteMyAvatarOutput
+  errors: [ForbiddenError, UnauthorizedError, RateLimitError, InternalServerError]
+}
+
+structure DeleteMyAvatarInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure DeleteMyAvatarOutput {}
 
 /// List all active people on a project
 ///

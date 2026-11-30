@@ -64,7 +64,7 @@ export class AccountService extends BaseService {
    *
    * @example
    * ```ts
-   * await client.account.updateAccountLogo();
+   * await client.account.updateAccountLogo(file);
    * ```
    */
   async updateAccountLogo(file: Blob | File, filename?: string): Promise<void> {

@@ -2,5 +2,5 @@
 
 module Basecamp
   VERSION = "0.40.0"
-  API_VERSION = "2026-11-05"
+  API_VERSION = "2026-11-29"
 end

@@ -5,8 +5,8 @@
   "source": {
     "repo": "basecamp/bc3",
     "branch": "master",
-    "revision": "6ceece6f69b95e84771434cd1e2aa727fd80df4e",
-    "date": "2026-11-05",
+    "revision": "e759e8f2749117bae34e68bb333a2cea99bb2dfd",
+    "date": "2026-11-29",
     "extracted_from": [
       "doc/api/sections/*.md"
     ],
@@ -273,6 +273,17 @@
       "raw": "/lineup/markers/1.json",
       "sections": [
         "lineup_markers.md"
+      ],
+      "evidence": [
+        "bullet"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/my/avatar",
+      "raw": "/my/avatar.json",
+      "sections": [
+        "people.md"
       ],
       "evidence": [
         "bullet"
@@ -4529,6 +4540,17 @@
       "raw": "/messages/2.json",
       "sections": [
         "messages.md"
+      ],
+      "evidence": [
+        "bullet"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/my/avatar",
+      "raw": "/my/avatar.json",
+      "sections": [
+        "people.md"
       ],
       "evidence": [
         "bullet"
