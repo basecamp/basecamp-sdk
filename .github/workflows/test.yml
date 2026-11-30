@@ -1466,6 +1466,15 @@ jobs:
         run: |
           command -v apidiff || go install golang.org/x/exp/cmd/apidiff@v0.0.0-20241217172543-b2144cdd0a67
 
+      # The step below decides its verdict partly by what it partitions out
+      # (version constants, methods added to the generated client
+      # interfaces). This runs that step's own text against scratch modules
+      # with the apidiff just installed, and fails if a partition exempts a
+      # removed or changed method, another interface, or a near-miss name.
+      - name: API compatibility gate self-test
+        working-directory: .
+        run: make test-api-compat-gate
+
       - name: Check for breaking API changes
         env:
           # The `breaking` acknowledgement is not passed in here as a
@@ -1597,68 +1606,128 @@ jobs:
 
           run_apidiff "${WORK}/breaking.txt" -m -incompatible "${WORK}/base.api" "${WORK}/pr.api"
 
-          # The release version constants are partitioned out of the verdict,
-          # and only out of the verdict — they are still printed below, and the
-          # full "All API Changes" report is untouched.
+          # The version constants are partitioned out of the verdict, and only
+          # out of the verdict — they are still printed below, and the full
+          # "All API Changes" report is untouched.
           #
-          # `scripts/bump-version.sh` writes `const Version`, and
-          # `DefaultUserAgent` is `"basecamp-sdk-go/" + Version + " (api:" +
-          # APIVersion + ")"`, so it follows by construction. apidiff classifies
-          # any exported constant's value change as incompatible, because a
-          # consumer can use one in a constant expression. For these two that
-          # is true and beside the point: a consumer pinning the literal is
-          # asserting "compiled against exactly 0.19.0", which no release can
-          # preserve. Changing is what the constant is for.
+          # `scripts/bump-version.sh` writes `const Version` on a release, and
+          # `scripts/sync-api-version.sh` writes `const APIVersion` from
+          # openapi.json's `info.version` on a provenance repin, which
+          # `sync-api-version-check` holds in step. `DefaultUserAgent` is
+          # `"basecamp-sdk-go/" + Version + " (api:" + APIVersion + ")"`, so it
+          # follows either by construction. apidiff classifies any exported
+          # constant's value change as incompatible, because a consumer can use
+          # one in a constant expression. For these that is true and beside the
+          # point: a consumer pinning the literal is asserting "compiled
+          # against exactly 0.19.0", or exactly the 2026-11-05 API, which no
+          # release or repin can preserve. Changing is what the constant is for.
           #
           # The reason to exempt them is the gate's own integrity rather than
-          # convenience. Every release PR changes both, so without this the
-          # required check fails on every release, and the printed remedy is to
-          # apply `breaking` and re-run. That trains "bump PR, slap the label
-          # on" as reflex — on the one PR where a real break is least likely to
-          # be read, since the diff is machine-generated and skimmed. The label
-          # has to mean "a real break was looked at and accepted", and it can
-          # only mean that if it is not also the routine cost of cutting a
-          # release. v0.20.0 (#940) is the instance: 12/12 required contexts
-          # green, one failure, both lines version constants.
+          # convenience. Every release PR changes `Version` and every repin
+          # changes `APIVersion`, so without this the required check fails on
+          # each, and the printed remedy is to apply `breaking` and re-run.
+          # That trains "bump PR, slap the label on" as reflex — on the PRs
+          # where a real break is least likely to be read, since the diff is
+          # machine-generated and skimmed. The label has to mean "a real break
+          # was looked at and accepted", and it can only mean that if it is not
+          # also the routine cost of cutting a release or repinning. v0.20.0
+          # (#940) is the release instance: 12/12 required contexts green, one
+          # failure, both lines version constants. Seven `breaking` PRs up to
+          # #1125 changed `APIVersion` in a repin (#827, #883, #1015, #1059,
+          # #1068, #1075, #1125), and with this and the generated-client
+          # partition below none of them had any other Go incompatibility.
           #
           # Narrow on VALUE, not on symbol name. Exempting every
           # `DefaultUserAgent` value change would waive a real break: rewriting
           # the header to "unexpected-client", or dropping the `(api:...)`
           # component, emits the same generic `value changed` line. So the
-          # user-agent line is exempt only when it is exactly what this bump's
-          # `Version` change implies — same prefix, same API-version component,
-          # version component moving from the old value to the new. A
-          # user-agent change with no `Version` change beside it is never
-          # exempt, and `Version` itself is exempt only as a `value changed`:
-          # removing it, retyping it or renaming it still fails.
+          # user-agent line is exempt only when it is exactly what this PR's
+          # `Version` and `APIVersion` changes imply: the old value has the
+          # `basecamp-sdk-go/<Version> (api:<APIVersion>)` shape with the old
+          # values of whichever of the two changed, and the new value is that
+          # shape with their new values and the other component untouched. A
+          # user-agent change with neither constant changing beside it is never
+          # exempt, and `Version` and `APIVersion` themselves are exempt only
+          # as a `value changed`: removing, retyping or renaming either still
+          # fails.
           #
           # That `basecamp-sdk-go/` and the `(api:...)` shape are named here as
           # well as in client.go is deliberate. If the format changes, this
           # stops matching and the gate fails — the direction a duplicated fact
           # should fail in.
+          #
+          # Methods ADDED to the two generated client interfaces are
+          # partitioned out the same way, and only out of the verdict: they
+          # print in their own section below and in "All API Changes".
+          #
+          # oapi-codegen emits `generated.ClientInterface` and
+          # `generated.ClientWithResponsesInterface` with one method per
+          # operation (two for a request body), so every new endpoint adds
+          # methods to both. apidiff classifies any method added to an exported
+          # interface as incompatible, because a type outside the package that
+          # implements it stops satisfying it. For these two that is true and
+          # beside the point. Their implementations are `generated.Client` and
+          # `generated.ClientWithResponses`, generated beside them;
+          # `pkg/basecamp` holds the concrete `*generated.ClientWithResponses`
+          # and no exported API anywhere accepts a caller's implementation. The
+          # one way in is the exported `ClientInterface` field that
+          # `ClientWithResponses` embeds, so a hand-written fake set there
+          # stops compiling when an operation is added. MIGRATING.md has said
+          # since #960 that the generated client is the only intended
+          # implementer, and a fake of a generated interface is regenerated
+          # with it. Growing is what these interfaces are for.
+          #
+          # The reason is the gate's integrity again. Every PR that adds an
+          # operation fails here, the printed remedy is `breaking`, and the
+          # label lands on PRs that broke nothing. Of the 38 `breaking` PRs up
+          # to #1125 whose run here found anything, 12 found these lines and
+          # nothing else, and 9 of those (#839, #847, #960, #1016, #1019,
+          # #1037, #1053, #1062, #1067) broke nothing in any SDK. A label that
+          # routine cannot mean "a real break was looked at and accepted", and
+          # it files each of those PRs under "Breaking Changes" in the release
+          # notes.
+          #
+          # Narrow on the KIND of change, the interface and the package, not
+          # on the method name. Only an `added` line for an exported method of
+          # exactly these two interfaces in ./pkg/generated is exempt. A
+          # removed method, a changed signature, an unexported method, a method
+          # added to any other interface (in `generated` or elsewhere), or a
+          # same-named interface in another package still fails. Should
+          # oapi-codegen rename the interfaces, this stops matching and the gate
+          # fails, as the version rule above does.
           : > "${WORK}/breaking-api.txt"
           : > "${WORK}/breaking-version.txt"
-          awk -v apifile="${WORK}/breaking-api.txt" -v versionfile="${WORK}/breaking-version.txt" '
+          : > "${WORK}/breaking-generated-client.txt"
+          awk -v apifile="${WORK}/breaking-api.txt" -v versionfile="${WORK}/breaking-version.txt" -v clientfile="${WORK}/breaking-generated-client.txt" '
             NR == FNR {
               if ($0 ~ /^- \.\/pkg\/basecamp\.Version: value changed from "[^"]*" to "[^"]*"$/ && vline == "") vline = $0
+              else if ($0 ~ /^- \.\/pkg\/basecamp\.APIVersion: value changed from "[^"]*" to "[^"]*"$/ && aline == "") aline = $0
               else if ($0 ~ /^- \.\/pkg\/basecamp\.DefaultUserAgent: value changed from "[^"]*" to "[^"]*"$/ && uline == "") uline = $0
               next
             }
-            FNR == 1 && vline != "" {
-              split(vline, v, "\"")
-              oldv = v[2]; newv = v[4]
-              exempt[vline] = 1
-              if (uline != "") {
+            FNR == 1 {
+              if (vline != "") { split(vline, v, "\""); oldv = v[2]; newv = v[4]; exempt[vline] = 1 }
+              if (aline != "") { split(aline, a, "\""); olda = a[2]; newa = a[4]; exempt[aline] = 1 }
+              if (uline != "" && (vline != "" || aline != "")) {
                 split(uline, u, "\"")
                 oldua = u[2]; newua = u[4]
-                prefix = "basecamp-sdk-go/" oldv " (api:"
-                if (index(oldua, prefix) == 1 && substr(oldua, length(oldua)) == ")") {
-                  api = substr(oldua, length(prefix) + 1, length(oldua) - length(prefix) - 1)
-                  if (newua == "basecamp-sdk-go/" newv " (api:" api ")") exempt[uline] = 1
+                prefix = "basecamp-sdk-go/"
+                mid = index(oldua, " (api:")
+                if (index(oldua, prefix) == 1 && mid > 0 && substr(oldua, length(oldua)) == ")") {
+                  uav = substr(oldua, length(prefix) + 1, mid - length(prefix) - 1)
+                  uaa = substr(oldua, mid + 6, length(oldua) - mid - 6)
+                  ok = 1
+                  if (vline != "") { if (uav != oldv) ok = 0; else uav = newv }
+                  if (aline != "") { if (uaa != olda) ok = 0; else uaa = newa }
+                  if (ok && newua == prefix uav " (api:" uaa ")") exempt[uline] = 1
                 }
               }
             }
-            { if ($0 in exempt) print > versionfile; else print > apifile }
+            {
+              if ($0 in exempt) print > versionfile
+              else if ($0 ~ /^- \.\/pkg\/generated\.(ClientInterface|ClientWithResponsesInterface)\.[A-Z][A-Za-z0-9_]*: added$/) print > clientfile
+              else print > apifile
+            }
           ' "${WORK}/breaking.txt" "${WORK}/breaking.txt"
 
           if [ -s "${WORK}/breaking-api.txt" ]; then
@@ -1674,12 +1743,23 @@ jobs:
           fi
 
           if [ -s "${WORK}/breaking-version.txt" ]; then
-            echo "### Release version constants changed"
+            echo "### Version constants changed"
             echo ""
-            echo "Expected on a release bump, and not counted as breaking:"
+            echo "Expected on a release bump or a provenance repin, and not counted as breaking:"
             echo ""
             echo '```'
             cat "${WORK}/breaking-version.txt"
+            echo '```'
+            echo ""
+          fi
+
+          if [ -s "${WORK}/breaking-generated-client.txt" ]; then
+            echo "### Generated client interfaces gained methods"
+            echo ""
+            echo "Expected when an operation is added, and not counted as breaking:"
+            echo ""
+            echo '```'
+            cat "${WORK}/breaking-generated-client.txt"
             echo '```'
             echo ""
           fi
