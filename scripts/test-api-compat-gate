@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# Self-test for the "Check for breaking API changes" step of the api-compat job
+# in .github/workflows/test.yml. The live run only sees the PR in front of it,
+# so nothing else proves that the partitions in that step exempt what they say
+# and nothing more. Each case builds a scratch repository with a tiny Go module
+# laid out like ./go (pkg/generated, pkg/basecamp), commits a base, merges a
+# change onto it with --no-ff the way refs/pull/N/merge is cut, and runs the
+# step's own `run:` text, read out of the workflow, with real apidiff. Nothing
+# is copied: an edit to the step is what gets tested.
+#
+# PR_NUMBER is empty, so the `breaking` label is never consulted and a found
+# break always fails the step: the exit status is the verdict alone.
+#
+# Needs git, go, ruby and the pinned apidiff on PATH (the api-compat job
+# installs it before running this).
+set -u
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+WORKFLOW="${ROOT}/.github/workflows/test.yml"
+command -v apidiff > /dev/null || { echo "apidiff not on PATH" >&2; exit 2; }
+
+SCRATCH="$(mktemp -d)"
+trap 'rm -rf "${SCRATCH:?}"' EXIT
+
+STEP="${SCRATCH}/step.sh"
+ruby -ryaml -e '
+  wf = YAML.load_file(ARGV[0])
+  step = wf.fetch("jobs").fetch("api-compat").fetch("steps").find { |s| s["name"] == "Check for breaking API changes" }
+  abort "step not found" unless step
+  print step.fetch("run")
+' "$WORKFLOW" > "$STEP" || exit 2
+
+FAILS=0
+CASES=0
+
+# Base sources. Each case starts from these and edits the PR side.
+write_base() { # write_base <go dir>
+  local d="$1"
+  mkdir -p "$d/pkg/generated" "$d/pkg/basecamp" "$d/pkg/other"
+  printf 'module example.com/basecamp-sdk/go\n\ngo 1.22\n' > "$d/go.mod"
+  cat > "$d/pkg/generated/client.gen.go" <<'EOF'
+package generated
+
+import "context"
+
+type HttpRequestDoer interface {
+	Do() error
+}
+
+type ClientInterface interface {
+	GetThing(ctx context.Context, id string) error
+}
+
+type ClientWithResponsesInterface interface {
+	GetThingWithResponse(ctx context.Context, id string) (string, error)
+}
+
+// Generated beside the interfaces, as oapi-codegen does.
+type Client struct{}
+
+func (c *Client) GetThing(ctx context.Context, id string) error { return nil }
+
+type ClientWithResponses struct {
+	ClientInterface
+}
+
+func (c *ClientWithResponses) GetThingWithResponse(ctx context.Context, id string) (string, error) {
+	return "", nil
+}
+
+// Same package, near-miss name, a method set of its own.
+type ClientInterfaceV2 interface {
+	ListThings(ctx context.Context) error
+}
+EOF
+  cat > "$d/pkg/basecamp/version.go" <<'EOF'
+package basecamp
+
+const Version = "0.1.0"
+
+const APIVersion = "2026-01-01"
+
+const DefaultUserAgent = "basecamp-sdk-go/" + Version + " (api:" + APIVersion + ")"
+
+type Doer interface {
+	Do() error
+}
+EOF
+  cat > "$d/pkg/other/other.go" <<'EOF'
+package other
+
+type ClientInterface interface {
+	GetThing() error
+}
+EOF
+}
+
+# run_case <description> <want exit> <edit script> [<pattern that must appear>...]
+# The edit script runs with cwd at the PR side's go/ directory.
+run_case() {
+  local desc="$1" want="$2" edit="$3"; shift 3
+  CASES=$((CASES + 1))
+  local repo="${SCRATCH}/case${CASES}"
+  mkdir -p "$repo"
+  (
+    set -e
+    cd "$repo"
+    git init -q -b main
+    git config user.email gate@example.com
+    git config user.name gate
+    write_base "$repo/go"
+    git add -A && git commit -qm base
+    git checkout -qb change
+    (cd go && eval "$edit")
+    git add -A && git commit -qm change
+    git checkout -q main
+    git merge -q --no-ff -m merge change
+  ) > "${repo}.setup" 2>&1 || { echo "FAIL: ${desc} (setup)" >&2; cat "${repo}.setup" >&2; FAILS=$((FAILS + 1)); return; }
+
+  local got=0
+  mkdir -p "${repo}.tmp"
+  ( cd "$repo/go" && RUNNER_TEMP="${repo}.tmp" PR_NUMBER="" GH_TOKEN="" GITHUB_REPOSITORY="" bash -e "$STEP" ) > "${repo}.out" 2>&1 || got=$?
+  # The step exits 1 on a verdict; anything else is the harness or the tool.
+  if [ "$got" -ne 0 ] && [ "$got" -ne 1 ]; then got="other(${got})"; fi
+  if [ "$got" != "$want" ]; then
+    echo "FAIL: ${desc} (want exit ${want}, got ${got})" >&2
+    sed 's/^/    /' "${repo}.out" >&2
+    FAILS=$((FAILS + 1))
+    return
+  fi
+  local pat where text body
+  for pat in "$@"; do
+    # "<section>:<line>" asserts the line is inside that section of the
+    # report, where the verdict is decided; a bare pattern may be anywhere.
+    case "$pat" in
+      breaking:*) where="### Breaking Changes Detected"; text="${pat#breaking:}" ;;
+      generated:*) where="### Generated client interfaces gained methods"; text="${pat#generated:}" ;;
+      version:*) where="### Release version constants changed"; text="${pat#version:}" ;;
+      *) where=""; text="$pat" ;;
+    esac
+    if [ -n "$where" ]; then
+      body="$(awk -v h="$where" '$0 == h { f = 1; next } f && /^(### |No breaking changes detected\.)/ { f = 0 } f' "${repo}.out")"
+    else
+      body="$(cat "${repo}.out")"
+    fi
+    if ! printf '%s\n' "$body" | grep -qF -- "$text"; then
+      echo "FAIL: ${desc} (${where:-output} lacks: ${text})" >&2
+      sed 's/^/    /' "${repo}.out" >&2
+      FAILS=$((FAILS + 1))
+      return
+    fi
+  done
+  echo "ok: ${desc}"
+}
+
+# What oapi-codegen emits for one new operation: a method on each interface and
+# the same method on each generated implementation. That the implementations
+# keep up is the compiler's to hold, not this gate's: NewClientWithResponses
+# assigns *Client to the embedded ClientInterface, so ./go stops building if
+# one is missing. apidiff does not report a concrete type that stops
+# satisfying an interface.
+ADD_INTERFACE_METHODS='
+perl -0pi -e "s/(type ClientInterface interface \{\n)/\$1\tDeleteThing(ctx context.Context, id string) error\n/" pkg/generated/client.gen.go
+perl -0pi -e "s/(type ClientWithResponsesInterface interface \{\n)/\$1\tDeleteThingWithResponse(ctx context.Context, id string) (string, error)\n/" pkg/generated/client.gen.go
+'
+ADD_CLIENT_METHODS="$ADD_INTERFACE_METHODS"'
+cat >> pkg/generated/client.gen.go <<GO
+func (c *Client) DeleteThing(ctx context.Context, id string) error { return nil }
+
+func (c *ClientWithResponses) DeleteThingWithResponse(ctx context.Context, id string) (string, error) {
+	return "", nil
+}
+GO
+'
+
+# 1. The case the partition exists for: an added operation.
+run_case "methods added to both generated client interfaces pass" 0 "$ADD_CLIENT_METHODS" \
+  "generated:- ./pkg/generated.ClientInterface.DeleteThing: added" \
+  "generated:- ./pkg/generated.ClientWithResponsesInterface.DeleteThingWithResponse: added" \
+  "No breaking changes detected." \
+  "### All API Changes"
+
+# 2. Removing a method still fails.
+run_case "method removed from ClientInterface fails" 1 '
+perl -0pi -e "s/\tGetThing\(ctx context.Context, id string\) error\n(\}\n\ntype ClientWithResponsesInterface)/\$1/" pkg/generated/client.gen.go
+' "breaking:- ./pkg/generated.ClientInterface.GetThing: removed"
+
+# 3. Changing a method's signature still fails.
+run_case "method changed on ClientWithResponsesInterface fails" 1 '
+perl -pi -e "s/GetThingWithResponse\(ctx context.Context, id string\)/GetThingWithResponse(ctx context.Context, id int64)/" pkg/generated/client.gen.go
+' "breaking:- ./pkg/generated.ClientWithResponsesInterface.GetThingWithResponse: changed"
+
+# 4. Another interface in `generated` is not covered.
+run_case "method added to another generated interface fails" 1 '
+perl -pi -e "s/\tDo\(\) error\n/\tDo() error\n\tClose() error\n/" pkg/generated/client.gen.go
+' "breaking:- ./pkg/generated.HttpRequestDoer.Close: added"
+
+# 5. An exported interface outside `generated` is not covered.
+run_case "method added to an interface in pkg/basecamp fails" 1 '
+perl -pi -e "s/\tDo\(\) error\n/\tDo() error\n\tClose() error\n/" pkg/basecamp/version.go
+' "breaking:- ./pkg/basecamp.Doer.Close: added"
+
+# 6. Near-miss interface names are not covered.
+run_case "method added to generated.ClientInterfaceV2 fails" 1 '
+perl -0pi -e "s/(type ClientInterfaceV2 interface \{\n)/\$1\tDeleteThing(ctx context.Context, id string) error\n/" pkg/generated/client.gen.go
+' "breaking:- ./pkg/generated.ClientInterfaceV2.DeleteThing: added"
+
+run_case "method added to a ClientInterface in another package fails" 1 '
+perl -pi -e "s/\tGetThing\(\) error\n/\tGetThing() error\n\tDeleteThing() error\n/" pkg/other/other.go
+' "breaking:- ./pkg/other.ClientInterface.DeleteThing: added"
+
+# 7. An unexported method is not an added operation. apidiff words it
+#    "added unexported method", which the anchored `: added$` already refuses;
+#    the matcher's [A-Z] says the same thing twice.
+run_case "unexported method added to ClientInterface fails" 1 '
+perl -0pi -e "s/(type ClientInterface interface \{\n)/\$1\tsealed()\n/" pkg/generated/client.gen.go
+' "breaking:- ./pkg/generated.ClientInterface.sealed: added unexported method"
+
+# 8. An added operation does not hide a real break beside it, and still prints
+#    in its own section.
+run_case "added operation plus a real break fails and shows both" 1 "$ADD_CLIENT_METHODS"'
+perl -pi -e "s/\tDo\(\) error\n/\tDo() error\n\tClose() error\n/" pkg/basecamp/version.go
+' "breaking:- ./pkg/basecamp.Doer.Close: added" \
+  "generated:- ./pkg/generated.ClientInterface.DeleteThing: added" \
+  "generated:- ./pkg/generated.ClientWithResponsesInterface.DeleteThingWithResponse: added"
+
+# 9. The release-version partition is untouched.
+run_case "release version bump passes" 0 '
+perl -pi -e "s/Version = \"0.1.0\"/Version = \"0.2.0\"/" pkg/basecamp/version.go
+' "version:- ./pkg/basecamp.Version: value changed" "version:- ./pkg/basecamp.DefaultUserAgent: value changed" "No breaking changes detected."
+
+# 10. An API version change is not exempted by either partition.
+run_case "APIVersion change fails" 1 '
+perl -pi -e "s/APIVersion = \"2026-01-01\"/APIVersion = \"2026-02-01\"/" pkg/basecamp/version.go
+' "breaking:- ./pkg/basecamp.APIVersion: value changed"
+
+echo "${CASES} cases, ${FAILS} failed"
+[ "$FAILS" -eq 0 ]

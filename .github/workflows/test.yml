@@ -1466,6 +1466,15 @@ jobs:
         run: |
           command -v apidiff || go install golang.org/x/exp/cmd/apidiff@v0.0.0-20241217172543-b2144cdd0a67
 
+      # The step below decides its verdict partly by what it partitions out
+      # (release version constants, methods added to the generated client
+      # interfaces). This runs that step's own text against scratch modules
+      # with the apidiff just installed, and fails if a partition exempts a
+      # removed or changed method, another interface, or a near-miss name.
+      - name: API compatibility gate self-test
+        working-directory: .
+        run: make test-api-compat-gate
+
       - name: Check for breaking API changes
         env:
           # The `breaking` acknowledgement is not passed in here as a
@@ -1636,9 +1645,50 @@ jobs:
           # well as in client.go is deliberate. If the format changes, this
           # stops matching and the gate fails — the direction a duplicated fact
           # should fail in.
+          #
+          # Methods ADDED to the two generated client interfaces are
+          # partitioned out the same way, and only out of the verdict: they
+          # print in their own section below and in "All API Changes".
+          #
+          # oapi-codegen emits `generated.ClientInterface` and
+          # `generated.ClientWithResponsesInterface` with one method per
+          # operation (two for a request body), so every new endpoint adds
+          # methods to both. apidiff classifies any method added to an exported
+          # interface as incompatible, because a type outside the package that
+          # implements it stops satisfying it. For these two that is true and
+          # beside the point. Their implementations are `generated.Client` and
+          # `generated.ClientWithResponses`, generated beside them;
+          # `pkg/basecamp` holds the concrete `*generated.ClientWithResponses`
+          # and no exported API anywhere accepts a caller's implementation. The
+          # one way in is the exported `ClientInterface` field that
+          # `ClientWithResponses` embeds, so a hand-written fake set there
+          # stops compiling when an operation is added. MIGRATING.md has said
+          # since #960 that the generated client is the only intended
+          # implementer, and a fake of a generated interface is regenerated
+          # with it. Growing is what these interfaces are for.
+          #
+          # The reason is the gate's integrity again. Every PR that adds an
+          # operation fails here, the printed remedy is `breaking`, and the
+          # label lands on PRs that broke nothing. Of the 38 `breaking` PRs up
+          # to #1125 whose run here found anything, 12 found these lines and
+          # nothing else, and 9 of those (#839, #847, #960, #1016, #1019,
+          # #1037, #1053, #1062, #1067) broke nothing in any SDK. A label that
+          # routine cannot mean "a real break was looked at and accepted", and
+          # it files each of those PRs under "Breaking Changes" in the release
+          # notes.
+          #
+          # Narrow on the KIND of change, the interface and the package, not
+          # on the method name. Only an `added` line for an exported method of
+          # exactly these two interfaces in ./pkg/generated is exempt. A
+          # removed method, a changed signature, an unexported method, a method
+          # added to any other interface (in `generated` or elsewhere), or a
+          # same-named interface in another package still fails. Should
+          # oapi-codegen rename the interfaces, this stops matching and the gate
+          # fails, as the version rule above does.
           : > "${WORK}/breaking-api.txt"
           : > "${WORK}/breaking-version.txt"
-          awk -v apifile="${WORK}/breaking-api.txt" -v versionfile="${WORK}/breaking-version.txt" '
+          : > "${WORK}/breaking-generated-client.txt"
+          awk -v apifile="${WORK}/breaking-api.txt" -v versionfile="${WORK}/breaking-version.txt" -v clientfile="${WORK}/breaking-generated-client.txt" '
             NR == FNR {
               if ($0 ~ /^- \.\/pkg\/basecamp\.Version: value changed from "[^"]*" to "[^"]*"$/ && vline == "") vline = $0
               else if ($0 ~ /^- \.\/pkg\/basecamp\.DefaultUserAgent: value changed from "[^"]*" to "[^"]*"$/ && uline == "") uline = $0
@@ -1658,7 +1708,11 @@ jobs:
                 }
               }
             }
-            { if ($0 in exempt) print > versionfile; else print > apifile }
+            {
+              if ($0 in exempt) print > versionfile
+              else if ($0 ~ /^- \.\/pkg\/generated\.(ClientInterface|ClientWithResponsesInterface)\.[A-Z][A-Za-z0-9_]*: added$/) print > clientfile
+              else print > apifile
+            }
           ' "${WORK}/breaking.txt" "${WORK}/breaking.txt"
 
           if [ -s "${WORK}/breaking-api.txt" ]; then
@@ -1680,6 +1734,17 @@ jobs:
             echo ""
             echo '```'
             cat "${WORK}/breaking-version.txt"
+            echo '```'
+            echo ""
+          fi
+
+          if [ -s "${WORK}/breaking-generated-client.txt" ]; then
+            echo "### Generated client interfaces gained methods"
+            echo ""
+            echo "Expected when an operation is added, and not counted as breaking:"
+            echo ""
+            echo '```'
+            cat "${WORK}/breaking-generated-client.txt"
             echo '```'
             echo ""
           fi
