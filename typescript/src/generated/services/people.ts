@@ -145,7 +145,7 @@ export class PeopleService extends BaseService {
    *
    * @example
    * ```ts
-   * await client.people.updateMyAvatar();
+   * await client.people.updateMyAvatar(file);
    * ```
    */
   async updateMyAvatar(file: Blob | File, filename?: string): Promise<void> {

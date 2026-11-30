@@ -314,7 +314,7 @@ export class ProjectsService extends BaseService {
    *
    * @example
    * ```ts
-   * await client.projects.updateProjectLogo(123);
+   * await client.projects.updateProjectLogo(123, file);
    * ```
    */
   async updateProjectLogo(projectId: number, file: Blob | File, filename?: string): Promise<void> {
@@ -464,7 +464,7 @@ export class ProjectsService extends BaseService {
    *
    * @example
    * ```ts
-   * await client.projects.updateProjectWallpaper(123);
+   * await client.projects.updateProjectWallpaper(123, file);
    * ```
    */
   async updateProjectWallpaper(projectId: number, file: Blob | File, filename?: string, options?: UpdateProjectWallpaperProjectOptions): Promise<void> {

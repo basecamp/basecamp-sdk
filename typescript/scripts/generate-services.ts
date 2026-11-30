@@ -1835,6 +1835,11 @@ function generateExampleArgs(op: ParsedOperation, hasRequest: boolean): string {
     args.push('"image/png"');
   }
 
+  // Multipart upload: the File or Blob is required, the filename optional
+  if (op.bodyContentType === "multipart") {
+    args.push("file");
+  }
+
   // Required query params
   const requiredQueryParams = op.queryParams.filter((q) => q.required);
   for (const q of requiredQueryParams) {
