@@ -224,3 +224,36 @@ class TestMyAvatar:
 
         assert result is None
         _assert_single_avatar_part(route.calls[0].request, b"gif-bytes", "me.gif", "image/gif")
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_update_my_avatar_refused_image(self):
+        respx.put(MY_AVATAR).mock(
+            return_value=httpx.Response(422, json={"error": "Avatar is not an allowed image type"})
+        )
+
+        account = AsyncClient(access_token="test-token").for_account("12345")
+        with pytest.raises(ValidationError) as excinfo:
+            await account.people.update_my_avatar(content=b"not an image", filename="a.txt", content_type="text/plain")
+
+        assert excinfo.value.http_status == 422
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_delete_my_avatar(self):
+        route = respx.delete(MY_AVATAR).mock(return_value=httpx.Response(204))
+
+        account = AsyncClient(access_token="test-token").for_account("12345")
+        assert (await account.people.delete_my_avatar()) is None
+        assert route.call_count == 1
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_delete_my_avatar_forbidden(self):
+        respx.delete(MY_AVATAR).mock(return_value=httpx.Response(403, json={"error": "Access denied"}))
+
+        account = AsyncClient(access_token="test-token").for_account("12345")
+        with pytest.raises(ForbiddenError) as excinfo:
+            await account.people.delete_my_avatar()
+
+        assert excinfo.value.http_status == 403

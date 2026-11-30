@@ -130,3 +130,19 @@ func TestPeopleService_DeleteMyAvatar(t *testing.T) {
 		t.Fatalf("expected one request, got %d", calls)
 	}
 }
+
+func TestPeopleService_DeleteMyAvatarForbidden(t *testing.T) {
+	svc := testMyAvatarServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(403)
+		_, _ = w.Write([]byte(`{"error":"Access denied"}`))
+	})
+	err := svc.DeleteMyAvatar(context.Background())
+	var sdkErr *Error
+	if !errors.As(err, &sdkErr) || sdkErr.Code != CodeForbidden {
+		t.Fatalf("expected a forbidden error, got %v", err)
+	}
+	if sdkErr.HTTPStatus != 403 {
+		t.Errorf("http status = %d, want 403", sdkErr.HTTPStatus)
+	}
+}
