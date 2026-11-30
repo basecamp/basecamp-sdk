@@ -1030,6 +1030,10 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		err := account.Doors().Delete(ctx, getInt64Param(tc.PathParams, "doorId"))
 		return operationResult{err: err}
 
+	case "GetRecording":
+		recording, err := account.Recordings().Get(ctx, getInt64Param(tc.PathParams, "recordingId"))
+		return operationResult{err: err, result: recording}
+
 	case "GetEmbed":
 		embed, err := account.Embeds().Get(ctx, getStringParam(tc.PathParams, "sgid"))
 		return operationResult{err: err, result: embed}

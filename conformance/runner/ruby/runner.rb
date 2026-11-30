@@ -481,6 +481,8 @@ class OperationMapper
       @account.doors.delete(door_id: path_params["doorId"])
     when "GetHillChartVersion"
       @account.hill_charts.get_version(todoset_id: path_params["todosetId"], version_id: path_params["versionId"])
+    when "GetRecording"
+      @account.recordings.get(recording_id: path_params["recordingId"])
     when "GetEmbed"
       @account.embeds.get(sgid: path_params["sgid"])
     when "GetTemplateLibraryTodolists"
