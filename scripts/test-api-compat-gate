@@ -96,6 +96,7 @@ EOF
 }
 
 # run_case <description> <want exit> <edit script> [<pattern that must appear>...]
+# Set BASE_EDIT for one call to change the base side the same way.
 # The edit script runs with cwd at the PR side's go/ directory.
 run_case() {
   local desc="$1" want="$2" edit="$3"; shift 3
@@ -109,6 +110,8 @@ run_case() {
     git config user.email gate@example.com
     git config user.name gate
     write_base "$repo/go"
+    # BASE_EDIT, when set, adjusts the base side before it is committed.
+    (cd go && eval "${BASE_EDIT:-:}")
     git add -A && git commit -qm base
     git checkout -qb change
     (cd go && eval "$edit")
@@ -135,7 +138,7 @@ run_case() {
     case "$pat" in
       breaking:*) where="### Breaking Changes Detected"; text="${pat#breaking:}" ;;
       generated:*) where="### Generated client interfaces gained methods"; text="${pat#generated:}" ;;
-      version:*) where="### Release version constants changed"; text="${pat#version:}" ;;
+      version:*) where="### Version constants changed"; text="${pat#version:}" ;;
       *) where=""; text="$pat" ;;
     esac
     if [ -n "$where" ]; then
@@ -224,15 +227,64 @@ perl -pi -e "s/\tDo\(\) error\n/\tDo() error\n\tClose() error\n/" pkg/basecamp/v
   "generated:- ./pkg/generated.ClientInterface.DeleteThing: added" \
   "generated:- ./pkg/generated.ClientWithResponsesInterface.DeleteThingWithResponse: added"
 
-# 9. The release-version partition is untouched.
+# 9. A release bump: Version moves, and the user agent with it.
 run_case "release version bump passes" 0 '
 perl -pi -e "s/Version = \"0.1.0\"/Version = \"0.2.0\"/" pkg/basecamp/version.go
 ' "version:- ./pkg/basecamp.Version: value changed" "version:- ./pkg/basecamp.DefaultUserAgent: value changed" "No breaking changes detected."
 
-# 10. An API version change is not exempted by either partition.
-run_case "APIVersion change fails" 1 '
+# 10. A provenance repin: APIVersion moves, and the user agent with it.
+run_case "APIVersion repin passes" 0 '
 perl -pi -e "s/APIVersion = \"2026-01-01\"/APIVersion = \"2026-02-01\"/" pkg/basecamp/version.go
-' "breaking:- ./pkg/basecamp.APIVersion: value changed"
+' "version:- ./pkg/basecamp.APIVersion: value changed from \"2026-01-01\" to \"2026-02-01\"" \
+  "version:- ./pkg/basecamp.DefaultUserAgent: value changed" "No breaking changes detected."
+
+# 11. A release and a repin in one PR.
+run_case "release bump and APIVersion repin together pass" 0 '
+perl -pi -e "s/APIVersion = \"2026-01-01\"/APIVersion = \"2026-02-01\"/; s/Version = \"0.1.0\"/Version = \"0.2.0\"/" pkg/basecamp/version.go
+' "version:- ./pkg/basecamp.Version: value changed" "version:- ./pkg/basecamp.APIVersion: value changed" \
+  "version:- ./pkg/basecamp.DefaultUserAgent: value changed from \"basecamp-sdk-go/0.1.0 (api:2026-01-01)\" to \"basecamp-sdk-go/0.2.0 (api:2026-02-01)\"" \
+  "No breaking changes detected."
+
+# 12. APIVersion is exempt only as a value change: retyping it fails.
+run_case "APIVersion type change fails" 1 '
+perl -pi -e "s/const APIVersion = \"2026-01-01\"/type APIDate string\n\nconst APIVersion APIDate = \"2026-02-01\"/; s/\+ APIVersion \+/+ string(APIVersion) +/" pkg/basecamp/version.go
+' "breaking:- ./pkg/basecamp.APIVersion"
+
+# 13. ...and removing it fails.
+run_case "APIVersion removed fails" 1 '
+perl -ni -e "print unless /^const APIVersion/; " pkg/basecamp/version.go
+perl -pi -e "s/\+ APIVersion \+/+ \"2026-01-01\" +/" pkg/basecamp/version.go
+' "breaking:- ./pkg/basecamp.APIVersion: removed"
+
+# 14. The user agent is exempt only when it follows the constants exactly.
+run_case "user agent that does not follow an APIVersion repin fails" 1 '
+perl -pi -e "s/APIVersion = \"2026-01-01\"/APIVersion = \"2026-02-01\"/; s/^const DefaultUserAgent = .*/const DefaultUserAgent = \"basecamp-sdk-go\/0.1.0 (api:2026-03-01)\"/" pkg/basecamp/version.go
+' "version:- ./pkg/basecamp.APIVersion: value changed" "breaking:- ./pkg/basecamp.DefaultUserAgent: value changed"
+
+run_case "user agent rewritten beside an APIVersion repin fails" 1 '
+perl -pi -e "s/APIVersion = \"2026-01-01\"/APIVersion = \"2026-02-01\"/; s/^const DefaultUserAgent = .*/const DefaultUserAgent = \"unexpected-client\/0.1.0 (api:2026-02-01)\"/" pkg/basecamp/version.go
+' "breaking:- ./pkg/basecamp.DefaultUserAgent: value changed"
+
+run_case "user agent dropping the api component beside a repin fails" 1 '
+perl -pi -e "s/APIVersion = \"2026-01-01\"/APIVersion = \"2026-02-01\"/; s/^const DefaultUserAgent = .*/const DefaultUserAgent = \"basecamp-sdk-go\/\" + Version/" pkg/basecamp/version.go
+' "breaking:- ./pkg/basecamp.DefaultUserAgent: value changed"
+
+run_case "user agent change with no constant change fails" 1 '
+perl -pi -e "s/^const DefaultUserAgent = .*/const DefaultUserAgent = \"basecamp-sdk-go\/0.1.0 (api:2026-02-01)\"/" pkg/basecamp/version.go
+' "breaking:- ./pkg/basecamp.DefaultUserAgent: value changed"
+
+# The old user agent has to carry APIVersion's old value too: one whose api
+# component never followed the constant is not a repin's doing.
+BASE_EDIT='perl -pi -e "s/^const DefaultUserAgent = .*/const DefaultUserAgent = \"basecamp-sdk-go\/\" + Version + \" (api:2025-12-01)\"/" pkg/basecamp/version.go' \
+run_case "user agent whose api component never followed APIVersion fails" 1 '
+perl -pi -e "s/APIVersion = \"2026-01-01\"/APIVersion = \"2026-02-01\"/; s/^const DefaultUserAgent = .*/const DefaultUserAgent = \"basecamp-sdk-go\/\" + Version + \" (api:2026-02-01)\"/" pkg/basecamp/version.go
+' "breaking:- ./pkg/basecamp.DefaultUserAgent: value changed from \"basecamp-sdk-go/0.1.0 (api:2025-12-01)\""
+
+# Likewise for Version on a release bump.
+BASE_EDIT='perl -pi -e "s/^const DefaultUserAgent = .*/const DefaultUserAgent = \"basecamp-sdk-go\/0.0.9 (api:\" + APIVersion + \")\"/" pkg/basecamp/version.go' \
+run_case "user agent whose version component never followed Version fails" 1 '
+perl -pi -e "s/Version = \"0.1.0\"/Version = \"0.2.0\"/; s/^const DefaultUserAgent = .*/const DefaultUserAgent = \"basecamp-sdk-go\/0.2.0 (api:\" + APIVersion + \")\"/" pkg/basecamp/version.go
+' "breaking:- ./pkg/basecamp.DefaultUserAgent: value changed from \"basecamp-sdk-go/0.0.9 (api:2026-01-01)\""
 
 echo "${CASES} cases, ${FAILS} failed"
 [ "$FAILS" -eq 0 ]
