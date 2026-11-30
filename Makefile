@@ -346,6 +346,15 @@ endif
 	git push origin "v$(VERSION)"
 	@echo "Pushed v$(VERSION) — all SDK release workflows will trigger."
 
+# Self-test for the api-compat job's "Check for breaking API changes" step:
+# runs that step's own text from .github/workflows/test.yml against scratch
+# modules with real apidiff, so the partitions it exempts from the verdict are
+# shown to exempt nothing more. Needs apidiff on PATH, so it runs in the
+# api-compat job beside the gate rather than in `check-targets`.
+.PHONY: test-api-compat-gate
+test-api-compat-gate:
+	@./scripts/test-api-compat-gate
+
 # Self-test for the MIGRATING.md heading promotion used by bump and release
 .PHONY: test-promote-migrating
 test-promote-migrating:
