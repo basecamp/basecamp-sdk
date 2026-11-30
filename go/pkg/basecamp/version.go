@@ -4,4 +4,4 @@ package basecamp
 const Version = "0.40.0"
 
 // APIVersion is the Basecamp API version this SDK targets.
-const APIVersion = "2026-11-05"
+const APIVersion = "2026-11-29"

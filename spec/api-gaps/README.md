@@ -57,7 +57,7 @@ making the absorption journey publicly auditable.
 | [schedule-recurrence-writes](schedule-recurrence-writes.md) | addressed-in-bc3-pr-12359 | post-train | medium |
 | [dock-tool-create-contract](dock-tool-create-contract.md) | absorbed-in-sdk | launch | medium |
 | [upload-new-version](upload-new-version.md) | absorbed-in-sdk | post-train | medium |
-| [upload-create-subscriptions](upload-create-subscriptions.md) | partial-coverage | n/a | low |
+| [upload-create-subscriptions](upload-create-subscriptions.md) | addressed-in-bc3-pr-14348 | n/a | low |
 | [todolist-reposition](todolist-reposition.md) | absorbed-in-sdk | pre-BC5 | medium |
 | [rich-text-attachments-coverage](rich-text-attachments-coverage.md) | absorbed-in-sdk | n/a | medium |
 | [visible-to-clients-on-creates](visible-to-clients-on-creates.md) | absorbed-in-sdk | post-train | medium |
@@ -92,6 +92,10 @@ making the absorption journey publicly auditable.
 | [vault-view-preference](vault-view-preference.md) | addressed-in-bc3-pr-13372 | master | low |
 | [embeds](embeds.md) | absorbed-in-sdk | master | medium |
 | [account-limits-archive-trash](account-limits-archive-trash.md) | addressed-in-bc3-pr-14076 | master | medium |
+| [campfire-line-replies](campfire-line-replies.md) | addressed-in-bc3-pr-14407 | master | medium |
+| [campfire-line-update-response](campfire-line-update-response.md) | addressed-in-bc3-pr-14536 | master | low |
+| [recording-menu-permissions](recording-menu-permissions.md) | addressed-in-bc3-pr-14599 | master | low |
+| [search-custom-date-range](search-custom-date-range.md) | addressed-in-bc3-pr-14236 | master | low |
 
 > Statuses reflect how BC3's **BC5 API train** actually shipped (8 PRs merged
 > to `master`, 2026-07-18..21); BC3 #10947 closed unmerged, superseded by the
@@ -119,12 +123,64 @@ making the absorption journey publicly auditable.
 > tracked in #12463) and the SDK's matching removal of `GetEverythingBoosts`;
 > its `no-json-contract` is literal — the feed has no JSON API today.
 >
-> The provenance pin is `6ceece6f69b` (2026-11-05). <!-- @bc3-pin -->
+> The provenance pin is `e759e8f2749` (2026-11-29). <!-- @bc3-pin -->
 > That line is checked by `make doc-constants-check` and deliberately *not*
 > rewritten by `make sync-api-version`: this file is in
 > `spec/doc-constants.json` `.writerExcludes`, because the pin sentence heads
 > the range triage below and cannot advance without that triage advancing too.
 > The ranges themselves are settled history and stay unmarked.
+>
+> The `6ceece6f69b..e759e8f2749` range is **1056 commits** (238 merges) by
+> `git log`, read from a local bc3 checkout. Fifteen files under `doc/api` and
+> 29 under `app/views/api` change, and the vendored route table moves from 434
+> routes to 436 across the same 73 sections. The two new routes:
+>
+> - BC3 **#14716** (`e759e8f2749`, the commit this repin moves to) —
+>   `PUT` and `DELETE /my/avatar.json`, documented in `people.md`.
+>   **Absorbed** in this change as `UpdateMyAvatar` and `DeleteMyAvatar` on the
+>   `People` service. The same commit makes `PUT /my/profile.json` take `bio`,
+>   which `UpdateMyProfile` already models, as the tagline.
+>
+> Five contracts are **registered**, not absorbed:
+>
+> - BC3 **#14407** (`ff09c6b1359`) and **#14461** (`303c527d1b2`) — Campfire
+>   line replies: [`campfire-line-replies.md`](campfire-line-replies.md).
+> - BC3 **#14536** (`1a03a561b77`) — a line update answers `200` with the line:
+>   [`campfire-line-update-response.md`](campfire-line-update-response.md).
+> - BC3 **#14599** (`c320ba8c409`) — menu permissions and archive counts:
+>   [`recording-menu-permissions.md`](recording-menu-permissions.md).
+> - BC3 **#14236** (`dab1d431874`) — search by a custom date range:
+>   [`search-custom-date-range.md`](search-custom-date-range.md).
+> - BC3 **#14348** (`e85d2b1c80b`) — `notify` and `subscriptions` on upload
+>   create: [`upload-create-subscriptions.md`](upload-create-subscriptions.md).
+>
+> Two were **absorbed ahead of this repin**: paging on the overdue to-dos report
+> (`d5a6e05ca83`, `GetOverdueTodos.page`), and `assignee_ids` and `notify` on
+> card create and update (BC3 **#14457**, `2fc8087a6d5`).
+>
+> The other API changes add no route and no field the SDK would model, and are
+> **recorded, not registered**:
+>
+> - BC3 **#14708** (`2d789347c47`) — a profile update refuses an `avatar` that
+>   isn't a multipart file, and documents uploading one as `person[avatar]`.
+>   `UpdateMyProfile` is JSON and names no avatar; `UpdateMyAvatar` covers it.
+> - BC3 **#14696** (`14332f18aba`) — `signed_stream_name` on a card table, which
+>   `card_tables.md` says only Basecamp's own clients can subscribe with.
+> - BC3 **#14553** (`63ea870f442`) — deleting a boost that is already gone
+>   answers `204`.
+> - BC3 **#14352** (`1436aedbf43`) — an email address can't be changed with a
+>   `bc_at_` token (`403`, which `UpdateMyProfile` lists), and **#14494**
+>   (`9c4b3f3a38e`) — the project access API skips clients. Documentation and
+>   server behavior, with no change to a shape.
+> - BC3 **#14576** (`825f5f8c7bc`) — `bookmarked` in the projects directory,
+>   which the SDK does not model, counts only starred projects.
+> - BC3 **#14425** (`e1eabb06b40`) — excerpts in drafts and search results are
+>   plain text; same fields.
+> - BC3 **#14710** (`89f6bb0142d`) and **#14545** (`a46ccef12f4`) — cache keys
+>   only under `app/views/api`.
+>
+> The `bc3-four` compatibility pin does not move: this sync re-verifies only
+> `master`.
 >
 > The `4303f1dafd4..6ceece6f69b` range is **368 commits** (83 merges) by
 > `git log`, read from a local bc3 checkout. Two files under `doc/api` and

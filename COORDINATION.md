@@ -9,7 +9,7 @@ live BC5 by the #11629 tooling. The historical server-side audit lived on the
 
 The SDK's conformance baseline is the pin in
 [`spec/api-provenance.json`](spec/api-provenance.json) — `bc3` `master`
-`6ceece6f69` as of the 2026-11-05 sync. <!-- @bc3-pin -->
+`e759e8f274` as of the 2026-11-29 sync. <!-- @bc3-pin -->
 That file is the only authority; quote it here rather than a remembered SHA.
 `make sync-api-version` now rewrites the marked line above from it, and
 `make doc-constants-check` fails if the two disagree — this sentence sat two
