@@ -1890,15 +1890,15 @@ export interface paths {
         };
         get?: never;
         /**
-         * @description Upload or replace the current user's avatar (returns 204 No Content).
+         * @description Upload or replace the caller's own avatar (returns 204 No Content).
+         *     Works for a person or an agent.
          *     Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC.
-         *     Users only: an agent's token gets 403.
          */
         put: operations["UpdateMyAvatar"];
         post?: never;
         /**
-         * @description Remove the current user's avatar, leaving their initials (returns 204 No Content).
-         *     Users only: an agent's token gets 403.
+         * @description Remove the caller's own avatar, leaving their initials (returns 204 No Content).
+         *     Works for a person or an agent.
          */
         delete: operations["DeleteMyAvatar"];
         options?: never;

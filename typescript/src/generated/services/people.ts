@@ -137,7 +137,7 @@ export class PeopleService extends BaseService {
   }
 
   /**
-   * Upload or replace the current user's avatar.
+   * Upload or replace the caller's own avatar.
    * @param file - File or Blob to upload
    * @param filename - Display name for the uploaded file
    * @returns void
@@ -168,7 +168,7 @@ export class PeopleService extends BaseService {
 
 
   /**
-   * Remove the current user's avatar, leaving their initials.
+   * Remove the caller's own avatar, leaving their initials.
    * @returns void
    * @throws {BasecampError} If the request fails
    *

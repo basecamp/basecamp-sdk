@@ -27,9 +27,9 @@ class PeopleService(BaseService):
         )
 
     def update_my_avatar(self, *, content: bytes, filename: str, content_type: str) -> None:
-        """Upload or replace the current user's avatar (returns 204 No Content).
+        """Upload or replace the caller's own avatar (returns 204 No Content).
+        Works for a person or an agent.
         Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC.
-        Users only: an agent's token gets 403.
 
         Args:
             content: Raw bytes of the file to upload.
@@ -48,8 +48,8 @@ class PeopleService(BaseService):
         )
 
     def delete_my_avatar(self) -> None:
-        """Remove the current user's avatar, leaving their initials (returns 204 No Content).
-        Users only: an agent's token gets 403.
+        """Remove the caller's own avatar, leaving their initials (returns 204 No Content).
+        Works for a person or an agent.
         """
         self._request_void(
             OperationInfo(service="people", operation="delete_my_avatar", is_mutation=True),
@@ -367,9 +367,9 @@ class AsyncPeopleService(AsyncBaseService):
         )
 
     async def update_my_avatar(self, *, content: bytes, filename: str, content_type: str) -> None:
-        """Upload or replace the current user's avatar (returns 204 No Content).
+        """Upload or replace the caller's own avatar (returns 204 No Content).
+        Works for a person or an agent.
         Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC.
-        Users only: an agent's token gets 403.
 
         Args:
             content: Raw bytes of the file to upload.
@@ -388,8 +388,8 @@ class AsyncPeopleService(AsyncBaseService):
         )
 
     async def delete_my_avatar(self) -> None:
-        """Remove the current user's avatar, leaving their initials (returns 204 No Content).
-        Users only: an agent's token gets 403.
+        """Remove the caller's own avatar, leaving their initials (returns 204 No Content).
+        Works for a person or an agent.
         """
         await self._request_void(
             OperationInfo(service="people", operation="delete_my_avatar", is_mutation=True),

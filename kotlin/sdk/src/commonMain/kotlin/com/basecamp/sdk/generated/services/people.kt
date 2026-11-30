@@ -33,7 +33,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Upload or replace the current user's avatar.
+     * Upload or replace the caller's own avatar.
      * @param data Raw bytes of the file to upload
      * @param filename Display name for the uploaded file
      * @param contentType MIME type of the file (e.g., "image/png")
@@ -53,7 +53,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Remove the current user's avatar, leaving their initials.
+     * Remove the caller's own avatar, leaving their initials.
      */
     suspend fun deleteMyAvatar(): Unit {
         val info = OperationInfo(

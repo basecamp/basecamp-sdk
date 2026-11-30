@@ -6977,9 +6977,9 @@ enum FirstWeekDay {
 
 structure UpdateMyProfileOutput {}
 
-/// Upload or replace the current user's avatar (returns 204 No Content).
+/// Upload or replace the caller's own avatar (returns 204 No Content).
+/// Works for a person or an agent.
 /// Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC.
-/// Users only: an agent's token gets 403.
 @idempotent
 @basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
@@ -7003,8 +7003,8 @@ structure UpdateMyAvatarInput {
 
 structure UpdateMyAvatarOutput {}
 
-/// Remove the current user's avatar, leaving their initials (returns 204 No Content).
-/// Users only: an agent's token gets 403.
+/// Remove the caller's own avatar, leaving their initials (returns 204 No Content).
+/// Works for a person or an agent.
 @idempotent
 @basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)

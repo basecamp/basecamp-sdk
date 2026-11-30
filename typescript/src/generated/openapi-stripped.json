@@ -11802,7 +11802,7 @@
     },
     "/my/avatar.json": {
       "delete": {
-        "description": "Remove the current user's avatar, leaving their initials (returns 204 No Content).\nUsers only: an agent's token gets 403.",
+        "description": "Remove the caller's own avatar, leaving their initials (returns 204 No Content).\nWorks for a person or an agent.",
         "operationId": "DeleteMyAvatar",
         "parameters": [],
         "responses": {
@@ -11867,7 +11867,7 @@
         }
       },
       "put": {
-        "description": "Upload or replace the current user's avatar (returns 204 No Content).\nAccepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC.\nUsers only: an agent's token gets 403.",
+        "description": "Upload or replace the caller's own avatar (returns 204 No Content).\nWorks for a person or an agent.\nAccepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC.",
         "operationId": "UpdateMyAvatar",
         "requestBody": {
           "required": true,

@@ -16,7 +16,7 @@ module Basecamp
         end
       end
 
-      # Upload or replace the current user's avatar (returns 204 No Content).
+      # Upload or replace the caller's own avatar (returns 204 No Content).
       # @param io [IO, String] File data to upload (IO object or string)
       # @param filename [String] Display name for the uploaded file
       # @param content_type [String] MIME type of the file (e.g., "image/png")
@@ -28,7 +28,7 @@ module Basecamp
         end
       end
 
-      # Remove the current user's avatar, leaving their initials (returns 204 No Content).
+      # Remove the caller's own avatar, leaving their initials (returns 204 No Content).
       # @return [void]
       def delete_my_avatar()
         with_operation(service: "people", operation: "delete_my_avatar", is_mutation: true) do

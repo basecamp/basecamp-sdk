@@ -47,8 +47,8 @@ impl<'a> PeopleService<'a> {
         self.client
     }
 
-    /// Remove the current user's avatar, leaving their initials (returns 204 No Content).
-    /// Users only: an agent's token gets 403.
+    /// Remove the caller's own avatar, leaving their initials (returns 204 No Content).
+    /// Works for a person or an agent.
     ///
     /// `DELETE /my/avatar.json` — idempotent; retries up to 2 attempt(s) on 429, 503.
     pub async fn delete_my_avatar(&self) -> Result<(), Error> {
@@ -211,9 +211,9 @@ impl<'a> PeopleService<'a> {
         self.client.send(operation).await
     }
 
-    /// Upload or replace the current user's avatar (returns 204 No Content).
+    /// Upload or replace the caller's own avatar (returns 204 No Content).
+    /// Works for a person or an agent.
     /// Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC.
-    /// Users only: an agent's token gets 403.
     ///
     /// `PUT /my/avatar.json` — idempotent; retries up to 2 attempt(s) on 429, 503.
     pub async fn update_my_avatar(

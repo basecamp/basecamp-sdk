@@ -329,10 +329,11 @@ func (s *PeopleService) UpdateMyProfile(ctx context.Context, req *UpdateMyProfil
 	return checkResponse(resp.HTTPResponse, resp.Body)
 }
 
-// UpdateMyAvatar uploads or replaces the current user's avatar.
+// UpdateMyAvatar uploads or replaces the caller's own avatar. Works for a
+// person or an agent.
 // avatar is the image data, filename is the file name (e.g., "avatar.png"),
 // and contentType is the MIME type (e.g., "image/png").
-// Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC. Users only.
+// Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC.
 func (s *PeopleService) UpdateMyAvatar(ctx context.Context, avatar io.Reader, filename, contentType string) (err error) {
 	op := OperationInfo{
 		Service: "People", Operation: "UpdateMyAvatar",
@@ -377,8 +378,8 @@ func (s *PeopleService) UpdateMyAvatar(ctx context.Context, avatar io.Reader, fi
 	return checkResponse(resp.HTTPResponse, resp.Body)
 }
 
-// DeleteMyAvatar removes the current user's avatar, leaving their initials.
-// Users only.
+// DeleteMyAvatar removes the caller's own avatar, leaving their initials.
+// Works for a person or an agent.
 func (s *PeopleService) DeleteMyAvatar(ctx context.Context) (err error) {
 	op := OperationInfo{
 		Service: "People", Operation: "DeleteMyAvatar",
