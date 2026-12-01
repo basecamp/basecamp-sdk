@@ -32,8 +32,9 @@ async fn update_line_returns_the_updated_line() {
         .expect(1)
         .mount(&server)
         .await;
-    let mut body = UpdateCampfireLineRequestContent::default();
-    body.content = "Edited!".to_string();
+    let body = UpdateCampfireLineRequestContent {
+        content: "Edited!".to_string(),
+    };
     let line = account(&server)
         .campfires()
         .update_line(42, 300, &body)
@@ -52,8 +53,9 @@ async fn update_line_maps_403_to_forbidden() {
         .expect(1)
         .mount(&server)
         .await;
-    let mut body = UpdateCampfireLineRequestContent::default();
-    body.content = "Edited!".to_string();
+    let body = UpdateCampfireLineRequestContent {
+        content: "Edited!".to_string(),
+    };
     let error = account(&server)
         .campfires()
         .update_line(42, 300, &body)
@@ -77,11 +79,13 @@ async fn create_reply_line_sends_and_reads_the_original() {
         .expect(1)
         .mount(&server)
         .await;
-    let mut body = CreateCampfireLineRequestContent::default();
-    body.content = "<div>Morning!</div>".to_string();
-    body.original_id = Some(1_069_479_350);
-    body.excerpt = Some("Hello".to_string());
-    body.uuid = Some("abc-123".to_string());
+    let body = CreateCampfireLineRequestContent {
+        content: "<div>Morning!</div>".to_string(),
+        original_id: Some(1_069_479_350),
+        excerpt: Some("Hello".to_string()),
+        uuid: Some("abc-123".to_string()),
+        ..Default::default()
+    };
     let line = account(&server)
         .campfires()
         .create_line(42, &body)
