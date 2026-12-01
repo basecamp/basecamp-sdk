@@ -75,6 +75,19 @@ export interface CreateLineCampfireRequest {
   content: string;
   /** Content type */
   contentType?: string;
+  /** The ID of the line this one replies to. It must be a line in the same
+Campfire (or Ping) that is not trashed or deleted, or the create answers
+422 (BC3 #14461). */
+  originalId?: number;
+  /** The part of the original line being replied to, kept with the reply.
+Only used with `original_id`. */
+  excerpt?: string;
+  /** A unique string the caller generates for this line, up to 255
+characters. Repeating a create with the same `uuid` and `content_type`
+answers 201 with the line the first attempt created, instead of creating
+another; lines are matched per person within a Campfire for one day.
+Without a `uuid`, every request creates a line. */
+  uuid?: string;
 }
 
 /**
@@ -412,6 +425,9 @@ export class CampfiresService extends BaseService {
           body: {
             content: req.content,
             content_type: req.contentType,
+            original_id: req.originalId,
+            excerpt: req.excerpt,
+            uuid: req.uuid,
           },
         })
     );
@@ -454,19 +470,19 @@ export class CampfiresService extends BaseService {
    * @param campfireId - The campfire ID
    * @param lineId - The line ID
    * @param req - Campfire_line update parameters
-   * @returns void
+   * @returns The CampfireLine
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
    * @example
    * ```ts
-   * await client.campfires.updateLine(123, 123, { content: "Hello world" });
+   * const result = await client.campfires.updateLine(123, 123, { content: "Hello world" });
    * ```
    */
-  async updateLine(campfireId: number, lineId: number, req: UpdateLineCampfireRequest): Promise<void> {
+  async updateLine(campfireId: number, lineId: number, req: UpdateLineCampfireRequest): Promise<CampfireLine> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    await this.request(
+    const response = await this.request(
       {
         service: "Campfires",
         operation: "UpdateCampfireLine",
@@ -484,6 +500,7 @@ export class CampfiresService extends BaseService {
           },
         })
     );
+    return response;
   }
 
   /**

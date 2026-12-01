@@ -10,8 +10,14 @@ from __future__ import annotations
 PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
     "CreateAnswer": (("creator",),),
     "CreateBookmark": (("recording", "creator"),),
-    "CreateCampfireLine": (("creator",),),
-    "CreateCampfireUpload": (("creator",),),
+    "CreateCampfireLine": (
+        ("creator",),
+        ("original", "creator"),
+    ),
+    "CreateCampfireUpload": (
+        ("creator",),
+        ("original", "creator"),
+    ),
     "CreateCard": (
         ("assignees", "[]"),
         ("completer",),
@@ -142,7 +148,10 @@ PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
         ("[]", "participants", "[]"),
     ),
     "GetCampfire": (("creator",),),
-    "GetCampfireLine": (("creator",),),
+    "GetCampfireLine": (
+        ("creator",),
+        ("original", "creator"),
+    ),
     "GetCard": (
         ("assignees", "[]"),
         ("completer",),
@@ -449,8 +458,14 @@ PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
     ),
     "ListAnswers": (("[]", "creator"),),
     "ListAssignablePeople": (("[]",),),
-    "ListCampfireLines": (("[]", "creator"),),
-    "ListCampfireUploads": (("[]", "creator"),),
+    "ListCampfireLines": (
+        ("[]", "creator"),
+        ("[]", "original", "creator"),
+    ),
+    "ListCampfireUploads": (
+        ("[]", "creator"),
+        ("[]", "original", "creator"),
+    ),
     "ListCampfires": (("[]", "creator"),),
     "ListCards": (
         ("[]", "assignees", "[]"),
@@ -540,6 +555,7 @@ PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
     ),
     "Search": (
         ("[]", "creator"),
+        ("[]", "original", "creator"),
         ("[]", "subscribers", "[]"),
     ),
     "SetCardColumnColor": (
@@ -556,6 +572,10 @@ PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
     "SpotlightRecording": (("creator",),),
     "Subscribe": (("subscribers", "[]"),),
     "UpdateBoost": (("booster",),),
+    "UpdateCampfireLine": (
+        ("creator",),
+        ("original", "creator"),
+    ),
     "UpdateCard": (
         ("assignees", "[]"),
         ("completer",),

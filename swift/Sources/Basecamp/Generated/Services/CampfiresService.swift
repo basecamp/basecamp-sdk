@@ -207,8 +207,8 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) async throws {
-        try await requestVoid(
+    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) async throws -> CampfireLine {
+        return try await request(
             OperationInfo(service: "Campfires", operation: "UpdateCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: lineId),
             method: "PUT",
             path: "/chats/\(campfireId)/lines/\(lineId)",

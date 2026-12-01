@@ -30,8 +30,17 @@ endpoint's `file_search_types`. */
   fileType?: string;
   /** Set to true to exclude chat results. */
   excludeChat?: boolean;
-  /** Filter by since */
-  since?: "last_7_days" | "last_30_days" | "last_90_days" | "last_12_months" | "forever";
+  /** Time-range filter. The four presets match when a recording was last
+updated; `custom` matches when it was created, between `from` and `to`. */
+  since?: string;
+  /** With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
+included in full). If `from` or `to` is missing or unreadable, the
+search covers all time (BC3 #14236). */
+  from?: string;
+  /** With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,
+included in full). Reversed dates are swapped, and dates after today
+are treated as today. */
+  to?: string;
   /** Filter by sort */
   sort?: "best_match" | "recency";
   /**
@@ -85,7 +94,7 @@ export class SearchService extends BaseService {
       () =>
         this.client.GET("/search.json", {
           params: {
-            query: { q: q, "type_names[]": options?.typeNames, "bucket_ids[]": options?.bucketIds, "creator_ids[]": options?.creatorIds, "file_type": options?.fileType, "exclude_chat": options?.excludeChat, since: options?.since, sort: options?.sort, type: options?.type, "bucket_id": options?.bucketId, "creator_id": options?.creatorId, page: options?.page },
+            query: { q: q, "type_names[]": options?.typeNames, "bucket_ids[]": options?.bucketIds, "creator_ids[]": options?.creatorIds, "file_type": options?.fileType, "exclude_chat": options?.excludeChat, since: options?.since, from: options?.from, to: options?.to, sort: options?.sort, type: options?.type, "bucket_id": options?.bucketId, "creator_id": options?.creatorId, page: options?.page },
           },
         })
       , options

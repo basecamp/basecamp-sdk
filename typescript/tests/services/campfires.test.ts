@@ -169,6 +169,37 @@ describe("CampfiresService", () => {
       });
       expect(line.id).toBe(99);
     });
+
+    it("should create a reply with original_id, excerpt and uuid", async () => {
+      server.use(
+        http.post(`${BASE_URL}/chats/42/lines.json`, async ({ request }) => {
+          const body = (await request.json()) as Record<string, unknown>;
+          expect(body).toEqual({
+            content: "Morning!",
+            original_id: 10,
+            excerpt: "Hello",
+            uuid: "abc-123",
+          });
+          return HttpResponse.json(
+            {
+              ...sampleLine(99),
+              original_id: 10,
+              original: { ...sampleLine(10), excerpt: "Hello" },
+            },
+            { status: 201 }
+          );
+        })
+      );
+
+      const line = await client.campfires.createLine(42, {
+        content: "Morning!",
+        originalId: 10,
+        excerpt: "Hello",
+        uuid: "abc-123",
+      });
+      expect(line.original_id).toBe(10);
+      expect(line.original?.excerpt).toBe("Hello");
+    });
   });
 
   describe("getLine", () => {
@@ -194,13 +225,14 @@ describe("CampfiresService", () => {
         http.put(`${BASE_URL}/chats/42/lines/10`, async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           expect(body).toEqual({ content: "Edited!" });
-          return new HttpResponse(null, { status: 204 });
+          // BC3 #14536: a JSON line update answers 200 with the line.
+          return HttpResponse.json(sampleLine(10));
         })
       );
 
-      await expect(
-        client.campfires.updateLine(42, 10, { content: "Edited!" })
-      ).resolves.toBeUndefined();
+      const line = await client.campfires.updateLine(42, 10, { content: "Edited!" });
+      expect(line.id).toBe(10);
+      expect(line.content).toBe("<p>Hello everyone!</p>");
     });
 
     it("should reject empty content", async () => {

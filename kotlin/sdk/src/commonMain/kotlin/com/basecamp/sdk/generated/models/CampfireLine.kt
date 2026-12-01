@@ -29,5 +29,7 @@ data class CampfireLine(
     val content: String? = null,
     val attachments: List<CampfireLineAttachment>? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
-    @SerialName("boosts_url") val boostsUrl: String? = null
+    @SerialName("boosts_url") val boostsUrl: String? = null,
+    @SerialName("original_id") val originalId: Long? = null,
+    val original: CampfireLineOriginal? = null
 )

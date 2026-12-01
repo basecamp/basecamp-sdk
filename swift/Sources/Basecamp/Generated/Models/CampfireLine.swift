@@ -20,6 +20,8 @@ public struct CampfireLine: Codable, Sendable {
     public var boostsCount: Int32?
     public var boostsUrl: String?
     public var content: String?
+    public var original: CampfireLineOriginal?
+    public var originalId: Int?
 
     public init(
         appUrl: String,
@@ -39,7 +41,9 @@ public struct CampfireLine: Codable, Sendable {
         bookmarkUrl: String? = nil,
         boostsCount: Int32? = nil,
         boostsUrl: String? = nil,
-        content: String? = nil
+        content: String? = nil,
+        original: CampfireLineOriginal? = nil,
+        originalId: Int? = nil
     ) {
         self.appUrl = appUrl
         self.bucket = bucket
@@ -59,5 +63,7 @@ public struct CampfireLine: Codable, Sendable {
         self.boostsCount = boostsCount
         self.boostsUrl = boostsUrl
         self.content = content
+        self.original = original
+        self.originalId = originalId
     }
 }

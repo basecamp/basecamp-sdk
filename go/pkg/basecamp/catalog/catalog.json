@@ -459,6 +459,19 @@
           },
           "content_type": {
             "type": "string"
+          },
+          "excerpt": {
+            "description": "The part of the original line being replied to, kept with the reply.\nOnly used with `original_id`.",
+            "type": "string"
+          },
+          "original_id": {
+            "description": "The ID of the line this one replies to. It must be a line in the same\nCampfire (or Ping) that is not trashed or deleted, or the create answers\n422 (BC3 #14461).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "uuid": {
+            "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWithout a `uuid`, every request creates a line.",
+            "type": "string"
           }
         },
         "required": [
@@ -12507,9 +12520,27 @@
         {
           "name": "since",
           "in": "query",
-          "description": "last_7_days|last_30_days|last_90_days|last_12_months|forever",
+          "description": "Time-range filter. The four presets match when a recording was last\nupdated; `custom` matches when it was created, between `from` and `to`.",
           "schema": {
-            "description": "last_7_days|last_30_days|last_90_days|last_12_months|forever",
+            "description": "Time-range filter. The four presets match when a recording was last\nupdated; `custom` matches when it was created, between `from` and `to`.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "from",
+          "in": "query",
+          "description": "With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). If `from` or `to` is missing or unreadable, the\nsearch covers all time (BC3 #14236).",
+          "schema": {
+            "description": "With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). If `from` or `to` is missing or unreadable, the\nsearch covers all time (BC3 #14236).",
+            "type": "string"
+          }
+        },
+        {
+          "name": "to",
+          "in": "query",
+          "description": "With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). Reversed dates are swapped, and dates after today\nare treated as today.",
+          "schema": {
+            "description": "With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). Reversed dates are swapped, and dates after today\nare treated as today.",
             "type": "string"
           }
         },
@@ -13564,7 +13595,7 @@
       "tag": "Campfire",
       "method": "PUT",
       "path": "/{accountId}/chats/{campfireId}/lines/{lineId}",
-      "doc": "Update an existing campfire line; the content is always treated as rich text (HTML).\nThe server coerces every edited line to rich text and ignores any content\ntype hint. Only the line's creator may edit it, and only text and\nrich-text lines are editable.",
+      "doc": "Update an existing campfire line; the content is always treated as rich text (HTML).\nThe server coerces every edited line to rich text and ignores any content\ntype hint. Only the line's creator may edit it, and only text and\nrich-text lines are editable. Answers `200 OK` with the updated line\n(BC3 #14536).",
       "readonly": false,
       "idempotent": true,
       "retry": {

@@ -7554,7 +7554,7 @@
         }
       },
       "put": {
-        "description": "Update an existing campfire line; the content is always treated as rich text (HTML).\nThe server coerces every edited line to rich text and ignores any content\ntype hint. Only the line's creator may edit it, and only text and\nrich-text lines are editable.",
+        "description": "Update an existing campfire line; the content is always treated as rich text (HTML).\nThe server coerces every edited line to rich text and ignores any content\ntype hint. Only the line's creator may edit it, and only text and\nrich-text lines are editable. Answers `200 OK` with the updated line\n(BC3 #14536).",
         "operationId": "UpdateCampfireLine",
         "requestBody": {
           "content": {
@@ -7598,8 +7598,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "UpdateCampfireLine 204 response"
+          "200": {
+            "description": "UpdateCampfireLine 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateCampfireLineResponseContent"
+                }
+              }
+            }
           },
           "401": {
             "description": "UnauthorizedError 401 response",
@@ -25133,10 +25140,28 @@
           {
             "name": "since",
             "in": "query",
-            "description": "last_7_days|last_30_days|last_90_days|last_12_months|forever",
+            "description": "Time-range filter. The four presets match when a recording was last\nupdated; `custom` matches when it was created, between `from` and `to`.",
             "schema": {
               "type": "string",
-              "description": "last_7_days|last_30_days|last_90_days|last_12_months|forever"
+              "description": "Time-range filter. The four presets match when a recording was last\nupdated; `custom` matches when it was created, between `from` and `to`."
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). If `from` or `to` is missing or unreadable, the\nsearch covers all time (BC3 #14236).",
+            "schema": {
+              "type": "string",
+              "description": "With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). If `from` or `to` is missing or unreadable, the\nsearch covers all time (BC3 #14236)."
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). Reversed dates are swapped, and dates after today\nare treated as today.",
+            "schema": {
+              "type": "string",
+              "description": "With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). Reversed dates are swapped, and dates after today\nare treated as today."
             }
           },
           {
@@ -33048,6 +33073,14 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "original_id": {
+            "type": "integer",
+            "description": "The ID of the line this one replies to (BC3 #14407). Absent when the line\nis not a reply; kept after the quoted line is deleted.",
+            "format": "int64"
+          },
+          "original": {
+            "$ref": "#/components/schemas/CampfireLineOriginal"
           }
         },
         "required": [
@@ -33090,6 +33123,70 @@
             "x-basecamp-auth-routable-url": {}
           }
         }
+      },
+      "CampfireLineOriginal": {
+        "type": "object",
+        "description": "The line a reply quotes, as carried in a reply's `original`\n(`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has\nno `parent`, `bucket` or `updated_at`, and never carries its own `original`.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "The quoted line as plain text, cut to its first 100 characters."
+          },
+          "created_at": {
+            "type": "string",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "creator": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The part of the quoted line the reply picked out, as plain text. Present\nonly when the reply was created with an `excerpt`."
+          },
+          "content": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampfireLineAttachment"
+            },
+            "x-go-type-skip-optional-pointer": true
+          },
+          "plain_text_content": {
+            "type": "string",
+            "description": "Search results only: the quoted line as plain text, up to 300\ncharacters, with no highlighting."
+          }
+        },
+        "required": [
+          "app_url",
+          "created_at",
+          "creator",
+          "id",
+          "status",
+          "title",
+          "type",
+          "url"
+        ]
       },
       "Card": {
         "type": "object",
@@ -33347,6 +33444,19 @@
           },
           "on_hold": {
             "$ref": "#/components/schemas/CardColumnOnHold"
+          },
+          "archived_cards_count": {
+            "type": "integer",
+            "description": "Cards archived in the column, on hold included (BC3 #14599).",
+            "format": "int32"
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "What the current user can do from this recording's menu in Basecamp\n(BC3 #14599). Emitted only by the endpoints whose view asks for it\n(`permissions: true`), such as this resource's own read. Absent\nelsewhere, so absence means \"not reported\", not \"no\".\nThese answer for the user only, not for the recording's `status`.\nOnly a column of type `Kanban::Column` carries these two; the triage,\nNot now and Done lists have neither."
+          },
+          "can_archive_or_trash": {
+            "type": "boolean",
+            "description": "See `can_move`."
           }
         },
         "required": [
@@ -33501,6 +33611,19 @@
             },
             "description": "The card table's wormholes: shortcuts for sending cards to other card\ntables, usually in other projects. Only wormholes whose destination the\nrequester can reach are listed; the rest are omitted, not shown unlinked.\nNot needed to move a card within its project; MoveCard reaches any column\nthere directly.",
             "x-go-type-skip-optional-pointer": true
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "What the current user can do from this recording's menu in Basecamp\n(BC3 #14599). Emitted only by the endpoints whose view asks for it\n(`permissions: true`), such as this resource's own read. Absent\nelsewhere, so absence means \"not reported\", not \"no\".\nThese answer for the user only, not for the recording's `status`."
+          },
+          "can_share_publicly": {
+            "type": "boolean",
+            "description": "See `can_move`."
+          },
+          "archived_columns_count": {
+            "type": "integer",
+            "description": "Columns archived in the card table (BC3 #14599).",
+            "format": "int32"
           }
         },
         "required": [
@@ -34277,6 +34400,19 @@
           },
           "content_type": {
             "type": "string"
+          },
+          "original_id": {
+            "type": "integer",
+            "description": "The ID of the line this one replies to. It must be a line in the same\nCampfire (or Ping) that is not trashed or deleted, or the create answers\n422 (BC3 #14461).",
+            "format": "int64"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The part of the original line being replied to, kept with the reply.\nOnly used with `original_id`."
+          },
+          "uuid": {
+            "type": "string",
+            "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWithout a `uuid`, every request creates a line."
           }
         },
         "required": [
@@ -40975,6 +41111,14 @@
             "type": "string",
             "description": "Sound URL of a play-kind chat line; always emitted for that kind."
           },
+          "original_id": {
+            "type": "integer",
+            "description": "The ID of the line a chat-line reply quotes (BC3 #14407).",
+            "format": "int64"
+          },
+          "original": {
+            "$ref": "#/components/schemas/CampfireLineOriginal"
+          },
           "subscribers": {
             "type": "array",
             "items": {
@@ -40991,6 +41135,11 @@
           "cards_count": {
             "type": "integer",
             "description": "Number of cards in the kanban list.",
+            "format": "int32"
+          },
+          "archived_cards_count": {
+            "type": "integer",
+            "description": "Number of cards archived in the kanban list, on hold included\n(BC3 #14599).",
             "format": "int32"
           },
           "comment_count": {
@@ -42101,6 +42250,18 @@
             },
             "description": "The first 100 subtasks, embedded read-only (BC5 addition). The shared\n`subtasks/subtask` jbuilder partial emits the same `Subtask` shape a card\nembeds. A to-do with more than 100 reports the total in\n`subtasks_count`; fetch the rest from `subtasks_url`.",
             "x-go-type-skip-optional-pointer": true
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "What the current user can do from this recording's menu in Basecamp\n(BC3 #14599). Emitted only by the endpoints whose view asks for it\n(`permissions: true`), such as this resource's own read. Absent\nelsewhere, so absence means \"not reported\", not \"no\".\nThese answer for the user only, not for the recording's `status`."
+          },
+          "can_archive_or_trash": {
+            "type": "boolean",
+            "description": "See `can_move`."
+          },
+          "can_share_publicly": {
+            "type": "boolean",
+            "description": "See `can_move`."
           }
         },
         "required": [
@@ -42296,6 +42457,28 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "What the current user can do from this recording's menu in Basecamp\n(BC3 #14599). Emitted only by the endpoints whose view asks for it\n(`permissions: true`), such as this resource's own read. Absent\nelsewhere, so absence means \"not reported\", not \"no\".\nThese answer for the user only, not for the recording's `status`.\nA to-do list group also carries these three."
+          },
+          "can_archive_or_trash": {
+            "type": "boolean",
+            "description": "See `can_move`."
+          },
+          "can_share_publicly": {
+            "type": "boolean",
+            "description": "See `can_move`."
+          },
+          "archived_todos_count": {
+            "type": "integer",
+            "description": "To-dos archived in this list, groups' to-dos included (BC3 #14599).\nTop-level to-do lists only: a group has neither archive count.",
+            "format": "int32"
+          },
+          "archived_groups_count": {
+            "type": "integer",
+            "description": "Groups archived in this list. Top-level to-do lists only.",
+            "format": "int32"
           }
         },
         "required": [
@@ -42411,6 +42594,24 @@
           "app_todos_url": {
             "type": "string",
             "description": "In-app URL for viewing the todoset's todos (BC5 addition)."
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "What the current user can do from this recording's menu in Basecamp\n(BC3 #14599). Emitted only by the endpoints whose view asks for it\n(`permissions: true`), such as this resource's own read. Absent\nelsewhere, so absence means \"not reported\", not \"no\".\nThese answer for the user only, not for the recording's `status`."
+          },
+          "can_share_publicly": {
+            "type": "boolean",
+            "description": "See `can_move`."
+          },
+          "archived_todos_count": {
+            "type": "integer",
+            "description": "Loose to-dos archived directly in the to-do set (BC3 #14599).",
+            "format": "int32"
+          },
+          "archived_todolists_count": {
+            "type": "integer",
+            "description": "To-do lists archived in the to-do set.",
+            "format": "int32"
           }
         },
         "required": [
@@ -42858,6 +43059,9 @@
         "required": [
           "content"
         ]
+      },
+      "UpdateCampfireLineResponseContent": {
+        "$ref": "#/components/schemas/CampfireLine"
       },
       "UpdateCardColumnRequestContent": {
         "type": "object",

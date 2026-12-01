@@ -17,7 +17,11 @@ public struct Todoset: Codable, Sendable {
     public let visibleToClients: Bool
     public var appTodolistsUrl: String?
     public var appTodosUrl: String?
+    public var archivedTodolistsCount: Int32?
+    public var archivedTodosCount: Int32?
     public var bookmarkUrl: String?
+    public var canMove: Bool?
+    public var canSharePublicly: Bool?
     public var completed: Bool?
     public var completedLooseTodosCount: Int32?
     public var completedRatio: String?
@@ -43,7 +47,11 @@ public struct Todoset: Codable, Sendable {
         visibleToClients: Bool,
         appTodolistsUrl: String? = nil,
         appTodosUrl: String? = nil,
+        archivedTodolistsCount: Int32? = nil,
+        archivedTodosCount: Int32? = nil,
         bookmarkUrl: String? = nil,
+        canMove: Bool? = nil,
+        canSharePublicly: Bool? = nil,
         completed: Bool? = nil,
         completedLooseTodosCount: Int32? = nil,
         completedRatio: String? = nil,
@@ -68,7 +76,11 @@ public struct Todoset: Codable, Sendable {
         self.visibleToClients = visibleToClients
         self.appTodolistsUrl = appTodolistsUrl
         self.appTodosUrl = appTodosUrl
+        self.archivedTodolistsCount = archivedTodolistsCount
+        self.archivedTodosCount = archivedTodosCount
         self.bookmarkUrl = bookmarkUrl
+        self.canMove = canMove
+        self.canSharePublicly = canSharePublicly
         self.completed = completed
         self.completedLooseTodosCount = completedLooseTodosCount
         self.completedRatio = completedRatio

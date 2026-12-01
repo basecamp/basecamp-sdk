@@ -174,6 +174,17 @@ class SearchServiceTest < Minitest::Test
     assert_equal 0, result.length
   end
 
+  # BC3 #14236: since=custom with from and to.
+  def test_search_encodes_custom_date_range
+    stub_request(:get, "https://3.basecampapi.com/12345/search.json")
+      .with(query: { "q" => "hello", "since" => "custom", "from" => "2026-11-01", "to" => "2026-11-15" })
+      .to_return(status: 200, body: [].to_json)
+
+    result = @account.search.search(q: "hello", since: "custom", from: "2026-11-01", to: "2026-11-15").to_a
+
+    assert_equal 0, result.length
+  end
+
   # The four branches api_search_result_template_path special-cases, against the
   # shared, coverage-guarded body rather than an invented one. Reading
   # spec/fixtures/search/results.json from disk is deliberate: it is the copy

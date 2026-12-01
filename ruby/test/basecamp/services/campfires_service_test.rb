@@ -142,8 +142,8 @@ class CampfiresServiceTest < Minitest::Test
   end
 
   def test_update_line
-    # Generated service: /lines/{id} without .json
-    stub_put("/12345/chats/200/lines/300", response_body: "", status: 204)
+    # Generated service: /lines/{id} without .json. BC3 #14536 answers 200 with the line.
+    stub_put("/12345/chats/200/lines/300", response_body: sample_line(id: 300, content: "<div>Edited message</div>"))
 
     result = @account.campfires.update_line(
       campfire_id: 200,
@@ -151,7 +151,24 @@ class CampfiresServiceTest < Minitest::Test
       content: "Edited message"
     )
 
-    assert_nil result
+    assert_equal 300, result["id"]
+    assert_equal "<div>Edited message</div>", result["content"]
+  end
+
+  def test_create_reply_line
+    reply = sample_line(id: 999, content: "Morning!").merge(
+      "original_id" => 300, "original" => { "id" => 300, "excerpt" => "Hello" }
+    )
+    stub_request(:post, "https://3.basecampapi.com/12345/chats/200/lines.json")
+      .with(body: { "content" => "Morning!", "original_id" => 300, "excerpt" => "Hello", "uuid" => "abc-123" })
+      .to_return(status: 201, body: reply.to_json, headers: { "Content-Type" => "application/json" })
+
+    line = @account.campfires.create_line(
+      campfire_id: 200, content: "Morning!", original_id: 300, excerpt: "Hello", uuid: "abc-123"
+    )
+
+    assert_equal 300, line["original_id"]
+    assert_equal "Hello", line["original"]["excerpt"]
   end
 
   def test_update_line_validation_error

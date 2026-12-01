@@ -35,6 +35,8 @@ class SearchService(client: AccountClient) : BaseService(client) {
             "file_type" to options?.fileType,
             "exclude_chat" to options?.excludeChat,
             "since" to options?.since,
+            "from" to options?.from,
+            "to" to options?.to,
             "sort" to options?.sort,
             "type" to options?.type,
             "bucket_id" to options?.bucketId,

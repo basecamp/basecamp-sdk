@@ -75,6 +75,50 @@ class CampfiresServiceTest {
     }
 
     @Test
+    fun createReplyLine() = runTest {
+        var capturedBody: String? = null
+
+        val client = mockClient { request ->
+            capturedBody = request.body.toByteArray().decodeToString()
+            // The quoted line (chats/lines/_original) has no parent, bucket or
+            // updated_at, and a minimal creator.
+            val reply = lineJson(301, "Morning!").trimEnd('}') + """,
+                "original_id": 300,
+                "original": {
+                    "id": 300, "status": "active", "title": "Hello everyone!",
+                    "created_at": "2025-01-01T00:00:00Z", "type": "Chat::Lines::Text",
+                    "url": "https://3.basecampapi.com/12345/buckets/1/chats/42/lines/300.json",
+                    "app_url": "https://3.basecamp.com/12345/buckets/1/chats/42/lines/300",
+                    "creator": {"id": 1, "name": "Test User", "avatar_url": "https://example.com/a.png"},
+                    "excerpt": "Hello", "content": "Hello everyone!"
+                }
+            }"""
+            respond(
+                content = reply,
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val account = client.forAccount("12345")
+        val line = account.campfires.createLine(
+            campfireId = 42,
+            body = CreateCampfireLineBody(content = "Morning!", originalId = 300L, excerpt = "Hello", uuid = "abc-123"),
+        )
+
+        val bodyJson = json.parseToJsonElement(capturedBody!!).jsonObject
+        assertEquals("300", bodyJson["original_id"]!!.jsonPrimitive.content)
+        assertEquals("Hello", bodyJson["excerpt"]!!.jsonPrimitive.content)
+        assertEquals("abc-123", bodyJson["uuid"]!!.jsonPrimitive.content)
+
+        assertEquals(300L, line.originalId)
+        assertEquals("Hello", line.original?.excerpt)
+        assertEquals("Test User", line.original!!.creator.name)
+
+        client.close()
+    }
+
+    @Test
     fun getLine() = runTest {
         val client = mockClient { request ->
             assertTrue(request.url.encodedPath.contains("/chats/42/lines/300"))
@@ -105,20 +149,24 @@ class CampfiresServiceTest {
             capturedBody = request.body.toByteArray().decodeToString()
             assertTrue(request.url.encodedPath.contains("/chats/42/lines/300"))
 
+            // BC3 #14536: a JSON line update answers 200 with the line.
             respond(
-                content = "",
-                status = HttpStatusCode.NoContent,
+                content = lineJson(300, "<div>Edited!</div>"),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
             )
         }
 
         val account = client.forAccount("12345")
-        account.campfires.updateLine(
+        val line = account.campfires.updateLine(
             campfireId = 42,
             lineId = 300,
             body = UpdateCampfireLineBody(content = "Edited!"),
         )
 
         assertEquals(HttpMethod.Put, capturedMethod)
+        assertEquals(300L, line.id)
+        assertEquals("<div>Edited!</div>", line.content)
 
         val bodyJson = json.parseToJsonElement(capturedBody!!).jsonObject
         assertEquals("Edited!", bodyJson["content"]!!.jsonPrimitive.content)

@@ -14,7 +14,10 @@ public struct CardTable: Codable, Sendable {
     public let updatedAt: String
     public let url: String
     public let visibleToClients: Bool
+    public var archivedColumnsCount: Int32?
     public var bookmarkUrl: String?
+    public var canMove: Bool?
+    public var canSharePublicly: Bool?
     public var lists: [CardColumn]?
     public var parent: RecordingParent?
     public var position: Int32?
@@ -36,7 +39,10 @@ public struct CardTable: Codable, Sendable {
         updatedAt: String,
         url: String,
         visibleToClients: Bool,
+        archivedColumnsCount: Int32? = nil,
         bookmarkUrl: String? = nil,
+        canMove: Bool? = nil,
+        canSharePublicly: Bool? = nil,
         lists: [CardColumn]? = nil,
         parent: RecordingParent? = nil,
         position: Int32? = nil,
@@ -57,7 +63,10 @@ public struct CardTable: Codable, Sendable {
         self.updatedAt = updatedAt
         self.url = url
         self.visibleToClients = visibleToClients
+        self.archivedColumnsCount = archivedColumnsCount
         self.bookmarkUrl = bookmarkUrl
+        self.canMove = canMove
+        self.canSharePublicly = canSharePublicly
         self.lists = lists
         self.parent = parent
         self.position = position
@@ -80,7 +89,10 @@ public struct CardTable: Codable, Sendable {
         case updatedAt
         case url
         case visibleToClients
+        case archivedColumnsCount
         case bookmarkUrl
+        case canMove
+        case canSharePublicly
         case lists
         case parent
         case position
@@ -104,7 +116,10 @@ public struct CardTable: Codable, Sendable {
         self.updatedAt = try container.decode(String.self, forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
         self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
+        self.archivedColumnsCount = try container.decodeIfPresent(Int32.self, forKey: .archivedColumnsCount)
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: .bookmarkUrl)
+        self.canMove = try container.decodeIfPresent(Bool.self, forKey: .canMove)
+        self.canSharePublicly = try container.decodeIfPresent(Bool.self, forKey: .canSharePublicly)
         self.lists = try container.decodeIfPresent([CardColumn].self, forKey: .lists)
         self.parent = try container.decodeIfPresent(RecordingParent.self, forKey: .parent)
         self.position = try container.decodeIfPresent(Int32.self, forKey: .position)
@@ -128,7 +143,10 @@ public struct CardTable: Codable, Sendable {
         try container.encode(self.updatedAt, forKey: .updatedAt)
         try container.encode(self.url, forKey: .url)
         try container.encode(self.visibleToClients, forKey: .visibleToClients)
+        try container.encodeIfPresent(self.archivedColumnsCount, forKey: .archivedColumnsCount)
         try container.encodeIfPresent(self.bookmarkUrl, forKey: .bookmarkUrl)
+        try container.encodeIfPresent(self.canMove, forKey: .canMove)
+        try container.encodeIfPresent(self.canSharePublicly, forKey: .canSharePublicly)
         try container.encodeIfPresent(self.lists, forKey: .lists)
         try container.encodeIfPresent(self.parent, forKey: .parent)
         try container.encodeIfPresent(self.position, forKey: .position)

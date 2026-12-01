@@ -905,6 +905,32 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertTrue(transport.lastRequest!.request.url!.absoluteString.hasSuffix("/chats/42/lines.json"))
     }
 
+    func testCampfiresServiceCreateReplyLine() async throws {
+        // The shared reply fixture: the quoted line has no parent, bucket or
+        // updated_at, and a minimal creator.
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let data = try Data(contentsOf: repoRoot.appendingPathComponent("spec/fixtures/campfires/reply_line_get.json"))
+        let transport = MockTransport(statusCode: 201, data: data)
+        let account = makeTestAccountClient(transport: transport)
+
+        let req = CreateCampfireLineRequest(content: "<div>Morning!</div>", excerpt: "Hello", originalId: 1069479350, uuid: "abc-123")
+        let line = try await account.campfires.createLine(campfireId: 42, req: req)
+
+        let sentJSON = try JSONSerialization.jsonObject(with: transport.lastRequest!.request.httpBody!) as! [String: Any]
+        XCTAssertEqual(sentJSON["original_id"] as? Int, 1069479350)
+        XCTAssertEqual(sentJSON["excerpt"] as? String, "Hello")
+        XCTAssertEqual(sentJSON["uuid"] as? String, "abc-123")
+
+        XCTAssertEqual(line.originalId, 1069479350)
+        let original = try XCTUnwrap(line.original)
+        XCTAssertEqual(original.excerpt, "Hello")
+        XCTAssertEqual(original.creator.name, "Victor Cooper")
+    }
+
     func testCampfiresServiceGetLine() async throws {
         let data = try JSONSerialization.data(withJSONObject: campfireLineJSON(id: 300, content: "Hello everyone!"))
         let transport = MockTransport(statusCode: 200, data: data)
@@ -942,11 +968,15 @@ final class GeneratedServiceTests: XCTestCase {
     }
 
     func testCampfiresServiceUpdateLineSendsPUT() async throws {
-        let transport = MockTransport(statusCode: 204, data: Data())
+        // BC3 #14536: a JSON line update answers 200 with the line.
+        let data = try JSONSerialization.data(withJSONObject: campfireLineJSON(id: 300, content: "<div>Edited!</div>"))
+        let transport = MockTransport(statusCode: 200, data: data)
         let account = makeTestAccountClient(transport: transport)
 
         let req = UpdateCampfireLineRequest(content: "Edited!")
-        try await account.campfires.updateLine(campfireId: 42, lineId: 300, req: req)
+        let line = try await account.campfires.updateLine(campfireId: 42, lineId: 300, req: req)
+        XCTAssertEqual(line.id, 300)
+        XCTAssertEqual(line.content, "<div>Edited!</div>")
 
         let sent = transport.lastRequest!.request
         XCTAssertEqual(sent.httpMethod, "PUT")

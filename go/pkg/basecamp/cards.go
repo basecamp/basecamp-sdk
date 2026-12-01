@@ -45,6 +45,13 @@ type CardTable struct {
 	// Not needed to move a card within its project; CardsService.Move reaches
 	// any column there directly.
 	Wormholes []Wormhole `json:"wormholes,omitzero"`
+	// CanMove and CanSharePublicly say what the current user can do from the
+	// card table's menu in Basecamp. Reported only by GetCardTable; nil means
+	// "not reported", not "no".
+	CanMove          *bool `json:"can_move,omitempty"`
+	CanSharePublicly *bool `json:"can_share_publicly,omitempty"`
+	// ArchivedColumnsCount counts the columns archived in the card table.
+	ArchivedColumnsCount *int32 `json:"archived_columns_count,omitempty"`
 }
 
 // CardColumn represents a column in a card table.
@@ -72,6 +79,14 @@ type CardColumn struct {
 	Bucket           *Bucket           `json:"bucket,omitempty"`
 	Creator          *Person           `json:"creator,omitempty"`
 	Subscribers      []Person          `json:"subscribers,omitzero"`
+	// ArchivedCardsCount counts the cards archived in the column, on hold
+	// included.
+	ArchivedCardsCount *int32 `json:"archived_cards_count,omitempty"`
+	// CanMove and CanArchiveOrTrash say what the current user can do from the
+	// column's menu in Basecamp. Only a Kanban::Column read through the card
+	// table or column endpoints carries them; nil means "not reported".
+	CanMove           *bool `json:"can_move,omitempty"`
+	CanArchiveOrTrash *bool `json:"can_archive_or_trash,omitempty"`
 }
 
 // CardColumnOnHold represents the on-hold section of a card column.
@@ -1488,6 +1503,10 @@ func cardTableFromGenerated(gc generated.CardTable) CardTable {
 
 	ct.Wormholes = mapSlice(gc.Wormholes, wormholeFromGenerated)
 
+	ct.CanMove = gc.CanMove
+	ct.CanSharePublicly = gc.CanSharePublicly
+	ct.ArchivedColumnsCount = gc.ArchivedColumnsCount
+
 	return ct
 }
 
@@ -1554,6 +1573,10 @@ func cardColumnFromGenerated(gc generated.CardColumn) CardColumn {
 	}
 
 	cc.Subscribers = mapSlice(gc.Subscribers, personFromGenerated)
+
+	cc.ArchivedCardsCount = gc.ArchivedCardsCount
+	cc.CanMove = gc.CanMove
+	cc.CanArchiveOrTrash = gc.CanArchiveOrTrash
 
 	return cc
 }

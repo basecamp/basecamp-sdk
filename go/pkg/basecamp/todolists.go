@@ -82,6 +82,18 @@ type Todolist struct {
 	// CommentsAppURL is the in-app (non-API) URL for this recording's comments,
 	// alongside the API-host CommentsURL.
 	CommentsAppURL string `json:"comments_app_url"`
+	// CanMove, CanArchiveOrTrash and CanSharePublicly say what the current
+	// user can do from this recording's menu in Basecamp. Basecamp reports
+	// them only from the endpoints that ask for them (this resource's own
+	// reads), so nil means "not reported", not "no".
+	// A to-do list group carries all three.
+	CanMove           *bool `json:"can_move,omitempty"`
+	CanArchiveOrTrash *bool `json:"can_archive_or_trash,omitempty"`
+	CanSharePublicly  *bool `json:"can_share_publicly,omitempty"`
+	// ArchivedTodosCount and ArchivedGroupsCount count the to-dos and groups
+	// archived in a top-level to-do list. A group has neither (nil).
+	ArchivedTodosCount  *int32 `json:"archived_todos_count,omitempty"`
+	ArchivedGroupsCount *int32 `json:"archived_groups_count,omitempty"`
 }
 
 // TodolistListOptions specifies options for listing todolists.
@@ -743,6 +755,12 @@ func todolistFromGenerated(gtl generated.Todolist) Todolist {
 	}
 
 	tl.DescriptionAttachments = richTextAttachmentsFromGenerated(gtl.DescriptionAttachments)
+
+	tl.CanMove = gtl.CanMove
+	tl.CanArchiveOrTrash = gtl.CanArchiveOrTrash
+	tl.CanSharePublicly = gtl.CanSharePublicly
+	tl.ArchivedTodosCount = gtl.ArchivedTodosCount
+	tl.ArchivedGroupsCount = gtl.ArchivedGroupsCount
 
 	return tl
 }

@@ -271,7 +271,8 @@ impl<'a> CampfiresService<'a> {
     /// Update an existing campfire line; the content is always treated as rich text (HTML).
     /// The server coerces every edited line to rich text and ignores any content
     /// type hint. Only the line's creator may edit it, and only text and
-    /// rich-text lines are editable.
+    /// rich-text lines are editable. Answers `200 OK` with the updated line
+    /// (BC3 #14536).
     ///
     /// `PUT /chats/{campfireId}/lines/{lineId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_line(
@@ -279,11 +280,11 @@ impl<'a> CampfiresService<'a> {
         campfire_id: i64,
         line_id: i64,
         body: &UpdateCampfireLineRequestContent,
-    ) -> Result<(), Error> {
+    ) -> Result<UpdateCampfireLineResponseContent, Error> {
         let mut operation = self
             .client
             .operation(&routes::UPDATE_CAMPFIRE_LINE, &[&campfire_id, &line_id]);
         operation.json(body)?;
-        self.client.send_unit(operation).await
+        self.client.send(operation).await
     }
 }

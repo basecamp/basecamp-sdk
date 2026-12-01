@@ -2165,6 +2165,17 @@ structure Todo {
   /// embeds. A to-do with more than 100 reports the total in
   /// `subtasks_count`; fetch the rest from `subtasks_url`.
   steps: SubtaskList
+
+  /// What the current user can do from this recording's menu in Basecamp
+  /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+  /// (`permissions: true`), such as this resource's own read. Absent
+  /// elsewhere, so absence means "not reported", not "no".
+  /// These answer for the user only, not for the recording's `status`.
+  can_move: Boolean
+  /// See `can_move`.
+  can_archive_or_trash: Boolean
+  /// See `can_move`.
+  can_share_publicly: Boolean
 }
 
 /// Who completed a to-do, card or subtask, and when.
@@ -2351,6 +2362,20 @@ structure Todoset {
 
   /// In-app URL for viewing the todoset's todos (BC5 addition).
   app_todos_url: String
+
+  /// What the current user can do from this recording's menu in Basecamp
+  /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+  /// (`permissions: true`), such as this resource's own read. Absent
+  /// elsewhere, so absence means "not reported", not "no".
+  /// These answer for the user only, not for the recording's `status`.
+  can_move: Boolean
+  /// See `can_move`.
+  can_share_publicly: Boolean
+
+  /// Loose to-dos archived directly in the to-do set (BC3 #14599).
+  archived_todos_count: Integer
+  /// To-do lists archived in the to-do set.
+  archived_todolists_count: Integer
 }
 
 // ===== Todolist Shapes =====
@@ -2499,6 +2524,24 @@ structure Todolist {
   comments_app_url: String
   boosts_count: Integer
   boosts_url: String
+
+  /// What the current user can do from this recording's menu in Basecamp
+  /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+  /// (`permissions: true`), such as this resource's own read. Absent
+  /// elsewhere, so absence means "not reported", not "no".
+  /// These answer for the user only, not for the recording's `status`.
+  /// A to-do list group also carries these three.
+  can_move: Boolean
+  /// See `can_move`.
+  can_archive_or_trash: Boolean
+  /// See `can_move`.
+  can_share_publicly: Boolean
+
+  /// To-dos archived in this list, groups' to-dos included (BC3 #14599).
+  /// Top-level to-do lists only: a group has neither archive count.
+  archived_todos_count: Integer
+  /// Groups archived in this list. Top-level to-do lists only.
+  archived_groups_count: Integer
 }
 
 // ===== Todolist Group Shapes =====
@@ -5125,6 +5168,22 @@ structure CreateCampfireLineInput {
   content: String
 
   content_type: String
+
+  /// The ID of the line this one replies to. It must be a line in the same
+  /// Campfire (or Ping) that is not trashed or deleted, or the create answers
+  /// 422 (BC3 #14461).
+  original_id: CampfireLineId
+
+  /// The part of the original line being replied to, kept with the reply.
+  /// Only used with `original_id`.
+  excerpt: String
+
+  /// A unique string the caller generates for this line, up to 255
+  /// characters. Repeating a create with the same `uuid` and `content_type`
+  /// answers 201 with the line the first attempt created, instead of creating
+  /// another; lines are matched per person within a Campfire for one day.
+  /// Without a `uuid`, every request creates a line.
+  uuid: String
 }
 
 structure CreateCampfireLineOutput {
@@ -5135,11 +5194,12 @@ structure CreateCampfireLineOutput {
 /// Update an existing campfire line; the content is always treated as rich text (HTML).
 /// The server coerces every edited line to rich text and ignores any content
 /// type hint. Only the line's creator may edit it, and only text and
-/// rich-text lines are editable.
+/// rich-text lines are editable. Answers `200 OK` with the updated line
+/// (BC3 #14536).
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@http(method: "PUT", uri: "/{accountId}/chats/{campfireId}/lines/{lineId}", code: 204)
+@http(method: "PUT", uri: "/{accountId}/chats/{campfireId}/lines/{lineId}", code: 200)
 operation UpdateCampfireLine {
   input: UpdateCampfireLineInput
   output: UpdateCampfireLineOutput
@@ -5164,7 +5224,10 @@ structure UpdateCampfireLineInput {
   content: String
 }
 
-structure UpdateCampfireLineOutput {}
+structure UpdateCampfireLineOutput {
+
+  line: CampfireLine
+}
 
 /// Delete a campfire line; allowed for the line's creator or an admin.
 /// The API responds 403 Forbidden otherwise.
@@ -5675,6 +5738,48 @@ structure CampfireLine {
   creator: Person
   boosts_count: Integer
   boosts_url: String
+
+  /// The ID of the line this one replies to (BC3 #14407). Absent when the line
+  /// is not a reply; kept after the quoted line is deleted.
+  original_id: CampfireLineId
+
+  /// The line this one replies to. Absent when the line is not a reply, and
+  /// once the quoted line has been deleted while `original_id` stays.
+  original: CampfireLineOriginal
+}
+
+/// The line a reply quotes, as carried in a reply's `original`
+/// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+/// no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+structure CampfireLineOriginal {
+  @required
+  id: CampfireLineId
+  @required
+  status: String
+  /// The quoted line as plain text, cut to its first 100 characters.
+  @required
+  title: String
+  @required
+  created_at: ISO8601Timestamp
+  @required
+  type: String
+  @required
+  url: String
+  @required
+  app_url: String
+  @required
+  creator: Person
+
+  /// The part of the quoted line the reply picked out, as plain text. Present
+  /// only when the reply was created with an `excerpt`.
+  excerpt: String
+
+  content: String
+  attachments: CampfireLineAttachmentList
+
+  /// Search results only: the quoted line as plain text, up to 300
+  /// characters, with no highlighting.
+  plain_text_content: String
 }
 
 list CampfireLineAttachmentList {
@@ -6609,6 +6714,18 @@ structure CardTable {
   /// Not needed to move a card within its project; MoveCard reaches any column
   /// there directly.
   wormholes: WormholeList
+
+  /// What the current user can do from this recording's menu in Basecamp
+  /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+  /// (`permissions: true`), such as this resource's own read. Absent
+  /// elsewhere, so absence means "not reported", not "no".
+  /// These answer for the user only, not for the recording's `status`.
+  can_move: Boolean
+  /// See `can_move`.
+  can_share_publicly: Boolean
+
+  /// Columns archived in the card table (BC3 #14599).
+  archived_columns_count: Integer
 }
 
 list CardColumnList {
@@ -6710,6 +6827,20 @@ structure CardColumn {
   creator: Person
   subscribers: PersonList
   on_hold: CardColumnOnHold
+
+  /// Cards archived in the column, on hold included (BC3 #14599).
+  archived_cards_count: Integer
+
+  /// What the current user can do from this recording's menu in Basecamp
+  /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+  /// (`permissions: true`), such as this resource's own read. Absent
+  /// elsewhere, so absence means "not reported", not "no".
+  /// These answer for the user only, not for the recording's `status`.
+  /// Only a column of type `Kanban::Column` carries these two; the triage,
+  /// Not now and Done lists have neither.
+  can_move: Boolean
+  /// See `can_move`.
+  can_archive_or_trash: Boolean
 }
 
 structure CardColumnOnHold {
@@ -9853,8 +9984,22 @@ structure SearchInput {
   @httpQuery("exclude_chat")
   excludeChat: Boolean
 
+  /// Time-range filter. The four presets match when a recording was last
+  /// updated; `custom` matches when it was created, between `from` and `to`.
   @httpQuery("since")
   since: SearchSinceField
+
+  /// With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
+  /// included in full). If `from` or `to` is missing or unreadable, the
+  /// search covers all time (BC3 #14236).
+  @httpQuery("from")
+  from: ISO8601Date
+
+  /// With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,
+  /// included in full). Reversed dates are swapped, and dates after today
+  /// are treated as today.
+  @httpQuery("to")
+  to: ISO8601Date
 
   @httpQuery("sort")
   sort: SearchSortField
@@ -11498,7 +11643,7 @@ structure UpcomingAssignableCompletion {
 @documentation("best_match|recency")
 string SearchSortField
 
-@documentation("last_7_days|last_30_days|last_90_days|last_12_months|forever")
+@documentation("last_7_days|last_30_days|last_90_days|last_12_months|custom|forever")
 string SearchSinceField
 
 list SearchTypeNameList {
@@ -11630,6 +11775,12 @@ structure SearchResult {
   image_url: String
   /// Sound URL of a play-kind chat line; always emitted for that kind.
   sound_url: String
+  /// The ID of the line a chat-line reply quotes (BC3 #14407).
+  original_id: CampfireLineId
+  /// The line a chat-line reply quotes, with `plain_text_content` added by
+  /// `searches/_chat_line.json.jbuilder`. Absent once the quoted line is
+  /// deleted.
+  original: CampfireLineOriginal
 
   // ----- kanban-list branch (kanban/lists/_list.json.jbuilder) -----
 
@@ -11641,6 +11792,9 @@ structure SearchResult {
   color: String
   /// Number of cards in the kanban list.
   cards_count: Integer
+  /// Number of cards archived in the kanban list, on hold included
+  /// (BC3 #14599).
+  archived_cards_count: Integer
   /// Comment count of a kanban list or gauge needle (branch-partial key,
   /// singular `comment_count` — distinct from the envelope's
   /// `comments_count`, which a needle also carries).

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -764,5 +765,70 @@ func TestSearchService_Search_DoesNotSetContentTypeOnGet(t *testing.T) {
 	_, err := svc.Search(context.Background(), "leto", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// A custom range sends since=custom with from and to (BC3 #14236); without
+// From/To neither key reaches the wire.
+func TestSearchService_Search_CustomDateRange(t *testing.T) {
+	fixture := loadSearchFixture(t, "results.json")
+	var query url.Values
+	svc := testSearchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(fixture)
+	})
+
+	if _, err := svc.Search(context.Background(), "leto", &SearchOptions{Since: "custom", From: "2026-11-01", To: "2026-11-15", Page: 1}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if query.Get("since") != "custom" || query.Get("from") != "2026-11-01" || query.Get("to") != "2026-11-15" {
+		t.Errorf("expected since=custom&from=2026-11-01&to=2026-11-15, got %q", query.Encode())
+	}
+
+	if _, err := svc.Search(context.Background(), "leto", &SearchOptions{Since: "last_7_days", Page: 1}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if query.Has("from") || query.Has("to") {
+		t.Errorf("expected no from/to without a custom range, got %q", query.Encode())
+	}
+}
+
+// A kanban-list result carries archived_cards_count (BC3 #14599).
+func TestSearchService_Search_KanbanListArchivedCardsCount(t *testing.T) {
+	fixture := loadSearchFixture(t, "results.json")
+	svc := testSearchServer(t, serveJSON(fixture))
+	result, err := svc.Search(context.Background(), "leto", &SearchOptions{Page: 1})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	found := false
+	for _, r := range result.Results {
+		if r.Type == "Kanban::Column" {
+			found = true
+			if r.ArchivedCardsCount != 2 {
+				t.Errorf("expected ArchivedCardsCount 2, got %d", r.ArchivedCardsCount)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("fixture has no Kanban::Column result")
+	}
+}
+
+// A chat-line reply in search carries original with plain_text_content.
+func TestSearchService_Search_ChatReplyOriginal(t *testing.T) {
+	body := []byte(`[{"id":2,"status":"active","visible_to_clients":false,"created_at":"2026-03-12T16:43:00.000Z","updated_at":"2026-03-12T16:43:00.000Z","title":"Morning!","inherits_status":true,"type":"Chat::Lines::RichText","url":"https://3.basecampapi.com/1/chats/9/lines/2.json","app_url":"https://3.basecamp.com/1/chats/9#__recording_2","content":"<div>Morning!</div>","original_id":1,"original":{"id":1,"status":"active","title":"Hello everyone!","created_at":"2026-03-12T06:49:00.000Z","type":"Chat::Lines::Text","url":"https://3.basecampapi.com/1/chats/9/lines/1.json","app_url":"https://3.basecamp.com/1/chats/9#__recording_1","creator":{"id":7,"name":"Victor Cooper","avatar_url":"https://example.com/a.png"},"content":"Hello everyone!","plain_text_content":"Hello everyone!"}}]`)
+	svc := testSearchServer(t, serveJSON(body))
+	result, err := svc.Search(context.Background(), "morning", &SearchOptions{Page: 1})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(result.Results))
+	}
+	r := result.Results[0]
+	if r.OriginalID != 1 || r.Original == nil || r.Original.PlainTextContent != "Hello everyone!" {
+		t.Errorf("expected original with plain_text_content, got %d %+v", r.OriginalID, r.Original)
 	}
 }

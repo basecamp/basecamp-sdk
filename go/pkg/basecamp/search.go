@@ -110,17 +110,26 @@ type SearchResult struct {
 	ImageURL string `json:"image_url,omitempty"`
 	// SoundURL is always set on a play-kind chat line.
 	SoundURL string `json:"sound_url,omitempty"`
+	// OriginalID is the ID of the line a chat-line reply quotes; 0 when the
+	// line is not a reply.
+	OriginalID int64 `json:"original_id,omitempty"`
+	// Original is the line a chat-line reply quotes, with PlainTextContent
+	// set. Nil when the line is not a reply or the quoted line was deleted.
+	Original *CampfireLineOriginal `json:"original,omitempty"`
 
 	// Subscribers lists everyone subscribed to a kanban list, as full Person
 	// projections.
 	Subscribers []Person `json:"subscribers,omitzero"`
 	// Color of a kanban list or gauge needle; both branches emit the key
 	// unconditionally with a null value when unset, which collapses to "".
-	Color        string            `json:"color,omitempty"`
-	CardsCount   int               `json:"cards_count,omitempty"`
-	CommentCount int               `json:"comment_count,omitempty"`
-	CardsURL     string            `json:"cards_url,omitempty"`
-	OnHold       *CardColumnOnHold `json:"on_hold,omitempty"`
+	Color      string `json:"color,omitempty"`
+	CardsCount int    `json:"cards_count,omitempty"`
+	// ArchivedCardsCount counts the cards archived in a kanban list, on hold
+	// included.
+	ArchivedCardsCount int               `json:"archived_cards_count,omitempty"`
+	CommentCount       int               `json:"comment_count,omitempty"`
+	CardsURL           string            `json:"cards_url,omitempty"`
+	OnHold             *CardColumnOnHold `json:"on_hold,omitempty"`
 
 	// Filename through AppDownloadURL are the file-attachment branch's keys —
 	// the one branch that omits the ID/Title/Type/URL/AppURL envelope keys.
@@ -257,8 +266,19 @@ type SearchOptions struct {
 	ExcludeChat bool
 
 	// Since bounds results to a time range: "last_7_days", "last_30_days",
-	// "last_90_days", "last_12_months", or "forever" (the default).
+	// "last_90_days", "last_12_months", "custom", or "forever" (the default).
+	// The presets match when a recording was last updated; "custom" matches
+	// when it was created, between From and To.
 	Since string
+
+	// From is the first day of a custom range (Since "custom"), as
+	// "YYYY-MM-DD", included in full, in UTC. If From or To is missing or
+	// unreadable, Basecamp searches all time.
+	From string
+
+	// To is the last day of a custom range (Since "custom"), as "YYYY-MM-DD",
+	// included in full, in UTC.
+	To string
 
 	// Type is the deprecated single-recording-type filter. Prefer TypeNames.
 	//
@@ -357,6 +377,8 @@ func (s *SearchService) Search(ctx context.Context, query string, opts *SearchOp
 		if opts.Since != "" {
 			params.Since = &opts.Since
 		}
+		params.From = omitzero(opts.From)
+		params.To = omitzero(opts.To)
 		// Deprecated singular filters (prefer the plural array forms above).
 		if opts.Type != "" {
 			params.Type = &opts.Type
@@ -505,6 +527,9 @@ func searchResultFromGenerated(gsr generated.SearchResult) SearchResult {
 		SoundURL:             deref(gsr.SoundUrl),
 		Color:                deref(gsr.Color),
 		CardsCount:           int(deref(gsr.CardsCount)),
+		ArchivedCardsCount:   int(deref(gsr.ArchivedCardsCount)),
+		OriginalID:           deref(gsr.OriginalId),
+		Original:             campfireLineOriginalFromGenerated(gsr.Original),
 		CommentCount:         int(deref(gsr.CommentCount)),
 		CardsURL:             deref(gsr.CardsUrl),
 		Filename:             deref(gsr.Filename),

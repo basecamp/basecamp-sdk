@@ -967,7 +967,8 @@ export interface paths {
          * @description Update an existing campfire line; the content is always treated as rich text (HTML).
          *     The server coerces every edited line to rich text and ignores any content
          *     type hint. Only the line's creator may edit it, and only text and
-         *     rich-text lines are editable.
+         *     rich-text lines are editable. Answers `200 OK` with the updated line
+         *     (BC3 #14536).
          */
         put: operations["UpdateCampfireLine"];
         post?: never;
@@ -4672,6 +4673,13 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            /**
+             * Format: int64
+             * @description The ID of the line this one replies to (BC3 #14407). Absent when the line
+             *     is not a reply; kept after the quoted line is deleted.
+             */
+            original_id?: number;
+            original?: components["schemas"]["CampfireLineOriginal"];
         };
         CampfireLineAttachment: {
             title?: string;
@@ -4681,6 +4689,35 @@ export interface components {
             /** Format: int64 */
             byte_size?: number;
             download_url?: string;
+        };
+        /**
+         * @description The line a reply quotes, as carried in a reply's `original`
+         *     (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+         *     no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+         */
+        CampfireLineOriginal: {
+            /** Format: int64 */
+            id: number;
+            status: string;
+            /** @description The quoted line as plain text, cut to its first 100 characters. */
+            title: string;
+            created_at: string;
+            type: string;
+            url: string;
+            app_url: string;
+            creator: components["schemas"]["Person"];
+            /**
+             * @description The part of the quoted line the reply picked out, as plain text. Present
+             *     only when the reply was created with an `excerpt`.
+             */
+            excerpt?: string;
+            content?: string;
+            attachments?: components["schemas"]["CampfireLineAttachment"][];
+            /**
+             * @description Search results only: the quoted line as plain text, up to 300
+             *     characters, with no highlighting.
+             */
+            plain_text_content?: string;
         };
         Card: {
             /** Format: int64 */
@@ -4769,6 +4806,23 @@ export interface components {
             creator: components["schemas"]["Person"];
             subscribers?: components["schemas"]["Person"][];
             on_hold?: components["schemas"]["CardColumnOnHold"];
+            /**
+             * Format: int32
+             * @description Cards archived in the column, on hold included (BC3 #14599).
+             */
+            archived_cards_count?: number;
+            /**
+             * @description What the current user can do from this recording's menu in Basecamp
+             *     (BC3 #14599). Emitted only by the endpoints whose view asks for it
+             *     (`permissions: true`), such as this resource's own read. Absent
+             *     elsewhere, so absence means "not reported", not "no".
+             *     These answer for the user only, not for the recording's `status`.
+             *     Only a column of type `Kanban::Column` carries these two; the triage,
+             *     Not now and Done lists have neither.
+             */
+            can_move?: boolean;
+            /** @description See `can_move`. */
+            can_archive_or_trash?: boolean;
         };
         CardColumnOnHold: {
             /** Format: int64 */
@@ -4820,6 +4874,21 @@ export interface components {
              *     there directly.
              */
             wormholes?: components["schemas"]["Wormhole"][];
+            /**
+             * @description What the current user can do from this recording's menu in Basecamp
+             *     (BC3 #14599). Emitted only by the endpoints whose view asks for it
+             *     (`permissions: true`), such as this resource's own read. Absent
+             *     elsewhere, so absence means "not reported", not "no".
+             *     These answer for the user only, not for the recording's `status`.
+             */
+            can_move?: boolean;
+            /** @description See `can_move`. */
+            can_share_publicly?: boolean;
+            /**
+             * Format: int32
+             * @description Columns archived in the card table (BC3 #14599).
+             */
+            archived_columns_count?: number;
         };
         Chatbot: {
             /** Format: int64 */
@@ -5081,6 +5150,26 @@ export interface components {
         CreateCampfireLineRequestContent: {
             content: string;
             content_type?: string;
+            /**
+             * Format: int64
+             * @description The ID of the line this one replies to. It must be a line in the same
+             *     Campfire (or Ping) that is not trashed or deleted, or the create answers
+             *     422 (BC3 #14461).
+             */
+            original_id?: number;
+            /**
+             * @description The part of the original line being replied to, kept with the reply.
+             *     Only used with `original_id`.
+             */
+            excerpt?: string;
+            /**
+             * @description A unique string the caller generates for this line, up to 255
+             *     characters. Repeating a create with the same `uuid` and `content_type`
+             *     answers 201 with the line the first attempt created, instead of creating
+             *     another; lines are matched per person within a Campfire for one day.
+             *     Without a `uuid`, every request creates a line.
+             */
+            uuid?: string;
         };
         CreateCampfireLineResponseContent: components["schemas"]["CampfireLine"];
         /**
@@ -7925,6 +8014,12 @@ export interface components {
             image_url?: string;
             /** @description Sound URL of a play-kind chat line; always emitted for that kind. */
             sound_url?: string;
+            /**
+             * Format: int64
+             * @description The ID of the line a chat-line reply quotes (BC3 #14407).
+             */
+            original_id?: number;
+            original?: components["schemas"]["CampfireLineOriginal"];
             /** @description Everyone subscribed to the kanban list, as full Person projections. */
             subscribers?: components["schemas"]["Person"][];
             /**
@@ -7938,6 +8033,12 @@ export interface components {
              * @description Number of cards in the kanban list.
              */
             cards_count?: number;
+            /**
+             * Format: int32
+             * @description Number of cards archived in the kanban list, on hold included
+             *     (BC3 #14599).
+             */
+            archived_cards_count?: number;
             /**
              * Format: int32
              * @description Comment count of a kanban list or gauge needle (branch-partial key,
@@ -8436,6 +8537,18 @@ export interface components {
              *     `subtasks_count`; fetch the rest from `subtasks_url`.
              */
             steps?: components["schemas"]["Subtask"][];
+            /**
+             * @description What the current user can do from this recording's menu in Basecamp
+             *     (BC3 #14599). Emitted only by the endpoints whose view asks for it
+             *     (`permissions: true`), such as this resource's own read. Absent
+             *     elsewhere, so absence means "not reported", not "no".
+             *     These answer for the user only, not for the recording's `status`.
+             */
+            can_move?: boolean;
+            /** @description See `can_move`. */
+            can_archive_or_trash?: boolean;
+            /** @description See `can_move`. */
+            can_share_publicly?: boolean;
         };
         TodoBucket: {
             /** Format: int64 */
@@ -8582,6 +8695,30 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            /**
+             * @description What the current user can do from this recording's menu in Basecamp
+             *     (BC3 #14599). Emitted only by the endpoints whose view asks for it
+             *     (`permissions: true`), such as this resource's own read. Absent
+             *     elsewhere, so absence means "not reported", not "no".
+             *     These answer for the user only, not for the recording's `status`.
+             *     A to-do list group also carries these three.
+             */
+            can_move?: boolean;
+            /** @description See `can_move`. */
+            can_archive_or_trash?: boolean;
+            /** @description See `can_move`. */
+            can_share_publicly?: boolean;
+            /**
+             * Format: int32
+             * @description To-dos archived in this list, groups' to-dos included (BC3 #14599).
+             *     Top-level to-do lists only: a group has neither archive count.
+             */
+            archived_todos_count?: number;
+            /**
+             * Format: int32
+             * @description Groups archived in this list. Top-level to-do lists only.
+             */
+            archived_groups_count?: number;
         };
         Todoset: {
             /** Format: int64 */
@@ -8621,6 +8758,26 @@ export interface components {
             todos_url?: string;
             /** @description In-app URL for viewing the todoset's todos (BC5 addition). */
             app_todos_url?: string;
+            /**
+             * @description What the current user can do from this recording's menu in Basecamp
+             *     (BC3 #14599). Emitted only by the endpoints whose view asks for it
+             *     (`permissions: true`), such as this resource's own read. Absent
+             *     elsewhere, so absence means "not reported", not "no".
+             *     These answer for the user only, not for the recording's `status`.
+             */
+            can_move?: boolean;
+            /** @description See `can_move`. */
+            can_share_publicly?: boolean;
+            /**
+             * Format: int32
+             * @description Loose to-dos archived directly in the to-do set (BC3 #14599).
+             */
+            archived_todos_count?: number;
+            /**
+             * Format: int32
+             * @description To-do lists archived in the to-do set.
+             */
+            archived_todolists_count?: number;
         };
         ToggleGaugeRequestContent: {
             gauge: components["schemas"]["GaugeTogglePayload"];
@@ -8883,6 +9040,7 @@ export interface components {
             /** @description The new line content, interpreted as rich text (HTML) */
             content: string;
         };
+        UpdateCampfireLineResponseContent: components["schemas"]["CampfireLine"];
         UpdateCardColumnRequestContent: {
             title?: string;
             description?: string;
@@ -13941,12 +14099,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description UpdateCampfireLine 204 response */
-            204: {
+            /** @description UpdateCampfireLine 200 response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpdateCampfireLineResponseContent"];
+                };
             };
             /** @description UnauthorizedError 401 response */
             401: {
@@ -24753,8 +24913,23 @@ export interface operations {
                 file_type?: string;
                 /** @description Set to true to exclude chat results. */
                 exclude_chat?: boolean;
-                /** @description last_7_days|last_30_days|last_90_days|last_12_months|forever */
+                /**
+                 * @description Time-range filter. The four presets match when a recording was last
+                 *     updated; `custom` matches when it was created, between `from` and `to`.
+                 */
                 since?: string;
+                /**
+                 * @description With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
+                 *     included in full). If `from` or `to` is missing or unreadable, the
+                 *     search covers all time (BC3 #14236).
+                 */
+                from?: string;
+                /**
+                 * @description With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,
+                 *     included in full). Reversed dates are swapped, and dates after today
+                 *     are treated as today.
+                 */
+                to?: string;
                 /** @description best_match|recency */
                 sort?: string;
                 /**

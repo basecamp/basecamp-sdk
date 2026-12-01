@@ -187,19 +187,39 @@ class CampfiresService(BaseService):
             operation="ListCampfireLines",
         )
 
-    def create_line(self, *, campfire_id: int, content: str, content_type: str | None = None) -> dict[str, Any]:
+    def create_line(
+        self,
+        *,
+        campfire_id: int,
+        content: str,
+        content_type: str | None = None,
+        original_id: int | None = None,
+        excerpt: str | None = None,
+        uuid: str | None = None,
+    ) -> dict[str, Any]:
         """Create a new line (message) in a campfire.
 
         Args:
             campfire_id: The campfire id.
             content: The content.
             content_type: The content type.
+            original_id: The ID of the line this one replies to. It must be a line in the same
+                Campfire (or Ping) that is not trashed or deleted, or the create answers 422 (BC3
+                #14461).
+            excerpt: The part of the original line being replied to, kept with the reply. Only used
+                with `original_id`.
+            uuid: A unique string the caller generates for this line, up to 255 characters.
+                Repeating a create with the same `uuid` and `content_type` answers 201 with the line
+                the first attempt created, instead of creating another; lines are matched per person
+                within a Campfire for one day. Without a `uuid`, every request creates a line.
         """
         return self._request(
             OperationInfo(service="campfires", operation="create_line", is_mutation=True, resource_id=campfire_id),
             "POST",
             f"/chats/{campfire_id}/lines.json",
-            json_body=self._compact(content=content, content_type=content_type),
+            json_body=self._compact(
+                content=content, content_type=content_type, original_id=original_id, excerpt=excerpt, uuid=uuid
+            ),
             operation="CreateCampfireLine",
         )
 
@@ -217,18 +237,19 @@ class CampfiresService(BaseService):
             operation="GetCampfireLine",
         )
 
-    def update_line(self, *, campfire_id: int, line_id: int, content: str) -> None:
+    def update_line(self, *, campfire_id: int, line_id: int, content: str) -> dict[str, Any]:
         """Update an existing campfire line; the content is always treated as rich text (HTML).
         The server coerces every edited line to rich text and ignores any content
         type hint. Only the line's creator may edit it, and only text and
-        rich-text lines are editable.
+        rich-text lines are editable. Answers `200 OK` with the updated line
+        (BC3 #14536).
 
         Args:
             campfire_id: The campfire id.
             line_id: The line id.
             content: The new line content, interpreted as rich text (HTML)
         """
-        self._request_void(
+        return self._request(
             OperationInfo(service="campfires", operation="update_line", is_mutation=True, resource_id=line_id),
             "PUT",
             f"/chats/{campfire_id}/lines/{line_id}",
@@ -476,19 +497,39 @@ class AsyncCampfiresService(AsyncBaseService):
             operation="ListCampfireLines",
         )
 
-    async def create_line(self, *, campfire_id: int, content: str, content_type: str | None = None) -> dict[str, Any]:
+    async def create_line(
+        self,
+        *,
+        campfire_id: int,
+        content: str,
+        content_type: str | None = None,
+        original_id: int | None = None,
+        excerpt: str | None = None,
+        uuid: str | None = None,
+    ) -> dict[str, Any]:
         """Create a new line (message) in a campfire.
 
         Args:
             campfire_id: The campfire id.
             content: The content.
             content_type: The content type.
+            original_id: The ID of the line this one replies to. It must be a line in the same
+                Campfire (or Ping) that is not trashed or deleted, or the create answers 422 (BC3
+                #14461).
+            excerpt: The part of the original line being replied to, kept with the reply. Only used
+                with `original_id`.
+            uuid: A unique string the caller generates for this line, up to 255 characters.
+                Repeating a create with the same `uuid` and `content_type` answers 201 with the line
+                the first attempt created, instead of creating another; lines are matched per person
+                within a Campfire for one day. Without a `uuid`, every request creates a line.
         """
         return await self._request(
             OperationInfo(service="campfires", operation="create_line", is_mutation=True, resource_id=campfire_id),
             "POST",
             f"/chats/{campfire_id}/lines.json",
-            json_body=self._compact(content=content, content_type=content_type),
+            json_body=self._compact(
+                content=content, content_type=content_type, original_id=original_id, excerpt=excerpt, uuid=uuid
+            ),
             operation="CreateCampfireLine",
         )
 
@@ -506,18 +547,19 @@ class AsyncCampfiresService(AsyncBaseService):
             operation="GetCampfireLine",
         )
 
-    async def update_line(self, *, campfire_id: int, line_id: int, content: str) -> None:
+    async def update_line(self, *, campfire_id: int, line_id: int, content: str) -> dict[str, Any]:
         """Update an existing campfire line; the content is always treated as rich text (HTML).
         The server coerces every edited line to rich text and ignores any content
         type hint. Only the line's creator may edit it, and only text and
-        rich-text lines are editable.
+        rich-text lines are editable. Answers `200 OK` with the updated line
+        (BC3 #14536).
 
         Args:
             campfire_id: The campfire id.
             line_id: The line id.
             content: The new line content, interpreted as rich text (HTML)
         """
-        await self._request_void(
+        return await self._request(
             OperationInfo(service="campfires", operation="update_line", is_mutation=True, resource_id=line_id),
             "PUT",
             f"/chats/{campfire_id}/lines/{line_id}",

@@ -12,10 +12,12 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
     "recording.creator"
   ],
   "CreateCampfireLine": [
-    "creator"
+    "creator",
+    "original.creator"
   ],
   "CreateCampfireUpload": [
-    "creator"
+    "creator",
+    "original.creator"
   ],
   "CreateCard": [
     "assignees.[]",
@@ -196,7 +198,8 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
     "creator"
   ],
   "GetCampfireLine": [
-    "creator"
+    "creator",
+    "original.creator"
   ],
   "GetCard": [
     "assignees.[]",
@@ -579,10 +582,12 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
     "[]"
   ],
   "ListCampfireLines": [
-    "[].creator"
+    "[].creator",
+    "[].original.creator"
   ],
   "ListCampfireUploads": [
-    "[].creator"
+    "[].creator",
+    "[].original.creator"
   ],
   "ListCampfires": [
     "[].creator"
@@ -729,6 +734,7 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
   ],
   "Search": [
     "[].creator",
+    "[].original.creator",
     "[].subscribers.[]"
   ],
   "SetCardColumnColor": [
@@ -752,6 +758,10 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
   ],
   "UpdateBoost": [
     "booster"
+  ],
+  "UpdateCampfireLine": [
+    "creator",
+    "original.creator"
   ],
   "UpdateCard": [
     "assignees.[]",

@@ -92,10 +92,10 @@ making the absorption journey publicly auditable.
 | [vault-view-preference](vault-view-preference.md) | addressed-in-bc3-pr-13372 | master | low |
 | [embeds](embeds.md) | absorbed-in-sdk | master | medium |
 | [account-limits-archive-trash](account-limits-archive-trash.md) | addressed-in-bc3-pr-14076 | master | medium |
-| [campfire-line-replies](campfire-line-replies.md) | addressed-in-bc3-pr-14407 | master | medium |
-| [campfire-line-update-response](campfire-line-update-response.md) | addressed-in-bc3-pr-14536 | master | low |
-| [recording-menu-permissions](recording-menu-permissions.md) | addressed-in-bc3-pr-14599 | master | low |
-| [search-custom-date-range](search-custom-date-range.md) | addressed-in-bc3-pr-14236 | master | low |
+| [campfire-line-replies](campfire-line-replies.md) | absorbed-in-sdk | master | medium |
+| [campfire-line-update-response](campfire-line-update-response.md) | absorbed-in-sdk | master | low |
+| [recording-menu-permissions](recording-menu-permissions.md) | absorbed-in-sdk | master | low |
+| [search-custom-date-range](search-custom-date-range.md) | absorbed-in-sdk | master | low |
 
 > Statuses reflect how BC3's **BC5 API train** actually shipped (8 PRs merged
 > to `master`, 2026-07-18..21); BC3 #10947 closed unmerged, superseded by the

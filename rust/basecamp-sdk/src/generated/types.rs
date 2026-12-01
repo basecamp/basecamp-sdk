@@ -335,6 +335,13 @@ pub struct CampfireLine {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// The ID of the line this one replies to (BC3 #14407). Absent when the line
+    /// is not a reply; kept after the quoted line is deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_id: Option<i64>,
+    /// `original`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<CampfireLineOriginal>,
 }
 
 /// The `CampfireLineAttachment` shape of the Basecamp API.
@@ -359,6 +366,44 @@ pub struct CampfireLineAttachment {
     /// `download_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_url: Option<AuthRoutableUrl>,
+}
+
+/// The line a reply quotes, as carried in a reply's `original`
+/// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+/// no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct CampfireLineOriginal {
+    /// `id`.
+    pub id: i64,
+    /// `status`.
+    pub status: String,
+    /// The quoted line as plain text, cut to its first 100 characters.
+    pub title: String,
+    /// `created_at`.
+    pub created_at: DateTime,
+    /// `type`.
+    pub r#type: String,
+    /// `url`.
+    pub url: String,
+    /// `app_url`.
+    pub app_url: String,
+    /// `creator`.
+    pub creator: Person,
+    /// The part of the quoted line the reply picked out, as plain text. Present
+    /// only when the reply was created with an `excerpt`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    /// `content`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    /// `attachments`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<Vec<CampfireLineAttachment>>,
+    /// Search results only: the quoted line as plain text, up to 300
+    /// characters, with no highlighting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plain_text_content: Option<String>,
 }
 
 /// The `Card` shape of the Basecamp API.
@@ -536,6 +581,21 @@ pub struct CardColumn {
     /// `on_hold`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_hold: Option<CardColumnOnHold>,
+    /// Cards archived in the column, on hold included (BC3 #14599).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_cards_count: Option<i32>,
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
+    /// Only a column of type `Kanban::Column` carries these two; the triage,
+    /// Not now and Done lists have neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_move: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_archive_or_trash: Option<bool>,
 }
 
 /// The `CardColumnOnHold` shape of the Basecamp API.
@@ -622,6 +682,19 @@ pub struct CardTable {
     /// there directly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wormholes: Option<Vec<Wormhole>>,
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_move: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_share_publicly: Option<bool>,
+    /// Columns archived in the card table (BC3 #14599).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_columns_count: Option<i32>,
 }
 
 /// The `Chatbot` shape of the Basecamp API.
@@ -1102,6 +1175,22 @@ pub struct CreateCampfireLineRequestContent {
     /// `content_type`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
+    /// The ID of the line this one replies to. It must be a line in the same
+    /// Campfire (or Ping) that is not trashed or deleted, or the create answers
+    /// 422 (BC3 #14461).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_id: Option<i64>,
+    /// The part of the original line being replied to, kept with the reply.
+    /// Only used with `original_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    /// A unique string the caller generates for this line, up to 255
+    /// characters. Repeating a create with the same `uuid` and `content_type`
+    /// answers 201 with the line the first attempt created, instead of creating
+    /// another; lines are matched per person within a Campfire for one day.
+    /// Without a `uuid`, every request creates a line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uuid: Option<String>,
 }
 
 /// `CreateCampfireLineResponseContent`.
@@ -5694,6 +5783,12 @@ pub struct SearchResult {
     /// Sound URL of a play-kind chat line; always emitted for that kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound_url: Option<String>,
+    /// The ID of the line a chat-line reply quotes (BC3 #14407).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_id: Option<i64>,
+    /// `original`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<CampfireLineOriginal>,
     /// Everyone subscribed to the kanban list, as full Person projections.
     #[serde(
         default,
@@ -5709,6 +5804,10 @@ pub struct SearchResult {
     /// Number of cards in the kanban list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cards_count: Option<i32>,
+    /// Number of cards archived in the kanban list, on hold included
+    /// (BC3 #14599).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_cards_count: Option<i32>,
     /// Comment count of a kanban list or gauge needle (branch-partial key,
     /// singular `comment_count` — distinct from the envelope's
     /// `comments_count`, which a needle also carries).
@@ -6470,6 +6569,19 @@ pub struct Todo {
     /// `subtasks_count`; fetch the rest from `subtasks_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<Vec<Subtask>>,
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_move: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_archive_or_trash: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_share_publicly: Option<bool>,
 }
 
 /// The `TodoBucket` shape of the Basecamp API.
@@ -6648,6 +6760,27 @@ pub struct Todolist {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
+    /// A to-do list group also carries these three.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_move: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_archive_or_trash: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_share_publicly: Option<bool>,
+    /// To-dos archived in this list, groups' to-dos included (BC3 #14599).
+    /// Top-level to-do lists only: a group has neither archive count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_todos_count: Option<i32>,
+    /// Groups archived in this list. Top-level to-do lists only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_groups_count: Option<i32>,
 }
 
 /// The `Todoset` shape of the Basecamp API.
@@ -6713,6 +6846,22 @@ pub struct Todoset {
     /// In-app URL for viewing the todoset's todos (BC5 addition).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_todos_url: Option<String>,
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_move: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_share_publicly: Option<bool>,
+    /// Loose to-dos archived directly in the to-do set (BC3 #14599).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_todos_count: Option<i32>,
+    /// To-do lists archived in the to-do set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_todolists_count: Option<i32>,
 }
 
 /// The `ToggleGaugeRequestContent` shape of the Basecamp API.
@@ -7033,6 +7182,9 @@ pub struct UpdateCampfireLineRequestContent {
     /// The new line content, interpreted as rich text (HTML)
     pub content: String,
 }
+
+/// `UpdateCampfireLineResponseContent`.
+pub type UpdateCampfireLineResponseContent = CampfireLine;
 
 /// The `UpdateCardColumnRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

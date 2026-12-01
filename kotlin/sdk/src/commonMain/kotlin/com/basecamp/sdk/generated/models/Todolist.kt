@@ -43,5 +43,10 @@ data class Todolist(
     @SerialName("group_position_url") val groupPositionUrl: String? = null,
     @SerialName("app_todos_url") val appTodosUrl: String? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
-    @SerialName("boosts_url") val boostsUrl: String? = null
+    @SerialName("boosts_url") val boostsUrl: String? = null,
+    @SerialName("can_move") val canMove: Boolean? = null,
+    @SerialName("can_archive_or_trash") val canArchiveOrTrash: Boolean? = null,
+    @SerialName("can_share_publicly") val canSharePublicly: Boolean? = null,
+    @SerialName("archived_todos_count") val archivedTodosCount: Int? = null,
+    @SerialName("archived_groups_count") val archivedGroupsCount: Int? = null
 )

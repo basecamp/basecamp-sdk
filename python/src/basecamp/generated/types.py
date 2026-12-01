@@ -137,6 +137,8 @@ class CampfireLine(TypedDict):
     creator: Person
     id: int
     inherits_status: bool
+    original: NotRequired[CampfireLineOriginal]
+    original_id: NotRequired[int]
     parent: RecordingParent
     status: str
     title: str
@@ -153,6 +155,21 @@ class CampfireLineAttachment(TypedDict):
     filename: NotRequired[str]
     title: NotRequired[str]
     url: NotRequired[str]
+
+
+class CampfireLineOriginal(TypedDict):
+    app_url: str
+    attachments: NotRequired[list[CampfireLineAttachment]]
+    content: NotRequired[str]
+    created_at: str
+    creator: Person
+    excerpt: NotRequired[str]
+    id: int
+    plain_text_content: NotRequired[str]
+    status: str
+    title: str
+    type: str
+    url: str
 
 
 class Card(TypedDict):
@@ -197,8 +214,11 @@ class Card(TypedDict):
 
 class CardColumn(TypedDict):
     app_url: str
+    archived_cards_count: NotRequired[int]
     bookmark_url: NotRequired[str]
     bucket: TodoBucket
+    can_archive_or_trash: NotRequired[bool]
+    can_move: NotRequired[bool]
     cards_count: NotRequired[int]
     cards_url: NotRequired[str]
     color: NotRequired[str]
@@ -233,8 +253,11 @@ class CardColumnOnHold(TypedDict):
 
 class CardTable(TypedDict):
     app_url: str
+    archived_columns_count: NotRequired[int]
     bookmark_url: NotRequired[str]
     bucket: TodoBucket
+    can_move: NotRequired[bool]
+    can_share_publicly: NotRequired[bool]
     created_at: str
     creator: Person
     id: int
@@ -446,6 +469,9 @@ class CreateBubbleUpRequestContent(TypedDict):
 class CreateCampfireLineRequestContent(TypedDict):
     content: str
     content_type: NotRequired[str]
+    excerpt: NotRequired[str]
+    original_id: NotRequired[int]
+    uuid: NotRequired[str]
 
 
 class CreateCardColumnRequestContent(TypedDict):
@@ -1924,6 +1950,7 @@ class SearchMetadata(TypedDict):
 class SearchResult(TypedDict):
     app_download_url: NotRequired[str]
     app_url: NotRequired[str]
+    archived_cards_count: NotRequired[int]
     attachments: NotRequired[list[SearchResultAttachment]]
     bookmark_url: NotRequired[str]
     boosts_count: NotRequired[int]
@@ -1952,6 +1979,8 @@ class SearchResult(TypedDict):
     inherits_status: NotRequired[bool]
     language: NotRequired[str]
     on_hold: NotRequired[CardColumnOnHold]
+    original: NotRequired[CampfireLineOriginal]
+    original_id: NotRequired[int]
     parent: NotRequired[RecordingParent]
     plain_text_content: NotRequired[str]
     plain_text_description: NotRequired[str]
@@ -2185,6 +2214,9 @@ class Todo(TypedDict):
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
+    can_archive_or_trash: NotRequired[bool]
+    can_move: NotRequired[bool]
+    can_share_publicly: NotRequired[bool]
     comments_count: NotRequired[int]
     comments_url: NotRequired[str]
     completed: NotRequired[bool]
@@ -2232,11 +2264,16 @@ class TodoParent(TypedDict):
 class Todolist(TypedDict):
     app_todos_url: NotRequired[str]
     app_url: str
+    archived_groups_count: NotRequired[int]
+    archived_todos_count: NotRequired[int]
     bookmark_url: NotRequired[str]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bubble_up_url: str
     bucket: TodoBucket
+    can_archive_or_trash: NotRequired[bool]
+    can_move: NotRequired[bool]
+    can_share_publicly: NotRequired[bool]
     color: str | None
     comments_app_url: str
     comments_count: NotRequired[int]
@@ -2268,8 +2305,12 @@ class Todoset(TypedDict):
     app_todolists_url: NotRequired[str]
     app_todos_url: NotRequired[str]
     app_url: str
+    archived_todolists_count: NotRequired[int]
+    archived_todos_count: NotRequired[int]
     bookmark_url: NotRequired[str]
     bucket: TodoBucket
+    can_move: NotRequired[bool]
+    can_share_publicly: NotRequired[bool]
     completed: NotRequired[bool]
     completed_loose_todos_count: NotRequired[int]
     completed_ratio: NotRequired[str]
