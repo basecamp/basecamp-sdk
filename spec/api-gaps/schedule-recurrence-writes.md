@@ -1,9 +1,15 @@
 ---
 gap: schedule-recurrence-writes
-status: addressed-in-bc3-pr-12359
+status: absorbed-in-sdk
 detected: 2026-07-22
 sdk_demand: medium
 bc3_pr: 12359
+smithy_refs:
+  - "CreateScheduleEntryInput structure (recurrence_schedule, recurs_until)"
+  - "ScheduleEntryRecurrence structure"
+  - "RecurrenceFrequency enum"
+  - "RecurrenceSchedule structure"
+  - "ScheduleEntry structure (recurrence_schedule)"
 bc3_refs:
   introduced_in: five
   routes:
@@ -183,6 +189,33 @@ load-bearing files:
 | the echo is `as_json` verbatim | `app/views/api/schedules/entries/_entry.json.jbuilder` | `json.recurrence_schedule recording.recordable.recurrence_schedule`, emitted only `if recording.recurring?` |
 
 ## SDK absorption plan when this lands
+
+Done for create and for the read side, closing basecamp/basecamp-sdk#548.
+`CreateScheduleEntryInput` carries `recurrence_schedule`
+(`ScheduleEntryRecurrence`: enum-typed `frequency` plus `days`,
+`week_instance`, `week_interval`, `month_interval`) and top-level
+`recurs_until: ISO8601Date`. `ScheduleEntry` carries the ten-key
+`RecurrenceSchedule` as an optional `recurrence_schedule`, which covers both
+projections: GetScheduleEntryOccurrence returns `ScheduleEntry`. `frequency`,
+`hour`, `minute` and `start_date` are `@required`; the other six are optional
+and marked nullable by the enhance pass. The response `frequency` is a plain
+string rather than the enum, so an SDK still decodes an entry if BC3 adds a
+frequency. The fixture `spec/fixtures/schedules/entry_occurrence_get.json`
+carries the nulls.
+
+Go's `SchedulesService.CreateEntry` checks the recurrence against the bounds
+in the citations table before sending and returns a usage error, since the
+server's answer to a bad one is a silent discard. It also rejects a member
+that does not apply to the frequency (days on a frequency that derives them,
+`week_instance` outside the monthly ones, an interval on the wrong frequency)
+and `recurs_until` without a recurrence. It cannot catch the
+sub-two-occurrences discard; callers check the returned entry's recurrence.
+
+Not absorbed: recurrence on `ReplaceScheduleEntry`. Only a non-recurring
+entry can gain one there, and an entry that already recurs 302-redirects, so
+it is left out until the occurrence update endpoint is modeled.
+
+The plan as written before absorption:
 
 - Vehicle: the §Q absorption queue's **PR-5**. Docs are merged, so the doc gate
   is cleared.

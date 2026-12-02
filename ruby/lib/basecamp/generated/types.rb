@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-11-30T06:32:00Z
+# Generated: 2026-12-02T13:13:08Z
 
 require "json"
 require "time"
@@ -4472,6 +4472,49 @@ module Basecamp
       end
     end
 
+    # RecurrenceSchedule
+    class RecurrenceSchedule
+      include TypeHelpers
+      attr_accessor :frequency, :hour, :minute, :start_date, :days, :duration, :end_date, :month_interval, :week_instance, :week_interval
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[frequency hour minute start_date].freeze
+      end
+
+      def initialize(data = {})
+        @frequency = data["frequency"]
+        @hour = parse_integer(data["hour"])
+        @minute = parse_integer(data["minute"])
+        @start_date = data["start_date"]
+        @days = data["days"]
+        @duration = parse_integer(data["duration"])
+        @end_date = data["end_date"]
+        @month_interval = parse_integer(data["month_interval"])
+        @week_instance = parse_integer(data["week_instance"])
+        @week_interval = parse_integer(data["week_interval"])
+      end
+
+      def to_h
+        {
+          "frequency" => @frequency,
+          "hour" => @hour,
+          "minute" => @minute,
+          "start_date" => @start_date,
+          "days" => @days,
+          "duration" => @duration,
+          "end_date" => @end_date,
+          "month_interval" => @month_interval,
+          "week_instance" => @week_instance,
+          "week_interval" => @week_interval,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
     # RichTextAttachment
     class RichTextAttachment
       include TypeHelpers
@@ -4599,7 +4642,7 @@ module Basecamp
     # ScheduleEntry
     class ScheduleEntry
       include TypeHelpers
-      attr_accessor :all_day, :app_url, :bucket, :created_at, :creator, :description_attachments, :ends_at, :id, :inherits_status, :parent, :starts_at, :status, :summary, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :description, :highlighted, :join_url, :participants, :subscription_url
+      attr_accessor :all_day, :app_url, :bucket, :created_at, :creator, :description_attachments, :ends_at, :id, :inherits_status, :parent, :starts_at, :status, :summary, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :description, :highlighted, :join_url, :participants, :recurrence_schedule, :subscription_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -4634,6 +4677,7 @@ module Basecamp
         @highlighted = parse_boolean(data["highlighted"])
         @join_url = data["join_url"]
         @participants = parse_array(data["participants"], "Person")
+        @recurrence_schedule = parse_type(data["recurrence_schedule"], "RecurrenceSchedule")
         @subscription_url = data["subscription_url"]
       end
 
@@ -4666,7 +4710,41 @@ module Basecamp
           "highlighted" => @highlighted,
           "join_url" => @join_url,
           "participants" => @participants,
+          "recurrence_schedule" => @recurrence_schedule,
           "subscription_url" => @subscription_url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # ScheduleEntryRecurrence
+    class ScheduleEntryRecurrence
+      include TypeHelpers
+      attr_accessor :frequency, :days, :month_interval, :week_instance, :week_interval
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[frequency].freeze
+      end
+
+      def initialize(data = {})
+        @frequency = parse_type(data["frequency"], "RecurrenceFrequency")
+        @days = data["days"]
+        @month_interval = parse_integer(data["month_interval"])
+        @week_instance = parse_integer(data["week_instance"])
+        @week_interval = parse_integer(data["week_interval"])
+      end
+
+      def to_h
+        {
+          "frequency" => @frequency,
+          "days" => @days,
+          "month_interval" => @month_interval,
+          "week_instance" => @week_instance,
+          "week_interval" => @week_interval,
         }.compact
       end
 

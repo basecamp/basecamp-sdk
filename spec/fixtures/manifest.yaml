@@ -245,6 +245,15 @@ targets:
     fixture: schedules/entry_get.json
     pointer: ""
     schema: ScheduleEntry
+  # A recurring entry's occurrence always carries recurrence_schedule, with
+  # all ten keys present and the inapplicable ones null.
+  - id: schedule-entry-occurrence-get
+    operation: GetScheduleEntryOccurrence
+    fixture: schedules/entry_occurrence_get.json
+  - id: schedule-entry-recurrence-schedule
+    fixture: schedules/entry_occurrence_get.json
+    pointer: "/recurrence_schedule"
+    schema: RecurrenceSchedule
   # The upcoming-schedule report renders BC3's reduced calendar partials, not the
   # per-resource ones, so it has its own shape family (#635). An operation entry
   # validates the WHOLE envelope, which is the point: the fabricated bodies the
@@ -531,7 +540,8 @@ covered_schemas:
   HillChartVersionDot: [hill-chart-version-dot-gone]
   GoogleDocument: [google-document-get]
   Door: [door-get]
-  ScheduleEntry: [schedule-entry-get]
+  ScheduleEntry: [schedule-entry-get, schedule-entry-occurrence-get]
+  RecurrenceSchedule: [schedule-entry-recurrence-schedule]
   UpcomingScheduleEntry: [upcoming-schedule-entry-0, upcoming-schedule-occurrence-0]
   UpcomingAssignable: [upcoming-assignable-todo, upcoming-assignable-card]
   UpcomingScheduleBucket: [upcoming-schedule-bucket]

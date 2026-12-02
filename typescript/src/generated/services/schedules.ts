@@ -164,6 +164,12 @@ GetMyDrafts. */
   subscriptions?: number[];
   /** Visible to clients */
   visibleToClients?: boolean;
+  /** Recurrence schedule */
+  recurrenceSchedule?: components["schemas"]["ScheduleEntryRecurrence"];
+  /** The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
+recur indefinitely. A top-level parameter beside recurrence_schedule, not
+a member of it; it reads back as `recurrence_schedule.end_date`. */
+  recursUntil?: string;
 }
 
 
@@ -431,6 +437,8 @@ export class SchedulesService extends BaseService {
             status: req.status,
             subscriptions: req.subscriptions,
             visible_to_clients: req.visibleToClients,
+            recurrence_schedule: req.recurrenceSchedule,
+            recurs_until: req.recursUntil,
           },
         })
     );

@@ -1962,3 +1962,283 @@ func TestSchedulesService_CreateEntryAllDayBareDate(t *testing.T) {
 		}
 	}
 }
+
+// testSchedulesCreateServer answers a create with the given fixture and
+// records the body and number of requests it saw.
+func testSchedulesCreateServer(t *testing.T, fixture []byte) (*SchedulesService, *map[string]any, *int) {
+	t.Helper()
+	var body map[string]any
+	var requests int
+	svc := testSchedulesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		body = decodeRequestBody(t, r)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(201)
+		w.Write(fixture)
+	})
+	return svc, &body, &requests
+}
+
+func TestSchedulesService_CreateEntrySendsTheRecurrence(t *testing.T) {
+	svc, body, _ := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_occurrence_get.json"))
+
+	entry, err := svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
+		Summary:  "Monthly review",
+		StartsAt: "2026-01-06T15:00:00Z",
+		EndsAt:   "2026-01-06T16:00:00Z",
+		RecurrenceSchedule: &ScheduleEntryRecurrence{
+			Frequency:     RecurrenceCustomMonth,
+			WeekInstance:  ptr(-1),
+			MonthInterval: ptr(3),
+		},
+		RecursUntil: "2026-12-31",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := map[string]any{
+		"frequency":      "custom_month",
+		"week_instance":  json.Number("-1"),
+		"month_interval": json.Number("3"),
+	}
+	if got := (*body)["recurrence_schedule"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("recurrence_schedule = %#v, want %#v", got, want)
+	}
+	if got := (*body)["recurs_until"]; got != "2026-12-31" {
+		t.Errorf("recurs_until = %#v, want \"2026-12-31\"", got)
+	}
+	if entry.RecurrenceSchedule == nil || entry.RecurrenceSchedule.Frequency != RecurrenceEveryWeek {
+		t.Errorf("RecurrenceSchedule = %+v, want the fixture's every_week schedule", entry.RecurrenceSchedule)
+	}
+}
+
+func TestSchedulesService_CreateEntrySendsEveryDayDays(t *testing.T) {
+	svc, body, _ := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_occurrence_get.json"))
+
+	_, err := svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
+		Summary:            "Standup",
+		StartsAt:           "2026-01-05T09:00:00Z",
+		EndsAt:             "2026-01-05T09:15:00Z",
+		RecurrenceSchedule: &ScheduleEntryRecurrence{Frequency: RecurrenceEveryDay, Days: []int{1, 3, 5}},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := map[string]any{"frequency": "every_day", "days": []any{json.Number("1"), json.Number("3"), json.Number("5")}}
+	if got := (*body)["recurrence_schedule"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("recurrence_schedule = %#v, want %#v", got, want)
+	}
+	if _, ok := (*body)["recurs_until"]; ok {
+		t.Errorf("recurs_until was sent without being set: %v", *body)
+	}
+}
+
+func TestSchedulesService_CreateEntryOmitsAnUnsetRecurrence(t *testing.T) {
+	svc, body, _ := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_get.json"))
+
+	entry, err := svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
+		Summary:  "Meeting",
+		StartsAt: "2026-01-05T09:00:00Z",
+		EndsAt:   "2026-01-05T10:00:00Z",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	for _, key := range []string{"recurrence_schedule", "recurs_until"} {
+		if _, ok := (*body)[key]; ok {
+			t.Errorf("%s was sent without being set: %v", key, *body)
+		}
+	}
+	if entry.RecurrenceSchedule != nil {
+		t.Errorf("RecurrenceSchedule = %+v, want nil for a non-recurring entry", entry.RecurrenceSchedule)
+	}
+}
+
+func TestSchedulesService_CreateEntryRejectsAnInvalidRecurrence(t *testing.T) {
+	cases := []struct {
+		name        string
+		recurrence  *ScheduleEntryRecurrence
+		recursUntil string
+		wantMessage string
+	}{
+		{"unknown frequency", &ScheduleEntryRecurrence{Frequency: "every_fortnight"}, "", "frequency \"every_fortnight\" is not valid"},
+		{"empty frequency", &ScheduleEntryRecurrence{}, "", "frequency \"\" is not valid"},
+		{"every_day day above 6", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryDay, Days: []int{1, 7}}, "", "day 7 is out of range 0-6"},
+		{"every_day negative day", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryDay, Days: []int{-1}}, "", "day -1 is out of range 0-6"},
+		{"more than seven days", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryDay, Days: []int{0, 1, 2, 3, 4, 5, 6, 0}}, "", "at most 7 days"},
+		{"custom_month day 32", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, Days: []int{32}, MonthInterval: ptr(2)}, "", "day 32 is out of range 1-31"},
+		{"custom_month day 0", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, Days: []int{0}, MonthInterval: ptr(2)}, "", "day 0 is out of range 1-31"},
+		{"custom_month without days or week_instance", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, MonthInterval: ptr(2)}, "", "days are required for custom_month"},
+		{"days on a derived frequency", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryWeek, Days: []int{1}}, "", "days do not apply to every_week"},
+		{"days on custom_month with week_instance", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, Days: []int{1}, WeekInstance: ptr(2), MonthInterval: ptr(2)}, "", "days do not apply to custom_month"},
+		{"week_instance 0", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryMonth, WeekInstance: ptr(0)}, "", "week_instance 0 is not valid"},
+		{"week_instance 5", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, WeekInstance: ptr(5), MonthInterval: ptr(2)}, "", "week_instance 5 is not valid"},
+		{"week_instance -2", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryMonth, WeekInstance: ptr(-2)}, "", "week_instance -2 is not valid"},
+		{"week_instance on a weekly frequency", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryWeek, WeekInstance: ptr(1)}, "", "week_instance does not apply to every_week"},
+		{"custom_week without week_interval", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomWeek}, "", "week_interval is required for custom_week"},
+		{"week_interval 1", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomWeek, WeekInterval: ptr(1)}, "", "week_interval 1 is out of range 2-12"},
+		{"week_interval 13", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomWeek, WeekInterval: ptr(13)}, "", "week_interval 13 is out of range 2-12"},
+		{"week_interval on another frequency", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryWeek, WeekInterval: ptr(2)}, "", "week_interval does not apply to every_week"},
+		{"custom_month without month_interval", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, WeekInstance: ptr(1)}, "", "month_interval is required for custom_month"},
+		{"month_interval 1", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, WeekInstance: ptr(1), MonthInterval: ptr(1)}, "", "month_interval 1 is out of range 2-12"},
+		{"month_interval 13", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, WeekInstance: ptr(1), MonthInterval: ptr(13)}, "", "month_interval 13 is out of range 2-12"},
+		{"month_interval on another frequency", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryMonth, MonthInterval: ptr(2)}, "", "month_interval does not apply to every_month"},
+		{"recurs_until not a date", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryWeek}, "next year", "recurs_until \"next year\" is not a YYYY-MM-DD date"},
+		{"recurs_until a timestamp", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryWeek}, "2026-12-31T00:00:00Z", "is not a YYYY-MM-DD date"},
+		{"recurs_until an impossible date", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryWeek}, "2026-02-30", "is not a YYYY-MM-DD date"},
+		{"recurs_until without a recurrence", nil, "2026-12-31", "recurs_until requires a recurrence_schedule"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, requests := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_get.json"))
+
+			_, err := svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
+				Summary:            "Meeting",
+				StartsAt:           "2026-01-05T09:00:00Z",
+				EndsAt:             "2026-01-05T10:00:00Z",
+				RecurrenceSchedule: tc.recurrence,
+				RecursUntil:        tc.recursUntil,
+			})
+
+			var sdkErr *Error
+			if !errors.As(err, &sdkErr) || sdkErr.Code != CodeUsage {
+				t.Fatalf("err = %v, want a usage error", err)
+			}
+			if !strings.Contains(sdkErr.Message, tc.wantMessage) {
+				t.Errorf("message = %q, want it to contain %q", sdkErr.Message, tc.wantMessage)
+			}
+			if *requests != 0 {
+				t.Errorf("sent %d requests, want none for an invalid recurrence", *requests)
+			}
+		})
+	}
+}
+
+func TestSchedulesService_CreateEntryAcceptsEveryValidFrequency(t *testing.T) {
+	cases := []*ScheduleEntryRecurrence{
+		{Frequency: RecurrenceEveryDay},
+		{Frequency: RecurrenceEveryDay, Days: []int{0, 6}},
+		{Frequency: RecurrenceEveryWeekday},
+		{Frequency: RecurrenceEveryWeek},
+		{Frequency: RecurrenceEveryOtherWeek},
+		{Frequency: RecurrenceEveryMonth},
+		{Frequency: RecurrenceEveryMonth, WeekInstance: ptr(4)},
+		{Frequency: RecurrenceEveryDayOfMonth},
+		{Frequency: RecurrenceEveryYear},
+		{Frequency: RecurrenceCustomWeek, WeekInterval: ptr(2)},
+		{Frequency: RecurrenceCustomWeek, WeekInterval: ptr(12)},
+		{Frequency: RecurrenceCustomMonth, Days: []int{1, 15, 31}, MonthInterval: ptr(12)},
+		{Frequency: RecurrenceCustomMonth, WeekInstance: ptr(-1), MonthInterval: ptr(2)},
+	}
+	for _, recurrence := range cases {
+		t.Run(recurrence.Frequency, func(t *testing.T) {
+			svc, _, requests := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_occurrence_get.json"))
+
+			_, err := svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
+				Summary:            "Meeting",
+				StartsAt:           "2026-01-05T09:00:00Z",
+				EndsAt:             "2026-01-05T10:00:00Z",
+				RecurrenceSchedule: recurrence,
+				RecursUntil:        "2026-12-31",
+			})
+			if err != nil {
+				t.Fatalf("unexpected error for %+v: %v", recurrence, err)
+			}
+			if *requests != 1 {
+				t.Errorf("sent %d requests, want 1", *requests)
+			}
+		})
+	}
+}
+
+func TestSchedulesService_GetEntryOccurrenceDecodesTheRecurrence(t *testing.T) {
+	svc := testSchedulesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(loadSchedulesFixture(t, "entry_occurrence_get.json"))
+	})
+
+	entry, err := svc.GetEntryOccurrence(context.Background(), 1069479401, "2022-11-08")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := &RecurrenceSchedule{
+		Frequency: RecurrenceEveryWeek,
+		Days:      []int{2},
+		Hour:      ptr(10),
+		Minute:    ptr(0),
+		StartDate: "2022-11-01",
+		Duration:  ptr(3600),
+	}
+	if !reflect.DeepEqual(entry.RecurrenceSchedule, want) {
+		t.Errorf("RecurrenceSchedule = %+v, want %+v", entry.RecurrenceSchedule, want)
+	}
+}
+
+func TestSchedulesService_GetEntryOccurrenceDecodesEveryRecurrenceKey(t *testing.T) {
+	body := patchScheduleEntryFixture(t, loadSchedulesFixture(t, "entry_occurrence_get.json"), map[string]any{
+		"recurrence_schedule": map[string]any{
+			"frequency":      "custom_month",
+			"days":           []int{3},
+			"hour":           0,
+			"minute":         0,
+			"week_instance":  -1,
+			"week_interval":  nil,
+			"month_interval": 3,
+			"start_date":     "2026-01-28",
+			"end_date":       "2026-12-31",
+			"duration":       86400,
+		},
+	})
+	svc := testSchedulesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(body)
+	})
+
+	entry, err := svc.GetEntryOccurrence(context.Background(), 1069479401, "2026-01-28")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := &RecurrenceSchedule{
+		Frequency:     RecurrenceCustomMonth,
+		Days:          []int{3},
+		Hour:          ptr(0),
+		Minute:        ptr(0),
+		WeekInstance:  ptr(-1),
+		MonthInterval: ptr(3),
+		StartDate:     "2026-01-28",
+		EndDate:       "2026-12-31",
+		Duration:      ptr(86400),
+	}
+	if !reflect.DeepEqual(entry.RecurrenceSchedule, want) {
+		t.Errorf("RecurrenceSchedule = %+v, want %+v", entry.RecurrenceSchedule, want)
+	}
+}
+
+func TestSchedulesService_GetEntryOccurrenceDecodesNullDays(t *testing.T) {
+	body := patchScheduleEntryFixture(t, loadSchedulesFixture(t, "entry_occurrence_get.json"), map[string]any{
+		"recurrence_schedule": map[string]any{
+			"frequency": "every_weekday", "days": nil, "hour": 9, "minute": 30,
+			"week_instance": nil, "week_interval": nil, "month_interval": nil,
+			"start_date": "2026-01-05", "end_date": nil, "duration": nil,
+		},
+	})
+	svc := testSchedulesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(body)
+	})
+
+	entry, err := svc.GetEntryOccurrence(context.Background(), 1069479401, "2026-01-05")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := &RecurrenceSchedule{Frequency: RecurrenceEveryWeekday, Hour: ptr(9), Minute: ptr(30), StartDate: "2026-01-05"}
+	if !reflect.DeepEqual(entry.RecurrenceSchedule, want) {
+		t.Errorf("RecurrenceSchedule = %+v, want %+v", entry.RecurrenceSchedule, want)
+	}
+}

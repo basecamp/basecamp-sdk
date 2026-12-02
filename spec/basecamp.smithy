@@ -3981,6 +3981,66 @@ structure CreateScheduleEntryInput {
   subscriptions: PersonIdList
 
   visible_to_clients: Boolean
+
+  /// Makes the entry recurring. Omit it for a one-off entry.
+  ///
+  /// An invalid schedule is silently discarded: BC3 creates the entry without
+  /// recurring and still answers 201, with no recurrence_schedule in the
+  /// response. The same happens to a valid pattern that yields fewer than two
+  /// occurrences before recurs_until
+  /// (`Schedule::Entry::Recurrable#ensure_valid_recurrence_schedule`). Check
+  /// the response's recurrence_schedule to confirm the entry recurs.
+  ///
+  /// Create only. ReplaceScheduleEntry 302-redirects an entry that already
+  /// recurs, so the SDK does not model recurrence on that write.
+  recurrence_schedule: ScheduleEntryRecurrence
+
+  /// The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
+  /// recur indefinitely. A top-level parameter beside recurrence_schedule, not
+  /// a member of it; it reads back as `recurrence_schedule.end_date`.
+  recurs_until: ISO8601Date
+}
+
+/// The recurrence pattern a schedule entry is created with.
+///
+/// BC3 permits exactly these five keys
+/// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+/// time of day, start date, duration and end date are derived from
+/// starts_at, ends_at and recurs_until; they appear only in the response.
+structure ScheduleEntryRecurrence {
+  @required
+  frequency: RecurrenceFrequency
+
+  /// For `every_day`: days of the week, 0 (Sunday) through 6 (Saturday); omit
+  /// to recur every day. For `custom_month` without week_instance: days of the
+  /// month, 1 through 31, required. At most seven days. BC3 derives the days
+  /// from starts_at for the weekly and monthly frequencies and overwrites
+  /// whatever is sent.
+  days: IntegerList
+
+  /// For `every_month` and `custom_month`: the week of the month, 1 through 4,
+  /// or -1 for the last week.
+  week_instance: Integer
+
+  /// For `custom_week`, and required there: repeat every 2 through 12 weeks.
+  week_interval: Integer
+
+  /// For `custom_month`, and required there: repeat every 2 through 12 months.
+  month_interval: Integer
+}
+
+/// How often a recurring schedule entry repeats: the nine values BC3's
+/// `RecurrenceSchedule` validates frequency against.
+enum RecurrenceFrequency {
+  EVERY_DAY = "every_day"
+  EVERY_WEEKDAY = "every_weekday"
+  EVERY_WEEK = "every_week"
+  EVERY_OTHER_WEEK = "every_other_week"
+  EVERY_MONTH = "every_month"
+  EVERY_DAY_OF_MONTH = "every_day_of_month"
+  EVERY_YEAR = "every_year"
+  CUSTOM_WEEK = "custom_week"
+  CUSTOM_MONTH = "custom_month"
 }
 
 structure CreateScheduleEntryOutput {
@@ -4929,6 +4989,56 @@ structure ScheduleEntry {
   highlighted: Boolean
   boosts_count: Integer
   boosts_url: String
+  /// The entry's recurrence, present only when the entry recurs: the entry
+  /// partial emits it under `if recording.recurring?`, and
+  /// GetScheduleEntryOccurrence always emits it, since only a recurring entry
+  /// has occurrences.
+  recurrence_schedule: RecurrenceSchedule
+}
+
+/// A recurring schedule entry's pattern, as BC3 renders it:
+/// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+///
+/// frequency, hour, minute and start_date are always populated. The other six
+/// are null when they do not apply: the frequency-gated readers return nil for
+/// week_instance, week_interval and month_interval outside their frequencies,
+/// days may be null for `every_day` and `every_weekday`, duration is null when
+/// the entry has no end, and end_date is null when the entry recurs
+/// indefinitely. They are modeled optional and nullable.
+structure RecurrenceSchedule {
+  /// One of the RecurrenceFrequency values. A plain string here so an SDK
+  /// still decodes an entry if BC3 adds a frequency.
+  @required
+  frequency: String
+
+  /// Sorted days: days of the week (0 = Sunday) for the weekly and monthly
+  /// frequencies, days of the month for `every_day_of_month` and a
+  /// day-based `custom_month`.
+  days: IntegerList
+
+  /// Hour of the day the entry starts, in the entry's time zone; 0 for an
+  /// all-day entry.
+  @required
+  hour: Integer
+
+  /// Minute of the hour the entry starts; 0 for an all-day entry.
+  @required
+  minute: Integer
+
+  week_instance: Integer
+  week_interval: Integer
+  month_interval: Integer
+
+  /// The first occurrence's date, from starts_at.
+  @required
+  start_date: ISO8601Date
+
+  /// The last date the entry can recur on: the recurs_until it was created
+  /// with, or null when it recurs indefinitely.
+  end_date: ISO8601Date
+
+  /// Length of each occurrence in seconds, from starts_at and ends_at.
+  duration: Integer
 }
 
 // ===== Timesheet Shapes (Batch 3) =====

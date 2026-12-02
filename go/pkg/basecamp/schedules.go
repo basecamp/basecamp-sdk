@@ -103,6 +103,9 @@ type ScheduleEntry struct {
 	Bucket       *Bucket  `json:"bucket,omitempty"`
 	Creator      *Person  `json:"creator,omitempty"`
 	Participants []Person `json:"participants,omitzero"`
+	// RecurrenceSchedule is the entry's recurrence, nil unless it recurs. An
+	// occurrence read through GetEntryOccurrence always carries it.
+	RecurrenceSchedule *RecurrenceSchedule `json:"recurrence_schedule,omitempty"`
 }
 
 // CreateScheduleEntryRequest specifies the parameters for creating a schedule entry.
@@ -170,6 +173,225 @@ type CreateScheduleEntryRequest struct {
 	// non-nil value is sent verbatim, and an explicit false reaches the wire (the
 	// pointer distinguishes unset from false).
 	VisibleToClients *bool `json:"visible_to_clients,omitempty"`
+	// RecurrenceSchedule makes the entry recurring (optional). nil creates a
+	// one-off entry.
+	//
+	// CreateEntry validates it before sending and returns a usage error for a
+	// schedule BC3 would reject: BC3 silently discards an invalid schedule and
+	// still creates the entry, non-recurring, with a 201. It does the same to a
+	// valid pattern that leaves room for fewer than two occurrences before
+	// RecursUntil, which the SDK cannot check, so confirm the returned entry's
+	// RecurrenceSchedule is non-nil.
+	RecurrenceSchedule *ScheduleEntryRecurrence `json:"recurrence_schedule,omitempty"`
+	// RecursUntil is the date the recurrence ends, as YYYY-MM-DD (optional,
+	// requires RecurrenceSchedule). Empty recurs indefinitely. It reads back as
+	// RecurrenceSchedule.EndDate.
+	RecursUntil string `json:"recurs_until,omitempty"`
+}
+
+// Recurrence frequencies a schedule entry can repeat with, spelled as on the
+// wire.
+const (
+	RecurrenceEveryDay        = "every_day"
+	RecurrenceEveryWeekday    = "every_weekday"
+	RecurrenceEveryWeek       = "every_week"
+	RecurrenceEveryOtherWeek  = "every_other_week"
+	RecurrenceEveryMonth      = "every_month"
+	RecurrenceEveryDayOfMonth = "every_day_of_month"
+	RecurrenceEveryYear       = "every_year"
+	RecurrenceCustomWeek      = "custom_week"
+	RecurrenceCustomMonth     = "custom_month"
+)
+
+// ScheduleEntryRecurrence is the recurrence pattern a schedule entry is
+// created with. The time of day, start date and duration come from the entry's
+// StartsAt and EndsAt, and the end date from RecursUntil.
+//
+// Which members apply depends on Frequency:
+//
+//   - Days: RecurrenceEveryDay takes days of the week, 0 (Sunday) through 6
+//     (Saturday), and recurs every day without them. RecurrenceCustomMonth
+//     without a WeekInstance requires days of the month, 1 through 31. At most
+//     seven. BC3 derives the days from StartsAt for every other frequency, so
+//     sending them there is rejected rather than silently overwritten.
+//   - WeekInstance: RecurrenceEveryMonth and RecurrenceCustomMonth only; the
+//     week of the month, 1 through 4, or -1 for the last week.
+//   - WeekInterval: required for RecurrenceCustomWeek, and only there; 2
+//     through 12 weeks.
+//   - MonthInterval: required for RecurrenceCustomMonth, and only there; 2
+//     through 12 months.
+type ScheduleEntryRecurrence struct {
+	Frequency     string `json:"frequency"`
+	Days          []int  `json:"days,omitempty"`
+	WeekInstance  *int   `json:"week_instance,omitempty"`
+	WeekInterval  *int   `json:"week_interval,omitempty"`
+	MonthInterval *int   `json:"month_interval,omitempty"`
+}
+
+// RecurrenceSchedule is a recurring schedule entry's pattern as BC3 reports
+// it. Frequency, Hour, Minute and StartDate are always set; the others are
+// nil (or empty) when they do not apply to the frequency or the entry has no
+// end.
+type RecurrenceSchedule struct {
+	Frequency     string `json:"frequency"`
+	Days          []int  `json:"days"`
+	Hour          *int   `json:"hour"`
+	Minute        *int   `json:"minute"`
+	WeekInstance  *int   `json:"week_instance"`
+	WeekInterval  *int   `json:"week_interval"`
+	MonthInterval *int   `json:"month_interval"`
+	// StartDate is the first occurrence's date, YYYY-MM-DD.
+	StartDate string `json:"start_date"`
+	// EndDate is the last date the entry can recur on, YYYY-MM-DD, or empty
+	// when it recurs indefinitely.
+	EndDate string `json:"end_date"`
+	// Duration is the length of each occurrence in seconds, or nil when the
+	// entry has no end.
+	Duration *int `json:"duration"`
+}
+
+// validateRecurrence checks a recurrence against the bounds BC3's
+// RecurrenceSchedule validates, because BC3 answers a violation by creating
+// the entry without recurring rather than with an error.
+func validateRecurrence(r *ScheduleEntryRecurrence, recursUntil string) error {
+	if r == nil {
+		if recursUntil != "" {
+			return ErrUsage("schedule entry recurs_until requires a recurrence_schedule")
+		}
+		return nil
+	}
+
+	if !slices.Contains(recurrenceFrequencies, r.Frequency) {
+		return ErrUsageHint(
+			fmt.Sprintf("schedule entry recurrence frequency %q is not valid", r.Frequency),
+			"use one of "+strings.Join(recurrenceFrequencies, ", "),
+		)
+	}
+	if err := validateRecurrenceDays(r); err != nil {
+		return err
+	}
+	if err := validateRecurrenceWeekInstance(r); err != nil {
+		return err
+	}
+	if err := validateRecurrenceInterval("week_interval", r.WeekInterval, r.Frequency == RecurrenceCustomWeek, r.Frequency); err != nil {
+		return err
+	}
+	if err := validateRecurrenceInterval("month_interval", r.MonthInterval, r.Frequency == RecurrenceCustomMonth, r.Frequency); err != nil {
+		return err
+	}
+	if recursUntil != "" {
+		if _, err := time.Parse(time.DateOnly, recursUntil); err != nil {
+			return ErrUsage(fmt.Sprintf("schedule entry recurs_until %q is not a YYYY-MM-DD date", recursUntil))
+		}
+	}
+	return nil
+}
+
+var recurrenceFrequencies = []string{
+	RecurrenceEveryDay,
+	RecurrenceEveryWeekday,
+	RecurrenceEveryWeek,
+	RecurrenceEveryOtherWeek,
+	RecurrenceEveryMonth,
+	RecurrenceEveryDayOfMonth,
+	RecurrenceEveryYear,
+	RecurrenceCustomWeek,
+	RecurrenceCustomMonth,
+}
+
+func validateRecurrenceDays(r *ScheduleEntryRecurrence) error {
+	var lowest, highest int
+	switch {
+	case r.Frequency == RecurrenceEveryDay:
+		lowest, highest = 0, 6
+	case r.Frequency == RecurrenceCustomMonth && r.WeekInstance == nil:
+		if len(r.Days) == 0 {
+			return ErrUsage("schedule entry recurrence days are required for custom_month without a week_instance")
+		}
+		lowest, highest = 1, 31
+	default:
+		if len(r.Days) > 0 {
+			return ErrUsage(fmt.Sprintf("schedule entry recurrence days do not apply to %s; Basecamp derives them from starts_at", r.Frequency))
+		}
+		return nil
+	}
+
+	if len(r.Days) > 7 {
+		return ErrUsage(fmt.Sprintf("schedule entry recurrence takes at most 7 days, got %d", len(r.Days)))
+	}
+	for _, day := range r.Days {
+		if day < lowest || day > highest {
+			return ErrUsage(fmt.Sprintf("schedule entry recurrence day %d is out of range %d-%d for %s", day, lowest, highest, r.Frequency))
+		}
+	}
+	return nil
+}
+
+func validateRecurrenceWeekInstance(r *ScheduleEntryRecurrence) error {
+	if r.WeekInstance == nil {
+		return nil
+	}
+	if r.Frequency != RecurrenceEveryMonth && r.Frequency != RecurrenceCustomMonth {
+		return ErrUsage(fmt.Sprintf("schedule entry recurrence week_instance does not apply to %s", r.Frequency))
+	}
+	if !slices.Contains([]int{-1, 1, 2, 3, 4}, *r.WeekInstance) {
+		return ErrUsage(fmt.Sprintf("schedule entry recurrence week_instance %d is not valid; use 1-4, or -1 for the last week", *r.WeekInstance))
+	}
+	return nil
+}
+
+func validateRecurrenceInterval(name string, interval *int, applies bool, frequency string) error {
+	switch {
+	case !applies && interval != nil:
+		return ErrUsage(fmt.Sprintf("schedule entry recurrence %s does not apply to %s", name, frequency))
+	case applies && interval == nil:
+		return ErrUsage(fmt.Sprintf("schedule entry recurrence %s is required for %s", name, frequency))
+	case applies && (*interval < 2 || *interval > 12):
+		return ErrUsage(fmt.Sprintf("schedule entry recurrence %s %d is out of range 2-12", name, *interval))
+	}
+	return nil
+}
+
+// recurrenceToGenerated converts a validated recurrence to the generated
+// request member. Every value is within int32 once validateRecurrence passes.
+func recurrenceToGenerated(r *ScheduleEntryRecurrence) *generated.ScheduleEntryRecurrence {
+	if r == nil {
+		return nil
+	}
+
+	gr := generated.ScheduleEntryRecurrence{
+		Frequency:     generated.RecurrenceFrequency(r.Frequency),
+		WeekInstance:  int32PtrFrom(r.WeekInstance),
+		WeekInterval:  int32PtrFrom(r.WeekInterval),
+		MonthInterval: int32PtrFrom(r.MonthInterval),
+	}
+	if len(r.Days) > 0 {
+		days := mapSlice(r.Days, func(day int) int32 { return int32(day) })
+		gr.Days = &days
+	}
+	return &gr
+}
+
+func int32PtrFrom(p *int) *int32 {
+	if p == nil {
+		return nil
+	}
+	return ptr(int32(*p))
+}
+
+func recurrenceScheduleFromGenerated(gr generated.RecurrenceSchedule) RecurrenceSchedule {
+	return RecurrenceSchedule{
+		Frequency:     gr.Frequency,
+		Days:          mapSlice(gr.Days, func(day int32) int { return int(day) }),
+		Hour:          ptr(int(gr.Hour)),
+		Minute:        ptr(int(gr.Minute)),
+		WeekInstance:  intPtrFrom(gr.WeekInstance),
+		WeekInterval:  intPtrFrom(gr.WeekInterval),
+		MonthInterval: intPtrFrom(gr.MonthInterval),
+		StartDate:     gr.StartDate,
+		EndDate:       deref(gr.EndDate),
+		Duration:      intPtrFrom(gr.Duration),
+	}
 }
 
 // PUT /{accountId}/schedule_entries/{entryId} is a FULL REPLACE.
@@ -877,6 +1099,9 @@ func (s *SchedulesService) CreateEntry(ctx context.Context, scheduleID int64, re
 		err = ErrUsage("schedule entry ends_at is required")
 		return nil, err
 	}
+	if err = validateRecurrence(req.RecurrenceSchedule, req.RecursUntil); err != nil {
+		return nil, err
+	}
 
 	// StartsAt and EndsAt go on the wire verbatim: BC3 takes a bare date for an
 	// all-day entry and a full timestamp otherwise, and the two forms are not
@@ -907,6 +1132,8 @@ func (s *SchedulesService) CreateEntry(ctx context.Context, scheduleID int64, re
 	if req.Notify {
 		body.Notify = &req.Notify
 	}
+	body.RecurrenceSchedule = recurrenceToGenerated(req.RecurrenceSchedule)
+	body.RecursUntil = omitzero(req.RecursUntil)
 
 	resp, err := s.client.parent.gen.CreateScheduleEntryWithResponse(ctx, s.client.accountID, scheduleID, body)
 	if err != nil {
@@ -1300,6 +1527,10 @@ func scheduleEntryFromGenerated(ge generated.ScheduleEntry) ScheduleEntry {
 	e.Participants = mapSlice(ge.Participants, personFromGenerated)
 
 	e.DescriptionAttachments = richTextAttachmentsFromGenerated(ge.DescriptionAttachments)
+	if ge.RecurrenceSchedule != nil {
+		recurrence := recurrenceScheduleFromGenerated(*ge.RecurrenceSchedule)
+		e.RecurrenceSchedule = &recurrence
+	}
 
 	return e
 }

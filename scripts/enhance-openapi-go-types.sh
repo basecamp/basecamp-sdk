@@ -445,6 +445,24 @@ walk(
 # pointer, whose nil is distinguishable from a genuine "moved from 0".
 .components.schemas.Gauge.properties.previous_needle_position += { "nullable": true }
 |
+# Fifth-i pass: the six RecurrenceSchedule frequency- and window-dependent keys
+# are nullable-when-present. RecurrenceSchedule#as_json always emits all ten
+# keys, and the frequency-gated readers (week_instance, week_interval,
+# month_interval) return nil outside their frequencies, days may be nil for
+# every_day/every_weekday, duration is nil without an end and end_date is nil
+# for an indefinite recurrence. Optional and nullable, like the Fifth-g dates.
+.components.schemas.RecurrenceSchedule.properties.days += { "nullable": true }
+|
+.components.schemas.RecurrenceSchedule.properties.week_instance += { "nullable": true }
+|
+.components.schemas.RecurrenceSchedule.properties.week_interval += { "nullable": true }
+|
+.components.schemas.RecurrenceSchedule.properties.month_interval += { "nullable": true }
+|
+.components.schemas.RecurrenceSchedule.properties.end_date += { "nullable": true }
+|
+.components.schemas.RecurrenceSchedule.properties.duration += { "nullable": true }
+|
 # Sixth pass: Person.id → types.FlexibleInt64
 # The API sometimes returns person IDs as JSON strings (e.g. in notification
 # responses); Go rejects those into int64 fields. Scoped to Person schema only.

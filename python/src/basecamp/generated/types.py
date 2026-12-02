@@ -609,6 +609,8 @@ class CreateScheduleEntryRequestContent(TypedDict):
     highlighted: NotRequired[bool]
     notify: NotRequired[bool]
     participant_ids: NotRequired[list[int]]
+    recurrence_schedule: NotRequired[ScheduleEntryRecurrence]
+    recurs_until: NotRequired[str]
     starts_at: str
     status: NotRequired[str]
     subscriptions: NotRequired[list[int]]
@@ -1779,6 +1781,19 @@ class RecordingParent(TypedDict):
     url: str
 
 
+class RecurrenceSchedule(TypedDict):
+    days: NotRequired[Optional[list[int]]]
+    duration: NotRequired[Optional[int]]
+    end_date: NotRequired[Optional[str]]
+    frequency: str
+    hour: int
+    minute: int
+    month_interval: NotRequired[Optional[int]]
+    start_date: str
+    week_instance: NotRequired[Optional[int]]
+    week_interval: NotRequired[Optional[int]]
+
+
 class ReorderUpNextRequestContent(TypedDict):
     position: int
     source_id: int
@@ -1900,6 +1915,7 @@ class ScheduleEntry(TypedDict):
     join_url: NotRequired[str]
     parent: RecordingParent
     participants: NotRequired[list[Person]]
+    recurrence_schedule: NotRequired[RecurrenceSchedule]
     starts_at: str
     status: str
     subscription_url: NotRequired[str]
@@ -1909,6 +1925,14 @@ class ScheduleEntry(TypedDict):
     updated_at: str
     url: str
     visible_to_clients: bool
+
+
+class ScheduleEntryRecurrence(TypedDict):
+    days: NotRequired[list[int]]
+    frequency: str
+    month_interval: NotRequired[int]
+    week_instance: NotRequired[int]
+    week_interval: NotRequired[int]
 
 
 class SearchMetadata(TypedDict):

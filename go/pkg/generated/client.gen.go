@@ -58,6 +58,45 @@ func (e FirstWeekDay) Valid() bool {
 	}
 }
 
+// Defines values for RecurrenceFrequency.
+const (
+	CustomMonth     RecurrenceFrequency = "custom_month"
+	CustomWeek      RecurrenceFrequency = "custom_week"
+	EveryDay        RecurrenceFrequency = "every_day"
+	EveryDayOfMonth RecurrenceFrequency = "every_day_of_month"
+	EveryMonth      RecurrenceFrequency = "every_month"
+	EveryOtherWeek  RecurrenceFrequency = "every_other_week"
+	EveryWeek       RecurrenceFrequency = "every_week"
+	EveryWeekday    RecurrenceFrequency = "every_weekday"
+	EveryYear       RecurrenceFrequency = "every_year"
+)
+
+// Valid indicates whether the value is a known member of the RecurrenceFrequency enum.
+func (e RecurrenceFrequency) Valid() bool {
+	switch e {
+	case CustomMonth:
+		return true
+	case CustomWeek:
+		return true
+	case EveryDay:
+		return true
+	case EveryDayOfMonth:
+		return true
+	case EveryMonth:
+		return true
+	case EveryOtherWeek:
+		return true
+	case EveryWeek:
+		return true
+	case EveryWeekday:
+		return true
+	case EveryYear:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account defines model for Account.
 type Account struct {
 	Active       *bool                `json:"active,omitempty"`
@@ -1017,6 +1056,19 @@ type CreateScheduleEntryRequestContent struct {
 	Highlighted    *bool    `json:"highlighted,omitempty"`
 	Notify         *bool    `json:"notify,omitempty"`
 	ParticipantIds *[]int64 `json:"participant_ids,omitempty"`
+
+	// RecurrenceSchedule The recurrence pattern a schedule entry is created with.
+	//
+	// BC3 permits exactly these five keys
+	// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+	// time of day, start date, duration and end date are derived from
+	// starts_at, ends_at and recurs_until; they appear only in the response.
+	RecurrenceSchedule *ScheduleEntryRecurrence `json:"recurrence_schedule,omitempty"`
+
+	// RecursUntil The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
+	// recur indefinitely. A top-level parameter beside recurrence_schedule, not
+	// a member of it; it reads back as `recurrence_schedule.end_date`.
+	RecursUntil *string `json:"recurs_until,omitempty"`
 
 	// StartsAt The entry's start, as a bare date ("2026-06-01") for an all-day entry or a
 	// full timestamp ("2026-06-01T09:00:00Z") otherwise — the same two forms the
@@ -3512,6 +3564,50 @@ type RecordingParent struct {
 	Url    string           `json:"url"`
 }
 
+// RecurrenceFrequency How often a recurring schedule entry repeats: the nine values BC3's
+// `RecurrenceSchedule` validates frequency against.
+type RecurrenceFrequency string
+
+// RecurrenceSchedule A recurring schedule entry's pattern, as BC3 renders it:
+// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+//
+// frequency, hour, minute and start_date are always populated. The other six
+// are null when they do not apply: the frequency-gated readers return nil for
+// week_instance, week_interval and month_interval outside their frequencies,
+// days may be null for `every_day` and `every_weekday`, duration is null when
+// the entry has no end, and end_date is null when the entry recurs
+// indefinitely. They are modeled optional and nullable.
+type RecurrenceSchedule struct {
+	// Days Sorted days: days of the week (0 = Sunday) for the weekly and monthly
+	// frequencies, days of the month for `every_day_of_month` and a
+	// day-based `custom_month`.
+	Days []int32 `json:"days,omitempty"`
+
+	// Duration Length of each occurrence in seconds, from starts_at and ends_at.
+	Duration *int32 `json:"duration,omitempty"`
+
+	// EndDate The last date the entry can recur on: the recurs_until it was created
+	// with, or null when it recurs indefinitely.
+	EndDate *string `json:"end_date,omitempty"`
+
+	// Frequency One of the RecurrenceFrequency values. A plain string here so an SDK
+	// still decodes an entry if BC3 adds a frequency.
+	Frequency string `json:"frequency"`
+
+	// Hour Hour of the day the entry starts, in the entry's time zone; 0 for an
+	// all-day entry.
+	Hour int32 `json:"hour"`
+
+	// Minute Minute of the hour the entry starts; 0 for an all-day entry.
+	Minute        int32  `json:"minute"`
+	MonthInterval *int32 `json:"month_interval,omitempty"`
+
+	// StartDate The first occurrence's date, from starts_at.
+	StartDate    string `json:"start_date"`
+	WeekInstance *int32 `json:"week_instance,omitempty"`
+	WeekInterval *int32 `json:"week_interval,omitempty"`
+}
+
 // ReorderUpNextRequestContent defines model for ReorderUpNextRequestContent.
 type ReorderUpNextRequestContent struct {
 	// Position The 1-based position to move it to.
@@ -3760,6 +3856,17 @@ type ScheduleEntry struct {
 	Parent       RecordingParent `json:"parent"`
 	Participants []Person        `json:"participants,omitempty"`
 
+	// RecurrenceSchedule A recurring schedule entry's pattern, as BC3 renders it:
+	// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+	//
+	// frequency, hour, minute and start_date are always populated. The other six
+	// are null when they do not apply: the frequency-gated readers return nil for
+	// week_instance, week_interval and month_interval outside their frequencies,
+	// days may be null for `every_day` and `every_weekday`, duration is null when
+	// the entry has no end, and end_date is null when the entry recurs
+	// indefinitely. They are modeled optional and nullable.
+	RecurrenceSchedule *RecurrenceSchedule `json:"recurrence_schedule,omitempty"`
+
 	// StartsAt Always sent, and a date rather than a timestamp for an all-day entry:
 	// BC3 renders starts_at_date_or_time, which is `starts_at.to_date` unless
 	// the entry is timed, so an all-day entry reads back as `2016-06-01` and a
@@ -3778,6 +3885,35 @@ type ScheduleEntry struct {
 	UpdatedAt        time.Time          `json:"updated_at"`
 	Url              string             `json:"url"`
 	VisibleToClients bool               `json:"visible_to_clients"`
+}
+
+// ScheduleEntryRecurrence The recurrence pattern a schedule entry is created with.
+//
+// BC3 permits exactly these five keys
+// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+// time of day, start date, duration and end date are derived from
+// starts_at, ends_at and recurs_until; they appear only in the response.
+type ScheduleEntryRecurrence struct {
+	// Days For `every_day`: days of the week, 0 (Sunday) through 6 (Saturday); omit
+	// to recur every day. For `custom_month` without week_instance: days of the
+	// month, 1 through 31, required. At most seven days. BC3 derives the days
+	// from starts_at for the weekly and monthly frequencies and overwrites
+	// whatever is sent.
+	Days *[]int32 `json:"days,omitempty"`
+
+	// Frequency How often a recurring schedule entry repeats: the nine values BC3's
+	// `RecurrenceSchedule` validates frequency against.
+	Frequency RecurrenceFrequency `json:"frequency"`
+
+	// MonthInterval For `custom_month`, and required there: repeat every 2 through 12 months.
+	MonthInterval *int32 `json:"month_interval,omitempty"`
+
+	// WeekInstance For `every_month` and `custom_month`: the week of the month, 1 through 4,
+	// or -1 for the last week.
+	WeekInstance *int32 `json:"week_instance,omitempty"`
+
+	// WeekInterval For `custom_week`, and required there: repeat every 2 through 12 weeks.
+	WeekInterval *int32 `json:"week_interval,omitempty"`
 }
 
 // SearchMetadata defines model for SearchMetadata.

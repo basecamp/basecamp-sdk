@@ -214,6 +214,7 @@ func emptyListCases() []emptyListCase {
 		sweep("questionNotificationSettingsFromGenerated", questionNotificationSettingsFromGenerated),
 		sweep("questionReminderFromGenerated", questionReminderFromGenerated),
 		sweep("recordingFromGenerated", recordingFromGenerated),
+		sweep("recurrenceScheduleFromGenerated", recurrenceScheduleFromGenerated),
 		sweep("richTextAttachmentFromGenerated", richTextAttachmentFromGenerated),
 		sweep("scheduleEntryFromGenerated", scheduleEntryFromGenerated),
 		sweep("scheduleFromGenerated", scheduleFromGenerated),

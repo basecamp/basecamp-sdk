@@ -2025,6 +2025,57 @@
             },
             "type": "array"
           },
+          "recurrence_schedule": {
+            "description": "The recurrence pattern a schedule entry is created with.\n\nBC3 permits exactly these five keys\n(`Schedules::Entries::BaseController#base_schedule_entry_params`). The\ntime of day, start date, duration and end date are derived from\nstarts_at, ends_at and recurs_until; they appear only in the response.",
+            "properties": {
+              "days": {
+                "description": "For `every_day`: days of the week, 0 (Sunday) through 6 (Saturday); omit\nto recur every day. For `custom_month` without week_instance: days of the\nmonth, 1 through 31, required. At most seven days. BC3 derives the days\nfrom starts_at for the weekly and monthly frequencies and overwrites\nwhatever is sent.",
+                "items": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "frequency": {
+                "description": "How often a recurring schedule entry repeats: the nine values BC3's\n`RecurrenceSchedule` validates frequency against.",
+                "enum": [
+                  "every_day",
+                  "every_weekday",
+                  "every_week",
+                  "every_other_week",
+                  "every_month",
+                  "every_day_of_month",
+                  "every_year",
+                  "custom_week",
+                  "custom_month"
+                ],
+                "type": "string"
+              },
+              "month_interval": {
+                "description": "For `custom_month`, and required there: repeat every 2 through 12 months.",
+                "format": "int32",
+                "type": "integer"
+              },
+              "week_instance": {
+                "description": "For `every_month` and `custom_month`: the week of the month, 1 through 4,\nor -1 for the last week.",
+                "format": "int32",
+                "type": "integer"
+              },
+              "week_interval": {
+                "description": "For `custom_week`, and required there: repeat every 2 through 12 weeks.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "frequency"
+            ],
+            "type": "object"
+          },
+          "recurs_until": {
+            "description": "The date the recurrence ends, as `YYYY-MM-DD`. Omit it to\nrecur indefinitely. A top-level parameter beside recurrence_schedule, not\na member of it; it reads back as `recurrence_schedule.end_date`.",
+            "type": "string"
+          },
           "starts_at": {
             "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp (\"2026-06-01T09:00:00Z\") otherwise — the same two forms the\nresponse renders, and the same two ReplaceScheduleEntry accepts.\n\nCreate and replace share one permit list:\n`Schedules::Entries::BaseController#base_schedule_entry_params` is what\nboth `new_schedule_entry_params` and `update_schedule_entry_params` call,\nand Schedule::Entry does no format-specific parsing of either bound, so\nwhatever one operation takes the other takes too.\n\nTreat the value as opaque and send it verbatim. Parsing it into a\ndate-time type and re-rendering rewrites an all-day entry's bounds into\nmidnight timestamps, which is why every SDK models it as a string.",
             "type": "string"
