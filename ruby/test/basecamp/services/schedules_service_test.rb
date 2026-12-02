@@ -199,6 +199,32 @@ class SchedulesServiceTest < Minitest::Test
       body: hash_including("subscriptions" => [ 111, 222 ]))
   end
 
+  def test_create_entry_with_recurrence
+    recurrence = {
+      "frequency" => "every_month", "days" => nil, "hour" => 15, "minute" => 0,
+      "week_instance" => -1, "week_interval" => nil, "month_interval" => nil,
+      "start_date" => "2026-01-27", "end_date" => "2026-12-31", "duration" => 3600
+    }
+    new_entry = sample_entry(id: 1002, summary: "Monthly review").merge("recurrence_schedule" => recurrence)
+    stub_post("/12345/schedules/456/entries.json", response_body: new_entry)
+
+    result = @account.schedules.create_entry(
+      schedule_id: 456,
+      summary: "Monthly review",
+      starts_at: "2026-01-27T15:00:00Z",
+      ends_at: "2026-01-27T16:00:00Z",
+      recurrence_schedule: { frequency: "every_month", week_instance: -1 },
+      recurs_until: "2026-12-31"
+    )
+
+    assert_requested(:post, "#{BASE_URL}/12345/schedules/456/entries.json",
+      body: hash_including(
+        "recurrence_schedule" => { "frequency" => "every_month", "week_instance" => -1 },
+        "recurs_until" => "2026-12-31"
+      ))
+    assert_equal recurrence, result["recurrence_schedule"]
+  end
+
   def test_get_entry_occurrence
     occurrence = sample_entry.merge("occurrence_date" => "2024-12-22")
     stub_get("/12345/schedule_entries/789/occurrences/2024-12-22", response_body: occurrence)

@@ -209,11 +209,13 @@ const (
 //
 // Which members apply depends on Frequency:
 //
-//   - Days: RecurrenceEveryDay takes days of the week, 0 (Sunday) through 6
-//     (Saturday), and recurs every day without them. RecurrenceCustomMonth
-//     without a WeekInstance requires days of the month, 1 through 31. At most
-//     seven. BC3 derives the days from StartsAt for every other frequency, so
-//     sending them there is rejected rather than silently overwritten.
+//   - Days: RecurrenceEveryDay takes up to seven days of the week, 0 (Sunday)
+//     through 6 (Saturday), and recurs every day without them.
+//     RecurrenceCustomMonth without a WeekInstance requires exactly one day of
+//     the month, 1 through 31. For every other frequency Basecamp sets the days
+//     itself (from StartsAt for the weekly ones) or doesn't use them, so Days is
+//     ignored and not sent. A RecurrenceSchedule read back can therefore be
+//     copied into a create as it is.
 //   - WeekInstance: RecurrenceEveryMonth and RecurrenceCustomMonth only; the
 //     week of the month, 1 through 4, or -1 for the last week.
 //   - WeekInterval: required for RecurrenceCustomWeek, and only there; 2
@@ -235,8 +237,8 @@ type ScheduleEntryRecurrence struct {
 type RecurrenceSchedule struct {
 	Frequency     string `json:"frequency"`
 	Days          []int  `json:"days"`
-	Hour          *int   `json:"hour"`
-	Minute        *int   `json:"minute"`
+	Hour          int    `json:"hour"`
+	Minute        int    `json:"minute"`
 	WeekInstance  *int   `json:"week_instance"`
 	WeekInterval  *int   `json:"week_interval"`
 	MonthInterval *int   `json:"month_interval"`
@@ -305,14 +307,11 @@ func validateRecurrenceDays(r *ScheduleEntryRecurrence) error {
 	case r.Frequency == RecurrenceEveryDay:
 		lowest, highest = 0, 6
 	case r.Frequency == RecurrenceCustomMonth && r.WeekInstance == nil:
-		if len(r.Days) == 0 {
-			return ErrUsage("schedule entry recurrence days are required for custom_month without a week_instance")
+		if len(r.Days) != 1 {
+			return ErrUsage(fmt.Sprintf("schedule entry recurrence custom_month without a week_instance takes exactly one day of the month, got %d", len(r.Days)))
 		}
 		lowest, highest = 1, 31
 	default:
-		if len(r.Days) > 0 {
-			return ErrUsage(fmt.Sprintf("schedule entry recurrence days do not apply to %s; Basecamp derives them from starts_at", r.Frequency))
-		}
 		return nil
 	}
 
@@ -365,11 +364,15 @@ func recurrenceToGenerated(r *ScheduleEntryRecurrence) *generated.ScheduleEntryR
 		WeekInterval:  int32PtrFrom(r.WeekInterval),
 		MonthInterval: int32PtrFrom(r.MonthInterval),
 	}
-	if len(r.Days) > 0 {
+	if len(r.Days) > 0 && recurrenceSendsDays(r) {
 		days := mapSlice(r.Days, func(day int) int32 { return int32(day) })
 		gr.Days = &days
 	}
 	return &gr
+}
+
+func recurrenceSendsDays(r *ScheduleEntryRecurrence) bool {
+	return r.Frequency == RecurrenceEveryDay || (r.Frequency == RecurrenceCustomMonth && r.WeekInstance == nil)
 }
 
 func int32PtrFrom(p *int) *int32 {
@@ -383,8 +386,8 @@ func recurrenceScheduleFromGenerated(gr generated.RecurrenceSchedule) Recurrence
 	return RecurrenceSchedule{
 		Frequency:     gr.Frequency,
 		Days:          mapSlice(gr.Days, func(day int32) int { return int(day) }),
-		Hour:          ptr(int(gr.Hour)),
-		Minute:        ptr(int(gr.Minute)),
+		Hour:          int(gr.Hour),
+		Minute:        int(gr.Minute),
 		WeekInstance:  intPtrFrom(gr.WeekInstance),
 		WeekInterval:  intPtrFrom(gr.WeekInterval),
 		MonthInterval: intPtrFrom(gr.MonthInterval),

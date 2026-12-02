@@ -262,7 +262,9 @@ class SchedulesService(BaseService):
                 permits exactly these five keys
                 (`Schedules::Entries::BaseController#base_schedule_entry_params`). The time of day,
                 start date, duration and end date are derived from starts_at, ends_at and
-                recurs_until; they appear only in the response.
+                recurs_until; they appear only in the response. BC3 discards an invalid pattern, or
+                one with fewer than two occurrences before recurs_until, and still answers 201 with
+                a non-recurring entry. Check the response's recurrence_schedule.
             recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Omit it to recur
                 indefinitely. A top-level parameter beside recurrence_schedule, not a member of it;
                 it reads back as `recurrence_schedule.end_date`.
@@ -543,7 +545,9 @@ class AsyncSchedulesService(AsyncBaseService):
                 permits exactly these five keys
                 (`Schedules::Entries::BaseController#base_schedule_entry_params`). The time of day,
                 start date, duration and end date are derived from starts_at, ends_at and
-                recurs_until; they appear only in the response.
+                recurs_until; they appear only in the response. BC3 discards an invalid pattern, or
+                one with fewer than two occurrences before recurs_until, and still answers 201 with
+                a non-recurring entry. Check the response's recurrence_schedule.
             recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Omit it to recur
                 indefinitely. A top-level parameter beside recurrence_schedule, not a member of it;
                 it reads back as `recurrence_schedule.end_date`.

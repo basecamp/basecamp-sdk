@@ -5668,15 +5668,19 @@ pub struct ScheduleEntry {
 /// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
 /// time of day, start date, duration and end date are derived from
 /// starts_at, ends_at and recurs_until; they appear only in the response.
+///
+/// BC3 discards an invalid pattern, or one with fewer than two occurrences
+/// before recurs_until, and still answers 201 with a non-recurring entry.
+/// Check the response's recurrence_schedule.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ScheduleEntryRecurrence {
     /// `frequency`.
     pub frequency: RecurrenceFrequency,
-    /// For `every_day`: days of the week, 0 (Sunday) through 6 (Saturday); omit
-    /// to recur every day. For `custom_month` without week_instance: days of the
-    /// month, 1 through 31, required. At most seven days. BC3 derives the days
-    /// from starts_at for the weekly and monthly frequencies and overwrites
-    /// whatever is sent.
+    /// For `every_day`: up to seven days of the week, 0 (Sunday) through 6
+    /// (Saturday); omit to recur every day. For `custom_month` without
+    /// week_instance: exactly one day of the month, 1 through 31, required. For
+    /// every other frequency Basecamp sets the days itself (from starts_at for
+    /// the weekly ones) or doesn't use them, so days sent there are ignored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub days: Option<Vec<i32>>,
     /// For `every_month` and `custom_month`: the week of the month, 1 through 4,

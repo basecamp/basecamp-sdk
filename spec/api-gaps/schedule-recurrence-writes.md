@@ -206,9 +206,12 @@ carries the nulls.
 Go's `SchedulesService.CreateEntry` checks the recurrence against the bounds
 in the citations table before sending and returns a usage error, since the
 server's answer to a bad one is a silent discard. It also rejects a member
-that does not apply to the frequency (days on a frequency that derives them,
-`week_instance` outside the monthly ones, an interval on the wrong frequency)
-and `recurs_until` without a recurrence. It cannot catch the
+that does not apply to the frequency (`week_instance` outside the monthly
+ones, an interval on the wrong frequency), more than one day for a day-based
+`custom_month` (BC3 repeats on the first only), and `recurs_until` without a
+recurrence. Days on a frequency other than `every_day` and day-based
+`custom_month` are not sent: BC3 overwrites them from `starts_at` or ignores
+them, and leaving them out lets a read-back recurrence be copied into a create. It cannot catch the
 sub-two-occurrences discard; callers check the returned entry's recurrence.
 
 Not absorbed: recurrence on `ReplaceScheduleEntry`. Only a non-recurring
