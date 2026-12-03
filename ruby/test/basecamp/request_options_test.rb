@@ -197,7 +197,8 @@ class RequestOptionsTest < Minitest::Test
 
   def test_unsafe_header_names_and_values_are_refused
     [ { "X-Tag" => "a\r\nX-Injected: 1" }, { "X-Tag" => "a\nb" }, { "X-Tag" => "a\0b" },
-      { "Bad Name" => "v" }, { "Bad:Name" => "v" }, { "" => "v" }, { "X-Tag" => 1 } ].each do |headers|
+      { "Bad Name" => "v" }, { "Bad:Name" => "v" }, { "" => "v" }, { "X-Tag" => 1 },
+      { "X-Tag" => (+"a\r\n\xFF").force_encoding("UTF-8") }, { (+"X\xFF").force_encoding("UTF-8") => "v" } ].each do |headers|
       assert_raises(Basecamp::UsageError, headers.inspect) { Basecamp::RequestOptions.new(headers: headers) }
     end
   end
@@ -255,6 +256,34 @@ class RequestOptionsTest < Minitest::Test
     account.projects.trash(project_id: 7, request_options: opts)
 
     assert_every_request_carries(opts, 3)
+  end
+
+  def test_wrapped_pages_raw_uploads_and_json_puts_carry_the_options
+    account = Basecamp::Client.new(config: @config, token_provider: test_token_provider).for_account("1")
+    stub_request(:get, url("/1/reports/users/progress/5.json"))
+      .to_return(status: 200, body: { "person" => {}, "events" => [ { "id" => 1 } ] }.to_json,
+        headers: JSON_HEADERS.merge("Link" => '<https://3.basecampapi.com/1/reports/users/progress/5.json?page=2>; rel="next"'))
+    stub_request(:get, url("/1/reports/users/progress/5.json?page=2"))
+      .to_return(status: 200, body: { "events" => [ { "id" => 2 } ] }.to_json, headers: JSON_HEADERS)
+    stub_request(:post, url("/1/attachments.json?name=a.txt")).to_return(status: 201, body: "{}", headers: JSON_HEADERS)
+    stub_request(:put, url("/1/comments/9")).to_return(status: 200, body: "{}", headers: JSON_HEADERS)
+    opts = options
+
+    assert_equal 2, account.reports.person_progress(person_id: 5, request_options: opts)["events"].to_a.size
+    account.attachments.create(data: "hi", content_type: "text/plain", name: "a.txt", request_options: opts)
+    account.comments.update(comment_id: 9, content: "c", request_options: opts)
+
+    assert_every_request_carries(opts, 4)
+    assert_requested(:post, url("/1/attachments.json?name=a.txt"), headers: { "Content-Type" => "text/plain" })
+  end
+
+  def test_paginate_key_carries_the_options
+    stub_request(:get, url("/k.json")).to_return(status: 200, body: { "items" => [ 1 ] }.to_json, headers: JSON_HEADERS)
+    opts = options
+
+    @http.paginate_key("/k.json", key: "items", request_options: opts).to_a
+
+    assert_every_request_carries(opts, 1)
   end
 
   def test_multipart_uploads_carry_the_options

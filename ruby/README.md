@@ -547,8 +547,8 @@ each retry attempt, the replay after a 401 token refresh, and every page a list
 walks:
 
 - `values:` — an opaque Hash the SDK never reads, logs or sends. Key it by
-  something your code owns. Your Faraday adapter or middleware reads it from the
-  request context, `env.request.context[Basecamp::RequestOptions::CONTEXT_KEY]`.
+  something your code owns. Your Faraday adapter reads it from the request
+  context, `env.request.context[Basecamp::RequestOptions::CONTEXT_KEY]`.
 - `headers:` — extra request headers. `Authorization`, `User-Agent`, `Accept`
   and `Content-Type` (any case) are the SDK's and are refused with a
   `Basecamp::UsageError`, as are names that are not HTTP tokens and values
@@ -578,7 +578,8 @@ account.projects.list(request_options: opts).each { |project| ... }
 
 The SDK builds its Faraday connection with `Faraday.default_adapter` when the
 client is created; that is currently the only way to put your own adapter in
-front of it. Options apply only to API requests: the download helpers
+front of it, and it is process-global, so it also changes the adapter of every
+other connection your app builds with the default. Options apply only to API requests: the download helpers
 (`download_url`, `uploads.download`) take none, and observability hooks do not
 see them. The hand-written composites do not take `request_options:` yet:
 `todos.update`/`edit`, `cards.update`, `todolists.update`/`edit`,
