@@ -17,6 +17,12 @@ import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValid
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
 import {
+  applyRequestOptions,
+  callerSetsHeader,
+  requestOptionsFor,
+  type RequestOptions,
+} from "./request-options.js";
+import {
   DEFAULT_RETRY_CONFIG,
   NO_RETRY_CONFIG,
   TerminalRetryError,
@@ -278,6 +284,15 @@ export interface BasecampClientOptions {
   hooks?: BasecampHooks;
   /** Maximum pages to follow during auto-pagination (defaults to 10,000) */
   maxPages?: number;
+  /**
+   * The transport every API request is handed to: each attempt of each call,
+   * and each page a walk follows. Receives a fully built `Request` (auth,
+   * User-Agent, caller headers and `configure` already applied); read the
+   * call's per-call options with `requestOptionsFor(request)`. Defaults to
+   * `globalThis.fetch`, resolved per request. File downloads (`downloadURL`)
+   * do not use it yet.
+   */
+  fetch?: (request: Request) => Promise<Response>;
 }
 
 export const VERSION = "0.40.0";
@@ -314,6 +329,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     requestTimeoutMs = 30000,
     hooks,
     maxPages,
+    fetch: customFetch,
   } = options;
 
   // Validate auth options: exactly one of auth or accessToken must be provided
@@ -364,6 +380,11 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
 
   const authStrategy: AuthStrategy = auth ?? bearerAuth(accessToken!);
 
+  // The transport. globalThis.fetch is resolved per request rather than
+  // captured here, so test interceptors that patch it (MSW) are honored.
+  const transport: (request: Request) => Promise<Response> =
+    customFetch ?? ((request) => globalThis.fetch(request));
+
   // Validate configuration (skip HTTPS check for localhost in dev/test)
   if (baseUrl) {
     try {
@@ -389,7 +410,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // so hook emission is single-sourced regardless of config.
   const client = createClient<paths>({
     baseUrl,
-    fetch: createRetryingFetch(lifecycle, authStrategy, enableRetry),
+    fetch: createRetryingFetch(lifecycle, authStrategy, enableRetry, transport),
   });
 
   // Apply middleware in order: auth, lifecycle, cache.
@@ -421,26 +442,35 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   });
 
   // Create fetchPage closure for pagination — uses same auth & User-Agent as main client
-  const fetchPage = async (url: string): Promise<Response> => {
+  const fetchPage = async (url: string, requestOptions?: RequestOptions): Promise<Response> => {
     requireSameOrigin(url, baseUrl);
     const headers = new Headers({
       "User-Agent": userAgent,
       Accept: "application/json",
     });
     await authStrategy.authenticate(headers);
-    return fetch(url, { headers });
+    const request = new Request(url, { headers, signal: requestOptions?.signal });
+    return transport(applyRequestOptions(request, requestOptions));
   };
 
   // Authenticated fetch for multipart uploads — adds auth + User-Agent, caller controls body/method
-  const authenticatedFetch = async (url: string, init: RequestInit): Promise<Response> => {
+  const authenticatedFetch = async (
+    url: string,
+    init: RequestInit,
+    requestOptions?: RequestOptions,
+  ): Promise<Response> => {
     requireSameOrigin(url, baseUrl);
     const headers = new Headers(init.headers);
     headers.set("User-Agent", userAgent);
     await authStrategy.authenticate(headers);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), requestTimeoutMs);
+    const signal = requestOptions?.signal
+      ? AbortSignal.any([requestOptions.signal, controller.signal])
+      : controller.signal;
     try {
-      return await fetch(url, { ...init, headers, signal: controller.signal });
+      const request = new Request(url, { ...init, headers, signal });
+      return await transport(applyRequestOptions(request, requestOptions));
     } finally {
       clearTimeout(timeoutId);
     }
@@ -839,6 +869,12 @@ function createCacheMiddleware(): Middleware {
     async onResponse({ request, response }) {
       if (request.method !== "GET") return response;
 
+      // A caller that sent its own If-None-Match (SPEC §13) is doing its own
+      // conditional GET: the cache neither answers its 304 from the store nor
+      // records the response. Its request-time If-None-Match was replaced by
+      // the caller's header before the request was sent.
+      if (callerSetsHeader(requestOptionsFor(request), "If-None-Match")) return response;
+
       // Prefer stored key; fall back to recomputing from the Authorization header
       // (handles cases where middleware clones the Request, breaking WeakMap identity).
       const cacheKey =
@@ -1068,9 +1104,20 @@ function createRetryingFetch(
   lifecycle: RequestLifecycle,
   authStrategy: AuthStrategy,
   enableRetry: boolean,
+  transport: (request: Request) => Promise<Response>,
 ): (input: Request) => Promise<Response> {
   return async (request) => {
     const { method, url } = request;
+
+    // The call's per-call options (SPEC §13), bound to this Request by the
+    // per-request middleware the base service passed, which runs after auth,
+    // User-Agent and the cache. Undefined for a call made without options, and
+    // then every attempt below is exactly what it was before options existed.
+    const requestOptions = requestOptionsFor(request);
+    // The SDK-built headers, snapshotted before attempt 1 applies the caller's
+    // headers and configure, so a retry rebuilds from the SDK's request and
+    // configure never sees its own previous attempt's edits.
+    const sdkHeaders = requestOptions ? new Headers(request.headers) : request.headers;
     const retryConfig = getRetryConfigForRequest(method, url);
     const effectiveConfig: RetryConfig = {
       ...retryConfig,
@@ -1101,7 +1148,7 @@ function createRetryingFetch(
         // timeout — one budget shared by all attempts and backoffs.
         attemptRequest = new Request(url, {
           method,
-          headers: new Headers(request.headers),
+          headers: new Headers(sdkHeaders),
           body: bodyBuffer,
           signal: request.signal,
         });
@@ -1117,9 +1164,10 @@ function createRetryingFetch(
         }
       }
 
-      // globalThis.fetch resolved per attempt rather than captured at client
-      // creation, so test interceptors that patch it (MSW) are honored.
-      return globalThis.fetch(attemptRequest);
+      // Caller headers, then configure, after the SDK's last word on this
+      // attempt (including the refreshed Authorization above); then the
+      // transport, with the attempt bound to the call's options.
+      return transport(applyRequestOptions(attemptRequest, requestOptions));
     };
 
     const emit: RetryEmit = {

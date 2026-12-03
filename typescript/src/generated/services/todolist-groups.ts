@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
@@ -55,6 +56,7 @@ export class TodolistGroupsService extends BaseService {
    * Reposition a todolist group
    * @param groupId - The group ID
    * @param req - Todolist_group request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -63,7 +65,7 @@ export class TodolistGroupsService extends BaseService {
    * await client.todolistGroups.reposition(123, { position: 1 });
    * ```
    */
-  async reposition(groupId: number, req: RepositionTodolistGroupRequest): Promise<void> {
+  async reposition(groupId: number, req: RepositionTodolistGroupRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "TodolistGroups",
@@ -72,8 +74,9 @@ export class TodolistGroupsService extends BaseService {
         isMutation: true,
         resourceId: groupId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/todolists/groups/{groupId}/position.json", {
+          ...init,
           params: {
             path: { groupId },
           },
@@ -81,6 +84,7 @@ export class TodolistGroupsService extends BaseService {
             position: req.position,
           },
         })
+      , requestOptions
     );
   }
 
@@ -88,6 +92,7 @@ export class TodolistGroupsService extends BaseService {
    * List groups in a todolist
    * @param todolistId - The todolist ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Todolist across all pages, with .meta.totalCount
    *
    * @example
@@ -98,7 +103,7 @@ export class TodolistGroupsService extends BaseService {
    * const filtered = await client.todolistGroups.list(123, { page: 1 });
    * ```
    */
-  async list(todolistId: number, options?: ListTodolistGroupOptions): Promise<ListResult<Todolist>> {
+  async list(todolistId: number, options?: ListTodolistGroupOptions, requestOptions?: RequestOptions): Promise<ListResult<Todolist>> {
     return this.requestPaginated(
       {
         service: "TodolistGroups",
@@ -107,14 +112,15 @@ export class TodolistGroupsService extends BaseService {
         isMutation: false,
         resourceId: todolistId,
       },
-      () =>
+      (init) =>
         this.client.GET("/todolists/{todolistId}/groups.json", {
+          ...init,
           params: {
             path: { todolistId },
             query: { page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -122,6 +128,7 @@ export class TodolistGroupsService extends BaseService {
    * Create a new group in a todolist
    * @param todolistId - The todolist ID
    * @param req - Todolist_group creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todolist
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -130,7 +137,7 @@ export class TodolistGroupsService extends BaseService {
    * const result = await client.todolistGroups.create(123, { name: "My example" });
    * ```
    */
-  async create(todolistId: number, req: CreateTodolistGroupRequest): Promise<Todolist> {
+  async create(todolistId: number, req: CreateTodolistGroupRequest, requestOptions?: RequestOptions): Promise<Todolist> {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
@@ -142,8 +149,9 @@ export class TodolistGroupsService extends BaseService {
         isMutation: true,
         resourceId: todolistId,
       },
-      () =>
+      (init) =>
         this.client.POST("/todolists/{todolistId}/groups.json", {
+          ...init,
           params: {
             path: { todolistId },
           },
@@ -151,6 +159,7 @@ export class TodolistGroupsService extends BaseService {
             name: req.name,
           },
         })
+      , requestOptions
     );
     return response;
   }

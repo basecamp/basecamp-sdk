@@ -116,6 +116,42 @@ const client = createBasecampClient({
   enableCache: true, // ETag caching (default: false)
   enableRetry: true, // Auto retry 429 and 503 (default: true)
   hooks: myHooks, // Observability hooks
+  fetch: myFetch, // Transport for every API request (default: globalThis.fetch)
+});
+```
+
+### Custom Transport and Per-Call Request Options
+
+`fetch` is the transport every API request is handed to — each retry attempt and each page a list walks — as a fully built `Request` (auth, `User-Agent` and any per-call headers already set). File downloads (`downloadURL`) don't go through it yet.
+
+Every service method takes a trailing, optional `requestOptions` argument for one call:
+
+- `values` — anything your transport needs to know about this call (a cache policy, a tracing tag). The SDK never reads, logs or sends them; read them inside `fetch` with `requestOptionsFor(request)`.
+- `headers` — extra headers sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and `Content-Type` belong to the SDK and are refused with a `usage` error before anything is sent, as are header values containing CR, LF or NUL. Sending your own `If-None-Match` makes the ETag cache leave that request alone.
+- `configure(request)` — runs on every attempt and page, just before `fetch`; mutate the request or return a replacement.
+- `signal` — an `AbortSignal` that cancels the call, including its retry backoff.
+
+```ts
+import { createBasecampClient, requestOptionsFor } from "@37signals/basecamp";
+
+const CachePolicy = Symbol("cachePolicy");
+
+const client = createBasecampClient({
+  accountId: "12345",
+  accessToken: "token",
+  fetch: async (request) => {
+    if (requestOptionsFor(request)?.values?.[CachePolicy] === "cache-first") {
+      const hit = await myCache.match(request);
+      if (hit) return hit;
+    }
+    return fetch(request);
+  },
+});
+
+// The repository layer chooses the policy per call:
+const projects = await client.projects.list(undefined, {
+  values: { [CachePolicy]: "cache-first" },
+  headers: { "X-Request-Tag": "dashboard" },
 });
 ```
 

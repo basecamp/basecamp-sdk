@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
@@ -110,6 +111,7 @@ export class ProjectsService extends BaseService {
 
   /**
    * List the projects the current user has most recently visited, most recent visit first.
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Array of Project
    *
    * @example
@@ -117,7 +119,7 @@ export class ProjectsService extends BaseService {
    * const result = await client.projects.listRecentProjects();
    * ```
    */
-  async listRecentProjects(): Promise<Project[]> {
+  async listRecentProjects(requestOptions?: RequestOptions): Promise<Project[]> {
     const response = await this.request(
       {
         service: "Projects",
@@ -125,9 +127,11 @@ export class ProjectsService extends BaseService {
         resourceType: "project",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/recent_projects.json", {
+          ...init,
         })
+      , requestOptions
     );
     return response ?? [];
   }
@@ -135,6 +139,7 @@ export class ProjectsService extends BaseService {
   /**
    * List projects (active by default; optionally archived/trashed)
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Project across all pages, with .meta.totalCount
    *
    * @example
@@ -145,7 +150,7 @@ export class ProjectsService extends BaseService {
    * const filtered = await client.projects.list({ status: "active" });
    * ```
    */
-  async list(options?: ListProjectOptions): Promise<ListResult<Project>> {
+  async list(options?: ListProjectOptions, requestOptions?: RequestOptions): Promise<ListResult<Project>> {
     return this.requestPaginated(
       {
         service: "Projects",
@@ -153,19 +158,21 @@ export class ProjectsService extends BaseService {
         resourceType: "project",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/projects.json", {
+          ...init,
           params: {
             query: { status: options?.status, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Create a new project
    * @param req - Project creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Project
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -174,7 +181,7 @@ export class ProjectsService extends BaseService {
    * const result = await client.projects.create({ name: "My example" });
    * ```
    */
-  async create(req: CreateProjectRequest): Promise<Project> {
+  async create(req: CreateProjectRequest, requestOptions?: RequestOptions): Promise<Project> {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
@@ -185,8 +192,9 @@ export class ProjectsService extends BaseService {
         resourceType: "project",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.POST("/projects.json", {
+          ...init,
           body: {
             name: req.name,
             description: req.description,
@@ -197,6 +205,7 @@ export class ProjectsService extends BaseService {
             wallpaper_mode: req.wallpaperMode,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -204,6 +213,7 @@ export class ProjectsService extends BaseService {
   /**
    * Get a single project by id
    * @param projectId - The project ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Project
    * @throws {BasecampError} If the resource is not found
    *
@@ -212,7 +222,7 @@ export class ProjectsService extends BaseService {
    * const result = await client.projects.get(123);
    * ```
    */
-  async get(projectId: number): Promise<Project> {
+  async get(projectId: number, requestOptions?: RequestOptions): Promise<Project> {
     const response = await this.request(
       {
         service: "Projects",
@@ -221,12 +231,14 @@ export class ProjectsService extends BaseService {
         isMutation: false,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.GET("/projects/{projectId}", {
+          ...init,
           params: {
             path: { projectId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -235,6 +247,7 @@ export class ProjectsService extends BaseService {
    * Update an existing project
    * @param projectId - The project ID
    * @param req - Project update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Project
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -243,7 +256,7 @@ export class ProjectsService extends BaseService {
    * const result = await client.projects.update(123, { name: "My example" });
    * ```
    */
-  async update(projectId: number, req: UpdateProjectRequest): Promise<Project> {
+  async update(projectId: number, req: UpdateProjectRequest, requestOptions?: RequestOptions): Promise<Project> {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
@@ -255,8 +268,9 @@ export class ProjectsService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/projects/{projectId}", {
+          ...init,
           params: {
             path: { projectId },
           },
@@ -271,6 +285,7 @@ export class ProjectsService extends BaseService {
             timesheet_enabled: req.timesheetEnabled,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -278,6 +293,7 @@ export class ProjectsService extends BaseService {
   /**
    * Trash a project. Trashed items can be recovered.
    * @param projectId - The project ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -286,7 +302,7 @@ export class ProjectsService extends BaseService {
    * await client.projects.trash(123);
    * ```
    */
-  async trash(projectId: number): Promise<void> {
+  async trash(projectId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Projects",
@@ -295,12 +311,14 @@ export class ProjectsService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/projects/{projectId}", {
+          ...init,
           params: {
             path: { projectId },
           },
         })
+      , requestOptions
     );
   }
 
@@ -309,6 +327,7 @@ export class ProjectsService extends BaseService {
    * @param projectId - The project ID
    * @param file - File or Blob to upload
    * @param filename - Display name for the uploaded file
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -317,7 +336,7 @@ export class ProjectsService extends BaseService {
    * await client.projects.updateProjectLogo(123, file);
    * ```
    */
-  async updateProjectLogo(projectId: number, file: Blob | File, filename?: string): Promise<void> {
+  async updateProjectLogo(projectId: number, file: Blob | File, filename?: string, requestOptions?: RequestOptions): Promise<void> {
     const url = `${this.baseUrl}` +
       `/projects/${projectId}/logo.json`;
     return this.requestMultipartUpload(
@@ -333,6 +352,8 @@ export class ProjectsService extends BaseService {
       file,
       "logo",
       filename,
+      undefined,
+      requestOptions,
     );
   }
 
@@ -340,6 +361,7 @@ export class ProjectsService extends BaseService {
   /**
    * Remove the project's logo. Wallpaper is unchanged.
    * @param projectId - The project ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -348,7 +370,7 @@ export class ProjectsService extends BaseService {
    * await client.projects.removeProjectLogo(123);
    * ```
    */
-  async removeProjectLogo(projectId: number): Promise<void> {
+  async removeProjectLogo(projectId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Projects",
@@ -357,18 +379,21 @@ export class ProjectsService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/projects/{projectId}/logo.json", {
+          ...init,
           params: {
             path: { projectId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Record that the current user visited a project, moving it to the front of ListRecentProjects.
    * @param projectId - The project ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -377,7 +402,7 @@ export class ProjectsService extends BaseService {
    * await client.projects.recordProjectVisit(123);
    * ```
    */
-  async recordProjectVisit(projectId: number): Promise<void> {
+  async recordProjectVisit(projectId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Projects",
@@ -386,18 +411,21 @@ export class ProjectsService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.POST("/projects/{projectId}/recent_visit.json", {
+          ...init,
           params: {
             path: { projectId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Restore a project to active status from trash as well as from the archive.
    * @param projectId - The project ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -406,7 +434,7 @@ export class ProjectsService extends BaseService {
    * await client.projects.unarchive(123);
    * ```
    */
-  async unarchive(projectId: number): Promise<void> {
+  async unarchive(projectId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Projects",
@@ -415,18 +443,21 @@ export class ProjectsService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/projects/{projectId}/status/active.json", {
+          ...init,
           params: {
             path: { projectId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Archive a project, removing it from the active project list.
    * @param projectId - The project ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -435,7 +466,7 @@ export class ProjectsService extends BaseService {
    * await client.projects.archive(123);
    * ```
    */
-  async archive(projectId: number): Promise<void> {
+  async archive(projectId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Projects",
@@ -444,12 +475,14 @@ export class ProjectsService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/projects/{projectId}/status/archived.json", {
+          ...init,
           params: {
             path: { projectId },
           },
         })
+      , requestOptions
     );
   }
 
@@ -459,6 +492,7 @@ export class ProjectsService extends BaseService {
    * @param file - File or Blob to upload
    * @param filename - Display name for the uploaded file
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -467,7 +501,7 @@ export class ProjectsService extends BaseService {
    * await client.projects.updateProjectWallpaper(123, file);
    * ```
    */
-  async updateProjectWallpaper(projectId: number, file: Blob | File, filename?: string, options?: UpdateProjectWallpaperProjectOptions): Promise<void> {
+  async updateProjectWallpaper(projectId: number, file: Blob | File, filename?: string, options?: UpdateProjectWallpaperProjectOptions, requestOptions?: RequestOptions): Promise<void> {
     const url = `${this.baseUrl}` +
       `/projects/${projectId}/wallpaper.json`;
     return this.requestMultipartUpload(
@@ -484,6 +518,7 @@ export class ProjectsService extends BaseService {
       "wallpaper",
       filename,
       { mode: options?.mode },
+      requestOptions,
     );
   }
 
@@ -491,6 +526,7 @@ export class ProjectsService extends BaseService {
   /**
    * Remove the project's wallpaper.
    * @param projectId - The project ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -499,7 +535,7 @@ export class ProjectsService extends BaseService {
    * await client.projects.removeProjectWallpaper(123);
    * ```
    */
-  async removeProjectWallpaper(projectId: number): Promise<void> {
+  async removeProjectWallpaper(projectId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Projects",
@@ -508,12 +544,14 @@ export class ProjectsService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/projects/{projectId}/wallpaper.json", {
+          ...init,
           params: {
             path: { projectId },
           },
         })
+      , requestOptions
     );
   }
 }
