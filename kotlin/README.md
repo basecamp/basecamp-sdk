@@ -610,6 +610,34 @@ still trims a pinned page.
 All six SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
+### Reading one page at a time
+
+Every walking list method has a page sibling named with `Page` appended
+(`listPage`, `listForProjectPage`, `personProgressPage`, ...). It sends exactly
+one request and returns a `Page<T>`: that page's `items`, `totalCount`
+(`X-Total-Count`, or `null` when absent), and `next`, a continuation for the
+following page (`null` on the last one). The continuation is a plain string:
+persist it and pass it back later.
+
+```kotlin
+val first = account.projects.listPage()
+first.forEach { println(it.name) }       // a Page iterates its items
+store.save("projects-next", first.next)  // String?, persisted as is
+
+// Later, perhaps in another process:
+val saved = store.load("projects-next")
+if (saved != null) {
+    val second = account.projects.listPage(continuation = saved)
+    println("${second.items.size} more; another page: ${second.hasNext}")
+}
+```
+
+A page sibling takes no `maxItems`. A continuation that is not an absolute URL
+on the configured base URL's origin is refused with `BasecampException.Usage`
+before any request is sent. A wrapped operation's sibling returns its wrapper
+with the paginated member as a `Page` (`personProgressPage` returns
+`PersonProgressPageResult(events: Page<TimelineEvent>, person: Person)`).
+
 ## Retry Behavior
 
 The SDK automatically retries requests on transient failures:

@@ -58,6 +58,9 @@ private val SEMANTIC_ERROR_TYPES = setOf(
 /** Default account ID for conformance tests. */
 private const val TEST_ACCOUNT_ID = "999"
 
+/** The base URL the runner configures, and so the origin its mock server answers on. */
+private const val DEFAULT_RUNNER_BASE_URL = "http://localhost:3000"
+
 /**
  * The #555 stop-on-mismatch message for a decoder rejection, split the way the
  * fixture author has to act on it: an absent required field is a different
@@ -478,7 +481,9 @@ fun main() {
         for (tc in testCases) {
             // The Kotlin SDK auto-paginates list operations (like the TS SDK),
             // so tests that assert requestCount=1 with Link headers are not applicable.
-            if ("link-header" in tc.tags) {
+            // Page reads (SPEC §8) are the exception: their page siblings send
+            // exactly one request, which is what those cases assert.
+            if ("link-header" in tc.tags && "page-read" !in tc.tags) {
                 skipped++
                 excluded.add(ExecutionManifest.Exclusion(
                     file.name, tc.name,
@@ -562,6 +567,14 @@ data class TestCase(
     val assertions: List<Assertion> = emptyList(),
     val tags: List<String> = emptyList(),
     val configOverrides: ConfigOverrides? = null,
+    /** Page reads (SPEC §8): the continuation passed verbatim to the first call. */
+    val continuation: String? = null,
+    /**
+     * Page reads: how many times to call the page sibling again with the
+     * previous page's `next`, stopping early when it is null. Assertions read
+     * the last page; requestCount counts every request across the chain.
+     */
+    val followNext: Int = 0,
     /**
      * Execution mode. Defaults to "mock". Live tests are owned by the TS
      * runner only (canonical wire-capturer); other-language runners filter
@@ -615,6 +628,12 @@ data class DispatchResult(
     val truncated: Boolean? = null,
     /** The deserialized SDK response re-serialized to JSON (for responseBody assertions). */
     val resultJson: JsonElement? = null,
+    /**
+     * A page read's responseMeta fields (itemCount, hasNext, next, totalCount
+     * and, for a wrapped read, personId), read from the last page of the chain.
+     * Null for every other operation.
+     */
+    val pageMeta: Map<String, Any?>? = null,
 )
 
 private fun runTest(tc: TestCase): TestResult {
@@ -733,7 +752,7 @@ private fun runTest(tc: TestCase): TestResult {
     try {
         val client = BasecampClient {
             accessToken("conformance-test-token")
-            baseUrl = overrideBaseUrl ?: "http://localhost:3000"
+            baseUrl = overrideBaseUrl ?: DEFAULT_RUNNER_BASE_URL
             this.engine = engine
             tc.configOverrides?.maxPages?.let { maxPages = it }
             // Kotlin's transport floors the cap at one attempt on every path
@@ -1140,6 +1159,21 @@ private fun runTest(tc: TestCase): TestResult {
 
             "responseMeta" -> {
                 val fieldPath = assertion.path
+                val pageMeta = dispatchResult.pageMeta
+                if (pageMeta != null) {
+                    if (fieldPath !in pageMeta) return TestResult(false, "Unknown page-read meta field: $fieldPath")
+                    val actual = pageMeta[fieldPath]
+                    // A JSON null `expected` decodes to Kotlin null, which
+                    // compareValues reports as a malformed assertion, and a page
+                    // read's null (no next page, no X-Total-Count) is the value
+                    // under test, so it is compared here.
+                    if (assertion.expected == null || assertion.expected is JsonNull) {
+                        if (actual != null) return TestResult(false, "Expected meta.$fieldPath = null, got $actual")
+                    } else {
+                        compareValues("meta.$fieldPath", assertion.expected, actual)?.let { return it }
+                    }
+                    continue
+                }
                 val actual: Any? = when (fieldPath) {
                     "totalCount" -> dispatchResult.totalCount
                     "truncated" -> dispatchResult.truncated
@@ -1211,10 +1245,51 @@ private fun compareValues(label: String, expected: JsonElement?, actual: Any?): 
 }
 
 /**
+ * A page read's responseMeta: `next` has the mock server's origin written as
+ * the literal `{origin}`, so a fixture can pin the continuation without
+ * knowing which origin the runner serves from.
+ */
+private fun pageReadMeta(tc: TestCase, page: Page<*>): Map<String, Any?> {
+    val origin = Url(tc.configOverrides?.baseUrl ?: DEFAULT_RUNNER_BASE_URL)
+        .let { "${it.protocol.name}://${it.hostWithPort}" }
+    val next = page.next?.let { if (it.startsWith(origin)) "{origin}" + it.removePrefix(origin) else it }
+    return mapOf(
+        "itemCount" to page.items.size,
+        "hasNext" to page.hasNext,
+        "next" to next,
+        "totalCount" to page.totalCount,
+    )
+}
+
+/**
  * Dispatches the test operation against the SDK and returns observed metadata.
  */
 private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): DispatchResult {
     return when (tc.operation) {
+        // Page siblings (SPEC §8, "Single-Page Reads"). The first call takes the
+        // case's continuation verbatim; each follow passes the previous page's
+        // next through its string form, as a caller persisting it would.
+        "ListProjectsPage" -> {
+            val page = tc.configOverrides?.page
+            val opts = if (page != null && page > 0) ListProjectsPageOptions(page = page) else null
+            var result = account.projects.listPage(opts, tc.continuation)
+            repeat(tc.followNext) {
+                val next = result.next ?: return@repeat
+                result = account.projects.listPage(continuation = next.toString())
+            }
+            DispatchResult(pageMeta = pageReadMeta(tc, result))
+        }
+
+        "GetPersonProgressPage" -> {
+            val personId = tc.pathParams.longParam("personId")
+            var result = account.reports.personProgressPage(personId, continuation = tc.continuation)
+            repeat(tc.followNext) {
+                val next = result.events.next ?: return@repeat
+                result = account.reports.personProgressPage(personId, continuation = next.toString())
+            }
+            DispatchResult(pageMeta = pageReadMeta(tc, result.events) + ("personId" to result.person.id))
+        }
+
         "ListProjects" -> {
             val maxItems = tc.configOverrides?.maxItems
             val page = tc.configOverrides?.page

@@ -279,25 +279,10 @@ abstract class BaseService(
             val initialUrl = response.request.url.toString()
 
             for (page in 1 until maxPages) {
-                val rawNextUrl = parseNextLink(currentResponse.headers["Link"]) ?: break
-                val nextUrl = resolveUrl(currentResponse.request.url.toString(), rawNextUrl)
-
-                // Validate same-origin to prevent SSRF / token leakage
-                if (!isSameOrigin(nextUrl, initialUrl)) {
-                    throw BasecampException.Api(
-                        "Pagination Link header points to different origin: $nextUrl",
-                        httpStatus = 0,
-                    )
-                }
-
-                currentResponse = http.requestWithRetry(HttpMethod.Get, nextUrl, operationName = info.operation)
-
-                if (!currentResponse.status.isSuccess()) {
-                    throw errorFromResponse(currentResponse)
-                }
-
-                val pageBody = normalizePersonIds(currentResponse.bodyAsText(), json)
-                val pageItems = decodeOrApiError(info.operation) { parseItems(pageBody) }
+                // Resolves the next link and refuses one off the origin (SSRF / token leakage).
+                val nextUrl = nextPageUrl(currentResponse, initialUrl) ?: break
+                currentResponse = fetchNextPage(info, nextUrl)
+                val pageItems = decodePage(info, currentResponse, parseItems).items
                 allItems.addAll(pageItems)
 
                 // Check maxItems cap
@@ -410,24 +395,9 @@ abstract class BaseService(
             val initialUrl = response.request.url.toString()
 
             for (page in 1 until maxPages) {
-                val rawNextUrl = parseNextLink(currentResponse.headers["Link"]) ?: break
-                val nextUrl = resolveUrl(currentResponse.request.url.toString(), rawNextUrl)
-
-                if (!isSameOrigin(nextUrl, initialUrl)) {
-                    throw BasecampException.Api(
-                        "Pagination Link header points to different origin: $nextUrl",
-                        httpStatus = 0,
-                    )
-                }
-
-                currentResponse = http.requestWithRetry(HttpMethod.Get, nextUrl, operationName = info.operation)
-
-                if (!currentResponse.status.isSuccess()) {
-                    throw errorFromResponse(currentResponse)
-                }
-
-                val pageBody = normalizePersonIds(currentResponse.bodyAsText(), json)
-                val pageItems = decodeOrApiError(info.operation) { parseItems(pageBody) }
+                val nextUrl = nextPageUrl(currentResponse, initialUrl) ?: break
+                currentResponse = fetchNextPage(info, nextUrl)
+                val pageItems = decodePage(info, currentResponse, parseItems).items
                 allItems.addAll(pageItems)
 
                 if (maxItems != null && maxItems > 0 && allItems.size >= maxItems) {
@@ -482,6 +452,134 @@ abstract class BaseService(
     }
 
     /**
+     * Reads one page of a link-paginated operation: the primitive behind every
+     * generated page sibling (SPEC section 8, "Single-Page Reads").
+     *
+     * Exactly one request is sent. With no [continuation] (null or empty) it is
+     * [fn], the same first request the walking method sends; otherwise it is a
+     * GET to the continuation, verbatim, after checking that it is an absolute
+     * URL on the configured base URL's origin. Either way it runs through the
+     * ordinary transport — the same auth, headers, retry policy and error
+     * mapping — and [info] names the walking operation for hooks.
+     *
+     * The page's items are decoded by [parseItems], exactly as the walk decodes
+     * each page, and [Page.next] comes from [nextPageUrl], the same resolution
+     * and same-origin check the walk uses to follow `Link`, so the two cannot
+     * disagree about what the next page is.
+     */
+    protected suspend fun <T> requestPage(
+        info: OperationInfo,
+        continuation: String?,
+        fn: suspend () -> HttpResponse,
+        parseItems: (String) -> List<T>,
+    ): Page<T> = requestPageWrapped(info, continuation, fn, parseItems) { _, page -> page }
+
+    /**
+     * [requestPage] for a wrapped operation: [buildResult] decodes this
+     * response's wrapper members from its body and combines them with the
+     * [Page], inside the same decode isolation [requestPaginatedWrapped] gives
+     * its own `buildResult`.
+     */
+    protected suspend fun <T, R> requestPageWrapped(
+        info: OperationInfo,
+        continuation: String?,
+        fn: suspend () -> HttpResponse,
+        parseItems: (String) -> List<T>,
+        buildResult: (String, Page<T>) -> R,
+    ): R {
+        val startTime = currentTimeMillis()
+
+        hooks.safeOnOperationStart(info)
+
+        try {
+            val response = if (continuation.isNullOrEmpty()) {
+                fn()
+            } else {
+                fetchNextPage(info, checkedContinuation(continuation))
+            }
+            val decoded = decodePage(info, response, parseItems)
+            val page = Page(
+                items = decoded.items,
+                next = nextPageUrl(response, response.request.url.toString()),
+                totalCount = parsePageTotalCount(response.headers["X-Total-Count"]),
+            )
+            val result = decodeOrApiError(info.operation) { buildResult(decoded.body, page) }
+            val duration = (currentTimeMillis() - startTime).millisToDuration()
+            hooks.safeOnOperationEnd(info, OperationResult(duration))
+            return result
+        } catch (e: Exception) {
+            val duration = (currentTimeMillis() - startTime).millisToDuration()
+            hooks.safeOnOperationEnd(info, OperationResult(duration, e))
+            throw e
+        }
+    }
+
+    /**
+     * A caller-held continuation, refused with a usage error unless it is an
+     * absolute URL on the configured base URL's origin. It runs before any
+     * request: a persisted continuation is input whoever can write the caller's
+     * storage controls, and credentials must never follow it off that origin.
+     * No localhost exemption, unlike [accountUrl]: the rule is the base URL's
+     * origin, not "somewhere safe".
+     */
+    private fun checkedContinuation(continuation: String): String {
+        if (parseAbsoluteUrl(continuation) == null) {
+            throw BasecampException.Usage(
+                "Page continuation is not an absolute URL: " + BasecampException.truncateMessage(continuation)
+            )
+        }
+        if (!isSameOrigin(continuation, accountClient.parent.config.baseUrl)) {
+            throw BasecampException.Usage(
+                "Page continuation points to a different origin than base URL: " +
+                    BasecampException.truncateMessage(continuation)
+            )
+        }
+        return continuation
+    }
+
+    /** A page's response body, normalized, and the items decoded from it. */
+    private class DecodedPage<T>(val body: String, val items: List<T>)
+
+    /**
+     * Maps a non-2xx page to its error, then decodes the page's items. Shared by
+     * the walks' follow-up pages and the page read.
+     */
+    private suspend fun <T> decodePage(
+        info: OperationInfo,
+        response: HttpResponse,
+        parseItems: (String) -> List<T>,
+    ): DecodedPage<T> {
+        if (!response.status.isSuccess()) {
+            throw errorFromResponse(response)
+        }
+        val body = normalizePersonIds(response.bodyAsText(), json)
+        return DecodedPage(body, decodeOrApiError(info.operation) { parseItems(body) })
+    }
+
+    /** GETs a page URL already validated by [nextPageUrl] or [checkedContinuation]. */
+    private suspend fun fetchNextPage(info: OperationInfo, url: String): HttpResponse =
+        http.requestWithRetry(HttpMethod.Get, url, operationName = info.operation)
+
+    /**
+     * The absolute URL of [response]'s `Link: rel="next"` target, resolved
+     * against the URL the response answered, or null when there is none.
+     * Throws the cross-origin error when it is not on [originOf]'s origin. The
+     * walks and the page read all go through this, so they agree on the next
+     * page.
+     */
+    private fun nextPageUrl(response: HttpResponse, originOf: String): String? {
+        val raw = parseNextLink(response.headers["Link"]) ?: return null
+        val nextUrl = resolveUrl(response.request.url.toString(), raw)
+        if (!isSameOrigin(nextUrl, originOf)) {
+            throw BasecampException.Api(
+                "Pagination Link header points to different origin: $nextUrl",
+                httpStatus = 0,
+            )
+        }
+        return nextUrl
+    }
+
+    /**
      * Streaming paginated request that emits items as each page arrives.
      *
      * Unlike [requestPaginated] which eagerly loads all pages, this returns
@@ -531,24 +629,9 @@ abstract class BaseService(
             val initialUrl = currentResponse.request.url.toString()
 
             for (page in 1 until maxPages) {
-                val rawNextUrl = parseNextLink(currentResponse.headers["Link"]) ?: break
-                val nextUrl = resolveUrl(currentResponse.request.url.toString(), rawNextUrl)
-
-                if (!isSameOrigin(nextUrl, initialUrl)) {
-                    throw BasecampException.Api(
-                        "Pagination Link header points to different origin: $nextUrl",
-                        httpStatus = 0,
-                    )
-                }
-
-                currentResponse = http.requestWithRetry(HttpMethod.Get, nextUrl, operationName = info.operation)
-
-                if (!currentResponse.status.isSuccess()) {
-                    throw errorFromResponse(currentResponse)
-                }
-
-                val pageBody = normalizePersonIds(currentResponse.bodyAsText(), json)
-                val pageItems = decodeOrApiError(info.operation) { parseItems(pageBody) }
+                val nextUrl = nextPageUrl(currentResponse, initialUrl) ?: break
+                currentResponse = fetchNextPage(info, nextUrl)
+                val pageItems = decodePage(info, currentResponse, parseItems).items
                 for (item in pageItems) emit(item)
             }
 
@@ -662,20 +745,65 @@ abstract class BaseService(
     }
 
     companion object {
-        /** Resolve a potentially relative URL against a base URL. */
+        /**
+         * Resolves a URI reference against the URL a response answered, as
+         * RFC 3986 section 5.2 does: an absolute reference stands as is, `//host`
+         * takes the base's scheme, `/path` replaces the path, `?query` replaces
+         * the query, and a relative path replaces the base path's last segment
+         * (`projects.json?page=2` against `.../999/projects.json` is
+         * `.../999/projects.json?page=2`). Dot segments are removed. Every
+         * pagination `Link` the SDK follows or hands out as a continuation is
+         * resolved here.
+         */
         internal fun resolveUrl(base: String, relative: String): String {
-            // If it's already absolute, return as-is
-            if (relative.startsWith("http://") || relative.startsWith("https://")) {
-                return relative
-            }
-            // Extract origin from base
+            if (ABSOLUTE_REFERENCE.containsMatchIn(relative)) return relative
             val schemeEnd = base.indexOf("://")
             if (schemeEnd < 0) return relative
-            val afterScheme = schemeEnd + 3
-            val pathStart = base.indexOf('/', afterScheme)
-            val origin = if (pathStart < 0) base else base.substring(0, pathStart)
-            val normalizedPath = if (relative.startsWith("/")) relative else "/$relative"
-            return "$origin$normalizedPath"
+            if (relative.startsWith("//")) return base.substring(0, schemeEnd + 1) + relative
+
+            val pathStart = base.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd + 3)
+                .let { if (it < 0) base.length else it }
+            val origin = base.substring(0, pathStart)
+            val baseNoFragment = base.substring(pathStart).substringBefore('#')
+            val basePath = baseNoFragment.substringBefore('?')
+
+            return when {
+                relative.isEmpty() -> origin + baseNoFragment
+                relative.startsWith("#") -> origin + baseNoFragment + relative
+                relative.startsWith("?") -> origin + basePath + relative
+                else -> {
+                    val splitAt = relative.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) relative.length else it }
+                    val refPath = relative.substring(0, splitAt)
+                    val suffix = relative.substring(splitAt)
+                    val merged = when {
+                        refPath.startsWith("/") -> refPath
+                        basePath.isEmpty() -> "/$refPath"
+                        else -> basePath.substring(0, basePath.lastIndexOf('/') + 1) + refPath
+                    }
+                    origin + removeDotSegments(merged) + suffix
+                }
+            }
+        }
+
+        /** A reference that starts with a scheme (RFC 3986 section 3.1). */
+        private val ABSOLUTE_REFERENCE = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
+
+        /** RFC 3986 section 5.2.4, for an absolute path. */
+        private fun removeDotSegments(path: String): String {
+            val output = ArrayList<String>()
+            val segments = path.split('/')
+            for ((i, segment) in segments.withIndex()) {
+                val last = i == segments.lastIndex
+                when (segment) {
+                    "." -> if (last) output.add("")
+                    ".." -> {
+                        if (output.size > 1) output.removeAt(output.lastIndex)
+                        if (last) output.add("")
+                    }
+                    else -> output.add(segment)
+                }
+            }
+            return output.joinToString("/").let { if (it.startsWith("/")) it else "/$it" }
         }
     }
 }

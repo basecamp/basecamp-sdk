@@ -62,6 +62,41 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List recordings of a given type across projects — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param type Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(type: String, options: ListRecordingsPageOptions? = null, continuation: String? = null): Page<Recording> {
+        val info = OperationInfo(
+            service = "Recordings",
+            operation = "ListRecordings",
+            resourceType = "recording",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "type" to type,
+            "bucket" to options?.bucket,
+            "status" to options?.status,
+            "sort" to options?.sort,
+            "direction" to options?.direction,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/projects/recordings.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Recording>>(body)
+        }
+    }
+
+    /**
      * Get any recording by its id, without knowing its type.
      * @param recordingId The recording ID
      */

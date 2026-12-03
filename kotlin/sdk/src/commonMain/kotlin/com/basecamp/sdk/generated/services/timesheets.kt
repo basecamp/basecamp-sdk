@@ -40,6 +40,39 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Get timesheet for a specific project — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [forProject] walks every page instead.
+     * @param projectId The project ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun forProjectPage(projectId: Long, options: GetProjectTimesheetPageOptions? = null, continuation: String? = null): Page<TimesheetEntry> {
+        val info = OperationInfo(
+            service = "Timesheets",
+            operation = "GetProjectTimesheet",
+            resourceType = "project_timesheet",
+            isMutation = false,
+            projectId = projectId,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "from" to options?.from,
+            "to" to options?.to,
+            "person_id" to options?.personId,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/projects/${projectId}/timesheet.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<TimesheetEntry>>(body)
+        }
+    }
+
+    /**
      * Get timesheet for a specific recording
      * @param recordingId The recording ID
      * @param options Optional query parameters and pagination control
@@ -60,6 +93,39 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/recordings/${recordingId}/timesheet.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<TimesheetEntry>>(body)
+        }
+    }
+
+    /**
+     * Get timesheet for a specific recording — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [forRecording] walks every page instead.
+     * @param recordingId The recording ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun forRecordingPage(recordingId: Long, options: GetRecordingTimesheetPageOptions? = null, continuation: String? = null): Page<TimesheetEntry> {
+        val info = OperationInfo(
+            service = "Timesheets",
+            operation = "GetRecordingTimesheet",
+            resourceType = "recording_timesheet",
+            isMutation = false,
+            projectId = null,
+            resourceId = recordingId,
+        )
+        val qs = buildQueryString(
+            "from" to options?.from,
+            "to" to options?.to,
+            "person_id" to options?.personId,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
             httpGet("/recordings/${recordingId}/timesheet.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<TimesheetEntry>>(body)

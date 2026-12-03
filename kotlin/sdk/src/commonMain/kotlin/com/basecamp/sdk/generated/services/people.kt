@@ -33,6 +33,31 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List all account users who can be pinged — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listPingable] walks every page instead.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPingablePage(continuation: String? = null): Page<Person> {
+        val info = OperationInfo(
+            service = "People",
+            operation = "ListPingablePeople",
+            resourceType = "pingable_people",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/circles/people.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Person>>(body)
+        }
+    }
+
+    /**
      * Upload or replace the caller's own avatar.
      * @param data Raw bytes of the file to upload
      * @param filename Display name for the uploaded file
@@ -193,6 +218,35 @@ class PeopleService(client: AccountClient) : BaseService(client) {
         list(ListPeopleOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
+     * List all people visible to the current user — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(options: ListPeoplePageOptions? = null, continuation: String? = null): Page<Person> {
+        val info = OperationInfo(
+            service = "People",
+            operation = "ListPeople",
+            resourceType = "people",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/people.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Person>>(body)
+        }
+    }
+
+    /**
      * Get a person by ID
      * @param personId The person ID
      */
@@ -349,6 +403,36 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      */
     suspend fun listForProject(projectId: Long, options: PaginationOptions? = null): ListResult<Person> =
         listForProject(projectId, ListProjectPeopleOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * List all active people on a project — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listForProject] walks every page instead.
+     * @param projectId The project ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listForProjectPage(projectId: Long, options: ListProjectPeoplePageOptions? = null, continuation: String? = null): Page<Person> {
+        val info = OperationInfo(
+            service = "People",
+            operation = "ListProjectPeople",
+            resourceType = "project_people",
+            isMutation = false,
+            projectId = projectId,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/projects/${projectId}/people.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Person>>(body)
+        }
+    }
 
     /**
      * Update project client access (grant/revoke/create client users)

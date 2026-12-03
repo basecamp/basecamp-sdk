@@ -35,6 +35,33 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List all chatbots for a campfire — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listChatbots] walks every page instead.
+     * @param bucketId The bucket ID
+     * @param campfireId The campfire ID
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listChatbotsPage(bucketId: Long, campfireId: Long, continuation: String? = null): Page<Chatbot> {
+        val info = OperationInfo(
+            service = "Campfires",
+            operation = "ListChatbots",
+            resourceType = "chatbot",
+            isMutation = false,
+            projectId = bucketId,
+            resourceId = campfireId,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/buckets/${bucketId}/chats/${campfireId}/integrations.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Chatbot>>(body)
+        }
+    }
+
+    /**
      * Create a new chatbot for a campfire
      * @param bucketId The bucket ID
      * @param campfireId The campfire ID
@@ -164,6 +191,35 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
         list(ListCampfiresOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
+     * List all campfires across the account — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(options: ListCampfiresPageOptions? = null, continuation: String? = null): Page<Campfire> {
+        val info = OperationInfo(
+            service = "Campfires",
+            operation = "ListCampfires",
+            resourceType = "campfire",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/chats.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Campfire>>(body)
+        }
+    }
+
+    /**
      * Get a campfire by ID
      * @param campfireId The campfire ID
      */
@@ -203,6 +259,38 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/chats/${campfireId}/lines.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<CampfireLine>>(body)
+        }
+    }
+
+    /**
+     * List all lines (messages) in a campfire — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listLines] walks every page instead.
+     * @param campfireId The campfire ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listLinesPage(campfireId: Long, options: ListCampfireLinesPageOptions? = null, continuation: String? = null): Page<CampfireLine> {
+        val info = OperationInfo(
+            service = "Campfires",
+            operation = "ListCampfireLines",
+            resourceType = "campfire_line",
+            isMutation = false,
+            projectId = null,
+            resourceId = campfireId,
+        )
+        val qs = buildQueryString(
+            "sort" to options?.sort,
+            "direction" to options?.direction,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
             httpGet("/chats/${campfireId}/lines.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<CampfireLine>>(body)
@@ -315,6 +403,38 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/chats/${campfireId}/uploads.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<CampfireLine>>(body)
+        }
+    }
+
+    /**
+     * List uploaded files in a campfire — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listUploads] walks every page instead.
+     * @param campfireId The campfire ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listUploadsPage(campfireId: Long, options: ListCampfireUploadsPageOptions? = null, continuation: String? = null): Page<CampfireLine> {
+        val info = OperationInfo(
+            service = "Campfires",
+            operation = "ListCampfireUploads",
+            resourceType = "campfire_upload",
+            isMutation = false,
+            projectId = null,
+            resourceId = campfireId,
+        )
+        val qs = buildQueryString(
+            "sort" to options?.sort,
+            "direction" to options?.direction,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
             httpGet("/chats/${campfireId}/uploads.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<CampfireLine>>(body)

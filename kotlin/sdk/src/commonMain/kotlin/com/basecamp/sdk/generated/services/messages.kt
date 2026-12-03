@@ -39,6 +39,38 @@ class MessagesService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List messages on a message board — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param boardId The board ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(boardId: Long, options: ListMessagesPageOptions? = null, continuation: String? = null): Page<Message> {
+        val info = OperationInfo(
+            service = "Messages",
+            operation = "ListMessages",
+            resourceType = "message",
+            isMutation = false,
+            projectId = null,
+            resourceId = boardId,
+        )
+        val qs = buildQueryString(
+            "sort" to options?.sort,
+            "direction" to options?.direction,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/message_boards/${boardId}/messages.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Message>>(body)
+        }
+    }
+
+    /**
      * Create a new message on a message board
      * @param boardId The board ID
      * @param body Request body

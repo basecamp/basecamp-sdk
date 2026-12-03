@@ -119,6 +119,36 @@ open class CardsService(client: AccountClient) : BaseService(client) {
         list(columnId, ListCardsOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
+     * List cards in a column — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param columnId The column ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(columnId: Long, options: ListCardsPageOptions? = null, continuation: String? = null): Page<Card> {
+        val info = OperationInfo(
+            service = "Cards",
+            operation = "ListCards",
+            resourceType = "card",
+            isMutation = false,
+            projectId = null,
+            resourceId = columnId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/card_tables/lists/${columnId}/cards.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Card>>(body)
+        }
+    }
+
+    /**
      * Create a card in a column
      * @param columnId The column ID
      * @param body Request body

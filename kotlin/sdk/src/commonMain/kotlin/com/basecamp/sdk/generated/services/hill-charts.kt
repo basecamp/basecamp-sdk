@@ -81,6 +81,36 @@ class HillChartsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List the progress updates on a todoset's hill chart, newest first. — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listVersions] walks every page instead.
+     * @param todosetId The todoset ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listVersionsPage(todosetId: Long, options: ListHillChartVersionsPageOptions? = null, continuation: String? = null): Page<HillChartVersion> {
+        val info = OperationInfo(
+            service = "HillCharts",
+            operation = "ListHillChartVersions",
+            resourceType = "hill_chart_version",
+            isMutation = false,
+            projectId = null,
+            resourceId = todosetId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/todosets/${todosetId}/hills/versions.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<HillChartVersion>>(body)
+        }
+    }
+
+    /**
      * Post a progress update on a todoset's hill chart.
      * @param todosetId The todoset ID
      * @param body Request body

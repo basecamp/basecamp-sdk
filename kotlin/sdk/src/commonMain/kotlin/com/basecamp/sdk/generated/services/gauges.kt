@@ -132,6 +132,36 @@ class GaugesService(client: AccountClient) : BaseService(client) {
         listGaugeNeedles(projectId, ListGaugeNeedlesOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
+     * List gauge needles for a project, ordered newest first. — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listGaugeNeedles] walks every page instead.
+     * @param projectId The project ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listGaugeNeedlesPage(projectId: Long, options: ListGaugeNeedlesPageOptions? = null, continuation: String? = null): Page<JsonElement> {
+        val info = OperationInfo(
+            service = "Gauges",
+            operation = "ListGaugeNeedles",
+            resourceType = "gauge_needle",
+            isMutation = false,
+            projectId = projectId,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/projects/${projectId}/gauge/needles.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<JsonElement>>(body)
+        }
+    }
+
+    /**
      * Create a gauge needle (progress update) for a project
      * @param projectId The project ID
      * @param body Request body
@@ -174,6 +204,36 @@ class GaugesService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/reports/gauges.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<JsonElement>>(body)
+        }
+    }
+
+    /**
+     * List gauges across all projects the authenticated user has access to. — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listGauges] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listGaugesPage(options: ListGaugesPageOptions? = null, continuation: String? = null): Page<JsonElement> {
+        val info = OperationInfo(
+            service = "Gauges",
+            operation = "ListGauges",
+            resourceType = "gauge",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "bucket_ids" to options?.bucketIds,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
             httpGet("/reports/gauges.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<JsonElement>>(body)

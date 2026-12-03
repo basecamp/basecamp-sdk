@@ -15,6 +15,15 @@ data class PersonProgressResult(
     val person: Person
 )
 
+/**
+ * One page of GetPersonProgress: this response's wrapper members, with its
+ * events as a [Page].
+ */
+data class PersonProgressPageResult(
+    val events: Page<TimelineEvent>,
+    val person: Person
+)
+
 @Serializable
 data class UpcomingScheduleResult(
     @SerialName("schedule_entries") val scheduleEntries: List<UpcomingScheduleEntry>,
@@ -64,6 +73,35 @@ class ReportsService(client: AccountClient) : BaseService(client) {
      */
     suspend fun progress(options: PaginationOptions? = null): ListResult<TimelineEvent> =
         progress(GetProgressReportOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Get account-wide activity feed (progress report) — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [progress] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun progressPage(options: GetProgressReportPageOptions? = null, continuation: String? = null): Page<TimelineEvent> {
+        val info = OperationInfo(
+            service = "Reports",
+            operation = "GetProgressReport",
+            resourceType = "progress_report",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/reports/progress.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<TimelineEvent>>(body)
+        }
+    }
 
     /**
      * Get upcoming schedule entries and assignable items within a date window.
@@ -181,4 +219,42 @@ class ReportsService(client: AccountClient) : BaseService(client) {
      */
     suspend fun personProgress(personId: Long, options: PaginationOptions? = null): PersonProgressResult =
         personProgress(personId, GetPersonProgressOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Get a person's activity timeline — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [personProgress] walks every page instead.
+     * @param personId The person ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun personProgressPage(personId: Long, options: GetPersonProgressPageOptions? = null, continuation: String? = null): PersonProgressPageResult {
+        val info = OperationInfo(
+            service = "Reports",
+            operation = "GetPersonProgress",
+            resourceType = "person_progress",
+            isMutation = false,
+            projectId = null,
+            resourceId = personId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPageWrapped<TimelineEvent, PersonProgressPageResult>(info, continuation, {
+            httpGet("/reports/users/progress/${personId}.json" + qs, operationName = info.operation)
+        }, { body ->
+            json.decodeFromJsonElement<List<TimelineEvent>>(
+                json.decodeFromString<JsonObject>(body).requiredMember("events")
+            )
+        }) { pageBody, items ->
+            val wrapper = json.decodeFromString<JsonObject>(pageBody)
+            PersonProgressPageResult(
+                events = items,
+                person = json.decodeFromJsonElement<Person>(wrapper.requiredMember("person"))
+            )
+        }
+    }
 }

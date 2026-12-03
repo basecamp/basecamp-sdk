@@ -37,6 +37,36 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List a recording's subtasks, in position order — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param recordingId The recording ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(recordingId: Long, options: ListSubtasksPageOptions? = null, continuation: String? = null): Page<Subtask> {
+        val info = OperationInfo(
+            service = "Subtasks",
+            operation = "ListSubtasks",
+            resourceType = "subtask",
+            isMutation = false,
+            projectId = null,
+            resourceId = recordingId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/recordings/${recordingId}/subtasks.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Subtask>>(body)
+        }
+    }
+
+    /**
      * Create a subtask under a to-do or a card
      * @param recordingId The recording ID
      * @param body Request body

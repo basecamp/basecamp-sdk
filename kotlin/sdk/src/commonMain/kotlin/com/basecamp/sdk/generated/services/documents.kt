@@ -94,6 +94,36 @@ open class DocumentsService(client: AccountClient) : BaseService(client) {
         list(vaultId, ListDocumentsOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
+     * List documents in a vault — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param vaultId The vault ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(vaultId: Long, options: ListDocumentsPageOptions? = null, continuation: String? = null): Page<Document> {
+        val info = OperationInfo(
+            service = "Documents",
+            operation = "ListDocuments",
+            resourceType = "document",
+            isMutation = false,
+            projectId = null,
+            resourceId = vaultId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/vaults/${vaultId}/documents.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Document>>(body)
+        }
+    }
+
+    /**
      * Create a new document in a vault
      * @param vaultId The vault ID
      * @param body Request body

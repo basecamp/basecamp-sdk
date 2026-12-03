@@ -70,6 +70,36 @@ class ForwardsService(client: AccountClient) : BaseService(client) {
         listReplies(forwardId, ListForwardRepliesOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
+     * List all replies to a forward — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listReplies] walks every page instead.
+     * @param forwardId The forward ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listRepliesPage(forwardId: Long, options: ListForwardRepliesPageOptions? = null, continuation: String? = null): Page<ForwardReply> {
+        val info = OperationInfo(
+            service = "Forwards",
+            operation = "ListForwardReplies",
+            resourceType = "forward_reply",
+            isMutation = false,
+            projectId = null,
+            resourceId = forwardId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/inbox_forwards/${forwardId}/replies.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<ForwardReply>>(body)
+        }
+    }
+
+    /**
      * Get a forward reply by ID
      * @param forwardId The forward ID
      * @param replyId The reply ID
@@ -130,6 +160,38 @@ class ForwardsService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/inboxes/${inboxId}/inbox_forwards.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Forward>>(body)
+        }
+    }
+
+    /**
+     * List all forwards in an inbox — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param inboxId The inbox ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(inboxId: Long, options: ListForwardsPageOptions? = null, continuation: String? = null): Page<Forward> {
+        val info = OperationInfo(
+            service = "Forwards",
+            operation = "ListForwards",
+            resourceType = "forward",
+            isMutation = false,
+            projectId = null,
+            resourceId = inboxId,
+        )
+        val qs = buildQueryString(
+            "sort" to options?.sort,
+            "direction" to options?.direction,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
             httpGet("/inboxes/${inboxId}/inbox_forwards.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Forward>>(body)

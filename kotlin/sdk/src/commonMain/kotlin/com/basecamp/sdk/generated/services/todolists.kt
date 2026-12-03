@@ -103,6 +103,37 @@ open class TodolistsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List todolists in a todoset — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param todosetId The todoset ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(todosetId: Long, options: ListTodolistsPageOptions? = null, continuation: String? = null): Page<Todolist> {
+        val info = OperationInfo(
+            service = "Todolists",
+            operation = "ListTodolists",
+            resourceType = "todolist",
+            isMutation = false,
+            projectId = null,
+            resourceId = todosetId,
+        )
+        val qs = buildQueryString(
+            "status" to options?.status,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/todosets/${todosetId}/todolists.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Todolist>>(body)
+        }
+    }
+
+    /**
      * Create a new todolist in a todoset
      * @param todosetId The todoset ID
      * @param body Request body

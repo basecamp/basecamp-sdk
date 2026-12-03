@@ -36,6 +36,35 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List the current user's bookmarks, most recently bookmarked first (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listMyBookmarks] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listMyBookmarksPage(options: ListMyBookmarksPageOptions? = null, continuation: String? = null): Page<Bookmark> {
+        val info = OperationInfo(
+            service = "Bookmarks",
+            operation = "ListMyBookmarks",
+            resourceType = "bookmark",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/my/bookmarks.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Bookmark>>(body)
+        }
+    }
+
+    /**
      * Report whether the current user has bookmarked the recording.
      * @param recordingId The recording ID
      */

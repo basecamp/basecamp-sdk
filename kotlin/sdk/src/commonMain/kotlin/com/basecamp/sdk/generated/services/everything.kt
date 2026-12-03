@@ -38,6 +38,37 @@ class EverythingService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Completed cards across all accessible projects, grouped by project (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingCompletedCards] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingCompletedCardsPage(options: GetEverythingCompletedCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingCompletedCards",
+            resourceType = "everything_completed_card",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "assignee_ids[]" to options?.assigneeIds,
+            "due" to options?.due,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/cards/completed.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<BucketCardsGroup>>(body)
+        }
+    }
+
+    /**
      * Open cards with no due date across all accessible projects, grouped by project (paginated).
      * @param options Optional query parameters and pagination control
      */
@@ -56,6 +87,37 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/cards/no_due_date.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<BucketCardsGroup>>(body)
+        }
+    }
+
+    /**
+     * Open cards with no due date across all accessible projects, grouped by project (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingNoDueDateCards] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingNoDueDateCardsPage(options: GetEverythingNoDueDateCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingNoDueDateCards",
+            resourceType = "everything_no_due_date_card",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "assignee_ids[]" to options?.assigneeIds,
+            "due" to options?.due,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
             httpGet("/cards/no_due_date.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -88,6 +150,37 @@ class EverythingService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Cards parked in a project's "Not now" column across all accessible projects, grouped by project (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingNotNowCards] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingNotNowCardsPage(options: GetEverythingNotNowCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingNotNowCards",
+            resourceType = "everything_not_now_card",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "assignee_ids[]" to options?.assigneeIds,
+            "due" to options?.due,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/cards/not_now.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<BucketCardsGroup>>(body)
+        }
+    }
+
+    /**
      * Incomplete cards in active columns across all accessible projects, grouped by project (paginated).
      * @param options Optional query parameters and pagination control
      */
@@ -106,6 +199,37 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/cards/open.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<BucketCardsGroup>>(body)
+        }
+    }
+
+    /**
+     * Incomplete cards in active columns across all accessible projects, grouped by project (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingOpenCards] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingOpenCardsPage(options: GetEverythingOpenCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingOpenCards",
+            resourceType = "everything_open_card",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "assignee_ids[]" to options?.assigneeIds,
+            "due" to options?.due,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
             httpGet("/cards/open.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -162,6 +286,37 @@ class EverythingService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Open, unassigned cards across all accessible projects, grouped by project (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingUnassignedCards] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingUnassignedCardsPage(options: GetEverythingUnassignedCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingUnassignedCards",
+            resourceType = "everything_unassigned_card",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "assignee_ids[]" to options?.assigneeIds,
+            "due" to options?.due,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/cards/unassigned.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<BucketCardsGroup>>(body)
+        }
+    }
+
+    /**
      * Get every automatic check-in answer across all accessible projects, newest-first.
      * @param options Optional query parameters and pagination control
      */
@@ -185,6 +340,35 @@ class EverythingService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Get every automatic check-in answer across all accessible projects, newest-first. — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingCheckins] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingCheckinsPage(options: GetEverythingCheckinsPageOptions? = null, continuation: String? = null): Page<Recording> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingCheckins",
+            resourceType = "everything_checkin",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/checkins.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Recording>>(body)
+        }
+    }
+
+    /**
      * Get every comment across all accessible projects, newest-first (paginated).
      * @param options Optional query parameters and pagination control
      */
@@ -201,6 +385,35 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/comments.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Recording>>(body)
+        }
+    }
+
+    /**
+     * Get every comment across all accessible projects, newest-first (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingComments] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingCommentsPage(options: GetEverythingCommentsPageOptions? = null, continuation: String? = null): Page<Recording> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingComments",
+            resourceType = "everything_comment",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
             httpGet("/comments.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)
@@ -233,6 +446,37 @@ class EverythingService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Get every file recording across all accessible projects, newest-first (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingFiles] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingFilesPage(options: GetEverythingFilesPageOptions? = null, continuation: String? = null): Page<EverythingFile> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingFiles",
+            resourceType = "everything_file",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "kind" to options?.kind,
+            "people_ids[]" to options?.peopleIds,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/files.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<EverythingFile>>(body)
+        }
+    }
+
+    /**
      * Get every inbox forward across all accessible projects, newest-first (paginated).
      * @param options Optional query parameters and pagination control
      */
@@ -256,6 +500,35 @@ class EverythingService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Get every inbox forward across all accessible projects, newest-first (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingForwards] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingForwardsPage(options: GetEverythingForwardsPageOptions? = null, continuation: String? = null): Page<Recording> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingForwards",
+            resourceType = "everything_forward",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/forwards.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Recording>>(body)
+        }
+    }
+
+    /**
      * Get every message across all accessible projects, newest-first (paginated).
      * @param options Optional query parameters and pagination control
      */
@@ -272,6 +545,35 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/messages.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Recording>>(body)
+        }
+    }
+
+    /**
+     * Get every message across all accessible projects, newest-first (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingMessages] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingMessagesPage(options: GetEverythingMessagesPageOptions? = null, continuation: String? = null): Page<Recording> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingMessages",
+            resourceType = "everything_message",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
             httpGet("/messages.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)
@@ -304,6 +606,37 @@ class EverythingService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Completed to-dos across all accessible projects, grouped by project (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingCompletedTodos] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingCompletedTodosPage(options: GetEverythingCompletedTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingCompletedTodos",
+            resourceType = "everything_completed_todo",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "assignee_ids[]" to options?.assigneeIds,
+            "due" to options?.due,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/todos/completed.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<BucketTodosGroup>>(body)
+        }
+    }
+
+    /**
      * Open to-dos with no due date across all accessible projects, grouped by project (paginated).
      * @param options Optional query parameters and pagination control
      */
@@ -329,6 +662,37 @@ class EverythingService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Open to-dos with no due date across all accessible projects, grouped by project (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingNoDueDateTodos] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingNoDueDateTodosPage(options: GetEverythingNoDueDateTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingNoDueDateTodos",
+            resourceType = "everything_no_due_date_todo",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "assignee_ids[]" to options?.assigneeIds,
+            "due" to options?.due,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/todos/no_due_date.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<BucketTodosGroup>>(body)
+        }
+    }
+
+    /**
      * Active, incomplete to-dos across all accessible projects, grouped by project (paginated).
      * @param options Optional query parameters and pagination control
      */
@@ -347,6 +711,37 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/todos/open.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<BucketTodosGroup>>(body)
+        }
+    }
+
+    /**
+     * Active, incomplete to-dos across all accessible projects, grouped by project (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingOpenTodos] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingOpenTodosPage(options: GetEverythingOpenTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingOpenTodos",
+            resourceType = "everything_open_todo",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "assignee_ids[]" to options?.assigneeIds,
+            "due" to options?.due,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
             httpGet("/todos/open.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketTodosGroup>>(body)
@@ -396,6 +791,37 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/todos/unassigned.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<BucketTodosGroup>>(body)
+        }
+    }
+
+    /**
+     * Open, unassigned to-dos across all accessible projects, grouped by project (paginated). — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [everythingUnassignedTodos] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun everythingUnassignedTodosPage(options: GetEverythingUnassignedTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
+        val info = OperationInfo(
+            service = "Everything",
+            operation = "GetEverythingUnassignedTodos",
+            resourceType = "everything_unassigned_todo",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "assignee_ids[]" to options?.assigneeIds,
+            "due" to options?.due,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
             httpGet("/todos/unassigned.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketTodosGroup>>(body)

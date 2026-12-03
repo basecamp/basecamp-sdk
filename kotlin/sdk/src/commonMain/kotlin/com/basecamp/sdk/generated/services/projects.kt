@@ -56,6 +56,36 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List projects (active by default; optionally archived/trashed) — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(options: ListProjectsPageOptions? = null, continuation: String? = null): Page<Project> {
+        val info = OperationInfo(
+            service = "Projects",
+            operation = "ListProjects",
+            resourceType = "project",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "status" to options?.status,
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/projects.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Project>>(body)
+        }
+    }
+
+    /**
      * Create a new project
      * @param body Request body
      */

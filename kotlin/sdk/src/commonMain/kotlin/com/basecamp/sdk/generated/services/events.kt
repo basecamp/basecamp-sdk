@@ -48,4 +48,34 @@ class EventsService(client: AccountClient) : BaseService(client) {
      */
     suspend fun list(recordingId: Long, options: PaginationOptions? = null): ListResult<Event> =
         list(recordingId, ListEventsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * List all events for a recording — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param recordingId The recording ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(recordingId: Long, options: ListEventsPageOptions? = null, continuation: String? = null): Page<Event> {
+        val info = OperationInfo(
+            service = "Events",
+            operation = "ListEvents",
+            resourceType = "event",
+            isMutation = false,
+            projectId = null,
+            resourceId = recordingId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/recordings/${recordingId}/events.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Event>>(body)
+        }
+    }
 }

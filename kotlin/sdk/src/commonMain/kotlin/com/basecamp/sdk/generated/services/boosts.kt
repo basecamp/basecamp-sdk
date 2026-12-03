@@ -111,6 +111,36 @@ class BoostsService(client: AccountClient) : BaseService(client) {
         listForRecording(recordingId, ListRecordingBoostsOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
+     * List boosts on a recording — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listForRecording] walks every page instead.
+     * @param recordingId The recording ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listForRecordingPage(recordingId: Long, options: ListRecordingBoostsPageOptions? = null, continuation: String? = null): Page<Boost> {
+        val info = OperationInfo(
+            service = "Boosts",
+            operation = "ListRecordingBoosts",
+            resourceType = "recording_boost",
+            isMutation = false,
+            projectId = null,
+            resourceId = recordingId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/recordings/${recordingId}/boosts.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Boost>>(body)
+        }
+    }
+
+    /**
      * Create a boost on a recording
      * @param recordingId The recording ID
      * @param body Request body
@@ -170,6 +200,37 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      */
     suspend fun listForEvent(recordingId: Long, eventId: Long, options: PaginationOptions? = null): ListResult<Boost> =
         listForEvent(recordingId, eventId, ListEventBoostsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * List boosts on a specific event within a recording. Only boostable events carry boosts: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden; an event on a recording the person cannot see answers 404. — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listForEvent] walks every page instead.
+     * @param recordingId The recording ID
+     * @param eventId The event ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listForEventPage(recordingId: Long, eventId: Long, options: ListEventBoostsPageOptions? = null, continuation: String? = null): Page<Boost> {
+        val info = OperationInfo(
+            service = "Boosts",
+            operation = "ListEventBoosts",
+            resourceType = "event_boost",
+            isMutation = false,
+            projectId = null,
+            resourceId = eventId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/recordings/${recordingId}/events/${eventId}/boosts.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Boost>>(body)
+        }
+    }
 
     /**
      * Create a boost on a specific event within a recording. Only boostable events accept one: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden, as does an event on a recording whose comments are closed; an event on a recording the person cannot see answers 404.

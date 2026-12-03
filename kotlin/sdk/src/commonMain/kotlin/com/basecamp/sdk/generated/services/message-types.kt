@@ -34,6 +34,32 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List message types in a project — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param bucketId The bucket ID
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(bucketId: Long, continuation: String? = null): Page<MessageType> {
+        val info = OperationInfo(
+            service = "MessageTypes",
+            operation = "ListMessageTypes",
+            resourceType = "message_type",
+            isMutation = false,
+            projectId = bucketId,
+            resourceId = null,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/buckets/${bucketId}/categories.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<MessageType>>(body)
+        }
+    }
+
+    /**
      * Create a new message type in a project
      * @param bucketId The bucket ID
      * @param body Request body

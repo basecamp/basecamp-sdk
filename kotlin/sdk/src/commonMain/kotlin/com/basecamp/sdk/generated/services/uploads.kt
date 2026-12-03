@@ -78,6 +78,32 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List versions of an upload — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listVersions] walks every page instead.
+     * @param uploadId The upload ID
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listVersionsPage(uploadId: Long, continuation: String? = null): Page<UploadVersion> {
+        val info = OperationInfo(
+            service = "Uploads",
+            operation = "ListUploadVersions",
+            resourceType = "upload_version",
+            isMutation = false,
+            projectId = null,
+            resourceId = uploadId,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/uploads/${uploadId}/versions.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<UploadVersion>>(body)
+        }
+    }
+
+    /**
      * Replace an upload's file with a new version
      * @param uploadId The upload ID
      * @param body Request body
@@ -140,6 +166,36 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      */
     suspend fun list(vaultId: Long, options: PaginationOptions? = null): ListResult<Upload> =
         list(vaultId, ListUploadsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * List uploads in a vault — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     * @param vaultId The vault ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin.
+     */
+    suspend fun listPage(vaultId: Long, options: ListUploadsPageOptions? = null, continuation: String? = null): Page<Upload> {
+        val info = OperationInfo(
+            service = "Uploads",
+            operation = "ListUploads",
+            resourceType = "upload",
+            isMutation = false,
+            projectId = null,
+            resourceId = vaultId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
+        return requestPage(info, continuation, {
+            httpGet("/vaults/${vaultId}/uploads.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Upload>>(body)
+        }
+    }
 
     /**
      * Create a new upload in a vault
