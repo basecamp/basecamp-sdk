@@ -152,6 +152,43 @@ client = Client(access_token="...", config=config)
 
 Configuration is immutable (frozen dataclass). Create a new `Config` to change settings.
 
+### Your Own Transport and Per-Call Request Options
+
+`Client(transport=...)` (an `httpx.BaseTransport`) and `AsyncClient(transport=...)` (an `httpx.AsyncBaseTransport`) send every API request through your transport. Every generated operation, sync and async, takes a keyword-only `request_options: RequestOptions | None = None` that carries per-call information to it:
+
+- `values`: an opaque mapping under keys you own. The SDK never reads, logs or serializes it; your transport finds the whole `RequestOptions` in `request.extensions[REQUEST_OPTIONS_EXTENSION]` (`"basecamp.request_options"`).
+- `headers`: extra headers sent on the call's requests. `Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's (any case), and naming one, or a name that is not an HTTP token, or a value with CR, LF or NUL, raises `UsageError` when the `RequestOptions` is built, so before anything is sent.
+- `configure`: a callable receiving the `httpx.Request` just before it is sent, after the SDK's own headers (auth included). It can change anything.
+
+The same options reach the transport on every request the call makes: each retry, the replay after a token refresh, every page of a list. Without options (or with an empty `RequestOptions()`) nothing changes and the extension is absent. Your transport carries API-origin traffic, download hop 1 included; download hop 2 (the signed storage URL) and the OAuth endpoints use their own clients. Downloads (`download_url`, `uploads.download`) and the hand-written composites (merge-safe `update`/`edit`, `summarize`, mention helpers) do not take request options yet.
+
+```python
+import httpx
+from basecamp import REQUEST_OPTIONS_EXTENSION, Client, RequestOptions
+
+CACHE_POLICY = object()  # your key; nothing else can name it
+
+class AppTransport(httpx.BaseTransport):
+    def __init__(self):
+        self._inner = httpx.HTTPTransport()
+
+    def handle_request(self, request):
+        options = request.extensions.get(REQUEST_OPTIONS_EXTENSION)
+        policy = options.values.get(CACHE_POLICY) if options else None
+        if policy == "cache-only" and (cached := my_cache.get(str(request.url))):
+            return cached
+        return self._inner.handle_request(request)
+
+client = Client(access_token="...", transport=AppTransport())
+account = client.for_account(account_id)
+projects = account.projects.list(
+    request_options=RequestOptions(
+        values={CACHE_POLICY: "cache-only"},
+        headers={"X-Request-Tag": "home-screen"},
+    )
+)
+```
+
 ## Authentication
 
 ### Static Token

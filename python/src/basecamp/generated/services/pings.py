@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class PingsService(BaseService):
-    def list(self) -> ListResult:
+    def list(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """Get Pings: the caller's active Pings that have a line in them, most
         recently updated first, in one unpaginated response. Archived Pings, and
         Pings no one has posted in yet, are not listed; GetPing reads either by id.
@@ -20,10 +21,15 @@ class PingsService(BaseService):
         caller cannot ping.
         """
         return self._request_list(
-            OperationInfo(service="pings", operation="list", is_mutation=False), "/circles.json", operation="ListPings"
+            OperationInfo(service="pings", operation="list", is_mutation=False),
+            "/circles.json",
+            operation="ListPings",
+            request_options=request_options,
         )
 
-    def create(self, *, user_ids: list[int], new_group: bool | None = None) -> dict[str, Any]:
+    def create(
+        self, *, user_ids: list[int], new_group: bool | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a Ping with people, or return the one that already holds exactly
         them.
 
@@ -47,9 +53,10 @@ class PingsService(BaseService):
             "/circles.json",
             json_body=self._compact(user_ids=user_ids, new_group=new_group),
             operation="CreatePing",
+            request_options=request_options,
         )
 
-    def get(self, *, ping_id: int) -> dict[str, Any]:
+    def get(self, *, ping_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a Ping by its id, which is its bucket's id.
 
         Answers `403 Forbidden` (`{"error": "Pings have been disabled"}`) when the
@@ -66,11 +73,12 @@ class PingsService(BaseService):
             "GET",
             f"/circles/{ping_id}",
             operation="GetPing",
+            request_options=request_options,
         )
 
 
 class AsyncPingsService(AsyncBaseService):
-    async def list(self) -> ListResult:
+    async def list(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """Get Pings: the caller's active Pings that have a line in them, most
         recently updated first, in one unpaginated response. Archived Pings, and
         Pings no one has posted in yet, are not listed; GetPing reads either by id.
@@ -79,10 +87,15 @@ class AsyncPingsService(AsyncBaseService):
         caller cannot ping.
         """
         return await self._request_list(
-            OperationInfo(service="pings", operation="list", is_mutation=False), "/circles.json", operation="ListPings"
+            OperationInfo(service="pings", operation="list", is_mutation=False),
+            "/circles.json",
+            operation="ListPings",
+            request_options=request_options,
         )
 
-    async def create(self, *, user_ids: list[int], new_group: bool | None = None) -> dict[str, Any]:
+    async def create(
+        self, *, user_ids: list[int], new_group: bool | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a Ping with people, or return the one that already holds exactly
         them.
 
@@ -106,9 +119,10 @@ class AsyncPingsService(AsyncBaseService):
             "/circles.json",
             json_body=self._compact(user_ids=user_ids, new_group=new_group),
             operation="CreatePing",
+            request_options=request_options,
         )
 
-    async def get(self, *, ping_id: int) -> dict[str, Any]:
+    async def get(self, *, ping_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a Ping by its id, which is its bucket's id.
 
         Answers `403 Forbidden` (`{"error": "Pings have been disabled"}`) when the
@@ -125,4 +139,5 @@ class AsyncPingsService(AsyncBaseService):
             "GET",
             f"/circles/{ping_id}",
             operation="GetPing",
+            request_options=request_options,
         )

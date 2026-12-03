@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class TodolistsService(BaseService):
-    def get(self, *, id: int) -> dict[str, Any]:
+    def get(self, *, id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single todolist or todolist group by id
         The endpoint is polymorphic, but it answers with one shape: BC3 has no group
         model, so both variants come back as a flat Todolist (see the Todolist shape).
@@ -24,9 +25,12 @@ class TodolistsService(BaseService):
             "GET",
             f"/todolists/{id}",
             operation="GetTodolistOrGroup",
+            request_options=request_options,
         )
 
-    def replace(self, *, id: int, name: str, description: str | None = None) -> dict[str, Any]:
+    def replace(
+        self, *, id: int, name: str, description: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Replace a todolist (or todolist group) with a new complete representation.
         The endpoint is polymorphic - it addresses a to-do list or a group, and answers
         with the same flat Todolist shape either way.
@@ -54,9 +58,10 @@ class TodolistsService(BaseService):
             f"/todolists/{id}",
             json_body=self._compact(name=name, description=description),
             operation="UpdateTodolistOrGroup",
+            request_options=request_options,
         )
 
-    def reposition(self, *, todolist_id: int, position: int) -> None:
+    def reposition(self, *, todolist_id: int, position: int, request_options: RequestOptions | None = None) -> None:
         """Reposition a to-do list within its to-do set.
         position is the 1-based index among the to-do lists the caller can see; the server
         translates it relative to loose to-dos and hidden completed lists. Shifts siblings.
@@ -71,10 +76,17 @@ class TodolistsService(BaseService):
             f"/todosets/todolists/{todolist_id}/position.json",
             json_body=self._compact(position=position),
             operation="RepositionTodolist",
+            request_options=request_options,
         )
 
     def list(
-        self, *, todoset_id: int, status: str | None = None, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        todoset_id: int,
+        status: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List todolists in a todoset.
 
@@ -93,10 +105,17 @@ class TodolistsService(BaseService):
             params=self._compact(status=status, page=page),
             max_items=max_items,
             operation="ListTodolists",
+            request_options=request_options,
         )
 
     def create(
-        self, *, todoset_id: int, name: str, description: str | None = None, visible_to_clients: bool | None = None
+        self,
+        *,
+        todoset_id: int,
+        name: str,
+        description: str | None = None,
+        visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new todolist in a todoset.
 
@@ -112,11 +131,12 @@ class TodolistsService(BaseService):
             f"/todosets/{todoset_id}/todolists.json",
             json_body=self._compact(name=name, description=description, visible_to_clients=visible_to_clients),
             operation="CreateTodolist",
+            request_options=request_options,
         )
 
 
 class AsyncTodolistsService(AsyncBaseService):
-    async def get(self, *, id: int) -> dict[str, Any]:
+    async def get(self, *, id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single todolist or todolist group by id
         The endpoint is polymorphic, but it answers with one shape: BC3 has no group
         model, so both variants come back as a flat Todolist (see the Todolist shape).
@@ -129,9 +149,12 @@ class AsyncTodolistsService(AsyncBaseService):
             "GET",
             f"/todolists/{id}",
             operation="GetTodolistOrGroup",
+            request_options=request_options,
         )
 
-    async def replace(self, *, id: int, name: str, description: str | None = None) -> dict[str, Any]:
+    async def replace(
+        self, *, id: int, name: str, description: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Replace a todolist (or todolist group) with a new complete representation.
         The endpoint is polymorphic - it addresses a to-do list or a group, and answers
         with the same flat Todolist shape either way.
@@ -159,9 +182,12 @@ class AsyncTodolistsService(AsyncBaseService):
             f"/todolists/{id}",
             json_body=self._compact(name=name, description=description),
             operation="UpdateTodolistOrGroup",
+            request_options=request_options,
         )
 
-    async def reposition(self, *, todolist_id: int, position: int) -> None:
+    async def reposition(
+        self, *, todolist_id: int, position: int, request_options: RequestOptions | None = None
+    ) -> None:
         """Reposition a to-do list within its to-do set.
         position is the 1-based index among the to-do lists the caller can see; the server
         translates it relative to loose to-dos and hidden completed lists. Shifts siblings.
@@ -176,10 +202,17 @@ class AsyncTodolistsService(AsyncBaseService):
             f"/todosets/todolists/{todolist_id}/position.json",
             json_body=self._compact(position=position),
             operation="RepositionTodolist",
+            request_options=request_options,
         )
 
     async def list(
-        self, *, todoset_id: int, status: str | None = None, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        todoset_id: int,
+        status: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List todolists in a todoset.
 
@@ -198,10 +231,17 @@ class AsyncTodolistsService(AsyncBaseService):
             params=self._compact(status=status, page=page),
             max_items=max_items,
             operation="ListTodolists",
+            request_options=request_options,
         )
 
     async def create(
-        self, *, todoset_id: int, name: str, description: str | None = None, visible_to_clients: bool | None = None
+        self,
+        *,
+        todoset_id: int,
+        name: str,
+        description: str | None = None,
+        visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new todolist in a todoset.
 
@@ -217,4 +257,5 @@ class AsyncTodolistsService(AsyncBaseService):
             f"/todosets/{todoset_id}/todolists.json",
             json_body=self._compact(name=name, description=description, visible_to_clients=visible_to_clients),
             operation="CreateTodolist",
+            request_options=request_options,
         )

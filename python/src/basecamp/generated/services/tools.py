@@ -8,11 +8,18 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class ToolsService(BaseService):
     def create(
-        self, *, bucket_id: int, tool_type: str, title: str | None = None, visible_to_clients: bool | None = None
+        self,
+        *,
+        bucket_id: int,
+        tool_type: str,
+        title: str | None = None,
+        visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a tool in a project dock.
 
@@ -33,9 +40,10 @@ class ToolsService(BaseService):
             f"/buckets/{bucket_id}/dock/tools.json",
             json_body=self._compact(tool_type=tool_type, title=title, visible_to_clients=visible_to_clients),
             operation="CreateTool",
+            request_options=request_options,
         )
 
-    def get(self, *, tool_id: int) -> dict[str, Any]:
+    def get(self, *, tool_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a dock tool by id.
 
         Args:
@@ -46,9 +54,10 @@ class ToolsService(BaseService):
             "GET",
             f"/dock/tools/{tool_id}",
             operation="GetTool",
+            request_options=request_options,
         )
 
-    def update(self, *, tool_id: int, title: str) -> dict[str, Any]:
+    def update(self, *, tool_id: int, title: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Update (rename) an existing tool.
 
         Args:
@@ -61,9 +70,10 @@ class ToolsService(BaseService):
             f"/dock/tools/{tool_id}",
             json_body=self._compact(title=title),
             operation="UpdateTool",
+            request_options=request_options,
         )
 
-    def delete(self, *, tool_id: int) -> None:
+    def delete(self, *, tool_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove a tool from the dock: deletes an external link or an empty extra tool, and disables any other tool (returns 204 No Content either way).
         Deleted: an external link, or a tool that is empty while the project has another
         tool of the same type, enabled or disabled. Empty means nothing inside it at all,
@@ -86,9 +96,10 @@ class ToolsService(BaseService):
             "DELETE",
             f"/dock/tools/{tool_id}",
             operation="DeleteTool",
+            request_options=request_options,
         )
 
-    def enable(self, *, tool_id: int) -> None:
+    def enable(self, *, tool_id: int, request_options: RequestOptions | None = None) -> None:
         """Enable a tool (show it on the project dock).
 
         Args:
@@ -99,9 +110,10 @@ class ToolsService(BaseService):
             "POST",
             f"/recordings/{tool_id}/position.json",
             operation="EnableTool",
+            request_options=request_options,
         )
 
-    def reposition(self, *, tool_id: int, position: int) -> None:
+    def reposition(self, *, tool_id: int, position: int, request_options: RequestOptions | None = None) -> None:
         """Reposition a tool on the project dock.
 
         Args:
@@ -114,9 +126,10 @@ class ToolsService(BaseService):
             f"/recordings/{tool_id}/position.json",
             json_body=self._compact(position=position),
             operation="RepositionTool",
+            request_options=request_options,
         )
 
-    def disable(self, *, tool_id: int) -> None:
+    def disable(self, *, tool_id: int, request_options: RequestOptions | None = None) -> None:
         """Disable a tool (hide it from the project dock).
 
         Args:
@@ -127,12 +140,19 @@ class ToolsService(BaseService):
             "DELETE",
             f"/recordings/{tool_id}/position.json",
             operation="DisableTool",
+            request_options=request_options,
         )
 
 
 class AsyncToolsService(AsyncBaseService):
     async def create(
-        self, *, bucket_id: int, tool_type: str, title: str | None = None, visible_to_clients: bool | None = None
+        self,
+        *,
+        bucket_id: int,
+        tool_type: str,
+        title: str | None = None,
+        visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a tool in a project dock.
 
@@ -153,9 +173,10 @@ class AsyncToolsService(AsyncBaseService):
             f"/buckets/{bucket_id}/dock/tools.json",
             json_body=self._compact(tool_type=tool_type, title=title, visible_to_clients=visible_to_clients),
             operation="CreateTool",
+            request_options=request_options,
         )
 
-    async def get(self, *, tool_id: int) -> dict[str, Any]:
+    async def get(self, *, tool_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a dock tool by id.
 
         Args:
@@ -166,9 +187,12 @@ class AsyncToolsService(AsyncBaseService):
             "GET",
             f"/dock/tools/{tool_id}",
             operation="GetTool",
+            request_options=request_options,
         )
 
-    async def update(self, *, tool_id: int, title: str) -> dict[str, Any]:
+    async def update(
+        self, *, tool_id: int, title: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Update (rename) an existing tool.
 
         Args:
@@ -181,9 +205,10 @@ class AsyncToolsService(AsyncBaseService):
             f"/dock/tools/{tool_id}",
             json_body=self._compact(title=title),
             operation="UpdateTool",
+            request_options=request_options,
         )
 
-    async def delete(self, *, tool_id: int) -> None:
+    async def delete(self, *, tool_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove a tool from the dock: deletes an external link or an empty extra tool, and disables any other tool (returns 204 No Content either way).
         Deleted: an external link, or a tool that is empty while the project has another
         tool of the same type, enabled or disabled. Empty means nothing inside it at all,
@@ -206,9 +231,10 @@ class AsyncToolsService(AsyncBaseService):
             "DELETE",
             f"/dock/tools/{tool_id}",
             operation="DeleteTool",
+            request_options=request_options,
         )
 
-    async def enable(self, *, tool_id: int) -> None:
+    async def enable(self, *, tool_id: int, request_options: RequestOptions | None = None) -> None:
         """Enable a tool (show it on the project dock).
 
         Args:
@@ -219,9 +245,10 @@ class AsyncToolsService(AsyncBaseService):
             "POST",
             f"/recordings/{tool_id}/position.json",
             operation="EnableTool",
+            request_options=request_options,
         )
 
-    async def reposition(self, *, tool_id: int, position: int) -> None:
+    async def reposition(self, *, tool_id: int, position: int, request_options: RequestOptions | None = None) -> None:
         """Reposition a tool on the project dock.
 
         Args:
@@ -234,9 +261,10 @@ class AsyncToolsService(AsyncBaseService):
             f"/recordings/{tool_id}/position.json",
             json_body=self._compact(position=position),
             operation="RepositionTool",
+            request_options=request_options,
         )
 
-    async def disable(self, *, tool_id: int) -> None:
+    async def disable(self, *, tool_id: int, request_options: RequestOptions | None = None) -> None:
         """Disable a tool (hide it from the project dock).
 
         Args:
@@ -247,4 +275,5 @@ class AsyncToolsService(AsyncBaseService):
             "DELETE",
             f"/recordings/{tool_id}/position.json",
             operation="DisableTool",
+            request_options=request_options,
         )

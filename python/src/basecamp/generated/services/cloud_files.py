@@ -8,6 +8,7 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class CloudFilesService(BaseService):
@@ -22,6 +23,7 @@ class CloudFilesService(BaseService):
         description: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new cloud file in a vault.
         `url` is validated against the selected service's patterns, so it must be a
@@ -63,9 +65,10 @@ class CloudFilesService(BaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateCloudFile",
+            request_options=request_options,
         )
 
-    def get_cloud_file(self, *, cloud_file_id: int) -> dict[str, Any]:
+    def get_cloud_file(self, *, cloud_file_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single cloud file by id.
 
         Args:
@@ -78,6 +81,7 @@ class CloudFilesService(BaseService):
             "GET",
             f"/cloud_files/{cloud_file_id}",
             operation="GetCloudFile",
+            request_options=request_options,
         )
 
     def update_cloud_file(
@@ -89,6 +93,7 @@ class CloudFilesService(BaseService):
         title: str | None = None,
         description: str | None = None,
         subscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a cloud file with a new complete representation.
         BC3 builds a brand-new CloudFile from the permitted params and swaps the
@@ -124,6 +129,7 @@ class CloudFilesService(BaseService):
                 url=url, service=service, title=title, description=description, subscriptions=subscriptions
             ),
             operation="UpdateCloudFile",
+            request_options=request_options,
         )
 
 
@@ -139,6 +145,7 @@ class AsyncCloudFilesService(AsyncBaseService):
         description: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new cloud file in a vault.
         `url` is validated against the selected service's patterns, so it must be a
@@ -180,9 +187,12 @@ class AsyncCloudFilesService(AsyncBaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateCloudFile",
+            request_options=request_options,
         )
 
-    async def get_cloud_file(self, *, cloud_file_id: int) -> dict[str, Any]:
+    async def get_cloud_file(
+        self, *, cloud_file_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a single cloud file by id.
 
         Args:
@@ -195,6 +205,7 @@ class AsyncCloudFilesService(AsyncBaseService):
             "GET",
             f"/cloud_files/{cloud_file_id}",
             operation="GetCloudFile",
+            request_options=request_options,
         )
 
     async def update_cloud_file(
@@ -206,6 +217,7 @@ class AsyncCloudFilesService(AsyncBaseService):
         title: str | None = None,
         description: str | None = None,
         subscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a cloud file with a new complete representation.
         BC3 builds a brand-new CloudFile from the permitted params and swaps the
@@ -241,4 +253,5 @@ class AsyncCloudFilesService(AsyncBaseService):
                 url=url, service=service, title=title, description=description, subscriptions=subscriptions
             ),
             operation="UpdateCloudFile",
+            request_options=request_options,
         )

@@ -8,10 +8,13 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class ReportsService(BaseService):
-    def progress(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def progress(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """Get account-wide activity feed (progress report).
 
         Args:
@@ -27,9 +30,12 @@ class ReportsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetProgressReport",
+            request_options=request_options,
         )
 
-    def upcoming(self, *, window_starts_on: str, window_ends_on: str) -> dict[str, Any]:
+    def upcoming(
+        self, *, window_starts_on: str, window_ends_on: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get upcoming schedule entries and assignable items within a date window.
         This endpoint is preserved as the canonical API path on BC5;
         the BC5 `/calendar` web view is HTML-only.
@@ -54,9 +60,12 @@ class ReportsService(BaseService):
             "/reports/schedules/upcoming.json",
             params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
             operation="GetUpcomingSchedule",
+            request_options=request_options,
         )
 
-    def assigned(self, *, person_id: int, group_by: str | None = None) -> dict[str, Any]:
+    def assigned(
+        self, *, person_id: int, group_by: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get todos assigned to a specific person.
 
         Args:
@@ -69,9 +78,10 @@ class ReportsService(BaseService):
             f"/reports/todos/assigned/{person_id}",
             params=self._compact(group_by=group_by),
             operation="GetAssignedTodos",
+            request_options=request_options,
         )
 
-    def overdue(self, *, page: int | None = None) -> dict[str, Any]:
+    def overdue(self, *, page: int | None = None, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get one page of overdue todos grouped by lateness, latest first.
 
         Pages hold 15, 30, 50, then 100 to-dos, and each page fills the same four
@@ -91,10 +101,16 @@ class ReportsService(BaseService):
             "/reports/todos/overdue.json",
             params=self._compact(page=page),
             operation="GetOverdueTodos",
+            request_options=request_options,
         )
 
     def person_progress(
-        self, *, person_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        person_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get a person's activity timeline.
 
@@ -113,11 +129,14 @@ class ReportsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetPersonProgress",
+            request_options=request_options,
         )
 
 
 class AsyncReportsService(AsyncBaseService):
-    async def progress(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def progress(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """Get account-wide activity feed (progress report).
 
         Args:
@@ -133,9 +152,12 @@ class AsyncReportsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetProgressReport",
+            request_options=request_options,
         )
 
-    async def upcoming(self, *, window_starts_on: str, window_ends_on: str) -> dict[str, Any]:
+    async def upcoming(
+        self, *, window_starts_on: str, window_ends_on: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get upcoming schedule entries and assignable items within a date window.
         This endpoint is preserved as the canonical API path on BC5;
         the BC5 `/calendar` web view is HTML-only.
@@ -160,9 +182,12 @@ class AsyncReportsService(AsyncBaseService):
             "/reports/schedules/upcoming.json",
             params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
             operation="GetUpcomingSchedule",
+            request_options=request_options,
         )
 
-    async def assigned(self, *, person_id: int, group_by: str | None = None) -> dict[str, Any]:
+    async def assigned(
+        self, *, person_id: int, group_by: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get todos assigned to a specific person.
 
         Args:
@@ -175,9 +200,12 @@ class AsyncReportsService(AsyncBaseService):
             f"/reports/todos/assigned/{person_id}",
             params=self._compact(group_by=group_by),
             operation="GetAssignedTodos",
+            request_options=request_options,
         )
 
-    async def overdue(self, *, page: int | None = None) -> dict[str, Any]:
+    async def overdue(
+        self, *, page: int | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get one page of overdue todos grouped by lateness, latest first.
 
         Pages hold 15, 30, 50, then 100 to-dos, and each page fills the same four
@@ -197,10 +225,16 @@ class AsyncReportsService(AsyncBaseService):
             "/reports/todos/overdue.json",
             params=self._compact(page=page),
             operation="GetOverdueTodos",
+            request_options=request_options,
         )
 
     async def person_progress(
-        self, *, person_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        person_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get a person's activity timeline.
 
@@ -219,4 +253,5 @@ class AsyncReportsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetPersonProgress",
+            request_options=request_options,
         )

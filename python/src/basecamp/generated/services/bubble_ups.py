@@ -8,10 +8,13 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class BubbleUpsService(BaseService):
-    def create_bubble_up(self, *, recording_id: int, at: str | None = None) -> None:
+    def create_bubble_up(
+        self, *, recording_id: int, at: str | None = None, request_options: RequestOptions | None = None
+    ) -> None:
         """Bubble up a recording for the current user, resurfacing it in the current
         user's readings (the BC5 successor to "save"). Returns 204 No Content with
         no body.
@@ -43,9 +46,10 @@ class BubbleUpsService(BaseService):
             f"/recordings/{recording_id}/bubble_up.json",
             json_body=self._compact(at=at),
             operation="CreateBubbleUp",
+            request_options=request_options,
         )
 
-    def delete_bubble_up(self, *, recording_id: int) -> None:
+    def delete_bubble_up(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the current user's bubble-up from a recording (returns 204 No Content).
         Idempotent: popping an absent bubble-up also returns 204.
 
@@ -59,11 +63,14 @@ class BubbleUpsService(BaseService):
             "DELETE",
             f"/recordings/{recording_id}/bubble_up.json",
             operation="DeleteBubbleUp",
+            request_options=request_options,
         )
 
 
 class AsyncBubbleUpsService(AsyncBaseService):
-    async def create_bubble_up(self, *, recording_id: int, at: str | None = None) -> None:
+    async def create_bubble_up(
+        self, *, recording_id: int, at: str | None = None, request_options: RequestOptions | None = None
+    ) -> None:
         """Bubble up a recording for the current user, resurfacing it in the current
         user's readings (the BC5 successor to "save"). Returns 204 No Content with
         no body.
@@ -95,9 +102,10 @@ class AsyncBubbleUpsService(AsyncBaseService):
             f"/recordings/{recording_id}/bubble_up.json",
             json_body=self._compact(at=at),
             operation="CreateBubbleUp",
+            request_options=request_options,
         )
 
-    async def delete_bubble_up(self, *, recording_id: int) -> None:
+    async def delete_bubble_up(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the current user's bubble-up from a recording (returns 204 No Content).
         Idempotent: popping an absent bubble-up also returns 204.
 
@@ -111,4 +119,5 @@ class AsyncBubbleUpsService(AsyncBaseService):
             "DELETE",
             f"/recordings/{recording_id}/bubble_up.json",
             operation="DeleteBubbleUp",
+            request_options=request_options,
         )

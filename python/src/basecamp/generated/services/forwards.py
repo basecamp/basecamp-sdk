@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class ForwardsService(BaseService):
-    def get(self, *, forward_id: int) -> dict[str, Any]:
+    def get(self, *, forward_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a forward by ID.
 
         Args:
@@ -22,9 +23,17 @@ class ForwardsService(BaseService):
             "GET",
             f"/inbox_forwards/{forward_id}",
             operation="GetForward",
+            request_options=request_options,
         )
 
-    def list_replies(self, *, forward_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list_replies(
+        self,
+        *,
+        forward_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List all replies to a forward.
 
         Args:
@@ -41,9 +50,12 @@ class ForwardsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListForwardReplies",
+            request_options=request_options,
         )
 
-    def get_reply(self, *, forward_id: int, reply_id: int) -> dict[str, Any]:
+    def get_reply(
+        self, *, forward_id: int, reply_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a forward reply by ID.
 
         Args:
@@ -55,9 +67,10 @@ class ForwardsService(BaseService):
             "GET",
             f"/inbox_forwards/{forward_id}/replies/{reply_id}",
             operation="GetForwardReply",
+            request_options=request_options,
         )
 
-    def get_inbox(self, *, inbox_id: int) -> dict[str, Any]:
+    def get_inbox(self, *, inbox_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get an inbox by ID.
 
         Args:
@@ -68,6 +81,7 @@ class ForwardsService(BaseService):
             "GET",
             f"/inboxes/{inbox_id}",
             operation="GetInbox",
+            request_options=request_options,
         )
 
     def list(
@@ -78,6 +92,7 @@ class ForwardsService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all forwards in an inbox.
 
@@ -97,11 +112,12 @@ class ForwardsService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListForwards",
+            request_options=request_options,
         )
 
 
 class AsyncForwardsService(AsyncBaseService):
-    async def get(self, *, forward_id: int) -> dict[str, Any]:
+    async def get(self, *, forward_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a forward by ID.
 
         Args:
@@ -112,10 +128,16 @@ class AsyncForwardsService(AsyncBaseService):
             "GET",
             f"/inbox_forwards/{forward_id}",
             operation="GetForward",
+            request_options=request_options,
         )
 
     async def list_replies(
-        self, *, forward_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        forward_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all replies to a forward.
 
@@ -133,9 +155,12 @@ class AsyncForwardsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListForwardReplies",
+            request_options=request_options,
         )
 
-    async def get_reply(self, *, forward_id: int, reply_id: int) -> dict[str, Any]:
+    async def get_reply(
+        self, *, forward_id: int, reply_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a forward reply by ID.
 
         Args:
@@ -147,9 +172,10 @@ class AsyncForwardsService(AsyncBaseService):
             "GET",
             f"/inbox_forwards/{forward_id}/replies/{reply_id}",
             operation="GetForwardReply",
+            request_options=request_options,
         )
 
-    async def get_inbox(self, *, inbox_id: int) -> dict[str, Any]:
+    async def get_inbox(self, *, inbox_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get an inbox by ID.
 
         Args:
@@ -160,6 +186,7 @@ class AsyncForwardsService(AsyncBaseService):
             "GET",
             f"/inboxes/{inbox_id}",
             operation="GetInbox",
+            request_options=request_options,
         )
 
     async def list(
@@ -170,6 +197,7 @@ class AsyncForwardsService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all forwards in an inbox.
 
@@ -189,4 +217,5 @@ class AsyncForwardsService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListForwards",
+            request_options=request_options,
         )

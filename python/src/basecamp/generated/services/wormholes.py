@@ -8,10 +8,18 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class WormholesService(BaseService):
-    def update(self, *, bucket_id: int, wormhole_id: int, destination_recording_id: int) -> dict[str, Any]:
+    def update(
+        self,
+        *,
+        bucket_id: int,
+        wormhole_id: int,
+        destination_recording_id: int,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Point a card table's wormhole, its shortcut for sending cards to another card table, at a different destination column.
 
         Args:
@@ -28,9 +36,10 @@ class WormholesService(BaseService):
             f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}",
             json_body=self._compact(destination_recording_id=destination_recording_id),
             operation="UpdateWormhole",
+            request_options=request_options,
         )
 
-    def delete(self, *, bucket_id: int, wormhole_id: int) -> None:
+    def delete(self, *, bucket_id: int, wormhole_id: int, request_options: RequestOptions | None = None) -> None:
         """Permanently delete a card table's wormhole, the shortcut that sends cards to another card table.
 
         It does not go to the trash and cannot be restored.
@@ -46,9 +55,17 @@ class WormholesService(BaseService):
             "DELETE",
             f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}",
             operation="DeleteWormhole",
+            request_options=request_options,
         )
 
-    def create(self, *, bucket_id: int, card_table_id: int, destination_recording_id: int) -> dict[str, Any]:
+    def create(
+        self,
+        *,
+        bucket_id: int,
+        card_table_id: int,
+        destination_recording_id: int,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Add a wormhole to a card table: a standing shortcut that sends cards to a column on another card table, usually in another project.
 
         A wormhole's id is a valid `column_id` for MoveCard, teleporting the card to
@@ -76,11 +93,19 @@ class WormholesService(BaseService):
             f"/buckets/{bucket_id}/card_tables/{card_table_id}/wormholes.json",
             json_body=self._compact(destination_recording_id=destination_recording_id),
             operation="CreateWormhole",
+            request_options=request_options,
         )
 
 
 class AsyncWormholesService(AsyncBaseService):
-    async def update(self, *, bucket_id: int, wormhole_id: int, destination_recording_id: int) -> dict[str, Any]:
+    async def update(
+        self,
+        *,
+        bucket_id: int,
+        wormhole_id: int,
+        destination_recording_id: int,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Point a card table's wormhole, its shortcut for sending cards to another card table, at a different destination column.
 
         Args:
@@ -97,9 +122,10 @@ class AsyncWormholesService(AsyncBaseService):
             f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}",
             json_body=self._compact(destination_recording_id=destination_recording_id),
             operation="UpdateWormhole",
+            request_options=request_options,
         )
 
-    async def delete(self, *, bucket_id: int, wormhole_id: int) -> None:
+    async def delete(self, *, bucket_id: int, wormhole_id: int, request_options: RequestOptions | None = None) -> None:
         """Permanently delete a card table's wormhole, the shortcut that sends cards to another card table.
 
         It does not go to the trash and cannot be restored.
@@ -115,9 +141,17 @@ class AsyncWormholesService(AsyncBaseService):
             "DELETE",
             f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}",
             operation="DeleteWormhole",
+            request_options=request_options,
         )
 
-    async def create(self, *, bucket_id: int, card_table_id: int, destination_recording_id: int) -> dict[str, Any]:
+    async def create(
+        self,
+        *,
+        bucket_id: int,
+        card_table_id: int,
+        destination_recording_id: int,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Add a wormhole to a card table: a standing shortcut that sends cards to a column on another card table, usually in another project.
 
         A wormhole's id is a valid `column_id` for MoveCard, teleporting the card to
@@ -145,4 +179,5 @@ class AsyncWormholesService(AsyncBaseService):
             f"/buckets/{bucket_id}/card_tables/{card_table_id}/wormholes.json",
             json_body=self._compact(destination_recording_id=destination_recording_id),
             operation="CreateWormhole",
+            request_options=request_options,
         )

@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class TodosetsService(BaseService):
-    def get(self, *, todoset_id: int) -> dict[str, Any]:
+    def get(self, *, todoset_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a todoset (container for todolists in a project).
 
         Args:
@@ -22,11 +23,12 @@ class TodosetsService(BaseService):
             "GET",
             f"/todosets/{todoset_id}",
             operation="GetTodoset",
+            request_options=request_options,
         )
 
 
 class AsyncTodosetsService(AsyncBaseService):
-    async def get(self, *, todoset_id: int) -> dict[str, Any]:
+    async def get(self, *, todoset_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a todoset (container for todolists in a project).
 
         Args:
@@ -37,4 +39,5 @@ class AsyncTodosetsService(AsyncBaseService):
             "GET",
             f"/todosets/{todoset_id}",
             operation="GetTodoset",
+            request_options=request_options,
         )

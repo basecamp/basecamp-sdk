@@ -8,6 +8,7 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class TodosService(BaseService):
@@ -23,6 +24,7 @@ class TodosService(BaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a to-do directly under a project's to-do set, outside any to-do list.
         This form exists only project-scoped (no account-scoped variant); parameters
@@ -60,6 +62,7 @@ class TodosService(BaseService):
                 starts_on=starts_on,
             ),
             operation="CreateTodosetTodo",
+            request_options=request_options,
         )
 
     def list(
@@ -70,6 +73,7 @@ class TodosService(BaseService):
         completed: bool | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List todos in a todolist.
 
@@ -89,6 +93,7 @@ class TodosService(BaseService):
             params=self._compact(status=status, completed=completed, page=page),
             max_items=max_items,
             operation="ListTodos",
+            request_options=request_options,
         )
 
     def create(
@@ -102,6 +107,7 @@ class TodosService(BaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new todo in a todolist.
 
@@ -129,9 +135,10 @@ class TodosService(BaseService):
                 starts_on=starts_on,
             ),
             operation="CreateTodo",
+            request_options=request_options,
         )
 
-    def get(self, *, todo_id: int) -> dict[str, Any]:
+    def get(self, *, todo_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single todo by id.
 
         Args:
@@ -142,6 +149,7 @@ class TodosService(BaseService):
             "GET",
             f"/todos/{todo_id}",
             operation="GetTodo",
+            request_options=request_options,
         )
 
     def replace(
@@ -155,6 +163,7 @@ class TodosService(BaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a todo with a new complete representation.
         The request body is the todo's full writable state: any writable field
@@ -191,9 +200,10 @@ class TodosService(BaseService):
                 starts_on=starts_on,
             ),
             operation="ReplaceTodo",
+            request_options=request_options,
         )
 
-    def complete(self, *, todo_id: int) -> None:
+    def complete(self, *, todo_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a todo as complete.
 
         Args:
@@ -204,9 +214,10 @@ class TodosService(BaseService):
             "POST",
             f"/todos/{todo_id}/completion.json",
             operation="CompleteTodo",
+            request_options=request_options,
         )
 
-    def uncomplete(self, *, todo_id: int) -> None:
+    def uncomplete(self, *, todo_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a todo as incomplete.
 
         Args:
@@ -217,9 +228,17 @@ class TodosService(BaseService):
             "DELETE",
             f"/todos/{todo_id}/completion.json",
             operation="UncompleteTodo",
+            request_options=request_options,
         )
 
-    def reposition(self, *, todo_id: int, position: int, parent_id: int | None = None) -> None:
+    def reposition(
+        self,
+        *,
+        todo_id: int,
+        position: int,
+        parent_id: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Reposition a todo within its todolist, or move it into another list or the to-do set in the same project.
 
         `parent_id` names a to-do list, or the project's to-do set, to move the todo
@@ -239,6 +258,7 @@ class TodosService(BaseService):
             f"/todos/{todo_id}/position.json",
             json_body=self._compact(position=position, parent_id=parent_id),
             operation="RepositionTodo",
+            request_options=request_options,
         )
 
 
@@ -255,6 +275,7 @@ class AsyncTodosService(AsyncBaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a to-do directly under a project's to-do set, outside any to-do list.
         This form exists only project-scoped (no account-scoped variant); parameters
@@ -292,6 +313,7 @@ class AsyncTodosService(AsyncBaseService):
                 starts_on=starts_on,
             ),
             operation="CreateTodosetTodo",
+            request_options=request_options,
         )
 
     async def list(
@@ -302,6 +324,7 @@ class AsyncTodosService(AsyncBaseService):
         completed: bool | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List todos in a todolist.
 
@@ -321,6 +344,7 @@ class AsyncTodosService(AsyncBaseService):
             params=self._compact(status=status, completed=completed, page=page),
             max_items=max_items,
             operation="ListTodos",
+            request_options=request_options,
         )
 
     async def create(
@@ -334,6 +358,7 @@ class AsyncTodosService(AsyncBaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new todo in a todolist.
 
@@ -361,9 +386,10 @@ class AsyncTodosService(AsyncBaseService):
                 starts_on=starts_on,
             ),
             operation="CreateTodo",
+            request_options=request_options,
         )
 
-    async def get(self, *, todo_id: int) -> dict[str, Any]:
+    async def get(self, *, todo_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single todo by id.
 
         Args:
@@ -374,6 +400,7 @@ class AsyncTodosService(AsyncBaseService):
             "GET",
             f"/todos/{todo_id}",
             operation="GetTodo",
+            request_options=request_options,
         )
 
     async def replace(
@@ -387,6 +414,7 @@ class AsyncTodosService(AsyncBaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a todo with a new complete representation.
         The request body is the todo's full writable state: any writable field
@@ -423,9 +451,10 @@ class AsyncTodosService(AsyncBaseService):
                 starts_on=starts_on,
             ),
             operation="ReplaceTodo",
+            request_options=request_options,
         )
 
-    async def complete(self, *, todo_id: int) -> None:
+    async def complete(self, *, todo_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a todo as complete.
 
         Args:
@@ -436,9 +465,10 @@ class AsyncTodosService(AsyncBaseService):
             "POST",
             f"/todos/{todo_id}/completion.json",
             operation="CompleteTodo",
+            request_options=request_options,
         )
 
-    async def uncomplete(self, *, todo_id: int) -> None:
+    async def uncomplete(self, *, todo_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a todo as incomplete.
 
         Args:
@@ -449,9 +479,17 @@ class AsyncTodosService(AsyncBaseService):
             "DELETE",
             f"/todos/{todo_id}/completion.json",
             operation="UncompleteTodo",
+            request_options=request_options,
         )
 
-    async def reposition(self, *, todo_id: int, position: int, parent_id: int | None = None) -> None:
+    async def reposition(
+        self,
+        *,
+        todo_id: int,
+        position: int,
+        parent_id: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Reposition a todo within its todolist, or move it into another list or the to-do set in the same project.
 
         `parent_id` names a to-do list, or the project's to-do set, to move the todo
@@ -471,4 +509,5 @@ class AsyncTodosService(AsyncBaseService):
             f"/todos/{todo_id}/position.json",
             json_body=self._compact(position=position, parent_id=parent_id),
             operation="RepositionTodo",
+            request_options=request_options,
         )

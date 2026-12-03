@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class CardsService(BaseService):
-    def get(self, *, card_id: int) -> dict[str, Any]:
+    def get(self, *, card_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a card by ID.
 
         Args:
@@ -22,6 +23,7 @@ class CardsService(BaseService):
             "GET",
             f"/card_tables/cards/{card_id}",
             operation="GetCard",
+            request_options=request_options,
         )
 
     def update_verbatim(
@@ -33,6 +35,7 @@ class CardsService(BaseService):
         due_on: str | None = None,
         assignee_ids: list[int] | None = None,
         notify: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing card.
 
@@ -54,9 +57,17 @@ class CardsService(BaseService):
                 title=title, content=content, due_on=due_on, assignee_ids=assignee_ids, notify=notify
             ),
             operation="UpdateCard",
+            request_options=request_options,
         )
 
-    def move(self, *, card_id: int, column_id: int, position: int | None = None) -> None:
+    def move(
+        self,
+        *,
+        card_id: int,
+        column_id: int,
+        position: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Move a card to any column in its project, including on another card table there, or through a linked wormhole to another project (queued: the card gets a new id, and position, if sent, must still be positive but doesn't set placement).
 
         `column_id` may be any column in the card's project, including a column on
@@ -85,9 +96,17 @@ class CardsService(BaseService):
             f"/card_tables/cards/{card_id}/moves.json",
             json_body=self._compact(column_id=column_id, position=position),
             operation="MoveCard",
+            request_options=request_options,
         )
 
-    def list(self, *, column_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        column_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List cards in a column.
 
         Args:
@@ -104,6 +123,7 @@ class CardsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListCards",
+            request_options=request_options,
         )
 
     def create(
@@ -115,6 +135,7 @@ class CardsService(BaseService):
         due_on: str | None = None,
         assignee_ids: list[int] | None = None,
         notify: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a card in a column.
 
@@ -135,11 +156,12 @@ class CardsService(BaseService):
                 title=title, content=content, due_on=due_on, assignee_ids=assignee_ids, notify=notify
             ),
             operation="CreateCard",
+            request_options=request_options,
         )
 
 
 class AsyncCardsService(AsyncBaseService):
-    async def get(self, *, card_id: int) -> dict[str, Any]:
+    async def get(self, *, card_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a card by ID.
 
         Args:
@@ -150,6 +172,7 @@ class AsyncCardsService(AsyncBaseService):
             "GET",
             f"/card_tables/cards/{card_id}",
             operation="GetCard",
+            request_options=request_options,
         )
 
     async def update_verbatim(
@@ -161,6 +184,7 @@ class AsyncCardsService(AsyncBaseService):
         due_on: str | None = None,
         assignee_ids: list[int] | None = None,
         notify: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing card.
 
@@ -182,9 +206,17 @@ class AsyncCardsService(AsyncBaseService):
                 title=title, content=content, due_on=due_on, assignee_ids=assignee_ids, notify=notify
             ),
             operation="UpdateCard",
+            request_options=request_options,
         )
 
-    async def move(self, *, card_id: int, column_id: int, position: int | None = None) -> None:
+    async def move(
+        self,
+        *,
+        card_id: int,
+        column_id: int,
+        position: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Move a card to any column in its project, including on another card table there, or through a linked wormhole to another project (queued: the card gets a new id, and position, if sent, must still be positive but doesn't set placement).
 
         `column_id` may be any column in the card's project, including a column on
@@ -213,9 +245,17 @@ class AsyncCardsService(AsyncBaseService):
             f"/card_tables/cards/{card_id}/moves.json",
             json_body=self._compact(column_id=column_id, position=position),
             operation="MoveCard",
+            request_options=request_options,
         )
 
-    async def list(self, *, column_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list(
+        self,
+        *,
+        column_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List cards in a column.
 
         Args:
@@ -232,6 +272,7 @@ class AsyncCardsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListCards",
+            request_options=request_options,
         )
 
     async def create(
@@ -243,6 +284,7 @@ class AsyncCardsService(AsyncBaseService):
         due_on: str | None = None,
         assignee_ids: list[int] | None = None,
         notify: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a card in a column.
 
@@ -263,4 +305,5 @@ class AsyncCardsService(AsyncBaseService):
                 title=title, content=content, due_on=due_on, assignee_ids=assignee_ids, notify=notify
             ),
             operation="CreateCard",
+            request_options=request_options,
         )

@@ -28,6 +28,7 @@ from basecamp._person_id import embedded_people_url as _embedded_people_url
 from basecamp._person_id import decode_person_id_sites as _decode_person_id_sites
 from basecamp.generated.services._person_id_sites import PERSON_ID_SITES as _PERSON_ID_SITES
 from basecamp.hooks import OperationInfo, OperationResult, safe_hook
+from basecamp.request_options import RequestOptions
 
 
 def _embedded_people(response: object) -> bool:
@@ -64,24 +65,33 @@ class AsyncBaseService:
         json_body: dict | None = None,
         params: dict | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict:
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
         try:
             if method == "GET":
                 response = await self._client.http.get(
-                    self._client.account_path(path), params=params, operation=operation
+                    self._client.account_path(path), params=params, operation=operation, request_options=request_options
                 )
             elif method == "POST":
                 response = await self._client.http.post(
-                    self._client.account_path(path), json_body=json_body, operation=operation
+                    self._client.account_path(path),
+                    json_body=json_body,
+                    operation=operation,
+                    request_options=request_options,
                 )
             elif method == "PUT":
                 response = await self._client.http.put(
-                    self._client.account_path(path), json_body=json_body, operation=operation
+                    self._client.account_path(path),
+                    json_body=json_body,
+                    operation=operation,
+                    request_options=request_options,
                 )
             elif method == "DELETE":
-                response = await self._client.http.delete(self._client.account_path(path), operation=operation)
+                response = await self._client.http.delete(
+                    self._client.account_path(path), operation=operation, request_options=request_options
+                )
             else:
                 raise ValueError(f"Unsupported method: {method}")
             result = response.json()
@@ -102,6 +112,7 @@ class AsyncBaseService:
         *,
         params: dict | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Fetch a complete, unpaginated array in a single request.
 
@@ -113,7 +124,9 @@ class AsyncBaseService:
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
         try:
-            response = await self._client.http.get(self._client.account_path(path), params=params, operation=operation)
+            response = await self._client.http.get(
+                self._client.account_path(path), params=params, operation=operation, request_options=request_options
+            )
             _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
             try:
                 body = response.json()
@@ -144,16 +157,29 @@ class AsyncBaseService:
         *,
         json_body: dict | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> None:
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
         try:
             if method == "POST":
-                await self._client.http.post(self._client.account_path(path), json_body=json_body, operation=operation)
+                await self._client.http.post(
+                    self._client.account_path(path),
+                    json_body=json_body,
+                    operation=operation,
+                    request_options=request_options,
+                )
             elif method == "PUT":
-                await self._client.http.put(self._client.account_path(path), json_body=json_body, operation=operation)
+                await self._client.http.put(
+                    self._client.account_path(path),
+                    json_body=json_body,
+                    operation=operation,
+                    request_options=request_options,
+                )
             elif method == "DELETE":
-                await self._client.http.delete(self._client.account_path(path), operation=operation)
+                await self._client.http.delete(
+                    self._client.account_path(path), operation=operation, request_options=request_options
+                )
             else:
                 raise ValueError(f"Unsupported method: {method}")
             duration_ms = int((time.monotonic() - start) * 1000)
@@ -175,6 +201,7 @@ class AsyncBaseService:
         content_type: str,
         params: dict | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> None:
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
@@ -188,6 +215,7 @@ class AsyncBaseService:
                 content_type=content_type,
                 params=params,
                 operation=operation,
+                request_options=request_options,
             )
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
@@ -205,6 +233,7 @@ class AsyncBaseService:
         content_type: str,
         params: dict | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict:
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
@@ -215,6 +244,7 @@ class AsyncBaseService:
                 content_type=content_type,
                 params=params,
                 operation=operation,
+                request_options=request_options,
             )
             result = response.json()
             _normalize_person_ids(result, embedded_people=_embedded_people(response))
@@ -235,11 +265,14 @@ class AsyncBaseService:
         params: dict | None = None,
         max_items: int | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
         try:
-            result = await self._paginate(path, params=params, max_items=max_items, operation=operation)
+            result = await self._paginate(
+                path, params=params, max_items=max_items, operation=operation, request_options=request_options
+            )
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return result
@@ -257,11 +290,14 @@ class AsyncBaseService:
         params: dict | None = None,
         max_items: int | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
         try:
-            result = await self._paginate_key(path, key, params=params, max_items=max_items, operation=operation)
+            result = await self._paginate_key(
+                path, key, params=params, max_items=max_items, operation=operation, request_options=request_options
+            )
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return result
@@ -279,11 +315,14 @@ class AsyncBaseService:
         params: dict | None = None,
         max_items: int | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict:
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
         try:
-            result = await self._paginate_wrapped(path, key, params=params, max_items=max_items, operation=operation)
+            result = await self._paginate_wrapped(
+                path, key, params=params, max_items=max_items, operation=operation, request_options=request_options
+            )
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return result
@@ -299,6 +338,7 @@ class AsyncBaseService:
         params: dict | None = None,
         max_items: int | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         if max_items is not None and max_items <= 0:
             max_items = None  # Non-positive caps disable the cap, matching the other SDKs.
@@ -310,7 +350,9 @@ class AsyncBaseService:
 
         for page in range(1, self._client.config.max_pages + 1):
             safe_hook(self._hooks.on_paginate, url, page)
-            response = await self._client.http.get(url, params=params if page == 1 else None, operation=operation)
+            response = await self._client.http.get(
+                url, params=params if page == 1 else None, operation=operation, request_options=request_options
+            )
             _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
 
             if page == 1:
@@ -368,6 +410,7 @@ class AsyncBaseService:
         params: dict | None = None,
         max_items: int | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         if max_items is not None and max_items <= 0:
             max_items = None  # Non-positive caps disable the cap, matching the other SDKs.
@@ -379,7 +422,9 @@ class AsyncBaseService:
 
         for page in range(1, self._client.config.max_pages + 1):
             safe_hook(self._hooks.on_paginate, url, page)
-            response = await self._client.http.get(url, params=params if page == 1 else None, operation=operation)
+            response = await self._client.http.get(
+                url, params=params if page == 1 else None, operation=operation, request_options=request_options
+            )
             _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
 
             if page == 1:
@@ -436,13 +481,16 @@ class AsyncBaseService:
         params: dict | None = None,
         max_items: int | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict:
         if max_items is not None and max_items <= 0:
             max_items = None  # Non-positive caps disable the cap, matching the other SDKs.
         base_url = self._client.http._build_url(self._client.account_path(path))
 
         safe_hook(self._hooks.on_paginate, base_url, 1)
-        first_response = await self._client.http.get(base_url, params=params, operation=operation)
+        first_response = await self._client.http.get(
+            base_url, params=params, operation=operation, request_options=request_options
+        )
         _security.check_body_size(first_response.content, _security.MAX_RESPONSE_BODY_BYTES)
 
         total_count = parse_total_count(dict(first_response.headers))
@@ -477,7 +525,7 @@ class AsyncBaseService:
                 raise ApiError(f"Pagination Link header points to different origin: {_security.truncate(next_url)}")
 
             safe_hook(self._hooks.on_paginate, next_url, page)
-            response = await self._client.http.get(next_url, operation=operation)
+            response = await self._client.http.get(next_url, operation=operation, request_options=request_options)
             _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
 
             try:

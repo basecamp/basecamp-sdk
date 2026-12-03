@@ -8,6 +8,7 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class ClientCorrespondencesService(BaseService):
@@ -19,6 +20,7 @@ class ClientCorrespondencesService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all client correspondences in a project.
 
@@ -38,9 +40,10 @@ class ClientCorrespondencesService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListClientCorrespondences",
+            request_options=request_options,
         )
 
-    def get(self, *, correspondence_id: int) -> dict[str, Any]:
+    def get(self, *, correspondence_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single client correspondence by id.
 
         Args:
@@ -53,6 +56,7 @@ class ClientCorrespondencesService(BaseService):
             "GET",
             f"/client/correspondences/{correspondence_id}",
             operation="GetClientCorrespondence",
+            request_options=request_options,
         )
 
 
@@ -65,6 +69,7 @@ class AsyncClientCorrespondencesService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all client correspondences in a project.
 
@@ -84,9 +89,10 @@ class AsyncClientCorrespondencesService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListClientCorrespondences",
+            request_options=request_options,
         )
 
-    async def get(self, *, correspondence_id: int) -> dict[str, Any]:
+    async def get(self, *, correspondence_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single client correspondence by id.
 
         Args:
@@ -99,4 +105,5 @@ class AsyncClientCorrespondencesService(AsyncBaseService):
             "GET",
             f"/client/correspondences/{correspondence_id}",
             operation="GetClientCorrespondence",
+            request_options=request_options,
         )
