@@ -8,7 +8,9 @@ module Basecamp
   #
   # - +values+ is opaque. The SDK never reads, copies into the request, logs or
   #   serializes it; key it by something the caller owns (a Symbol or an object
-  #   it exported). The transport reads it from the Faraday request context:
+  #   it exported). The transport (a Faraday adapter, installed today through
+  #   the process-global +Faraday.default_adapter+ before the client is built)
+  #   reads it from the Faraday request context:
   #   +env.request.context[Basecamp::RequestOptions::CONTEXT_KEY]+ is this
   #   object, so +.values+ is right there.
   # - +headers+ are extra request headers, sent on every request the call
@@ -29,7 +31,7 @@ module Basecamp
   #   CACHE_POLICY = Object.new.freeze  # a key the app owns
   #   opts = Basecamp::RequestOptions.new(values: { CACHE_POLICY => :cache_then_network })
   #   account.projects.list(request_options: opts)
-  #   # ...and in the app's Faraday adapter or middleware:
+  #   # ...and in the app's Faraday adapter:
   #   #   policy = env.request.context&.dig(Basecamp::RequestOptions::CONTEXT_KEY)&.values&.[](CACHE_POLICY)
   class RequestOptions
     # The Faraday request-context key the options ride under.
@@ -41,7 +43,9 @@ module Basecamp
     # RFC 9110 §5.6.2 token.
     TOKEN = /\A[!#$%&'*+\-.^_`|~0-9A-Za-z]+\z/
 
-    # Characters a header value must not carry.
+    # Characters a header value must not carry. Both patterns are matched
+    # against a binary view, so a value or name in a broken encoding is judged
+    # by its bytes rather than raising ArgumentError.
     UNSAFE_VALUE = /[\r\n\0]/
 
     # @return [Hash] the caller's opaque values, never read by the SDK
@@ -94,17 +98,19 @@ module Basecamp
 
       headers.each_with_object({}) do |(name, value), out|
         name = name.to_s
+        # The token check comes first: it is ASCII-only, so the downcase below
+        # never sees a string in a broken encoding.
+        raise UsageError.new("request_options header name #{name.inspect} is not an HTTP token") \
+          unless name.b.match?(TOKEN)
         if OWNED_HEADERS.include?(name.downcase)
           raise UsageError.new("request_options header #{name.inspect} is owned by the SDK", \
             hint: "Authorization, User-Agent, Accept and Content-Type are set by the SDK; " \
                   "use configure to change them deliberately.")
         end
-        raise UsageError.new("request_options header name #{name.inspect} is not an HTTP token") \
-          unless name.match?(TOKEN)
         raise UsageError.new("request_options header #{name} must have a String value") \
           unless value.is_a?(String)
         raise UsageError.new("request_options header #{name} value contains CR, LF or NUL") \
-          if value.match?(UNSAFE_VALUE)
+          if value.b.match?(UNSAFE_VALUE)
 
         out[name] = value.dup.freeze
       end.freeze
