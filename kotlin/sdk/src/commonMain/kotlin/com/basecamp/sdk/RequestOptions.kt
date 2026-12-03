@@ -21,8 +21,9 @@ import io.ktor.util.Attributes
  * - **headers** are sent on every request the call makes, replacing a
  *   same-named header the SDK did not own. `Authorization`, `User-Agent`,
  *   `Accept` and `Content-Type` (any case) are the SDK's; naming one, a name
- *   that is not an RFC 9110 token, or a value containing CR, LF or NUL fails
- *   the call with [BasecampException.Usage] before anything is sent.
+ *   that is not an RFC 9110 token, or a value containing a control character
+ *   other than HTAB (CR, LF and NUL among them) fails the call with
+ *   [BasecampException.Usage] before anything is sent.
  * - **configure** runs on the native [HttpRequestBuilder] of every attempt and
  *   page, after the SDK has set authentication, its own headers, the caller's
  *   headers and the values — so it has the last word, owned headers included.
@@ -86,6 +87,12 @@ class RequestOptions private constructor(
      * Refuses what the SDK must not send, before any request: an owned header,
      * a header name that is not an RFC 9110 token, or a value carrying CR, LF
      * or NUL. Called once per call, at the operation's entry point.
+     *
+     * Values are held to RFC 9110's field-value, which admits no control
+     * character but HTAB: a wider set than the CR, LF and NUL SPEC §13 names,
+     * because Ktor's own header builder refuses the rest too, and a value it
+     * would refuse mid-request is refused here instead, as a usage error
+     * before anything is sent.
      */
     internal fun validate() {
         for ((name, value) in headers) {
@@ -100,9 +107,9 @@ class RequestOptions private constructor(
                     "Request option header $name is owned by the SDK and cannot be set per call"
                 )
             }
-            if (value.any { it == '\r' || it == '\n' || it == '\u0000' }) {
+            if (value.any { (it < ' ' && it != '\t') || it == '\u007f' }) {
                 throw BasecampException.Usage(
-                    "Request option header $name has a value containing CR, LF or NUL"
+                    "Request option header $name has a value containing a control character (CR, LF, NUL or another)"
                 )
             }
         }
@@ -125,6 +132,9 @@ class RequestOptions private constructor(
     companion object {
         /** The empty options: a call made with them behaves as one made without. */
         val Default: RequestOptions = RequestOptions()
+
+        /** Options carrying only [value] under [key]: `RequestOptions.with(CachePolicyKey, policy)`. */
+        fun <T : Any> with(key: AttributeKey<T>, value: T): RequestOptions = Default.with(key, value)
 
         /**
          * The attribute under which each request a call makes carries that

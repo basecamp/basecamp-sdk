@@ -658,7 +658,7 @@ walk. Nothing about them reaches the wire unless you add a header. The options n
   never reads, logs or serializes a value.
 - **Headers** are sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and
   `Content-Type` belong to the SDK, in any case. A call that names one, uses a name that is not an HTTP
-  token, or has a value containing CR, LF or NUL fails with `BasecampException.Usage` before anything is sent.
+  token, or has a value containing a control character other than tab (CR, LF and NUL included) fails with `BasecampException.Usage` before anything is sent.
 - **`configure`** runs on the Ktor `HttpRequestBuilder` of every attempt and page. It runs after the SDK
   has set authentication and its own headers, so it has the last word. If it throws, the call fails
   with that exception and is not retried.

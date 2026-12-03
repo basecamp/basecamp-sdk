@@ -1,7 +1,9 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.services.CreateProjectBody
+import com.basecamp.sdk.generated.attachments
 import com.basecamp.sdk.generated.projects
+import com.basecamp.sdk.generated.reports
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.client.plugins.api.createClientPlugin
@@ -198,6 +200,8 @@ class RequestOptionsTest {
             "X-Request-Tag" to "a\r\nX-Injected: 1",
             "X-Request-Tag" to "a\nb",
             "X-Request-Tag" to "a\u0000b",
+            "X-Request-Tag" to "a\u0001b",
+            "X-Request-Tag" to "a\u007fb",
             "X Bad" to "v",
             "X-Bad:" to "v",
             "" to "v",
@@ -264,6 +268,62 @@ class RequestOptionsTest {
         assertNull(seen.requests[1].headers["X-Request-Tag"])
         assertNull(seen.requests[1].attributes.getOrNull(cachePolicyKey))
         assertEquals(listOf<Any?>(CachePolicy.CacheThenNetwork, null), seen.pluginPolicies)
+    }
+
+    @Test
+    fun aWrappedWalkThroughTheCompatOverloadCarriesOptionsToEveryPage() = runTest {
+        val seen = Seen()
+        val wrapped = """{"person":{"id":45678,"name":"Victor Cooper"},"events":[]}"""
+        val page1: MockRequestHandleScope.() -> HttpResponseData = {
+            respond(wrapped, HttpStatusCode.OK, headersOf(
+                HttpHeaders.ContentType to listOf("application/json"),
+                "Link" to listOf("</12345/reports/users/progress/7.json?page=2>; rel=\"next\""),
+            ))
+        }
+        val client = appClient(seen, engine(seen, page1, ok(wrapped)))
+        // personProgress is wrapped-paginated, and this is its PaginationOptions bridge.
+        val result = client.forAccount("12345").reports.personProgress(7L, requestOptions = cacheThenNetwork)
+
+        assertEquals(45678L, result.person.id)
+        assertEquals(2, seen.requests.size)
+        assertTrue(seen.requests.all { it.headers["X-Request-Tag"] == "tag" })
+        assertTrue(seen.requests.all { it.attributes[cachePolicyKey] == CachePolicy.CacheThenNetwork })
+    }
+
+    @Test
+    fun aBinaryUploadCarriesOptions() = runTest {
+        val seen = Seen()
+        val client = appClient(seen, engine(seen, ok("""{"attachable_sgid":"x"}""")))
+        client.forAccount("12345").attachments.create(
+            byteArrayOf(1, 2, 3), "image/png", "a.png", requestOptions = cacheThenNetwork,
+        )
+        val r = seen.requests.single()
+        assertEquals("tag", r.headers["X-Request-Tag"])
+        assertEquals(CachePolicy.CacheThenNetwork, r.attributes[cachePolicyKey])
+        assertEquals(ContentType.Image.PNG, r.body.contentType?.withoutParameters())
+    }
+
+    @Test
+    fun aDefaultCallSurfacesTheAuthStrategysOwnExceptionInstance() = runTest {
+        // The default path adds no coroutine scope, so nothing between the
+        // request builder and the caller copies the exception.
+        val boom = IllegalStateException("token store unavailable")
+        val seen = Seen()
+        val client = testBasecampClient {
+            auth(AuthStrategy { throw boom })
+            baseUrl = "http://localhost:3000"
+            engine = engine(seen, ok(project))
+        }
+        val thrown = assertFailsWith<IllegalStateException> { client.forAccount("12345").projects.get(1L) }
+        assertSame(boom, thrown)
+        assertEquals(0, seen.requests.size)
+    }
+
+    @Test
+    fun theCompanionWithStartsFromTheDefault() {
+        val o = RequestOptions.with(cachePolicyKey, CachePolicy.NetworkOnly)
+        assertEquals(CachePolicy.NetworkOnly, o[cachePolicyKey])
+        assertTrue(o.headers.isEmpty())
     }
 
     @Test

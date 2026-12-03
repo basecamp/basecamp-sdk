@@ -174,8 +174,8 @@ abstract class BaseService(
      * `fn` lambda calls. A coroutine-context element rather than a parameter
      * so the generated `fn` lambdas stay as they are: an operation threads its
      * options by passing them to its entry point, once. Set around `fn` only,
-     * by [callWithRequestOptions], and always set — the default included — so
-     * no call can read another call's options.
+     * by [callWithRequestOptions], which sets even the default over an
+     * enclosing element, so no call can read another call's options.
      */
     private class RequestOptionsElement(val options: RequestOptions) :
         AbstractCoroutineContextElement(RequestOptionsElement) {
@@ -196,7 +196,15 @@ abstract class BaseService(
         fn: suspend () -> HttpResponse,
     ): HttpResponse {
         requestOptions.validate()
-        return withContext(RequestOptionsElement(requestOptions)) { fn() }
+        // The default call runs exactly as it did before request options
+        // existed — no extra coroutine scope, so an exception reaches the
+        // caller as the same instance — unless an enclosing element would
+        // otherwise be read; then the empty options are set over it.
+        return if (requestOptions.isEmpty && currentCoroutineContext()[RequestOptionsElement] == null) {
+            fn()
+        } else {
+            withContext(RequestOptionsElement(requestOptions)) { fn() }
+        }
     }
 
     /**
