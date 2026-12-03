@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
@@ -92,6 +93,7 @@ export class UploadsService extends BaseService {
   /**
    * Get a single upload by id
    * @param uploadId - The upload ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Upload
    * @throws {BasecampError} If the resource is not found
    *
@@ -100,7 +102,7 @@ export class UploadsService extends BaseService {
    * const result = await client.uploads.get(123);
    * ```
    */
-  async get(uploadId: number): Promise<Upload> {
+  async get(uploadId: number, requestOptions?: RequestOptions): Promise<Upload> {
     const response = await this.request(
       {
         service: "Uploads",
@@ -109,12 +111,14 @@ export class UploadsService extends BaseService {
         isMutation: false,
         resourceId: uploadId,
       },
-      () =>
+      (init) =>
         this.client.GET("/uploads/{uploadId}", {
+          ...init,
           params: {
             path: { uploadId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -123,6 +127,7 @@ export class UploadsService extends BaseService {
    * Update an existing upload
    * @param uploadId - The upload ID
    * @param req - Upload update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Upload
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -131,7 +136,7 @@ export class UploadsService extends BaseService {
    * const result = await client.uploads.update(123, { });
    * ```
    */
-  async update(uploadId: number, req: UpdateUploadRequest): Promise<Upload> {
+  async update(uploadId: number, req: UpdateUploadRequest, requestOptions?: RequestOptions): Promise<Upload> {
     const response = await this.request(
       {
         service: "Uploads",
@@ -140,8 +145,9 @@ export class UploadsService extends BaseService {
         isMutation: true,
         resourceId: uploadId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/uploads/{uploadId}", {
+          ...init,
           params: {
             path: { uploadId },
           },
@@ -150,6 +156,7 @@ export class UploadsService extends BaseService {
             base_name: req.baseName,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -158,6 +165,7 @@ export class UploadsService extends BaseService {
    * List versions of an upload
    * @param uploadId - The upload ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every UploadVersion across all pages, with .meta.totalCount
    *
    * @example
@@ -165,7 +173,7 @@ export class UploadsService extends BaseService {
    * const result = await client.uploads.listVersions(123);
    * ```
    */
-  async listVersions(uploadId: number, options?: ListVersionsUploadOptions): Promise<ListResult<UploadVersion>> {
+  async listVersions(uploadId: number, options?: ListVersionsUploadOptions, requestOptions?: RequestOptions): Promise<ListResult<UploadVersion>> {
     return this.requestPaginated(
       {
         service: "Uploads",
@@ -174,13 +182,14 @@ export class UploadsService extends BaseService {
         isMutation: false,
         resourceId: uploadId,
       },
-      () =>
+      (init) =>
         this.client.GET("/uploads/{uploadId}/versions.json", {
+          ...init,
           params: {
             path: { uploadId },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -188,6 +197,7 @@ export class UploadsService extends BaseService {
    * Replace an upload's file with a new version
    * @param uploadId - The upload ID
    * @param req - Upload_version creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Upload
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -196,7 +206,7 @@ export class UploadsService extends BaseService {
    * const result = await client.uploads.createVersion(123, { attachableSgid: "example" });
    * ```
    */
-  async createVersion(uploadId: number, req: CreateVersionUploadRequest): Promise<Upload> {
+  async createVersion(uploadId: number, req: CreateVersionUploadRequest, requestOptions?: RequestOptions): Promise<Upload> {
     if (!req.attachableSgid) {
       throw Errors.validation("Attachable sgid is required");
     }
@@ -208,8 +218,9 @@ export class UploadsService extends BaseService {
         isMutation: true,
         resourceId: uploadId,
       },
-      () =>
+      (init) =>
         this.client.POST("/uploads/{uploadId}/versions.json", {
+          ...init,
           params: {
             path: { uploadId },
           },
@@ -221,6 +232,7 @@ export class UploadsService extends BaseService {
             subscriptions: req.subscriptions,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -229,6 +241,7 @@ export class UploadsService extends BaseService {
    * List uploads in a vault
    * @param vaultId - The vault ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Upload across all pages, with .meta.totalCount
    *
    * @example
@@ -239,7 +252,7 @@ export class UploadsService extends BaseService {
    * const filtered = await client.uploads.list(123, { page: 1 });
    * ```
    */
-  async list(vaultId: number, options?: ListUploadOptions): Promise<ListResult<Upload>> {
+  async list(vaultId: number, options?: ListUploadOptions, requestOptions?: RequestOptions): Promise<ListResult<Upload>> {
     return this.requestPaginated(
       {
         service: "Uploads",
@@ -248,14 +261,15 @@ export class UploadsService extends BaseService {
         isMutation: false,
         resourceId: vaultId,
       },
-      () =>
+      (init) =>
         this.client.GET("/vaults/{vaultId}/uploads.json", {
+          ...init,
           params: {
             path: { vaultId },
             query: { page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -263,6 +277,7 @@ export class UploadsService extends BaseService {
    * Create a new upload in a vault
    * @param vaultId - The vault ID
    * @param req - Upload creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Upload
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -271,7 +286,7 @@ export class UploadsService extends BaseService {
    * const result = await client.uploads.create(123, { attachableSgid: "example" });
    * ```
    */
-  async create(vaultId: number, req: CreateUploadRequest): Promise<Upload> {
+  async create(vaultId: number, req: CreateUploadRequest, requestOptions?: RequestOptions): Promise<Upload> {
     if (!req.attachableSgid) {
       throw Errors.validation("Attachable sgid is required");
     }
@@ -283,8 +298,9 @@ export class UploadsService extends BaseService {
         isMutation: true,
         resourceId: vaultId,
       },
-      () =>
+      (init) =>
         this.client.POST("/vaults/{vaultId}/uploads.json", {
+          ...init,
           params: {
             path: { vaultId },
           },
@@ -296,6 +312,7 @@ export class UploadsService extends BaseService {
             visible_to_clients: req.visibleToClients,
           },
         })
+      , requestOptions
     );
     return response;
   }

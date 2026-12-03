@@ -1057,6 +1057,7 @@ function generateService(service: ServiceDefinition): string {
   lines.push(``);
   lines.push(`import { BaseService } from "../../services/base.js";`);
   lines.push(`import type { components } from "../schema.js";`);
+  lines.push(`import type { RequestOptions } from "../../request-options.js";`);
 
   // Import ListResult and PaginationOptions if any operation uses pagination
   const needsPagination = service.operations.some((op) =>
@@ -1353,6 +1354,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   if (hasOptions) {
     lines.push(`   * @param options - Optional query parameters`);
   }
+  lines.push(`   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)`);
 
   // @returns
   if (op.returnsVoid) {
@@ -1486,9 +1488,8 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
     lines.push(`      file,`);
     lines.push(`      "${fieldName}",`);
     lines.push(`      filename,`);
-    if (op.queryParams.length > 0) {
-      lines.push(`      ${buildQueryObject(op)},`);
-    }
+    lines.push(op.queryParams.length > 0 ? `      ${buildQueryObject(op)},` : `      undefined,`);
+    lines.push(`      requestOptions,`);
     lines.push(`    );`);
     lines.push(`  }`);
     lines.push(``);
@@ -1521,8 +1522,9 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   }
 
   lines.push(`      },`);
-  lines.push(`      () =>`);
+  lines.push(`      (init) =>`);
   lines.push(`        this.client.${op.httpMethod}("${op.path}", {`);
+  lines.push(`          ...init,`);
 
   // Params object
   const pathParamNames = op.pathParams.map((p) => p.name);
@@ -1560,11 +1562,13 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
 
   lines.push(`        })`);
   if (isPaginated) {
-    // Pass pagination options as third arg to requestPaginated
-    lines.push(`      , options`);
+    // Pass pagination options and request options as args 3 and 4 to requestPaginated
+    lines.push(`      , options, requestOptions`);
   } else if (isWrappedPaginated) {
-    // Pass key and pagination options as args 3 and 4 to requestPaginatedWrapped
-    lines.push(`      , "${op.paginationKey}", options`);
+    // Pass key, pagination options and request options as args 3-5 to requestPaginatedWrapped
+    lines.push(`      , "${op.paginationKey}", options, requestOptions`);
+  } else {
+    lines.push(`      , requestOptions`);
   }
   if (isWrappedPaginated && wrappedReturnType) {
     lines.push(`    ) as unknown as ${wrappedReturnType};`);
@@ -1634,6 +1638,9 @@ function buildMethodSignature(op: ParsedOperation, resourceName: string): {
     params.push(`options?: ${optionsInterfaceName}`);
     hasOptions = true;
   }
+
+  // Per-call request options (SPEC section 13), always last
+  params.push(`requestOptions?: RequestOptions`);
 
   return {
     paramString: params.join(", "),

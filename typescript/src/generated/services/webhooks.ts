@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
@@ -61,6 +62,7 @@ export class WebhooksService extends BaseService {
    * List all webhooks for a project
    * @param bucketId - The bucket ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Webhook across all pages, with .meta.totalCount
    *
    * @example
@@ -68,7 +70,7 @@ export class WebhooksService extends BaseService {
    * const result = await client.webhooks.list(123);
    * ```
    */
-  async list(bucketId: number, options?: ListWebhookOptions): Promise<ListResult<Webhook>> {
+  async list(bucketId: number, options?: ListWebhookOptions, requestOptions?: RequestOptions): Promise<ListResult<Webhook>> {
     return this.requestPaginated(
       {
         service: "Webhooks",
@@ -77,13 +79,14 @@ export class WebhooksService extends BaseService {
         isMutation: false,
         projectId: bucketId,
       },
-      () =>
+      (init) =>
         this.client.GET("/buckets/{bucketId}/webhooks.json", {
+          ...init,
           params: {
             path: { bucketId },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -91,6 +94,7 @@ export class WebhooksService extends BaseService {
    * Create a new webhook for a project
    * @param bucketId - The bucket ID
    * @param req - Webhook creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Webhook
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -99,7 +103,7 @@ export class WebhooksService extends BaseService {
    * const result = await client.webhooks.create(123, { payloadUrl: "example", types: [1234] });
    * ```
    */
-  async create(bucketId: number, req: CreateWebhookRequest): Promise<Webhook> {
+  async create(bucketId: number, req: CreateWebhookRequest, requestOptions?: RequestOptions): Promise<Webhook> {
     if (!req.payloadUrl) {
       throw Errors.validation("Payload url is required");
     }
@@ -114,8 +118,9 @@ export class WebhooksService extends BaseService {
         isMutation: true,
         projectId: bucketId,
       },
-      () =>
+      (init) =>
         this.client.POST("/buckets/{bucketId}/webhooks.json", {
+          ...init,
           params: {
             path: { bucketId },
           },
@@ -125,6 +130,7 @@ export class WebhooksService extends BaseService {
             active: req.active,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -132,6 +138,7 @@ export class WebhooksService extends BaseService {
   /**
    * Get a single webhook by id
    * @param webhookId - The webhook ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Webhook
    * @throws {BasecampError} If the resource is not found
    *
@@ -140,7 +147,7 @@ export class WebhooksService extends BaseService {
    * const result = await client.webhooks.get(123);
    * ```
    */
-  async get(webhookId: number): Promise<Webhook> {
+  async get(webhookId: number, requestOptions?: RequestOptions): Promise<Webhook> {
     const response = await this.request(
       {
         service: "Webhooks",
@@ -149,12 +156,14 @@ export class WebhooksService extends BaseService {
         isMutation: false,
         resourceId: webhookId,
       },
-      () =>
+      (init) =>
         this.client.GET("/webhooks/{webhookId}", {
+          ...init,
           params: {
             path: { webhookId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -163,6 +172,7 @@ export class WebhooksService extends BaseService {
    * Update an existing webhook
    * @param webhookId - The webhook ID
    * @param req - Webhook update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Webhook
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -171,7 +181,7 @@ export class WebhooksService extends BaseService {
    * const result = await client.webhooks.update(123, { });
    * ```
    */
-  async update(webhookId: number, req: UpdateWebhookRequest): Promise<Webhook> {
+  async update(webhookId: number, req: UpdateWebhookRequest, requestOptions?: RequestOptions): Promise<Webhook> {
     const response = await this.request(
       {
         service: "Webhooks",
@@ -180,8 +190,9 @@ export class WebhooksService extends BaseService {
         isMutation: true,
         resourceId: webhookId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/webhooks/{webhookId}", {
+          ...init,
           params: {
             path: { webhookId },
           },
@@ -191,6 +202,7 @@ export class WebhooksService extends BaseService {
             active: req.active,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -198,6 +210,7 @@ export class WebhooksService extends BaseService {
   /**
    * Delete a webhook
    * @param webhookId - The webhook ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -206,7 +219,7 @@ export class WebhooksService extends BaseService {
    * await client.webhooks.delete(123);
    * ```
    */
-  async delete(webhookId: number): Promise<void> {
+  async delete(webhookId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Webhooks",
@@ -215,12 +228,14 @@ export class WebhooksService extends BaseService {
         isMutation: true,
         resourceId: webhookId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/webhooks/{webhookId}", {
+          ...init,
           params: {
             path: { webhookId },
           },
         })
+      , requestOptions
     );
   }
 }

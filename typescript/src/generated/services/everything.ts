@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 
@@ -222,6 +223,7 @@ export class EverythingService extends BaseService {
   /**
    * Completed cards across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every BucketCardsGroup across all pages, with .meta.totalCount
    *
    * @example
@@ -229,7 +231,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingCompletedCards();
    * ```
    */
-  async everythingCompletedCards(options?: EverythingCompletedCardsEverythingOptions): Promise<ListResult<BucketCardsGroup>> {
+  async everythingCompletedCards(options?: EverythingCompletedCardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketCardsGroup>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -237,19 +239,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_completed_card",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/cards/completed.json", {
+          ...init,
           params: {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Open cards with no due date across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every BucketCardsGroup across all pages, with .meta.totalCount
    *
    * @example
@@ -257,7 +261,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingNoDueDateCards();
    * ```
    */
-  async everythingNoDueDateCards(options?: EverythingNoDueDateCardsEverythingOptions): Promise<ListResult<BucketCardsGroup>> {
+  async everythingNoDueDateCards(options?: EverythingNoDueDateCardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketCardsGroup>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -265,19 +269,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_no_due_date_card",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/cards/no_due_date.json", {
+          ...init,
           params: {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Cards parked in a project's "Not now" column across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every BucketCardsGroup across all pages, with .meta.totalCount
    *
    * @example
@@ -285,7 +291,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingNotNowCards();
    * ```
    */
-  async everythingNotNowCards(options?: EverythingNotNowCardsEverythingOptions): Promise<ListResult<BucketCardsGroup>> {
+  async everythingNotNowCards(options?: EverythingNotNowCardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketCardsGroup>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -293,19 +299,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_not_now_card",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/cards/not_now.json", {
+          ...init,
           params: {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Incomplete cards in active columns across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every BucketCardsGroup across all pages, with .meta.totalCount
    *
    * @example
@@ -313,7 +321,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingOpenCards();
    * ```
    */
-  async everythingOpenCards(options?: EverythingOpenCardsEverythingOptions): Promise<ListResult<BucketCardsGroup>> {
+  async everythingOpenCards(options?: EverythingOpenCardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketCardsGroup>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -321,19 +329,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_open_card",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/cards/open.json", {
+          ...init,
           params: {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Get every overdue card across all accessible projects, oldest-due-date-first.
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Array of Card
    *
    * @example
@@ -341,7 +351,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingOverdueCards();
    * ```
    */
-  async everythingOverdueCards(options?: EverythingOverdueCardsEverythingOptions): Promise<Card[]> {
+  async everythingOverdueCards(options?: EverythingOverdueCardsEverythingOptions, requestOptions?: RequestOptions): Promise<Card[]> {
     const response = await this.request(
       {
         service: "Everything",
@@ -349,12 +359,14 @@ export class EverythingService extends BaseService {
         resourceType: "everything_overdue_card",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/cards/overdue.json", {
+          ...init,
           params: {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due },
           },
         })
+      , requestOptions
     );
     return response ?? [];
   }
@@ -362,6 +374,7 @@ export class EverythingService extends BaseService {
   /**
    * Open, unassigned cards across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every BucketCardsGroup across all pages, with .meta.totalCount
    *
    * @example
@@ -369,7 +382,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingUnassignedCards();
    * ```
    */
-  async everythingUnassignedCards(options?: EverythingUnassignedCardsEverythingOptions): Promise<ListResult<BucketCardsGroup>> {
+  async everythingUnassignedCards(options?: EverythingUnassignedCardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketCardsGroup>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -377,19 +390,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_unassigned_card",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/cards/unassigned.json", {
+          ...init,
           params: {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Get every automatic check-in answer across all accessible projects, newest-first.
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Recording across all pages, with .meta.totalCount
    *
    * @example
@@ -397,7 +412,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingCheckins();
    * ```
    */
-  async everythingCheckins(options?: EverythingCheckinsEverythingOptions): Promise<ListResult<Recording>> {
+  async everythingCheckins(options?: EverythingCheckinsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<Recording>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -405,19 +420,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_checkin",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/checkins.json", {
+          ...init,
           params: {
             query: { page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Get every comment across all accessible projects, newest-first (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Recording across all pages, with .meta.totalCount
    *
    * @example
@@ -425,7 +442,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingComments();
    * ```
    */
-  async everythingComments(options?: EverythingCommentsEverythingOptions): Promise<ListResult<Recording>> {
+  async everythingComments(options?: EverythingCommentsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<Recording>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -433,19 +450,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_comment",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/comments.json", {
+          ...init,
           params: {
             query: { page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Get every file recording across all accessible projects, newest-first (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every EverythingFile across all pages, with .meta.totalCount
    *
    * @example
@@ -453,7 +472,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingFiles();
    * ```
    */
-  async everythingFiles(options?: EverythingFilesEverythingOptions): Promise<ListResult<EverythingFile>> {
+  async everythingFiles(options?: EverythingFilesEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<EverythingFile>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -461,19 +480,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_file",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/files.json", {
+          ...init,
           params: {
             query: { kind: options?.kind, "people_ids[]": options?.peopleIds, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Get every inbox forward across all accessible projects, newest-first (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Recording across all pages, with .meta.totalCount
    *
    * @example
@@ -481,7 +502,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingForwards();
    * ```
    */
-  async everythingForwards(options?: EverythingForwardsEverythingOptions): Promise<ListResult<Recording>> {
+  async everythingForwards(options?: EverythingForwardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<Recording>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -489,19 +510,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_forward",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/forwards.json", {
+          ...init,
           params: {
             query: { page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Get every message across all accessible projects, newest-first (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Recording across all pages, with .meta.totalCount
    *
    * @example
@@ -509,7 +532,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingMessages();
    * ```
    */
-  async everythingMessages(options?: EverythingMessagesEverythingOptions): Promise<ListResult<Recording>> {
+  async everythingMessages(options?: EverythingMessagesEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<Recording>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -517,19 +540,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_message",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/messages.json", {
+          ...init,
           params: {
             query: { page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Completed to-dos across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every BucketTodosGroup across all pages, with .meta.totalCount
    *
    * @example
@@ -537,7 +562,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingCompletedTodos();
    * ```
    */
-  async everythingCompletedTodos(options?: EverythingCompletedTodosEverythingOptions): Promise<ListResult<BucketTodosGroup>> {
+  async everythingCompletedTodos(options?: EverythingCompletedTodosEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketTodosGroup>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -545,19 +570,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_completed_todo",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/todos/completed.json", {
+          ...init,
           params: {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Open to-dos with no due date across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every BucketTodosGroup across all pages, with .meta.totalCount
    *
    * @example
@@ -565,7 +592,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingNoDueDateTodos();
    * ```
    */
-  async everythingNoDueDateTodos(options?: EverythingNoDueDateTodosEverythingOptions): Promise<ListResult<BucketTodosGroup>> {
+  async everythingNoDueDateTodos(options?: EverythingNoDueDateTodosEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketTodosGroup>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -573,19 +600,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_no_due_date_todo",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/todos/no_due_date.json", {
+          ...init,
           params: {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Active, incomplete to-dos across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every BucketTodosGroup across all pages, with .meta.totalCount
    *
    * @example
@@ -593,7 +622,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingOpenTodos();
    * ```
    */
-  async everythingOpenTodos(options?: EverythingOpenTodosEverythingOptions): Promise<ListResult<BucketTodosGroup>> {
+  async everythingOpenTodos(options?: EverythingOpenTodosEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketTodosGroup>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -601,19 +630,21 @@ export class EverythingService extends BaseService {
         resourceType: "everything_open_todo",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/todos/open.json", {
+          ...init,
           params: {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Get every overdue to-do across all accessible projects, oldest-due-date-first.
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Array of Todo
    *
    * @example
@@ -621,7 +652,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingOverdueTodos();
    * ```
    */
-  async everythingOverdueTodos(options?: EverythingOverdueTodosEverythingOptions): Promise<Todo[]> {
+  async everythingOverdueTodos(options?: EverythingOverdueTodosEverythingOptions, requestOptions?: RequestOptions): Promise<Todo[]> {
     const response = await this.request(
       {
         service: "Everything",
@@ -629,12 +660,14 @@ export class EverythingService extends BaseService {
         resourceType: "everything_overdue_todo",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/todos/overdue.json", {
+          ...init,
           params: {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due },
           },
         })
+      , requestOptions
     );
     return response ?? [];
   }
@@ -642,6 +675,7 @@ export class EverythingService extends BaseService {
   /**
    * Open, unassigned to-dos across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every BucketTodosGroup across all pages, with .meta.totalCount
    *
    * @example
@@ -649,7 +683,7 @@ export class EverythingService extends BaseService {
    * const result = await client.everything.everythingUnassignedTodos();
    * ```
    */
-  async everythingUnassignedTodos(options?: EverythingUnassignedTodosEverythingOptions): Promise<ListResult<BucketTodosGroup>> {
+  async everythingUnassignedTodos(options?: EverythingUnassignedTodosEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketTodosGroup>> {
     return this.requestPaginated(
       {
         service: "Everything",
@@ -657,13 +691,14 @@ export class EverythingService extends BaseService {
         resourceType: "everything_unassigned_todo",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/todos/unassigned.json", {
+          ...init,
           params: {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 }

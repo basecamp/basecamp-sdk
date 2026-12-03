@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 
 // =============================================================================
 // Types
@@ -38,6 +39,7 @@ export class BubbleUpsService extends BaseService {
    * Bubble up a recording for the current user, resurfacing it in the current
    * @param recordingId - The recording ID
    * @param req - Bubble_up creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -46,7 +48,7 @@ export class BubbleUpsService extends BaseService {
    * await client.bubbleUps.createBubbleUp(123, { });
    * ```
    */
-  async createBubbleUp(recordingId: number, req: CreateBubbleUpBubbleUpRequest): Promise<void> {
+  async createBubbleUp(recordingId: number, req: CreateBubbleUpBubbleUpRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "BubbleUps",
@@ -55,8 +57,9 @@ export class BubbleUpsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{recordingId}/bubble_up.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
@@ -64,12 +67,14 @@ export class BubbleUpsService extends BaseService {
             at: req.at,
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Remove the current user's bubble-up from a recording.
    * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -78,7 +83,7 @@ export class BubbleUpsService extends BaseService {
    * await client.bubbleUps.deleteBubbleUp(123);
    * ```
    */
-  async deleteBubbleUp(recordingId: number): Promise<void> {
+  async deleteBubbleUp(recordingId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "BubbleUps",
@@ -87,12 +92,14 @@ export class BubbleUpsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/recordings/{recordingId}/bubble_up.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
         })
+      , requestOptions
     );
   }
 }

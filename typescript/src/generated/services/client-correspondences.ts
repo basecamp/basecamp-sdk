@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 
@@ -42,6 +43,7 @@ export class ClientCorrespondencesService extends BaseService {
    * List all client correspondences in a project
    * @param bucketId - The bucket ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every ClientCorrespondence across all pages, with .meta.totalCount
    *
    * @example
@@ -52,7 +54,7 @@ export class ClientCorrespondencesService extends BaseService {
    * const filtered = await client.clientCorrespondences.list(123, { sort: "created_at" });
    * ```
    */
-  async list(bucketId: number, options?: ListClientCorrespondenceOptions): Promise<ListResult<ClientCorrespondence>> {
+  async list(bucketId: number, options?: ListClientCorrespondenceOptions, requestOptions?: RequestOptions): Promise<ListResult<ClientCorrespondence>> {
     return this.requestPaginated(
       {
         service: "ClientCorrespondences",
@@ -61,20 +63,22 @@ export class ClientCorrespondencesService extends BaseService {
         isMutation: false,
         projectId: bucketId,
       },
-      () =>
+      (init) =>
         this.client.GET("/buckets/{bucketId}/client/correspondences.json", {
+          ...init,
           params: {
             path: { bucketId },
             query: { sort: options?.sort, direction: options?.direction, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Get a single client correspondence by id
    * @param correspondenceId - The correspondence ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The ClientCorrespondence
    * @throws {BasecampError} If the resource is not found
    *
@@ -83,7 +87,7 @@ export class ClientCorrespondencesService extends BaseService {
    * const result = await client.clientCorrespondences.get(123);
    * ```
    */
-  async get(correspondenceId: number): Promise<ClientCorrespondence> {
+  async get(correspondenceId: number, requestOptions?: RequestOptions): Promise<ClientCorrespondence> {
     const response = await this.request(
       {
         service: "ClientCorrespondences",
@@ -92,12 +96,14 @@ export class ClientCorrespondencesService extends BaseService {
         isMutation: false,
         resourceId: correspondenceId,
       },
-      () =>
+      (init) =>
         this.client.GET("/client/correspondences/{correspondenceId}", {
+          ...init,
           params: {
             path: { correspondenceId },
           },
         })
+      , requestOptions
     );
     return response;
   }

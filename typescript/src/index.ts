@@ -41,6 +41,9 @@ export {
   type RawClient,
 } from "./client.js";
 
+// Per-call request options (SPEC §13)
+export { requestOptionsFor, type RequestOptions } from "./request-options.js";
+
 // Authentication strategies
 export { type AuthStrategy, BearerAuth, bearerAuth } from "./auth-strategy.js";
 

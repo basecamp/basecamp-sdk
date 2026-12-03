@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
@@ -70,6 +71,7 @@ export class BoostsService extends BaseService {
   /**
    * Get a single boost
    * @param boostId - The boost ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Boost
    * @throws {BasecampError} If the resource is not found
    *
@@ -78,7 +80,7 @@ export class BoostsService extends BaseService {
    * const result = await client.boosts.get(123);
    * ```
    */
-  async get(boostId: number): Promise<Boost> {
+  async get(boostId: number, requestOptions?: RequestOptions): Promise<Boost> {
     const response = await this.request(
       {
         service: "Boosts",
@@ -87,12 +89,14 @@ export class BoostsService extends BaseService {
         isMutation: false,
         resourceId: boostId,
       },
-      () =>
+      (init) =>
         this.client.GET("/boosts/{boostId}", {
+          ...init,
           params: {
             path: { boostId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -101,6 +105,7 @@ export class BoostsService extends BaseService {
    * Replace the content of a boost. Only the boost's creator may update it: an
    * @param boostId - The boost ID
    * @param req - Boost update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Boost
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -109,7 +114,7 @@ export class BoostsService extends BaseService {
    * const result = await client.boosts.update(123, { content: "Hello world" });
    * ```
    */
-  async update(boostId: number, req: UpdateBoostRequest): Promise<Boost> {
+  async update(boostId: number, req: UpdateBoostRequest, requestOptions?: RequestOptions): Promise<Boost> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -121,8 +126,9 @@ export class BoostsService extends BaseService {
         isMutation: true,
         resourceId: boostId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/boosts/{boostId}", {
+          ...init,
           params: {
             path: { boostId },
           },
@@ -130,6 +136,7 @@ export class BoostsService extends BaseService {
             content: req.content,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -137,6 +144,7 @@ export class BoostsService extends BaseService {
   /**
    * Delete a boost
    * @param boostId - The boost ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -145,7 +153,7 @@ export class BoostsService extends BaseService {
    * await client.boosts.delete(123);
    * ```
    */
-  async delete(boostId: number): Promise<void> {
+  async delete(boostId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Boosts",
@@ -154,12 +162,14 @@ export class BoostsService extends BaseService {
         isMutation: true,
         resourceId: boostId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/boosts/{boostId}", {
+          ...init,
           params: {
             path: { boostId },
           },
         })
+      , requestOptions
     );
   }
 
@@ -167,6 +177,7 @@ export class BoostsService extends BaseService {
    * List boosts on a recording
    * @param recordingId - The recording ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Boost across all pages, with .meta.totalCount
    *
    * @example
@@ -177,7 +188,7 @@ export class BoostsService extends BaseService {
    * const filtered = await client.boosts.listForRecording(123, { page: 1 });
    * ```
    */
-  async listForRecording(recordingId: number, options?: ListForRecordingBoostOptions): Promise<ListResult<Boost>> {
+  async listForRecording(recordingId: number, options?: ListForRecordingBoostOptions, requestOptions?: RequestOptions): Promise<ListResult<Boost>> {
     return this.requestPaginated(
       {
         service: "Boosts",
@@ -186,14 +197,15 @@ export class BoostsService extends BaseService {
         isMutation: false,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}/boosts.json", {
+          ...init,
           params: {
             path: { recordingId },
             query: { page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -201,6 +213,7 @@ export class BoostsService extends BaseService {
    * Create a boost on a recording
    * @param recordingId - The recording ID
    * @param req - Recording_boost creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Boost
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -209,7 +222,7 @@ export class BoostsService extends BaseService {
    * const result = await client.boosts.createForRecording(123, { content: "Hello world" });
    * ```
    */
-  async createForRecording(recordingId: number, req: CreateForRecordingBoostRequest): Promise<Boost> {
+  async createForRecording(recordingId: number, req: CreateForRecordingBoostRequest, requestOptions?: RequestOptions): Promise<Boost> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -221,8 +234,9 @@ export class BoostsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{recordingId}/boosts.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
@@ -230,6 +244,7 @@ export class BoostsService extends BaseService {
             content: req.content,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -239,6 +254,7 @@ export class BoostsService extends BaseService {
    * @param recordingId - The recording ID
    * @param eventId - The event ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Boost across all pages, with .meta.totalCount
    *
    * @example
@@ -249,7 +265,7 @@ export class BoostsService extends BaseService {
    * const filtered = await client.boosts.listForEvent(123, 123, { page: 1 });
    * ```
    */
-  async listForEvent(recordingId: number, eventId: number, options?: ListForEventBoostOptions): Promise<ListResult<Boost>> {
+  async listForEvent(recordingId: number, eventId: number, options?: ListForEventBoostOptions, requestOptions?: RequestOptions): Promise<ListResult<Boost>> {
     return this.requestPaginated(
       {
         service: "Boosts",
@@ -258,14 +274,15 @@ export class BoostsService extends BaseService {
         isMutation: false,
         resourceId: eventId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}/events/{eventId}/boosts.json", {
+          ...init,
           params: {
             path: { recordingId, eventId },
             query: { page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -274,6 +291,7 @@ export class BoostsService extends BaseService {
    * @param recordingId - The recording ID
    * @param eventId - The event ID
    * @param req - Event_boost creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Boost
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -282,7 +300,7 @@ export class BoostsService extends BaseService {
    * const result = await client.boosts.createForEvent(123, 123, { content: "Hello world" });
    * ```
    */
-  async createForEvent(recordingId: number, eventId: number, req: CreateForEventBoostRequest): Promise<Boost> {
+  async createForEvent(recordingId: number, eventId: number, req: CreateForEventBoostRequest, requestOptions?: RequestOptions): Promise<Boost> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -294,8 +312,9 @@ export class BoostsService extends BaseService {
         isMutation: true,
         resourceId: eventId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{recordingId}/events/{eventId}/boosts.json", {
+          ...init,
           params: {
             path: { recordingId, eventId },
           },
@@ -303,6 +322,7 @@ export class BoostsService extends BaseService {
             content: req.content,
           },
         })
+      , requestOptions
     );
     return response;
   }

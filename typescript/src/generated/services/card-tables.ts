@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 
 // =============================================================================
 // Types
@@ -26,6 +27,7 @@ export class CardTablesService extends BaseService {
   /**
    * Get a card table by ID
    * @param cardTableId - The card table ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CardTable
    * @throws {BasecampError} If the resource is not found
    *
@@ -34,7 +36,7 @@ export class CardTablesService extends BaseService {
    * const result = await client.cardTables.get(123);
    * ```
    */
-  async get(cardTableId: number): Promise<CardTable> {
+  async get(cardTableId: number, requestOptions?: RequestOptions): Promise<CardTable> {
     const response = await this.request(
       {
         service: "CardTables",
@@ -43,12 +45,14 @@ export class CardTablesService extends BaseService {
         isMutation: false,
         resourceId: cardTableId,
       },
-      () =>
+      (init) =>
         this.client.GET("/card_tables/{cardTableId}", {
+          ...init,
           params: {
             path: { cardTableId },
           },
         })
+      , requestOptions
     );
     return response;
   }
