@@ -192,8 +192,13 @@ module Basecamp
     # @param token_provider [TokenProvider, nil] OAuth token provider (deprecated, use auth_strategy)
     # @param auth_strategy [AuthStrategy, nil] authentication strategy
     # @param hooks [Hooks] observability hooks
-    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil)
+    # @param faraday [#call, nil] called with the API Faraday::Connection as it
+    #   is built; see {Client#initialize}
+    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil, faraday: nil)
+      raise ArgumentError, "faraday must respond to #call" unless faraday.nil? || faraday.respond_to?(:call)
+
       @config = config
+      @configure_faraday = faraday
       @auth_strategy = auth_strategy || BearerAuth.new(token_provider)
       @token_provider = token_provider || (@auth_strategy.is_a?(BearerAuth) ? @auth_strategy.token_provider : nil)
       @hooks = hooks || NoopHooks.new
@@ -211,9 +216,10 @@ module Basecamp
     # @param operation [String, nil] canonical operation ID; when given, the
     #   operation's declared retry block governs attempts (max as a ceiling on
     #   the configured cap) and retryable statuses (the declared retryOn set)
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def get(path, params: {}, operation: nil)
-      request(:get, path, params: params, operation: operation)
+    def get(path, params: {}, operation: nil, request_options: nil)
+      request(:get, path, params: params, operation: operation, request_options: request_options)
     end
 
     # Performs a GET request to an absolute URL.
@@ -272,24 +278,27 @@ module Basecamp
     # Performs a POST request.
     # @param path [String] URL path
     # @param body [Hash, nil] request body
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def post(path, body: nil)
-      request(:post, path, body: body)
+    def post(path, body: nil, request_options: nil)
+      request(:post, path, body: body, request_options: request_options)
     end
 
     # Performs a PUT request.
     # @param path [String] URL path
     # @param body [Hash, nil] request body
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def put(path, body: nil)
-      request(:put, path, body: body)
+    def put(path, body: nil, request_options: nil)
+      request(:put, path, body: body, request_options: request_options)
     end
 
     # Performs a DELETE request.
     # @param path [String] URL path
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def delete(path)
-      request(:delete, path)
+    def delete(path, request_options: nil)
+      request(:delete, path, request_options: request_options)
     end
 
     # Performs a POST request with raw binary data.
@@ -297,10 +306,13 @@ module Basecamp
     # @param path [String] URL path
     # @param body [String, IO] raw binary data
     # @param content_type [String] MIME content type
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def post_raw(path, body:, content_type:)
+    def post_raw(path, body:, content_type:, request_options: nil)
+      RequestOptions.check!(request_options)
       url = build_url(path)
-      single_request_raw(:post, url, body: body, content_type: content_type, attempt: 1)
+      single_request_raw(:post, url, body: body, content_type: content_type, attempt: 1, \
+        request_options: request_options)
     end
 
     # Performs a PUT request with raw binary data.
@@ -308,10 +320,13 @@ module Basecamp
     # @param path [String] URL path
     # @param body [String, IO] raw binary data
     # @param content_type [String] MIME content type
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def put_raw(path, body:, content_type:)
+    def put_raw(path, body:, content_type:, request_options: nil)
+      RequestOptions.check!(request_options)
       url = build_url(path)
-      single_request_raw(:put, url, body: body, content_type: content_type, attempt: 1)
+      single_request_raw(:put, url, body: body, content_type: content_type, attempt: 1, \
+        request_options: request_options)
     end
 
     # SPEC §14's declared hop-1 retry set for downloads: a carve-out from the
@@ -345,9 +360,11 @@ module Basecamp
     # @param max_items [Integer, nil] cap on items yielded across pages;
     #   nil or non-positive means no cap
     # @yield [Hash] each item from the response
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [ListEnumerator] metadata-carrying lazy enumerator
-    def paginate(path, params: {}, operation: nil, max_items: nil, &block)
-      enum = paginated_enumerator(path, params: params, operation: operation, max_items: max_items)
+    def paginate(path, params: {}, operation: nil, max_items: nil, request_options: nil, &block)
+      enum = paginated_enumerator(path, params: params, operation: operation, max_items: max_items, \
+        request_options: request_options)
       block ? enum.each(&block) : enum
     end
 
@@ -360,9 +377,11 @@ module Basecamp
     # @param max_items [Integer, nil] cap on items yielded across pages;
     #   nil or non-positive means no cap
     # @yield [Hash] each item from the response
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [ListEnumerator] metadata-carrying lazy enumerator
-    def paginate_key(path, key:, params: {}, operation: nil, max_items: nil, &block)
-      enum = paginated_enumerator(path, key: key, params: params, operation: operation, max_items: max_items)
+    def paginate_key(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil, &block)
+      enum = paginated_enumerator(path, key: key, params: params, operation: operation, max_items: max_items, \
+        request_options: request_options)
       block ? enum.each(&block) : enum
     end
 
@@ -373,11 +392,12 @@ module Basecamp
     # @param params [Hash] query parameters
     # @param max_items [Integer, nil] cap on items yielded across pages;
     #   nil or non-positive means no cap
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Hash] wrapper fields merged with key => ListEnumerator of all items
-    def paginate_wrapped(path, key:, params: {}, operation: nil, max_items: nil)
+    def paginate_wrapped(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil)
       wrapper = nil
       events = paginated_enumerator(path, key: key, params: params, operation: operation, \
-        max_items: max_items) do |first_data|
+        max_items: max_items, request_options: request_options) do |first_data|
         # The wrapper is the same body the page items came out of, so it takes
         # the same rule: a null body is an empty wrapper, not a crash. This is
         # the site the previous null sweep did not reach — `nil.reject` raised
@@ -417,13 +437,17 @@ module Basecamp
     # fetched first page is served from memory on the first pass only, and
     # later passes refetch every page, so each pass is a consistent
     # snapshot rather than a hybrid of captured and current data.
-    def paginated_enumerator(path, params:, operation:, max_items:, key: nil)
+    #
+    # request_options ride on every page request, including the refetches a
+    # re-enumeration makes; they are checked once, before the first hook.
+    def paginated_enumerator(path, params:, operation:, max_items:, key: nil, request_options: nil)
+      RequestOptions.check!(request_options)
       max_items = nil if max_items && max_items <= 0
       single_page = single_page_selected?(params)
       base_url = build_url(path)
 
       @hooks.on_paginate(base_url, 1)
-      first_response = get(base_url, params: params, operation: operation)
+      first_response = get(base_url, params: params, operation: operation, request_options: request_options)
       first_data = parse_page(first_response, page: 1, operation: operation)
       yield first_data if block_given?
       first_items = extract_page_items(first_data, key: key, page: 1)
@@ -438,7 +462,7 @@ module Basecamp
           items = first_items
         else
           @hooks.on_paginate(base_url, 1)
-          response = get(base_url, params: params, operation: operation)
+          response = get(base_url, params: params, operation: operation, request_options: request_options)
           items = extract_page_items(parse_page(response, page: 1, operation: operation), key: key, page: 1)
           meta.restart!(total_count: parse_total_count(response.headers))
         end
@@ -490,7 +514,7 @@ module Basecamp
 
           page += 1
           @hooks.on_paginate(next_url, page)
-          response = get(next_url, operation: operation)
+          response = get(next_url, operation: operation, request_options: request_options)
           # No whole-page decode on a followed page (operation: nil): see
           # PersonIdSites.decode_item!. A wrapped listing decodes every item
           # under its key before the cap trims them, as timeline.go:444-465
@@ -636,24 +660,32 @@ module Basecamp
         f.request :json
         f.response :raise_error
         f.adapter Faraday.default_adapter
+        # The app's hook runs last, so a middleware it adds sits inside the
+        # SDK's (after :json encoding and the owned headers, before the
+        # adapter) and sees the final request and env.request.context; an
+        # f.adapter call here replaces the default one set above.
+        @configure_faraday&.call(f)
       end
     end
 
-    def request(method, path, params: {}, body: nil, allow_cross_origin: false, operation: nil)
+    def request(method, path, params: {}, body: nil, allow_cross_origin: false, operation: nil, request_options: nil)
+      RequestOptions.check!(request_options)
       url = build_url(path, allow_cross_origin: allow_cross_origin)
 
       # Mutations don't retry on 429/5xx to avoid duplicating data. A mutation
       # declared naturally idempotent (CreateStreamTicket) should retry per its
       # operation metadata instead; routing it here is tracked in #901.
       if method == :get
-        request_with_retry(method, url, params: params, allow_cross_origin: allow_cross_origin, operation: operation)
+        request_with_retry(method, url, params: params, allow_cross_origin: allow_cross_origin, operation: operation, \
+          request_options: request_options)
       else
-        single_request(method, url, params: params, body: body, attempt: 1, allow_cross_origin: allow_cross_origin)
+        single_request(method, url, params: params, body: body, attempt: 1, allow_cross_origin: allow_cross_origin, \
+          request_options: request_options)
       end
     end
 
     def request_with_retry(method, url, params: {}, allow_cross_origin: false, operation: nil, retry_on: nil,
-      accept: "application/json", download: false)
+      accept: "application/json", download: false, request_options: nil)
       op_retry = operation && Http.operation_retry(operation)
       # The cap is floored at one attempt on every path: whether a request
       # reaches the wire at all must not depend on whether the operation
@@ -679,7 +711,8 @@ module Basecamp
 
         begin
           return single_request(method, url, params: params, body: nil, attempt: attempt,
-            allow_cross_origin: allow_cross_origin, accept: accept, refresh_replay: false, download: download)
+            allow_cross_origin: allow_cross_origin, accept: accept, refresh_replay: false, download: download,
+            request_options: request_options)
         rescue Basecamp::AuthError => e
           # SPEC §4: the refresh replay is a request on the wire, so it spends
           # an attempt from THIS budget rather than an uncounted one inside
@@ -769,7 +802,7 @@ module Basecamp
     end
 
     def single_request(method, url, params:, body:, attempt:, retry_count: 0, allow_cross_origin: false,
-      accept: "application/json", refresh_replay: true, download: false)
+      accept: "application/json", refresh_replay: true, download: false, request_options: nil)
       assert_credential_origin!(url, allow_cross_origin)
       # download: the SPEC §9 projection for a URL whose query can carry a
       # credential (download hop 1) — hooks see origin+path, and a transport
@@ -782,8 +815,9 @@ module Basecamp
 
       severed = nil
       result = begin
-        response = @faraday.run_request(method, url, body, request_headers(accept: accept)) do |req|
+        response = @faraday.run_request(method, url, body, request_headers(accept: accept, json_body: !body.nil?)) do |req|
           req.params.merge!(params) if params.any?
+          apply_request_options(req, request_options)
         end
 
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
@@ -819,7 +853,8 @@ module Basecamp
             && @token_refreshed
           @token_refreshed = false
           return single_request(method, url, params: params, body: body, attempt: attempt, retry_count: retry_count + 1,
-            allow_cross_origin: allow_cross_origin, accept: accept, refresh_replay: refresh_replay, download: download)
+            allow_cross_origin: allow_cross_origin, accept: accept, refresh_replay: refresh_replay, download: download,
+            request_options: request_options)
         end
 
         # On a download, a status error is raised below the rescue too: the
@@ -861,14 +896,37 @@ module Basecamp
     # accept: nil is the binary-download carve-out (SPEC §14): hop 1 sends
     # Authorization and User-Agent only, because it is not a JSON API call.
     # Every other caller keeps the JSON Accept.
-    def request_headers(accept: "application/json")
+    #
+    # json_body: a JSON request body's Content-Type is named here rather than
+    # left to Faraday's :json middleware, which would add the same value later,
+    # inside the stack — so a request_options configure hook, which runs before
+    # the stack, sees every header the SDK owns. The wire is unchanged.
+    def request_headers(accept: "application/json", json_body: false)
       headers = { "User-Agent" => USER_AGENT }
       headers["Accept"] = accept if accept
+      headers["Content-Type"] = "application/json" if json_body
       @auth_strategy.authenticate(headers)
       headers
     end
 
-    def single_request_raw(method, url, body:, content_type:, attempt:)
+    # SPEC §13 order, on every attempt and page: the SDK has built the request
+    # (owned headers included), then the caller's headers are set — replacing a
+    # same-named header the SDK did not own; Faraday's header map compares
+    # names case-insensitively — then the options ride into the Faraday request
+    # context, where the caller's adapter or middleware reads them, then the
+    # configure hook runs. A fresh context hash, never a mutation of the
+    # existing one: Faraday copies the connection's request options shallowly,
+    # so an in-place merge would leak one call's options into the next.
+    # Nil or empty options leave the request exactly as it was.
+    def apply_request_options(req, request_options)
+      unless request_options.nil? || request_options.empty?
+        req.headers.merge!(request_options.headers)
+        req.options.context = (req.options.context || {}).merge(RequestOptions::CONTEXT_KEY => request_options)
+        request_options.configure&.call(req)
+      end
+    end
+
+    def single_request_raw(method, url, body:, content_type:, attempt:, request_options: nil)
       assert_credential_origin!(url, false)
       info = RequestInfo.new(method: method.to_s.upcase, url: url, attempt: attempt)
       @hooks.on_request_start(info)
@@ -877,7 +935,9 @@ module Basecamp
 
       begin
         headers = request_headers.merge("Content-Type" => content_type)
-        response = @faraday.run_request(method, url, body, headers)
+        response = @faraday.run_request(method, url, body, headers) do |req|
+          apply_request_options(req, request_options)
+        end
 
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
         result = RequestResult.new(status_code: response.status, duration: duration)

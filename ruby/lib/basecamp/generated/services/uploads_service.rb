@@ -9,10 +9,11 @@ module Basecamp
 
       # Get a single upload by id
       # @param upload_id [Integer] upload id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(upload_id:)
+      def get(upload_id:, request_options: nil)
         with_operation(service: "uploads", operation: "get", is_mutation: false, resource_id: upload_id) do
-          http_get("/uploads/#{upload_id}", operation: "GetUpload").json(operation: "GetUpload")
+          http_get("/uploads/#{upload_id}", operation: "GetUpload", request_options: request_options).json(operation: "GetUpload")
         end
       end
 
@@ -20,20 +21,22 @@ module Basecamp
       # @param upload_id [Integer] upload id ID
       # @param description [String, nil] description
       # @param base_name [String, nil] base name
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def update(upload_id:, description: nil, base_name: nil)
+      def update(upload_id:, description: nil, base_name: nil, request_options: nil)
         with_operation(service: "uploads", operation: "update", is_mutation: true, resource_id: upload_id) do
-          http_put("/uploads/#{upload_id}", body: compact_params(description: description, base_name: base_name)).json(operation: "UpdateUpload")
+          http_put("/uploads/#{upload_id}", body: compact_params(description: description, base_name: base_name), request_options: request_options).json(operation: "UpdateUpload")
         end
       end
 
       # List versions of an upload
       # @param upload_id [Integer] upload id ID
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list_versions(upload_id:, max_items: nil)
+      def list_versions(upload_id:, max_items: nil, request_options: nil)
         wrap_paginated(service: "uploads", operation: "list_versions", is_mutation: false, resource_id: upload_id) do
-          paginate("/uploads/#{upload_id}/versions.json", operation: "ListUploadVersions", max_items: max_items)
+          paginate("/uploads/#{upload_id}/versions.json", operation: "ListUploadVersions", max_items: max_items, request_options: request_options)
         end
       end
 
@@ -48,10 +51,11 @@ module Basecamp
       #   Omit both this and subscriptions to notify nobody. A subscriptions array sent
       #   without notify is read as "custom".
       # @param subscriptions [Array, nil] People to notify about the replacement and subscribe to the upload.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_version(upload_id:, attachable_sgid:, base_name: nil, description: nil, notify: nil, subscriptions: nil)
+      def create_version(upload_id:, attachable_sgid:, base_name: nil, description: nil, notify: nil, subscriptions: nil, request_options: nil)
         with_operation(service: "uploads", operation: "create_version", is_mutation: true, resource_id: upload_id) do
-          http_post("/uploads/#{upload_id}/versions.json", body: compact_params(attachable_sgid: attachable_sgid, base_name: base_name, description: description, notify: notify, subscriptions: subscriptions)).json(operation: "CreateUploadVersion")
+          http_post("/uploads/#{upload_id}/versions.json", body: compact_params(attachable_sgid: attachable_sgid, base_name: base_name, description: description, notify: notify, subscriptions: subscriptions), request_options: request_options).json(operation: "CreateUploadVersion")
         end
       end
 
@@ -59,11 +63,12 @@ module Basecamp
       # @param vault_id [Integer] vault id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list(vault_id:, page: nil, max_items: nil)
+      def list(vault_id:, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "uploads", operation: "list", is_mutation: false, resource_id: vault_id) do
           params = compact_query_params(page: page)
-          paginate("/vaults/#{vault_id}/uploads.json", params: params, operation: "ListUploads", max_items: max_items)
+          paginate("/vaults/#{vault_id}/uploads.json", params: params, operation: "ListUploads", max_items: max_items, request_options: request_options)
         end
       end
 
@@ -74,10 +79,11 @@ module Basecamp
       # @param base_name [String, nil] base name
       # @param subscriptions [Array, nil] subscriptions
       # @param visible_to_clients [Boolean, nil] visible to clients
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create(vault_id:, attachable_sgid:, description: nil, base_name: nil, subscriptions: nil, visible_to_clients: nil)
+      def create(vault_id:, attachable_sgid:, description: nil, base_name: nil, subscriptions: nil, visible_to_clients: nil, request_options: nil)
         with_operation(service: "uploads", operation: "create", is_mutation: true, resource_id: vault_id) do
-          http_post("/vaults/#{vault_id}/uploads.json", body: compact_params(attachable_sgid: attachable_sgid, description: description, base_name: base_name, subscriptions: subscriptions, visible_to_clients: visible_to_clients)).json(operation: "CreateUpload")
+          http_post("/vaults/#{vault_id}/uploads.json", body: compact_params(attachable_sgid: attachable_sgid, description: description, base_name: base_name, subscriptions: subscriptions, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "CreateUpload")
         end
       end
 

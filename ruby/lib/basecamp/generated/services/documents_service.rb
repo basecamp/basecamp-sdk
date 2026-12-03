@@ -9,10 +9,11 @@ module Basecamp
 
       # Get a single document by id
       # @param document_id [Integer] document id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(document_id:)
+      def get(document_id:, request_options: nil)
         with_operation(service: "documents", operation: "get", is_mutation: false, resource_id: document_id) do
-          http_get("/documents/#{document_id}", operation: "GetDocument").json(operation: "GetDocument")
+          http_get("/documents/#{document_id}", operation: "GetDocument", request_options: request_options).json(operation: "GetDocument")
         end
       end
 
@@ -20,10 +21,11 @@ module Basecamp
       # @param document_id [Integer] document id ID
       # @param title [String, nil] title
       # @param content [String, nil] content
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def replace(document_id:, title: nil, content: nil)
+      def replace(document_id:, title: nil, content: nil, request_options: nil)
         with_operation(service: "documents", operation: "replace", is_mutation: true, resource_id: document_id) do
-          http_put("/documents/#{document_id}", body: compact_params(title: title, content: content)).json(operation: "ReplaceDocument")
+          http_put("/documents/#{document_id}", body: compact_params(title: title, content: content), request_options: request_options).json(operation: "ReplaceDocument")
         end
       end
 
@@ -31,11 +33,12 @@ module Basecamp
       # @param vault_id [Integer] vault id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list(vault_id:, page: nil, max_items: nil)
+      def list(vault_id:, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "documents", operation: "list", is_mutation: false, resource_id: vault_id) do
           params = compact_query_params(page: page)
-          paginate("/vaults/#{vault_id}/documents.json", params: params, operation: "ListDocuments", max_items: max_items)
+          paginate("/vaults/#{vault_id}/documents.json", params: params, operation: "ListDocuments", max_items: max_items, request_options: request_options)
         end
       end
 
@@ -46,10 +49,11 @@ module Basecamp
       # @param status [String, nil] active|drafted
       # @param subscriptions [Array, nil] subscriptions
       # @param visible_to_clients [Boolean, nil] visible to clients
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create(vault_id:, title:, content: nil, status: nil, subscriptions: nil, visible_to_clients: nil)
+      def create(vault_id:, title:, content: nil, status: nil, subscriptions: nil, visible_to_clients: nil, request_options: nil)
         with_operation(service: "documents", operation: "create", is_mutation: true, resource_id: vault_id) do
-          http_post("/vaults/#{vault_id}/documents.json", body: compact_params(title: title, content: content, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients)).json(operation: "CreateDocument")
+          http_post("/vaults/#{vault_id}/documents.json", body: compact_params(title: title, content: content, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "CreateDocument")
         end
       end
     end

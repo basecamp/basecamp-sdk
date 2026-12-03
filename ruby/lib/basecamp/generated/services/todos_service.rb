@@ -17,10 +17,11 @@ module Basecamp
       # @param notify [Boolean, nil] notify
       # @param due_on [String, nil] due on (YYYY-MM-DD)
       # @param starts_on [String, nil] starts on (YYYY-MM-DD)
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_todoset_todo(bucket_id:, todoset_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil)
+      def create_todoset_todo(bucket_id:, todoset_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
         with_operation(service: "todos", operation: "create_todoset_todo", is_mutation: true, project_id: bucket_id, resource_id: todoset_id) do
-          http_post("/buckets/#{bucket_id}/todosets/#{todoset_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on)).json(operation: "CreateTodosetTodo")
+          http_post("/buckets/#{bucket_id}/todosets/#{todoset_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), request_options: request_options).json(operation: "CreateTodosetTodo")
         end
       end
 
@@ -30,11 +31,12 @@ module Basecamp
       # @param completed [Boolean, nil] completed
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list(todolist_id:, status: nil, completed: nil, page: nil, max_items: nil)
+      def list(todolist_id:, status: nil, completed: nil, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "todos", operation: "list", is_mutation: false, resource_id: todolist_id) do
           params = compact_query_params(status: status, completed: completed, page: page)
-          paginate("/todolists/#{todolist_id}/todos.json", params: params, operation: "ListTodos", max_items: max_items)
+          paginate("/todolists/#{todolist_id}/todos.json", params: params, operation: "ListTodos", max_items: max_items, request_options: request_options)
         end
       end
 
@@ -47,19 +49,21 @@ module Basecamp
       # @param notify [Boolean, nil] notify
       # @param due_on [String, nil] due on (YYYY-MM-DD)
       # @param starts_on [String, nil] starts on (YYYY-MM-DD)
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create(todolist_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil)
+      def create(todolist_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
         with_operation(service: "todos", operation: "create", is_mutation: true, resource_id: todolist_id) do
-          http_post("/todolists/#{todolist_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on)).json(operation: "CreateTodo")
+          http_post("/todolists/#{todolist_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), request_options: request_options).json(operation: "CreateTodo")
         end
       end
 
       # Get a single todo by id
       # @param todo_id [Integer] todo id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(todo_id:)
+      def get(todo_id:, request_options: nil)
         with_operation(service: "todos", operation: "get", is_mutation: false, resource_id: todo_id) do
-          http_get("/todos/#{todo_id}", operation: "GetTodo").json(operation: "GetTodo")
+          http_get("/todos/#{todo_id}", operation: "GetTodo", request_options: request_options).json(operation: "GetTodo")
         end
       end
 
@@ -72,29 +76,32 @@ module Basecamp
       # @param notify [Boolean, nil] notify
       # @param due_on [String, nil] due on (YYYY-MM-DD)
       # @param starts_on [String, nil] starts on (YYYY-MM-DD)
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def replace(todo_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil)
+      def replace(todo_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
         with_operation(service: "todos", operation: "replace", is_mutation: true, resource_id: todo_id) do
-          http_put("/todos/#{todo_id}", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on)).json(operation: "ReplaceTodo")
+          http_put("/todos/#{todo_id}", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), request_options: request_options).json(operation: "ReplaceTodo")
         end
       end
 
       # Mark a todo as complete
       # @param todo_id [Integer] todo id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def complete(todo_id:)
+      def complete(todo_id:, request_options: nil)
         with_operation(service: "todos", operation: "complete", is_mutation: true, resource_id: todo_id) do
-          http_post("/todos/#{todo_id}/completion.json")
+          http_post("/todos/#{todo_id}/completion.json", request_options: request_options)
           nil
         end
       end
 
       # Mark a todo as incomplete
       # @param todo_id [Integer] todo id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def uncomplete(todo_id:)
+      def uncomplete(todo_id:, request_options: nil)
         with_operation(service: "todos", operation: "uncomplete", is_mutation: true, resource_id: todo_id) do
-          http_delete("/todos/#{todo_id}/completion.json")
+          http_delete("/todos/#{todo_id}/completion.json", request_options: request_options)
           nil
         end
       end
@@ -104,10 +111,11 @@ module Basecamp
       # @param position [Integer] position
       # @param parent_id [Integer, nil] A to-do list, or the project's to-do set, in the same project, to move the
       #   todo into instead of its current parent. 422 when it is neither.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def reposition(todo_id:, position:, parent_id: nil)
+      def reposition(todo_id:, position:, parent_id: nil, request_options: nil)
         with_operation(service: "todos", operation: "reposition", is_mutation: true, resource_id: todo_id) do
-          http_put("/todos/#{todo_id}/position.json", body: compact_params(position: position, parent_id: parent_id))
+          http_put("/todos/#{todo_id}/position.json", body: compact_params(position: position, parent_id: parent_id), request_options: request_options)
           nil
         end
       end

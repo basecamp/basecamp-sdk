@@ -9,29 +9,32 @@ module Basecamp
 
       # Get a gauge needle by ID
       # @param needle_id [Integer] needle id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_gauge_needle(needle_id:)
+      def get_gauge_needle(needle_id:, request_options: nil)
         with_operation(service: "gauges", operation: "get_gauge_needle", is_mutation: false, resource_id: needle_id) do
-          http_get("/gauge_needles/#{needle_id}", operation: "GetGaugeNeedle").json(operation: "GetGaugeNeedle")
+          http_get("/gauge_needles/#{needle_id}", operation: "GetGaugeNeedle", request_options: request_options).json(operation: "GetGaugeNeedle")
         end
       end
 
       # Update a gauge needle's description. Position and color are immutable.
       # @param needle_id [Integer] needle id ID
       # @param gauge_needle [Hash] gauge needle
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def update_gauge_needle(needle_id:, gauge_needle:)
+      def update_gauge_needle(needle_id:, gauge_needle:, request_options: nil)
         with_operation(service: "gauges", operation: "update_gauge_needle", is_mutation: true, resource_id: needle_id) do
-          http_put("/gauge_needles/#{needle_id}", body: compact_params(gauge_needle: gauge_needle)).json(operation: "UpdateGaugeNeedle")
+          http_put("/gauge_needles/#{needle_id}", body: compact_params(gauge_needle: gauge_needle), request_options: request_options).json(operation: "UpdateGaugeNeedle")
         end
       end
 
       # Destroy a gauge needle
       # @param needle_id [Integer] needle id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def destroy_gauge_needle(needle_id:)
+      def destroy_gauge_needle(needle_id:, request_options: nil)
         with_operation(service: "gauges", operation: "destroy_gauge_needle", is_mutation: true, resource_id: needle_id) do
-          http_delete("/gauge_needles/#{needle_id}")
+          http_delete("/gauge_needles/#{needle_id}", request_options: request_options)
           nil
         end
       end
@@ -39,10 +42,11 @@ module Basecamp
       # Enable or disable the gauge for a project. Only project admins can toggle gauges.
       # @param project_id [Integer] project id ID
       # @param gauge [Hash] gauge
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def toggle_gauge(project_id:, gauge:)
+      def toggle_gauge(project_id:, gauge:, request_options: nil)
         with_operation(service: "gauges", operation: "toggle_gauge", is_mutation: true, project_id: project_id) do
-          http_put("/projects/#{project_id}/gauge.json", body: compact_params(gauge: gauge))
+          http_put("/projects/#{project_id}/gauge.json", body: compact_params(gauge: gauge), request_options: request_options)
           nil
         end
       end
@@ -51,11 +55,12 @@ module Basecamp
       # @param project_id [Integer] project id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list_gauge_needles(project_id:, page: nil, max_items: nil)
+      def list_gauge_needles(project_id:, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "gauges", operation: "list_gauge_needles", is_mutation: false, project_id: project_id) do
           params = compact_query_params(page: page)
-          paginate("/projects/#{project_id}/gauge/needles.json", params: params, operation: "ListGaugeNeedles", max_items: max_items)
+          paginate("/projects/#{project_id}/gauge/needles.json", params: params, operation: "ListGaugeNeedles", max_items: max_items, request_options: request_options)
         end
       end
 
@@ -68,10 +73,11 @@ module Basecamp
       #   notifies no one, and any unrecognized value (`Subscribers#find_subscribers`
       #   accepts exactly these three) falls through to nobody as well.
       # @param subscriptions [Array, nil] Array of people IDs to notify (only used when notify is "custom")
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_gauge_needle(project_id:, gauge_needle:, notify: nil, subscriptions: nil)
+      def create_gauge_needle(project_id:, gauge_needle:, notify: nil, subscriptions: nil, request_options: nil)
         with_operation(service: "gauges", operation: "create_gauge_needle", is_mutation: true, project_id: project_id) do
-          http_post("/projects/#{project_id}/gauge/needles.json", body: compact_params(gauge_needle: gauge_needle, notify: notify, subscriptions: subscriptions)).json(operation: "CreateGaugeNeedle")
+          http_post("/projects/#{project_id}/gauge/needles.json", body: compact_params(gauge_needle: gauge_needle, notify: notify, subscriptions: subscriptions), request_options: request_options).json(operation: "CreateGaugeNeedle")
         end
       end
 
@@ -80,11 +86,12 @@ module Basecamp
       #   in the order specified instead of by risk level.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list_gauges(bucket_ids: nil, page: nil, max_items: nil)
+      def list_gauges(bucket_ids: nil, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "gauges", operation: "list_gauges", is_mutation: false) do
           params = compact_query_params(bucket_ids: bucket_ids, page: page)
-          paginate("/reports/gauges.json", params: params, operation: "ListGauges", max_items: max_items)
+          paginate("/reports/gauges.json", params: params, operation: "ListGauges", max_items: max_items, request_options: request_options)
         end
       end
     end

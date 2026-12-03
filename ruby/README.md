@@ -538,6 +538,63 @@ client = Basecamp::Client.new(
 )
 ```
 
+## Per-Call Request Options
+
+Every generated operation takes a trailing `request_options:` keyword, a
+`Basecamp::RequestOptions` (or `nil`, the default, which changes nothing). It
+carries three things to the HTTP transport on **every** request the call makes —
+each retry attempt, the replay after a 401 token refresh, and every page a list
+walks:
+
+- `values:` — an opaque Hash the SDK never reads, logs or sends. Key it by
+  something your code owns. Your Faraday middleware or adapter reads it from the
+  request context, `env.request.context[Basecamp::RequestOptions::CONTEXT_KEY]`.
+- `headers:` — extra request headers. `Authorization`, `User-Agent`, `Accept`
+  and `Content-Type` (any case) are the SDK's and are refused with a
+  `Basecamp::UsageError`, as are names that are not HTTP tokens and values
+  containing CR, LF or NUL — raised by `RequestOptions.new`, so nothing is sent.
+- `configure:` — a callable given the `Faraday::Request` just before each send,
+  after the SDK's headers and yours. It may change anything, owned headers included.
+
+Bring your transport with the client's `faraday:` seam: a callable given the
+`Faraday::Connection` the SDK uses for API requests, after the SDK's own
+middleware is in place. Middleware you `use` there sees the final request
+(owned headers, encoded body) and its context; `conn.adapter` replaces the
+default `Faraday.default_adapter`.
+
+```ruby
+CACHE_POLICY = Object.new.freeze  # a key your app owns
+
+class CachePolicy < Faraday::Middleware
+  def on_request(env)
+    options = env.request.context&.[](Basecamp::RequestOptions::CONTEXT_KEY)
+    policy = options&.values&.[](CACHE_POLICY)  # nil when the call set none
+    # ...consult or fill your cache according to policy...
+  end
+end
+
+client = Basecamp::Client.new(
+  config: config,
+  token_provider: token_provider,
+  faraday: ->(conn) { conn.use CachePolicy }
+)
+account = client.for_account("12345")
+
+opts = Basecamp::RequestOptions.new(
+  values: { CACHE_POLICY => :cache_then_network },
+  headers: { "X-Request-Tag" => "sync-42" }
+)
+account.projects.list(request_options: opts).each { |project| ... }
+```
+
+The seam covers the API connection only: OAuth, discovery and a download's
+signed second hop use connections of their own. Options apply only to API requests: the download helpers
+(`download_url`, `uploads.download`) take none, and observability hooks do not
+see them. The hand-written composites do not take `request_options:` yet:
+`todos.update`/`edit`, `cards.update`, `todolists.update`/`edit`,
+`documents.update`/`edit`, `schedules.update_entry`/`edit_entry`,
+`recordings.summarize` and `comments.expand_mentions`/`create_with_mentions`.
+
 ## Environment Variables
 
 `Basecamp::Config.from_env` (and `#load_from_env` on an existing config) reads these three. They are the only `BASECAMP_*` variables the SDK reads anywhere; the sole other environment read is `XDG_CONFIG_HOME`, for `Config.global_config_dir`.
