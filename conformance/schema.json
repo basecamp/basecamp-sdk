@@ -61,6 +61,15 @@
       "description": "Query parameter values",
       "additionalProperties": true
     },
+    "continuation": {
+      "type": "string",
+      "description": "Page reads only (operation ids ending in Page, SPEC section 8 Single-Page Reads): the continuation passed to the FIRST call, verbatim. Absent means the first page."
+    },
+    "followNext": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Page reads only: after the first call, call the same page sibling this many more times, each with the previous page's next continuation passed through its string form. Assertions read the last page. A page with no next ends the chain early."
+    },
     "requestBody": {
       "type": "object",
       "description": "Request body for POST/PUT/PATCH operations"

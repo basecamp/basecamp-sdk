@@ -1423,6 +1423,109 @@ wrappers short-circuited before the follow loop when `Page > 0`. #566 converged
 the five on Go's semantics; #570 closed the last Go hole (`GaugesService.List`
 and `ListNeedles` took no options struct, so `page` could not reach the wire).
 
+### Single-Page Reads `[conformance]`
+
+The walk above suits a caller that wants the whole collection now. A caller that
+stores and revalidates one page at a time — a stale-while-revalidate cache, an
+infinite-scroll view, an agent that reads until it has enough — needs the
+opposite: one request per call, that page's items, and a handle on the next page
+it can persist and hand back later. Every operation whose
+`x-basecamp-pagination` style is `link` therefore has a **page sibling** in all
+seven SDKs, named after its walking method with `Page` appended in the
+language's idiom: `listPage` / `list_page` / `ListPage`,
+`listForProjectPage`, `progressPage`, and so on. A generator refuses an
+operation whose sibling name collides with another method of the same service.
+Cursor-style operations (`PollEvents`, `PollInbox`) get none: each call already
+answers one page with its own position (§23).
+
+```
+RECORD Page<T>
+  items       : List<T>    -- this page's items, decoded as the walk decodes them
+  next        : String?    -- the continuation for the page after this one; null on the last page
+  total_count : Integer?   -- X-Total-Count; null when the header is absent
+  has_next    : Boolean    -- next ≠ null
+END
+```
+
+A wrapped operation (`GetPersonProgress`) returns the wrapper its walking method
+returns, with the paginated member as a `Page` of that page's items in place of
+the walk's `ListResult`: the wrapper fields are the ones this response carried.
+
+`total_count` differs from `ListMeta.total_count` on purpose: `0` there means
+"absent" as well as "empty", and a cache that shows "n of N" needs to tell them
+apart. `ListMeta` is unchanged.
+
+**The continuation** is the absolute URL of the next page: the `rel="next"`
+target of this response's `Link` header (parsed as above), resolved against
+the URL this response answered. It is required here — the `next_url` that
+`ListMeta` leaves optional is mandatory for this primitive — and it is a
+plain string, so a caller persists it as is and passes the same string back.
+It is opaque to callers: its form may change, and nothing but the page sibling
+of the operation that produced it should read it.
+
+```
+FUNCTION readPage(operation, params, continuation?) → Page<T>
+  1. If continuation is null or empty:
+       request ← the first request the walking method would build from params
+       (path parameters, filters and, where the operation declares one, `page`:
+       a positive `page` starts the page reads at that page).
+  2. Otherwise:
+       a. Parse continuation as a URL. If it does not parse, or is not absolute
+          (no scheme or no host) → ⊥ BasecampError(code: "usage").
+       b. If not isSameOrigin(continuation, config.base_url) → ⊥ BasecampError(code: "usage").
+       c. request ← GET continuation, verbatim. params' query filters and `page`
+          are ignored: the continuation already carries the query of the walk it
+          continues. Path parameters are still required by the signature and are
+          not compared against it.
+     Both checks run before any request is sent.
+  3. response ← send request through the operation's ordinary path: the same
+     authentication, headers, hooks (OperationInfo names the walking
+     operation), retry policy (§7) and error mapping. Exactly one request is
+     sent, plus only the retries §7 already allows a GET.
+  4. items ← the response's items, extracted per the operation's variant.
+  5. raw ← parseNextLink(response.headers["Link"]).
+     If raw is null → next ← null.
+     Otherwise next ← resolveURL(response.url, raw); if not
+     isSameOrigin(next, request.url) → ⊥ BasecampError (the error the walk
+     raises for a cross-origin Link).
+  6. total_count ← X-Total-Count parsed as an integer, or null.
+  7. → Page(items, next, total_count).
+END
+```
+
+Rules that follow from it:
+
+- **No item cap.** A page sibling takes no `max_items` / `Limit`, and Go's
+  per-operation `Default*Limit` values do not apply to it: trimming a page and
+  then handing out its continuation would skip the trimmed items for good.
+- **Both ends are checked.** The continuation is server-written when produced
+  and caller-held when followed: a persisted one is input an attacker who can
+  write the caller's storage controls. Step 5 refuses a `Link` off the
+  request's origin; step 2 refuses a continuation off the configured
+  `base_url`'s origin, so credentials are never sent anywhere the client was
+  not configured to send them. Same-origin is the boundary, not same-path: a
+  tampered continuation can name another path on the configured origin, which
+  is a GET the caller's credentials could already make, decoded as the wrong
+  type and failing there.
+- **One code path.** Each SDK's walking method reads its first page with the
+  same request as the page sibling and follows `Link` with the same
+  next-link resolution and same-origin check, so the two cannot disagree about
+  what the next page is.
+
+| Variant | Sibling returns |
+|---------|-----------------|
+| Bare array | `Page<Item>` |
+| Keyed array | `Page<Item>` of the keyed member |
+| Wrapped response | the walk's wrapper, its paginated member a `Page<Item>` |
+
+The conformance cases in `pagination.json` tagged `page-read` run the page
+siblings of `ListProjects` and `GetPersonProgress`. Their dispatch keys are the
+operation id with `Page` appended; the case fields `continuation` (a literal
+continuation for the first call) and `followNext` (how many times to call
+again with the previous page's `next`, passed through its string form) drive
+them, and `responseMeta` reads `itemCount`, `hasNext`, `totalCount` and
+`next` — the last with the mock server's origin written as `{origin}`.
+
 ### Same-Origin Validation Algorithm `[conformance]`
 
 ```
@@ -5419,6 +5522,10 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `pagination.json` | Missing X-Total-Count → 0 | §8 |
 | `pagination.json` | maxItems caps results | §8 |
 | `pagination.json` | maxItems exact landing not truncated | §8 |
+| `pagination.json` | Page read: one request, next continuation, relative link resolved, last page | §8 |
+| `pagination.json` | Page read: continuation followed verbatim | §8 |
+| `pagination.json` | Page read: cross-origin Link and continuation refused | §8, §9 |
+| `pagination.json` | Page read: wrapped response | §8 |
 | `status-codes.json` | GET → 200 | §11 |
 | `status-codes.json` | PUT → 200 | §11 |
 | `status-codes.json` | POST create → 201 | §11 |

@@ -415,5 +415,494 @@
       {"type": "responseMeta", "path": "truncated", "expected": true}
     ],
     "tags": ["pagination", "page-selection", "max-items"]
+  },
+  {
+    "name": "A page read issues one request and returns the next continuation",
+    "description": "The page sibling of a link-paginated list sends exactly one request, does not follow Link rel=next, and hands back the next page's absolute URL (resolved against the response URL) as its continuation, with X-Total-Count as totalCount (SPEC section 8, Single-Page Reads).",
+    "operation": "ListProjectsPage",
+    "method": "GET",
+    "path": "/projects.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</999/projects.json?page=2>; rel=\"next\"",
+          "X-Total-Count": "75"
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          },
+          {
+            "id": 2,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 2",
+            "url": "https://3.basecampapi.com/999/projects/2.json",
+            "app_url": "https://3.basecamp.com/999/projects/2"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 3,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 3",
+            "url": "https://3.basecampapi.com/999/projects/3.json",
+            "app_url": "https://3.basecamp.com/999/projects/3"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      },
+      {
+        "type": "responseMeta",
+        "path": "itemCount",
+        "expected": 2
+      },
+      {
+        "type": "responseMeta",
+        "path": "hasNext",
+        "expected": true
+      },
+      {
+        "type": "responseMeta",
+        "path": "next",
+        "expected": "{origin}/999/projects.json?page=2"
+      },
+      {
+        "type": "responseMeta",
+        "path": "totalCount",
+        "expected": 75
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "link-header",
+      "continuation"
+    ]
+  },
+  {
+    "name": "A relative next link resolves against the response URL",
+    "description": "A Link target with no leading slash resolves against the URL the response answered, as RFC 3986 reference resolution does, so the continuation is the sibling path, not a path under the origin root.",
+    "operation": "ListProjectsPage",
+    "method": "GET",
+    "path": "/projects.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "<projects.json?page=2>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      },
+      {
+        "type": "responseMeta",
+        "path": "next",
+        "expected": "{origin}/999/projects.json?page=2"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "link-header",
+      "continuation"
+    ]
+  },
+  {
+    "name": "A page read of the last page has no continuation",
+    "description": "With no Link rel=next the page read reports no next page, and with no X-Total-Count its totalCount is null rather than the 0 ListMeta reports.",
+    "operation": "ListProjectsPage",
+    "method": "GET",
+    "path": "/projects.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      },
+      {
+        "type": "responseMeta",
+        "path": "itemCount",
+        "expected": 1
+      },
+      {
+        "type": "responseMeta",
+        "path": "hasNext",
+        "expected": false
+      },
+      {
+        "type": "responseMeta",
+        "path": "next",
+        "expected": null
+      },
+      {
+        "type": "responseMeta",
+        "path": "totalCount",
+        "expected": null
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "continuation",
+      "total-count"
+    ]
+  },
+  {
+    "name": "Following a continuation fetches exactly that URL",
+    "description": "The runner reads the first page, then calls the page sibling once more with the first page's continuation passed through its string form. The next link names a path the walk's own request would never build, so requestPath on the second request proves the continuation was sent verbatim rather than rebuilt from the operation's parameters.",
+    "operation": "ListProjectsPage",
+    "method": "GET",
+    "path": "/projects.json",
+    "followNext": 1,
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</999/projects/archive.json?page=2>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          },
+          {
+            "id": 2,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 2",
+            "url": "https://3.basecampapi.com/999/projects/2.json",
+            "app_url": "https://3.basecamp.com/999/projects/2"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 3,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 3",
+            "url": "https://3.basecampapi.com/999/projects/3.json",
+            "app_url": "https://3.basecamp.com/999/projects/3"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestPath",
+        "index": 0,
+        "expected": "/999/projects.json"
+      },
+      {
+        "type": "requestPath",
+        "index": 1,
+        "expected": "/999/projects/archive.json"
+      },
+      {
+        "type": "responseMeta",
+        "path": "itemCount",
+        "expected": 1
+      },
+      {
+        "type": "responseMeta",
+        "path": "hasNext",
+        "expected": false
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "continuation"
+    ]
+  },
+  {
+    "name": "A page read refuses a cross-origin next link",
+    "description": "A Link rel=next off the request's origin is refused when the continuation is produced, the same as the walk refuses to follow it, so no continuation a caller persists can name another origin. The error is the one each SDK's walk raises for a cross-origin Link, which the fixture does not pin; each SDK's own tests assert that the read fails.",
+    "operation": "ListProjectsPage",
+    "method": "GET",
+    "path": "/projects.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "<https://evil.example.com/999/projects.json?page=2>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "urlOrigin",
+        "expected": "rejected"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "security",
+      "cross-origin"
+    ]
+  },
+  {
+    "name": "A cross-origin continuation is refused before any request",
+    "description": "A persisted continuation is caller-held input. One whose origin is not the configured base URL's is refused with a usage error before any request is sent, so credentials never leave for it.",
+    "operation": "ListProjectsPage",
+    "method": "GET",
+    "path": "/projects.json",
+    "continuation": "https://evil.example.com/999/projects.json?page=2",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "security",
+      "cross-origin",
+      "continuation"
+    ]
+  },
+  {
+    "name": "A relative continuation is refused before any request",
+    "description": "A continuation is an absolute URL. One with no scheme or host cannot be checked against the configured origin, so it is refused with a usage error before any request rather than resolved against anything.",
+    "operation": "ListProjectsPage",
+    "method": "GET",
+    "path": "/projects.json",
+    "continuation": "/999/projects.json?page=2",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "security",
+      "continuation"
+    ]
+  },
+  {
+    "name": "A wrapped page read returns the wrapper with one page of items",
+    "description": "The page sibling of a wrapped operation returns the wrapper fields from its one response and a Page of the paginated member, with that page's continuation.",
+    "operation": "GetPersonProgressPage",
+    "method": "GET",
+    "path": "/reports/users/progress/{personId}.json",
+    "pathParams": {
+      "personId": 45678
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</999/reports/users/progress/45678.json?page=2>; rel=\"next\"",
+          "X-Total-Count": "3"
+        },
+        "body": {
+          "person": {
+            "id": 45678,
+            "name": "Test"
+          },
+          "events": [
+            {
+              "id": 1,
+              "kind": "todo_created",
+              "created_at": "2025-01-01T00:00:00Z"
+            },
+            {
+              "id": 2,
+              "kind": "todo_completed",
+              "created_at": "2025-01-02T00:00:00Z"
+            }
+          ]
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "person": {
+            "id": 45678,
+            "name": "Test"
+          },
+          "events": [
+            {
+              "id": 3,
+              "kind": "todo_created",
+              "created_at": "2025-01-03T00:00:00Z"
+            }
+          ]
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      },
+      {
+        "type": "responseMeta",
+        "path": "itemCount",
+        "expected": 2
+      },
+      {
+        "type": "responseMeta",
+        "path": "personId",
+        "expected": 45678
+      },
+      {
+        "type": "responseMeta",
+        "path": "hasNext",
+        "expected": true
+      },
+      {
+        "type": "responseMeta",
+        "path": "next",
+        "expected": "{origin}/999/reports/users/progress/45678.json?page=2"
+      },
+      {
+        "type": "responseMeta",
+        "path": "totalCount",
+        "expected": 3
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "wrapped",
+      "continuation"
+    ]
   }
 ]
