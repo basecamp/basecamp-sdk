@@ -19,6 +19,7 @@ use crate::http::{
 };
 use crate::operation::Operation;
 use crate::pagination::Page;
+use crate::request_options::RequestOptions;
 use crate::retry::{backoff_with_jitter, effective_attempts};
 use crate::route::{Representation, Route};
 use crate::security::{is_same_origin, require_secure_endpoint};
@@ -39,6 +40,9 @@ pub struct Client {
 pub struct AccountClient {
     shared: Arc<Shared>,
     account_id: String,
+    /// The request options every call through this client carries (SPEC §13); `None` is
+    /// the empty default.
+    options: Option<Arc<RequestOptions>>,
 }
 
 pub(crate) struct Shared {
@@ -246,6 +250,7 @@ impl Client {
         AccountClient {
             shared: self.shared.clone(),
             account_id: account_id.into(),
+            options: None,
         }
     }
 }
@@ -283,6 +288,45 @@ impl AccountClient {
         &self.shared.base_url
     }
 
+    /// A copy of this client whose every call carries `options` (SPEC §13 "Per-Call
+    /// Request Options"): every generated operation, every page a walk from it fetches,
+    /// and every hand-written composite built over them. Each request such a call makes —
+    /// each retry attempt, the replay after a refreshed 401, each page — gets the caller's
+    /// headers, then the `configure` hook, and goes to
+    /// [`HttpClient::send_with_options`] with the options. This client is unchanged, and
+    /// the copy replaces any options it carried; empty options give a copy that behaves as
+    /// an unscoped client does. The download helpers carry none.
+    ///
+    /// ```no_run
+    /// # async fn run(account: basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
+    /// use basecamp_sdk::RequestOptions;
+    ///
+    /// // A type the application owns; its transport reads it back from the options.
+    /// #[derive(Clone)]
+    /// enum CachePolicy { CacheThenNetwork }
+    ///
+    /// let options = RequestOptions::new()
+    ///     .value(CachePolicy::CacheThenNetwork)
+    ///     .header("X-Request-Tag", "home-screen");
+    /// let project = account.with_request_options(options).projects().get(12345).await?;
+    /// # let _ = project;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn with_request_options(&self, options: RequestOptions) -> AccountClient {
+        AccountClient {
+            shared: self.shared.clone(),
+            account_id: self.account_id.clone(),
+            options: (!options.is_empty()).then(|| Arc::new(options)),
+        }
+    }
+
+    /// The request options this client's calls carry, when it carries any.
+    pub fn request_options(&self) -> Option<&RequestOptions> {
+        self.options.as_deref()
+    }
+
     /// How many pages an auto-paginating read follows.
     pub fn max_pages(&self) -> usize {
         self.shared.config.max_pages
@@ -308,7 +352,9 @@ impl AccountClient {
     /// Starts a request for one of the modelled routes. Generated service methods call
     /// this; reach for it directly only to add a query parameter they do not expose.
     pub fn operation(&self, route: &'static Route, params: &[&dyn fmt::Display]) -> Operation {
-        Operation::for_route(route, params)
+        let mut operation = Operation::for_route(route, params);
+        operation.options.clone_from(&self.options);
+        operation
     }
 
     /// Sends an operation and decodes its JSON body.
@@ -334,8 +380,9 @@ impl AccountClient {
         let route = operation.route;
         let info = operation.info.clone();
         let pinned = operation.pins_a_page();
+        let options = operation.options.clone();
         self.run(operation, |response| {
-            Ok(Page::new(response.json()?, &response, route, info, pinned))
+            Ok(Page::<T>::new(response.json()?, &response, route, info, pinned).carrying(options))
         })
         .await
     }
@@ -358,7 +405,13 @@ impl AccountClient {
     /// page it follows, the target checked against the origin the walk started on
     /// (SPEC §8).
     pub(crate) fn follow_up<T>(&self, page: &Page<T>, next: &Url) -> Result<Operation, Error> {
-        self.follow_up_at(page.route(), page.info(), page.origin(), next)
+        self.follow_up_at(
+            page.route(),
+            page.info(),
+            page.origin(),
+            next,
+            page.options(),
+        )
     }
 
     #[allow(clippy::unused_self)]
@@ -368,6 +421,7 @@ impl AccountClient {
         info: &OperationInfo,
         origin: &Url,
         next: &Url,
+        options: Option<&Arc<RequestOptions>>,
     ) -> Result<Operation, Error> {
         if !is_same_origin(next, origin) {
             return Err(Error::usage(format!(
@@ -375,7 +429,14 @@ impl AccountClient {
                 crate::security::redact_url(next)
             )));
         }
-        Ok(Operation::at(route, info.clone(), next.clone()))
+        // The page's own request options, not this client's: a walk is one call, and every
+        // page of it carries what its first page did (SPEC §13).
+        Ok(Operation::at(
+            route,
+            info.clone(),
+            next.clone(),
+            options.cloned(),
+        ))
     }
 
     /// Sends an operation: applies credentials and account scope, retries transient
@@ -458,6 +519,11 @@ impl AccountClient {
             effective_attempts(self.shared.config.max_retries, u32::MAX)
         };
         let url = self.url_for(operation)?;
+        // Checked once, before anything is sent (SPEC §13 "Owned headers").
+        let caller_headers = match &operation.options {
+            Some(options) => options.validated_headers()?,
+            None => Vec::new(),
+        };
         let hooks = &self.shared.hooks;
         let mut refreshed = false;
         let mut attempt: u32 = 1;
@@ -468,7 +534,12 @@ impl AccountClient {
             // verdict of the refresh that produced them, where a newer one would refresh
             // again.
             let generation = self.shared.auth.generation();
-            let request = deadline.bound(self.prepare(operation, &url)).await?;
+            let mut request = deadline.bound(self.prepare(operation, &url)).await?;
+            // SPEC §13's order: the SDK's request, credentials included, then the caller's
+            // headers, then `configure`, then the transport with the options.
+            if let Some(options) = &operation.options {
+                options.apply(&caller_headers, &mut request);
+            }
             let info = RequestInfo {
                 method: operation.method.clone(),
                 url: url.clone(),
@@ -476,7 +547,15 @@ impl AccountClient {
             };
             crate::hooks::guarded(|| hooks.on_request_start(&info));
             let sent_at = Instant::now();
-            let sent = deadline.bound(self.shared.http.send(request)).await;
+            // Empty options take the transport entry point the call always took.
+            let sent = match &operation.options {
+                Some(options) => {
+                    deadline
+                        .bound(self.shared.http.send_with_options(request, options))
+                        .await
+                }
+                None => deadline.bound(self.shared.http.send(request)).await,
+            };
             let duration = sent_at.elapsed();
 
             match sent {

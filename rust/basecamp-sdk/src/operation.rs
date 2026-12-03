@@ -1,6 +1,7 @@
 //! A request the client has not sent yet.
 
 use std::fmt::Display;
+use std::sync::Arc;
 
 use bytes::{Bytes, BytesMut};
 use serde::Serialize;
@@ -9,6 +10,7 @@ use url::Url;
 use crate::error::Error;
 use crate::hooks::OperationInfo;
 use crate::http::Method;
+use crate::request_options::RequestOptions;
 use crate::route::Route;
 
 /// A request the client has not sent yet. Generated service methods build one from a
@@ -23,6 +25,9 @@ pub struct Operation {
     pub(crate) url: Option<Url>,
     pub(crate) query: Vec<(String, String)>,
     pub(crate) body: Option<Body>,
+    /// The call's request options (SPEC §13), carried to every request it makes; `None`
+    /// is the empty default.
+    pub(crate) options: Option<Arc<RequestOptions>>,
 }
 
 #[derive(Debug, Clone)]
@@ -59,10 +64,16 @@ impl Operation {
             url: None,
             query: Vec::new(),
             body: None,
+            options: None,
         }
     }
 
-    pub(crate) fn at(route: &'static Route, info: OperationInfo, url: Url) -> Operation {
+    pub(crate) fn at(
+        route: &'static Route,
+        info: OperationInfo,
+        url: Url,
+        options: Option<Arc<RequestOptions>>,
+    ) -> Operation {
         Operation {
             route,
             info,
@@ -71,7 +82,13 @@ impl Operation {
             url: Some(url),
             query: Vec::new(),
             body: None,
+            options,
         }
+    }
+
+    /// The request options this operation carries (SPEC §13), when it carries any.
+    pub fn request_options(&self) -> Option<&RequestOptions> {
+        self.options.as_deref()
     }
 
     /// The route this sends.

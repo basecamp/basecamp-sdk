@@ -27,6 +27,18 @@ pub struct TestCase {
     pub assertions: Vec<Assertion>,
     pub tags: Vec<String>,
     pub config_overrides: ConfigOverrides,
+    /// SPEC §13 per-call request options, attached to the case's call; absent is the
+    /// empty default.
+    pub request_options: Option<RequestOptionsFixture>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RequestOptionsFixture {
+    /// Caller headers, name to value.
+    pub headers: BTreeMap<String, String>,
+    /// The opaque value the runner's probe transport reflects into `X-Conformance-Probe`.
+    pub probe: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
