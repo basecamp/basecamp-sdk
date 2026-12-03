@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -40,6 +41,12 @@ export interface ListGaugeNeedlesGaugeOptions extends PaginationOptions {
 }
 
 /**
+ * Options for listGaugeNeedlesPage: those of listGaugeNeedles without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListGaugeNeedlesPageGaugeOptions extends Omit<ListGaugeNeedlesGaugeOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for createGaugeNeedle.
  */
 export interface CreateGaugeNeedleGaugeRequest {
@@ -65,6 +72,12 @@ in the order specified instead of by risk level. */
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listGaugesPage: those of listGauges without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListGaugesPageGaugeOptions extends Omit<ListGaugesGaugeOptions, "maxItems">, PageReadOptions {}
 
 
 // =============================================================================
@@ -242,6 +255,45 @@ export class GaugesService extends BaseService {
   }
 
   /**
+   * List gauge needles for a project, ordered newest first. — one page.
+   *
+   * The single-page read of {@link listGaugeNeedles}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param projectId - The project ID
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.gauges.listGaugeNeedlesPage(123);
+   * if (first.next) {
+   *   const second = await client.gauges.listGaugeNeedlesPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listGaugeNeedlesPage(projectId: number, options?: ListGaugeNeedlesPageGaugeOptions): Promise<Page<components["schemas"]["GaugeNeedle"]>> {
+    return this.requestPage(
+      {
+        service: "Gauges",
+        operation: "ListGaugeNeedles",
+        resourceType: "gauge_needle",
+        isMutation: false,
+        projectId,
+      },
+      () =>
+        this.client.GET("/projects/{projectId}/gauge/needles.json", {
+          params: {
+            path: { projectId },
+            query: { page: options?.page },
+          },
+        })
+      , options?.continuation
+    );
+  }
+
+  /**
    * Create a gauge needle (progress update) for a project
    * @param projectId - The project ID
    * @param req - Gauge_needle creation parameters
@@ -308,6 +360,42 @@ export class GaugesService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List gauges across all projects the authenticated user has access to. — one page.
+   *
+   * The single-page read of {@link listGauges}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.gauges.listGaugesPage();
+   * if (first.next) {
+   *   const second = await client.gauges.listGaugesPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async listGaugesPage(options?: ListGaugesPageGaugeOptions): Promise<Page<components["schemas"]["Gauge"]>> {
+    return this.requestPage(
+      {
+        service: "Gauges",
+        operation: "ListGauges",
+        resourceType: "gauge",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/reports/gauges.json", {
+          params: {
+            query: { "bucket_ids": options?.bucketIds, page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 }

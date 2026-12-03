@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -44,6 +45,12 @@ export interface ListTodolistOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageTodolistOptions extends Omit<ListTodolistOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for create.
@@ -199,6 +206,45 @@ export class TodolistsService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List todolists in a todoset — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param todosetId - The todoset ID
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.todolists.listPage(123);
+   * if (first.next) {
+   *   const second = await client.todolists.listPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(todosetId: number, options?: ListPageTodolistOptions): Promise<Page<Todolist>> {
+    return this.requestPage(
+      {
+        service: "Todolists",
+        operation: "ListTodolists",
+        resourceType: "todolist",
+        isMutation: false,
+        resourceId: todosetId,
+      },
+      () =>
+        this.client.GET("/todosets/{todosetId}/todolists.json", {
+          params: {
+            path: { todosetId },
+            query: { status: options?.status, page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 

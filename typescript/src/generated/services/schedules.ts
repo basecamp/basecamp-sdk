@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -92,6 +93,12 @@ export interface ListEntriesScheduleOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listEntriesPage: those of listEntries without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListEntriesPageScheduleOptions extends Omit<ListEntriesScheduleOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for createEntry.
@@ -380,6 +387,45 @@ export class SchedulesService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List entries on a schedule — one page.
+   *
+   * The single-page read of {@link listEntries}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param scheduleId - The schedule ID
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.schedules.listEntriesPage(123);
+   * if (first.next) {
+   *   const second = await client.schedules.listEntriesPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listEntriesPage(scheduleId: number, options?: ListEntriesPageScheduleOptions): Promise<Page<ScheduleEntry>> {
+    return this.requestPage(
+      {
+        service: "Schedules",
+        operation: "ListScheduleEntries",
+        resourceType: "schedule_entrie",
+        isMutation: false,
+        resourceId: scheduleId,
+      },
+      () =>
+        this.client.GET("/schedules/{scheduleId}/entries.json", {
+          params: {
+            path: { scheduleId },
+            query: { status: options?.status, page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 

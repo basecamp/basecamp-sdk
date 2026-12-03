@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 
 // =============================================================================
 // Types
@@ -23,6 +24,12 @@ export interface ListMyDraftsDraftOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listMyDraftsPage: those of listMyDrafts without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListMyDraftsPageDraftOptions extends Omit<ListMyDraftsDraftOptions, "maxItems">, PageReadOptions {}
 
 
 // =============================================================================
@@ -62,6 +69,42 @@ export class DraftsService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List the current user's drafts across their active projects, most recently — one page.
+   *
+   * The single-page read of {@link listMyDrafts}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.drafts.listMyDraftsPage();
+   * if (first.next) {
+   *   const second = await client.drafts.listMyDraftsPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async listMyDraftsPage(options?: ListMyDraftsPageDraftOptions): Promise<Page<Draft>> {
+    return this.requestPage(
+      {
+        service: "Drafts",
+        operation: "ListMyDrafts",
+        resourceType: "my_draft",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/my/drafts.json", {
+          params: {
+            query: { page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 }

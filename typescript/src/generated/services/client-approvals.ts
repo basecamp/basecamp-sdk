@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 
 // =============================================================================
 // Types
@@ -27,6 +28,12 @@ export interface ListClientApprovalOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageClientApprovalOptions extends Omit<ListClientApprovalOptions, "maxItems">, PageReadOptions {}
 
 
 // =============================================================================
@@ -69,6 +76,45 @@ export class ClientApprovalsService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List all client approvals in a project — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param bucketId - The bucket ID
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.clientApprovals.listPage(123);
+   * if (first.next) {
+   *   const second = await client.clientApprovals.listPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(bucketId: number, options?: ListPageClientApprovalOptions): Promise<Page<ClientApproval>> {
+    return this.requestPage(
+      {
+        service: "ClientApprovals",
+        operation: "ListClientApprovals",
+        resourceType: "client_approval",
+        isMutation: false,
+        projectId: bucketId,
+      },
+      () =>
+        this.client.GET("/buckets/{bucketId}/client/approvals.json", {
+          params: {
+            path: { bucketId },
+            query: { sort: options?.sort, direction: options?.direction, page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 

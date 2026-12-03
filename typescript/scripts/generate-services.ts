@@ -1067,6 +1067,13 @@ function generateService(service: ServiceDefinition): string {
     lines.push(`import type { PaginationOptions } from "../../pagination.js";`);
   }
 
+  // Page siblings (SPEC section 8, "Single-Page Reads"). Refused before any
+  // output when a sibling name collides with another method of the service.
+  assertNoPageSiblingCollisions(service);
+  if (service.operations.some(hasPageSibling)) {
+    lines.push(`import type { Page, PageReadOptions } from "../../pagination.js";`);
+  }
+
   // Import Errors if any operation has validation
   const needsValidation = service.operations.some((op) =>
     op.bodyProperties.some((p) => {
@@ -1114,6 +1121,10 @@ function generateService(service: ServiceDefinition): string {
   for (const op of service.operations) {
     lines.push(``);
     lines.push(...generateMethod(op, serviceName));
+    if (hasPageSibling(op)) {
+      lines.push(``);
+      lines.push(...generatePageSiblingMethod(op, serviceName));
+    }
   }
 
   lines.push(`}`);
@@ -1296,6 +1307,22 @@ function generateRequestInterfaces(service: ServiceDefinition): string[] {
 
       lines.push(`}`);
       lines.push(``);
+    }
+
+    // The page sibling's options: the walk's, less the item cap a page read
+    // does not take, plus the continuation (SPEC section 8, "Single-Page Reads").
+    if (hasPageSibling(op)) {
+      const walkOptions = `${capitalize(op.methodName)}${capitalize(singularize(service.name))}Options`;
+      const interfaceName = `${capitalize(pageSiblingName(op))}${capitalize(singularize(service.name))}Options`;
+      if (!generated.has(interfaceName)) {
+        generated.add(interfaceName);
+        lines.push(`/**`);
+        lines.push(` * Options for ${pageSiblingName(op)}: those of ${op.methodName} without \`maxItems\`, plus`);
+        lines.push(` * the continuation from an earlier page.`);
+        lines.push(` */`);
+        lines.push(`export interface ${interfaceName} extends Omit<${walkOptions}, "maxItems">, PageReadOptions {}`);
+        lines.push(``);
+      }
     }
   }
 
@@ -1506,6 +1533,44 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
     lines.push(`    const response = await this.request(`);
   }
 
+  lines.push(...emitOperationCall(op, serviceName));
+  if (isPaginated) {
+    // Pass pagination options as third arg to requestPaginated
+    lines.push(`      , options`);
+  } else if (isWrappedPaginated) {
+    // Pass key and pagination options as args 3 and 4 to requestPaginatedWrapped
+    lines.push(`      , "${op.paginationKey}", options`);
+  }
+  if (isWrappedPaginated && wrappedReturnType) {
+    lines.push(`    ) as unknown as ${wrappedReturnType};`);
+  } else {
+    lines.push(`    );`);
+  }
+
+  if (!op.returnsVoid && !isPaginated && !isWrappedPaginated) {
+    if (op.returnsArray) {
+      lines.push(`    return response ?? [];`);
+    } else {
+      lines.push(`    return response;`);
+    }
+  }
+
+  lines.push(`  }`);
+
+  return lines;
+}
+
+/**
+ * The two arguments every generated read hands the base-class runner: the
+ * OperationInfo and the first-request closure. The walking method and its page
+ * sibling both emit exactly this, so the page sibling's first request is the
+ * walk's first request (SPEC section 8, "Single-Page Reads": one code path).
+ */
+function emitOperationCall(op: ParsedOperation, serviceName: string): string[] {
+  const lines: string[] = [];
+  const projectParam = op.pathParams.find((p) => p.name === "projectId" || p.name === "bucketId");
+  const resourceParam = op.pathParams.findLast((p) => p.name !== "projectId" && p.name !== "bucketId" && (p.name.endsWith("Id") || p.name === "id"));
+
   lines.push(`      {`);
   lines.push(`        service: "${serviceName}",`);
   lines.push(`        operation: "${op.operationId}",`);
@@ -1559,29 +1624,107 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   }
 
   lines.push(`        })`);
-  if (isPaginated) {
-    // Pass pagination options as third arg to requestPaginated
-    lines.push(`      , options`);
-  } else if (isWrappedPaginated) {
-    // Pass key and pagination options as args 3 and 4 to requestPaginatedWrapped
-    lines.push(`      , "${op.paginationKey}", options`);
-  }
-  if (isWrappedPaginated && wrappedReturnType) {
-    lines.push(`    ) as unknown as ${wrappedReturnType};`);
-  } else {
-    lines.push(`    );`);
-  }
 
-  if (!op.returnsVoid && !isPaginated && !isWrappedPaginated) {
-    if (op.returnsArray) {
-      lines.push(`    return response ?? [];`);
-    } else {
-      lines.push(`    return response;`);
+  return lines;
+}
+
+/**
+ * Whether an operation gets a page sibling (SPEC section 8, "Single-Page
+ * Reads"): every link-paginated operation, bare-array or wrapped. A
+ * link-paginated operation that is neither has no shape a page could take, and
+ * is refused rather than silently left without one.
+ */
+function hasPageSibling(op: ParsedOperation): boolean {
+  if (!op.hasPagination) return false;
+  if (op.returnsArray || op.paginationKey) return true;
+  throw new Error(
+    `${op.operationId}: link-paginated operation returns neither an array nor a keyed wrapper, so no page sibling can be generated`,
+  );
+}
+
+/** The page sibling's method name: the walking method's, with "Page" appended. */
+function pageSiblingName(op: ParsedOperation): string {
+  return `${op.methodName}Page`;
+}
+
+/**
+ * Refuses a service whose page sibling names collide with any other method of
+ * that service — a walking method, another operation's method, or another
+ * sibling. A collision would otherwise emit a duplicate class member, or
+ * silently shadow one in a subclass.
+ */
+function assertNoPageSiblingCollisions(service: ServiceDefinition): void {
+  const owners = new Map<string, string>();
+  for (const op of service.operations) {
+    owners.set(op.methodName, op.operationId);
+  }
+  for (const op of service.operations) {
+    if (!hasPageSibling(op)) continue;
+    const name = pageSiblingName(op);
+    const owner = owners.get(name);
+    if (owner !== undefined) {
+      throw new Error(
+        `${op.operationId}: page sibling ${name} collides with ${owner === op.operationId ? "itself" : `the method of ${owner}`} in the ${service.name} service`,
+      );
     }
+    owners.set(name, `${op.operationId} (page sibling)`);
   }
+}
 
+/**
+ * The page sibling of a link-paginated operation: the walking method's
+ * parameters, its options less `maxItems` plus a `continuation`, one request,
+ * and a Page (or, wrapped, the walk's wrapper with a Page member).
+ */
+function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): string[] {
+  const lines: string[] = [];
+  const siblingOp: ParsedOperation = { ...op, methodName: pageSiblingName(op) };
+  const { paramString } = buildMethodSignature(siblingOp, singularize(serviceName));
+  const returnType = buildReturnType(op, serviceName, "Page");
+  const isWrapped = !op.returnsArray;
+  const elementType = buildPaginationElementType(op);
+
+  lines.push(`  /**`);
+  lines.push(`   * ${enrichDescription(op.description.split("\n")[0])} — one page.`);
+  lines.push(`   *`);
+  lines.push(`   * The single-page read of {@link ${op.methodName}}: exactly one request, no`);
+  lines.push(`   * Link following. Pass the returned \`${isWrapped ? `${op.paginationKey}.next` : "next"}\` back as`);
+  lines.push(`   * \`options.continuation\` to read the page after it.`);
+  for (const p of op.pathParams) {
+    const paramDesc = p.description || `The ${toHumanReadable(p.name)}`;
+    lines.push(`   * @param ${p.name} - ${paramDesc}`);
+  }
+  for (const q of op.queryParams.filter((qp) => qp.required)) {
+    lines.push(`   * @param ${toCamelCase(q.name)} - ${q.description || toHumanReadable(q.name)}`);
+  }
+  lines.push(`   * @param options - Optional query parameters and the continuation`);
+  lines.push(isWrapped
+    ? `   * @returns Wrapper with ${op.paginationKey} as a Page of this page's items`
+    : `   * @returns One page of results, with the continuation for the next`);
+  lines.push(`   * @throws {BasecampError} \`usage\` for a continuation that is not an absolute URL on the configured origin`);
+  lines.push(`   *`);
+  lines.push(`   * @example`);
+  lines.push(`   * \`\`\`ts`);
+  const clientCall = `client.${camelCase(serviceName)}.${siblingOp.methodName}`;
+  const leadingArgs = generateExampleArgs(op, false);
+  const withOptions = (opts: string) => [leadingArgs, opts].filter((s) => s !== "").join(", ");
+  const nextExpr = isWrapped ? `first.${op.paginationKey}.next` : "first.next";
+  lines.push(`   * const first = await ${clientCall}(${leadingArgs});`);
+  lines.push(`   * if (${nextExpr}) {`);
+  lines.push(`   *   const second = await ${clientCall}(${withOptions(`{ continuation: ${nextExpr} }`)});`);
+  lines.push(`   * }`);
+  lines.push(`   * \`\`\``);
+  lines.push(`   */`);
+  lines.push(`  async ${siblingOp.methodName}(${paramString}): Promise<${returnType}> {`);
+  lines.push(isWrapped
+    ? `    return this.requestPageWrapped<"${op.paginationKey}", ${elementType}>(`
+    : `    return this.requestPage(`);
+  lines.push(...emitOperationCall(op, serviceName));
+  lines.push(isWrapped
+    ? `      , "${op.paginationKey}", options?.continuation`
+    : `      , options?.continuation`);
+  lines.push(isWrapped ? `    ) as unknown as ${returnType};` : `    );`);
   lines.push(`  }`);
-
   return lines;
 }
 
@@ -1674,7 +1817,7 @@ function buildPaginationElementType(op: ParsedOperation): string {
   return alias ? alias[0] : `components["schemas"]["${itemRef}"]`;
 }
 
-function buildReturnType(op: ParsedOperation, serviceName: string): string {
+function buildReturnType(op: ParsedOperation, serviceName: string, container: "ListResult" | "Page" = "ListResult"): string {
   if (op.returnsVoid) return "void";
 
   // Try to get a friendly type name
@@ -1686,7 +1829,7 @@ function buildReturnType(op: ParsedOperation, serviceName: string): string {
         const parts: string[] = [];
         for (const [propName, propSchema] of Object.entries(schema.properties)) {
           if (propName === op.paginationKey) {
-            parts.push(`${propName}: ListResult<${buildPaginationElementType(op)}>`);
+            parts.push(`${propName}: ${container}<${buildPaginationElementType(op)}>`);
           } else {
             const propType = propSchema.$ref
               ? (() => {
@@ -1704,7 +1847,7 @@ function buildReturnType(op: ParsedOperation, serviceName: string): string {
     const entityName = getEntityTypeName(op.responseSchemaRef, op.paginationKey);
     if (entityName) {
       if (op.returnsArray && op.hasPagination) {
-        return `ListResult<${entityName}>`;
+        return `${container}<${entityName}>`;
       }
       return op.returnsArray ? `${entityName}[]` : entityName;
     }
@@ -1713,7 +1856,7 @@ function buildReturnType(op: ParsedOperation, serviceName: string): string {
     // ListResult at runtime (requestPaginated builds one), so the wrapper has to
     // survive the fallback. Only the element name degrades, to its schema ref.
     if (op.returnsArray && op.hasPagination) {
-      return `ListResult<${buildPaginationElementType(op)}>`;
+      return `${container}<${buildPaginationElementType(op)}>`;
     }
     return `components["schemas"]["${op.responseSchemaRef}"]`;
   }
@@ -1981,5 +2124,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 // the declared return type is only half of a wrapped-paginated signature —
 // nothing but the emitted method shows the `requestPaginatedWrapped` type
 // argument, and the two have to name the same element.
-export { generateExampleValue, setSchemas, buildReturnType, generateMethod, parseOperation };
-export type { Schema, ParsedOperation, Operation };
+export {
+  generateExampleValue,
+  setSchemas,
+  buildReturnType,
+  generateMethod,
+  parseOperation,
+  generateService,
+  generatePageSiblingMethod,
+  assertNoPageSiblingCollisions,
+};
+export type { Schema, ParsedOperation, Operation, ServiceDefinition };

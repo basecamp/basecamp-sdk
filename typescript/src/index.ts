@@ -48,7 +48,7 @@ export { type AuthStrategy, BearerAuth, bearerAuth } from "./auth-strategy.js";
 export { fetchAllPages, paginateAll } from "./client.js";
 
 // Pagination types and utilities
-export { ListResult, parseTotalCount, type ListMeta, type PaginationOptions } from "./pagination.js";
+export { ListResult, parseTotalCount, type ListMeta, type PaginationOptions, type Page, type PageReadOptions } from "./pagination.js";
 export { parseNextLink, resolveURL, isSameOrigin } from "./pagination-utils.js";
 
 // Download

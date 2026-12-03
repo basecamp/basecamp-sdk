@@ -649,6 +649,36 @@ still trims a pinned page.
 All six SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
+### Reading one page at a time
+
+Every auto-paginating method has a page sibling named with `Page` appended
+(`listPage`, `listForProjectPage`, `personProgressPage`, ...). It sends
+exactly one request and returns a `Page<T>`: `items`, `next` (the
+continuation for the following page, or `null` on the last one), `hasNext`,
+and `totalCount` (from `X-Total-Count`, `null` when absent). It takes the
+same arguments as the walking method, except `maxItems`, plus a
+`continuation`:
+
+```ts
+const first = await client.projects.listPage({ status: "active" });
+render(first.items);
+await store.set("projects-next", first.next); // a plain string, or null
+
+// Later, maybe in another process:
+const continuation = await store.get("projects-next");
+if (continuation) {
+  const second = await client.projects.listPage({ continuation });
+  render(second.items);
+}
+```
+
+A continuation is opaque: hand it back only to the page method that produced
+it. With one, the request goes to exactly that URL and the other query options
+are ignored. One that is not an absolute URL on the client's configured
+origin is refused with a `usage` error before anything is sent. A wrapped
+operation keeps its wrapper: `personProgressPage(id)` returns
+`{ person, events: Page<TimelineEvent> }`.
+
 For endpoints not covered by a service, drive pagination yourself over a raw `client.GET` response with `fetchAllPages` (collects all pages into one array) or `paginateAll` (async generator that yields one page at a time):
 
 ```ts

@@ -19,6 +19,7 @@ import {
 import type {
   BasecampClient,
   CreateEntryScheduleRequest,
+  Page,
   RecordingRef,
   UpdateScheduleEntryRequest,
 } from "@37signals/basecamp";
@@ -69,6 +70,14 @@ interface TestCase {
   mockResponses: MockResponse[];
   assertions: Assertion[];
   tags?: string[];
+  /** Page reads: a literal continuation for the first call (SPEC section 8). */
+  continuation?: string;
+  /**
+   * Page reads: how many more times to call after the first, each with the
+   * previous page's `next` passed through its string form. Stops early when a
+   * page has no next. Assertions read the last page.
+   */
+  followNext?: number;
   configOverrides?: {
     baseUrl?: string;
     maxPages?: number;
@@ -742,6 +751,44 @@ function summarizeSearch(
 }
 
 /**
+ * Drives a page-read case: the first call takes the case's literal
+ * `continuation` (if any), then `followNext` more calls each take the previous
+ * page's `next`, through its string form — a JSON round trip, as a caller
+ * persisting it would. Stops early on a page with no next. Returns the last.
+ */
+async function readPageChain<R>(
+  tc: TestCase,
+  read: (continuation: string | undefined) => Promise<R>,
+  pageOf: (result: R) => Page<unknown> = (result) => result as unknown as Page<unknown>,
+): Promise<R> {
+  let result = await read(tc.continuation);
+  for (let i = 0; i < (tc.followNext ?? 0); i++) {
+    const next = pageOf(result).next;
+    if (next === null) break;
+    const stored = JSON.parse(JSON.stringify(next)) as string;
+    result = await read(stored);
+  }
+  return result;
+}
+
+/**
+ * The responseMeta keys a page-read case asserts. `next` has the mock
+ * server's origin written as `{origin}`, so fixtures need not know the port.
+ */
+function pageReadMeta(tc: TestCase, page: Page<unknown>): Record<string, unknown> {
+  const origin = new URL(tc.configOverrides?.baseUrl ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`).origin;
+  const next = page.next !== null && page.next.startsWith(origin)
+    ? `{origin}${page.next.slice(origin.length)}`
+    : page.next;
+  return {
+    itemCount: page.items.length,
+    hasNext: page.hasNext,
+    next,
+    totalCount: page.totalCount,
+  };
+}
+
+/**
  * Executes the appropriate SDK method for the given operation name.
  * Returns { error?, httpStatus? } so assertions can inspect outcomes.
  *
@@ -771,6 +818,24 @@ async function executeOperation(
           },
           result: summarizeProjects(projects),
         };
+      }
+
+      case "ListProjectsPage": {
+        const page = await readPageChain(tc, (continuation) =>
+          client.projects.listPage(continuation === undefined ? undefined : { continuation }),
+        );
+        return { meta: pageReadMeta(tc, page) };
+      }
+
+      case "GetPersonProgressPage": {
+        const personId = Number(params.personId);
+        const result = await readPageChain(
+          tc,
+          (continuation) =>
+            client.reports.personProgressPage(personId, continuation === undefined ? undefined : { continuation }),
+          (r) => r.events,
+        );
+        return { meta: { ...pageReadMeta(tc, result.events), personId: result.person.id } };
       }
 
       case "Search": {

@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 
 // =============================================================================
 // Types
@@ -40,6 +41,12 @@ Assignees on nested steps are not considered. */
 }
 
 /**
+ * Options for everythingCompletedCardsPage: those of everythingCompletedCards without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingCompletedCardsPageEverythingOptions extends Omit<EverythingCompletedCardsEverythingOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Options for everythingNoDueDateCards.
  */
 export interface EverythingNoDueDateCardsEverythingOptions extends PaginationOptions {
@@ -51,6 +58,12 @@ Assignees on nested steps are not considered. */
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for everythingNoDueDateCardsPage: those of everythingNoDueDateCards without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingNoDueDateCardsPageEverythingOptions extends Omit<EverythingNoDueDateCardsEverythingOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Options for everythingNotNowCards.
@@ -66,6 +79,12 @@ Assignees on nested steps are not considered. */
 }
 
 /**
+ * Options for everythingNotNowCardsPage: those of everythingNotNowCards without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingNotNowCardsPageEverythingOptions extends Omit<EverythingNotNowCardsEverythingOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Options for everythingOpenCards.
  */
 export interface EverythingOpenCardsEverythingOptions extends PaginationOptions {
@@ -77,6 +96,12 @@ Assignees on nested steps are not considered. */
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for everythingOpenCardsPage: those of everythingOpenCards without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingOpenCardsPageEverythingOptions extends Omit<EverythingOpenCardsEverythingOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Options for everythingOverdueCards.
@@ -103,6 +128,12 @@ Assignees on nested steps are not considered. */
 }
 
 /**
+ * Options for everythingUnassignedCardsPage: those of everythingUnassignedCards without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingUnassignedCardsPageEverythingOptions extends Omit<EverythingUnassignedCardsEverythingOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Options for everythingCheckins.
  */
 export interface EverythingCheckinsEverythingOptions extends PaginationOptions {
@@ -111,12 +142,24 @@ export interface EverythingCheckinsEverythingOptions extends PaginationOptions {
 }
 
 /**
+ * Options for everythingCheckinsPage: those of everythingCheckins without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingCheckinsPageEverythingOptions extends Omit<EverythingCheckinsEverythingOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Options for everythingComments.
  */
 export interface EverythingCommentsEverythingOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for everythingCommentsPage: those of everythingComments without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingCommentsPageEverythingOptions extends Omit<EverythingCommentsEverythingOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Options for everythingFiles.
@@ -131,6 +174,12 @@ export interface EverythingFilesEverythingOptions extends PaginationOptions {
 }
 
 /**
+ * Options for everythingFilesPage: those of everythingFiles without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingFilesPageEverythingOptions extends Omit<EverythingFilesEverythingOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Options for everythingForwards.
  */
 export interface EverythingForwardsEverythingOptions extends PaginationOptions {
@@ -139,12 +188,24 @@ export interface EverythingForwardsEverythingOptions extends PaginationOptions {
 }
 
 /**
+ * Options for everythingForwardsPage: those of everythingForwards without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingForwardsPageEverythingOptions extends Omit<EverythingForwardsEverythingOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Options for everythingMessages.
  */
 export interface EverythingMessagesEverythingOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for everythingMessagesPage: those of everythingMessages without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingMessagesPageEverythingOptions extends Omit<EverythingMessagesEverythingOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Options for everythingCompletedTodos.
@@ -160,6 +221,12 @@ Assignees on nested steps are not considered. */
 }
 
 /**
+ * Options for everythingCompletedTodosPage: those of everythingCompletedTodos without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingCompletedTodosPageEverythingOptions extends Omit<EverythingCompletedTodosEverythingOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Options for everythingNoDueDateTodos.
  */
 export interface EverythingNoDueDateTodosEverythingOptions extends PaginationOptions {
@@ -173,6 +240,12 @@ Assignees on nested steps are not considered. */
 }
 
 /**
+ * Options for everythingNoDueDateTodosPage: those of everythingNoDueDateTodos without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingNoDueDateTodosPageEverythingOptions extends Omit<EverythingNoDueDateTodosEverythingOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Options for everythingOpenTodos.
  */
 export interface EverythingOpenTodosEverythingOptions extends PaginationOptions {
@@ -184,6 +257,12 @@ Assignees on nested steps are not considered. */
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for everythingOpenTodosPage: those of everythingOpenTodos without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingOpenTodosPageEverythingOptions extends Omit<EverythingOpenTodosEverythingOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Options for everythingOverdueTodos.
@@ -208,6 +287,12 @@ Assignees on nested steps are not considered. */
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for everythingUnassignedTodosPage: those of everythingUnassignedTodos without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface EverythingUnassignedTodosPageEverythingOptions extends Omit<EverythingUnassignedTodosEverythingOptions, "maxItems">, PageReadOptions {}
 
 
 // =============================================================================
@@ -248,6 +333,42 @@ export class EverythingService extends BaseService {
   }
 
   /**
+   * Completed cards across all accessible projects, grouped by project (paginated). — one page.
+   *
+   * The single-page read of {@link everythingCompletedCards}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingCompletedCardsPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingCompletedCardsPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingCompletedCardsPage(options?: EverythingCompletedCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingCompletedCards",
+        resourceType: "everything_completed_card",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/cards/completed.json", {
+          params: {
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+          },
+        })
+      , options?.continuation
+    );
+  }
+
+  /**
    * Open cards with no due date across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
    * @returns Every BucketCardsGroup across all pages, with .meta.totalCount
@@ -272,6 +393,42 @@ export class EverythingService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Open cards with no due date across all accessible projects, grouped by project (paginated). — one page.
+   *
+   * The single-page read of {@link everythingNoDueDateCards}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingNoDueDateCardsPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingNoDueDateCardsPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingNoDueDateCardsPage(options?: EverythingNoDueDateCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingNoDueDateCards",
+        resourceType: "everything_no_due_date_card",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/cards/no_due_date.json", {
+          params: {
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 
@@ -304,6 +461,42 @@ export class EverythingService extends BaseService {
   }
 
   /**
+   * Cards parked in a project's "Not now" column across all accessible projects, grouped by project (paginated). — one page.
+   *
+   * The single-page read of {@link everythingNotNowCards}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingNotNowCardsPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingNotNowCardsPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingNotNowCardsPage(options?: EverythingNotNowCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingNotNowCards",
+        resourceType: "everything_not_now_card",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/cards/not_now.json", {
+          params: {
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+          },
+        })
+      , options?.continuation
+    );
+  }
+
+  /**
    * Incomplete cards in active columns across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
    * @returns Every BucketCardsGroup across all pages, with .meta.totalCount
@@ -328,6 +521,42 @@ export class EverythingService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Incomplete cards in active columns across all accessible projects, grouped by project (paginated). — one page.
+   *
+   * The single-page read of {@link everythingOpenCards}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingOpenCardsPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingOpenCardsPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingOpenCardsPage(options?: EverythingOpenCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingOpenCards",
+        resourceType: "everything_open_card",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/cards/open.json", {
+          params: {
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 
@@ -388,6 +617,42 @@ export class EverythingService extends BaseService {
   }
 
   /**
+   * Open, unassigned cards across all accessible projects, grouped by project (paginated). — one page.
+   *
+   * The single-page read of {@link everythingUnassignedCards}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingUnassignedCardsPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingUnassignedCardsPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingUnassignedCardsPage(options?: EverythingUnassignedCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingUnassignedCards",
+        resourceType: "everything_unassigned_card",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/cards/unassigned.json", {
+          params: {
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+          },
+        })
+      , options?.continuation
+    );
+  }
+
+  /**
    * Get every automatic check-in answer across all accessible projects, newest-first.
    * @param options - Optional query parameters
    * @returns Every Recording across all pages, with .meta.totalCount
@@ -412,6 +677,42 @@ export class EverythingService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Get every automatic check-in answer across all accessible projects, newest-first. — one page.
+   *
+   * The single-page read of {@link everythingCheckins}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingCheckinsPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingCheckinsPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingCheckinsPage(options?: EverythingCheckinsPageEverythingOptions): Promise<Page<Recording>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingCheckins",
+        resourceType: "everything_checkin",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/checkins.json", {
+          params: {
+            query: { page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 
@@ -444,6 +745,42 @@ export class EverythingService extends BaseService {
   }
 
   /**
+   * Get every comment across all accessible projects, newest-first (paginated). — one page.
+   *
+   * The single-page read of {@link everythingComments}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingCommentsPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingCommentsPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingCommentsPage(options?: EverythingCommentsPageEverythingOptions): Promise<Page<Recording>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingComments",
+        resourceType: "everything_comment",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/comments.json", {
+          params: {
+            query: { page: options?.page },
+          },
+        })
+      , options?.continuation
+    );
+  }
+
+  /**
    * Get every file recording across all accessible projects, newest-first (paginated).
    * @param options - Optional query parameters
    * @returns Every EverythingFile across all pages, with .meta.totalCount
@@ -468,6 +805,42 @@ export class EverythingService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Get every file recording across all accessible projects, newest-first (paginated). — one page.
+   *
+   * The single-page read of {@link everythingFiles}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingFilesPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingFilesPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingFilesPage(options?: EverythingFilesPageEverythingOptions): Promise<Page<EverythingFile>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingFiles",
+        resourceType: "everything_file",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/files.json", {
+          params: {
+            query: { kind: options?.kind, "people_ids[]": options?.peopleIds, page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 
@@ -500,6 +873,42 @@ export class EverythingService extends BaseService {
   }
 
   /**
+   * Get every inbox forward across all accessible projects, newest-first (paginated). — one page.
+   *
+   * The single-page read of {@link everythingForwards}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingForwardsPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingForwardsPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingForwardsPage(options?: EverythingForwardsPageEverythingOptions): Promise<Page<Recording>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingForwards",
+        resourceType: "everything_forward",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/forwards.json", {
+          params: {
+            query: { page: options?.page },
+          },
+        })
+      , options?.continuation
+    );
+  }
+
+  /**
    * Get every message across all accessible projects, newest-first (paginated).
    * @param options - Optional query parameters
    * @returns Every Recording across all pages, with .meta.totalCount
@@ -524,6 +933,42 @@ export class EverythingService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Get every message across all accessible projects, newest-first (paginated). — one page.
+   *
+   * The single-page read of {@link everythingMessages}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingMessagesPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingMessagesPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingMessagesPage(options?: EverythingMessagesPageEverythingOptions): Promise<Page<Recording>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingMessages",
+        resourceType: "everything_message",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/messages.json", {
+          params: {
+            query: { page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 
@@ -556,6 +1001,42 @@ export class EverythingService extends BaseService {
   }
 
   /**
+   * Completed to-dos across all accessible projects, grouped by project (paginated). — one page.
+   *
+   * The single-page read of {@link everythingCompletedTodos}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingCompletedTodosPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingCompletedTodosPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingCompletedTodosPage(options?: EverythingCompletedTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingCompletedTodos",
+        resourceType: "everything_completed_todo",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/todos/completed.json", {
+          params: {
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+          },
+        })
+      , options?.continuation
+    );
+  }
+
+  /**
    * Open to-dos with no due date across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
    * @returns Every BucketTodosGroup across all pages, with .meta.totalCount
@@ -584,6 +1065,42 @@ export class EverythingService extends BaseService {
   }
 
   /**
+   * Open to-dos with no due date across all accessible projects, grouped by project (paginated). — one page.
+   *
+   * The single-page read of {@link everythingNoDueDateTodos}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingNoDueDateTodosPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingNoDueDateTodosPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingNoDueDateTodosPage(options?: EverythingNoDueDateTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingNoDueDateTodos",
+        resourceType: "everything_no_due_date_todo",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/todos/no_due_date.json", {
+          params: {
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+          },
+        })
+      , options?.continuation
+    );
+  }
+
+  /**
    * Active, incomplete to-dos across all accessible projects, grouped by project (paginated).
    * @param options - Optional query parameters
    * @returns Every BucketTodosGroup across all pages, with .meta.totalCount
@@ -608,6 +1125,42 @@ export class EverythingService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Active, incomplete to-dos across all accessible projects, grouped by project (paginated). — one page.
+   *
+   * The single-page read of {@link everythingOpenTodos}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingOpenTodosPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingOpenTodosPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingOpenTodosPage(options?: EverythingOpenTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingOpenTodos",
+        resourceType: "everything_open_todo",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/todos/open.json", {
+          params: {
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 
@@ -664,6 +1217,42 @@ export class EverythingService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Open, unassigned to-dos across all accessible projects, grouped by project (paginated). — one page.
+   *
+   * The single-page read of {@link everythingUnassignedTodos}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.everything.everythingUnassignedTodosPage();
+   * if (first.next) {
+   *   const second = await client.everything.everythingUnassignedTodosPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async everythingUnassignedTodosPage(options?: EverythingUnassignedTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
+    return this.requestPage(
+      {
+        service: "Everything",
+        operation: "GetEverythingUnassignedTodos",
+        resourceType: "everything_unassigned_todo",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/todos/unassigned.json", {
+          params: {
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 }

@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 
 // =============================================================================
 // Types
@@ -53,6 +54,12 @@ endpoint's `file_search_types`. */
   page?: number;
 }
 
+/**
+ * Options for searchPage: those of search without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface SearchPageSearchOptions extends Omit<SearchSearchOptions, "maxItems">, PageReadOptions {}
+
 
 // =============================================================================
 // Service
@@ -89,6 +96,43 @@ export class SearchService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Search for content across the account — one page.
+   *
+   * The single-page read of {@link search}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param q - q
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.search.searchPage("q");
+   * if (first.next) {
+   *   const second = await client.search.searchPage("q", { continuation: first.next });
+   * }
+   * ```
+   */
+  async searchPage(q: string, options?: SearchPageSearchOptions): Promise<Page<components["schemas"]["SearchResult"]>> {
+    return this.requestPage(
+      {
+        service: "Search",
+        operation: "Search",
+        resourceType: "resource",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/search.json", {
+          params: {
+            query: { q: q, "type_names[]": options?.typeNames, "bucket_ids[]": options?.bucketIds, "creator_ids[]": options?.creatorIds, "file_type": options?.fileType, "exclude_chat": options?.excludeChat, since: options?.since, sort: options?.sort, type: options?.type, "bucket_id": options?.bucketId, "creator_id": options?.creatorId, page: options?.page },
+          },
+        })
+      , options?.continuation
     );
   }
 

@@ -54,5 +54,14 @@ export const LINK_HEADER_TAG = "link-header";
  * header into an error.
  */
 export function requestCountApplies(tags: string[] | undefined): boolean {
-  return !(tags ?? []).includes(LINK_HEADER_TAG);
+  const all = tags ?? [];
+  return all.includes(PAGE_READ_TAG) || !all.includes(LINK_HEADER_TAG);
 }
+
+/**
+ * Marks a single-page-read fixture (SPEC section 8, "Single-Page Reads"). A page
+ * sibling never follows Link, so its requestCount applies even when the case
+ * also carries `link-header`: the count is the point of those cases, and
+ * suppressing it would let a page read that walked the Link pass.
+ */
+export const PAGE_READ_TAG = "page-read";

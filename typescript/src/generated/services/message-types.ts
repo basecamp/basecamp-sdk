@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -22,6 +23,12 @@ export type MessageType = components["schemas"]["MessageType"];
  */
 export interface ListMessageTypeOptions extends PaginationOptions {
 }
+
+/**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageMessageTypeOptions extends Omit<ListMessageTypeOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for create.
@@ -80,6 +87,44 @@ export class MessageTypesService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List message types in a project — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   * @param bucketId - The bucket ID
+   * @param options - Optional query parameters and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   *
+   * @example
+   * ```ts
+   * const first = await client.messageTypes.listPage(123);
+   * if (first.next) {
+   *   const second = await client.messageTypes.listPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(bucketId: number, options?: ListPageMessageTypeOptions): Promise<Page<MessageType>> {
+    return this.requestPage(
+      {
+        service: "MessageTypes",
+        operation: "ListMessageTypes",
+        resourceType: "message_type",
+        isMutation: false,
+        projectId: bucketId,
+      },
+      () =>
+        this.client.GET("/buckets/{bucketId}/categories.json", {
+          params: {
+            path: { bucketId },
+          },
+        })
+      , options?.continuation
     );
   }
 
