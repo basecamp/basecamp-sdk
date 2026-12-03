@@ -1,0 +1,419 @@
+[
+  {
+    "name": "Caller headers and the probe value reach every retry attempt",
+    "description": "SPEC §13 Per-Call Request Options, propagation 1. A GET retried once after a 503 must send the caller's header on both attempts, and the opaque probe value must reach the transport on both attempts (the runner's probe transport reflects it into X-Conformance-Probe). The SDK never puts the probe value on the wire itself; only the runner's probe does.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "requestOptions": {
+      "headers": {
+        "X-Request-Tag": "tag-1"
+      },
+      "probe": "cache-then-network"
+    },
+    "mockResponses": [
+      {
+        "status": 503
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Request-Tag",
+        "expected": "tag-1",
+        "index": 0
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Request-Tag",
+        "expected": "tag-1",
+        "index": 1
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Conformance-Probe",
+        "expected": "cache-then-network",
+        "index": 0
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Conformance-Probe",
+        "expected": "cache-then-network",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "request-options",
+      "retry"
+    ]
+  },
+  {
+    "name": "Caller headers and the probe value reach every page of a walk",
+    "description": "SPEC §13 Per-Call Request Options, propagation 3. A walking list follows rel=next to a second page; that page's request is the SDK's, not the caller's, and must still carry the caller's header and reach the transport with the probe value.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "requestOptions": {
+      "headers": {
+        "X-Request-Tag": "tag-2"
+      },
+      "probe": "page-walk"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</projects.json?page=2>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 2,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 2",
+            "url": "https://3.basecampapi.com/999/projects/2.json",
+            "app_url": "https://3.basecamp.com/999/projects/2"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Request-Tag",
+        "expected": "tag-2",
+        "index": 0
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Request-Tag",
+        "expected": "tag-2",
+        "index": 1
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Conformance-Probe",
+        "expected": "page-walk",
+        "index": 0
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Conformance-Probe",
+        "expected": "page-walk",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "request-options",
+      "pagination"
+    ]
+  },
+  {
+    "name": "A single-resource read carries request options",
+    "description": "SPEC §13 Per-Call Request Options. The non-list request path carries the caller's header and the probe value.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "requestOptions": {
+      "headers": {
+        "X-Request-Tag": "tag-3"
+      },
+      "probe": "get"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Request-Tag",
+        "expected": "tag-3",
+        "index": 0
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Conformance-Probe",
+        "expected": "get",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "request-options"
+    ]
+  },
+  {
+    "name": "A mutation carries request options",
+    "description": "SPEC §13 Per-Call Request Options. A POST with a JSON body carries the caller's header and the probe value, and the SDK's own Content-Type is still sent.",
+    "operation": "CreateProject",
+    "method": "POST",
+    "path": "/projects.json",
+    "requestBody": {
+      "name": "New Project"
+    },
+    "requestOptions": {
+      "headers": {
+        "Idempotency-Key": "key-4"
+      },
+      "probe": "create"
+    },
+    "mockResponses": [
+      {
+        "status": 201,
+        "body": {
+          "id": 4,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "New Project",
+          "url": "https://3.basecampapi.com/999/projects/4.json",
+          "app_url": "https://3.basecamp.com/999/projects/4"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "headerInjected",
+        "path": "Idempotency-Key",
+        "expected": "key-4",
+        "index": 0
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Conformance-Probe",
+        "expected": "create",
+        "index": 0
+      },
+      {
+        "type": "headerInjected",
+        "path": "Content-Type",
+        "expected": "application/json",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "request-options"
+    ]
+  },
+  {
+    "name": "A no-content operation carries request options",
+    "description": "SPEC §13 Per-Call Request Options. The void request path (204) carries the caller's header and the probe value.",
+    "operation": "TrashProject",
+    "method": "DELETE",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "requestOptions": {
+      "headers": {
+        "X-Request-Tag": "tag-5"
+      },
+      "probe": "trash"
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Request-Tag",
+        "expected": "tag-5",
+        "index": 0
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Conformance-Probe",
+        "expected": "trash",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "request-options"
+    ]
+  },
+  {
+    "name": "A caller Authorization header is refused before any request",
+    "description": "SPEC §13 Per-Call Request Options, owned headers. Authorization is the SDK's; a caller header naming it is a usage error raised before anything is sent, never silently dropped or silently allowed to replace the bearer token. The lower-case spelling pins the case-insensitive comparison.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "requestOptions": {
+      "headers": {
+        "authorization": "Bearer someone-else"
+      }
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "request-options",
+      "security"
+    ]
+  },
+  {
+    "name": "A caller User-Agent header is refused before any request",
+    "description": "SPEC §13 Per-Call Request Options, owned headers. User-Agent is the SDK's, in any case spelling.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "requestOptions": {
+      "headers": {
+        "USER-AGENT": "not-the-sdk"
+      }
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "request-options"
+    ]
+  },
+  {
+    "name": "A caller header value carrying a line break is refused before any request",
+    "description": "SPEC §13 Per-Call Request Options, owned headers. A CR or LF in a header value could split the request; it is a usage error before anything is sent, whatever the HTTP stack would have done with it.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "requestOptions": {
+      "headers": {
+        "X-Request-Tag": "a\r\nX-Injected: 1"
+      }
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "request-options",
+      "security"
+    ]
+  }
+]

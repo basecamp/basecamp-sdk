@@ -2080,6 +2080,104 @@ handled explicitly, never by the HTTP stack's default policy.
 
 For cross-origin redirects, strip the `Authorization` header to prevent credential leakage.
 
+### Per-Call Request Options `[conformance]`
+
+An app that brings its own transport (§13 above; Swift `Transport`, an injected Ktor
+`HttpClient`, an httpx transport, a Faraday adapter, a custom `http.RoundTripper`)
+often needs to tell that transport something about one call: a cache policy chosen by
+its repository layer, a tracing tag, a timeout, an idempotency key it mints itself. The
+SDK cannot know what those mean and must not try. **Request options** are the per-call
+carrier for them: the caller attaches values to a call, the SDK carries them unread to
+the transport on every request that call makes, and nothing about them reaches the wire
+unless the caller asked for a header.
+
+```
+RECORD RequestOptions
+  values    : TypedMap            -- caller-defined keys, each with its own value type; never read by the SDK
+  headers   : Map<String, String> -- extra request headers, sent on every request the call makes
+  configure : (NativeRequest) → void?  -- optional; mutates the language's native request just before it is sent
+END
+```
+
+The empty RequestOptions is the default, and a call made with it behaves exactly as the
+call did before this section existed: same requests, same headers, same transport entry
+point.
+
+**Values are opaque.** A key is defined by the caller, in the caller's code, and carries
+its value's type (Swift: a `RequestOptionKey` type with an associated `Value`; Kotlin:
+a Ktor `AttributeKey<T>`; Rust: the value's own type in an `http::Extensions` map;
+TypeScript, Python, Ruby: any key the caller owns, ideally a symbol or object it
+exported). The SDK never reads, copies into the request, logs, serializes or hashes a
+value — it only hands the whole set to the transport. A value therefore never reaches
+the wire except by the transport's own act.
+
+**Headers and `configure` are the only fields the SDK interprets**, because they are the
+only two that mean the same thing to every transport. Nothing else joins them without
+a section here saying why it is universal.
+
+**Every generated operation takes them.** Each generated operation accepts a trailing,
+optional request-options argument that defaults to empty, in the language's idiom (table
+below). Go adds no parameter: `context.Context` is already Go's per-call carrier, so Go
+callers attach opaque values with `context.WithValue` and the SDK-understood fields with
+`basecamp.WithRequestOptions(ctx, …)`, and a custom `http.RoundTripper` reads both from
+`req.Context()`. The options are threaded through the shared base request and
+pagination entry points, not per method, so every operation the generators emit —
+single-request, walking, and single-page — gets them the same way.
+
+**Propagation `[conformance]`.** The same options reach the transport on every request
+the call makes:
+
+1. every retry attempt (§7), including a network-error retry;
+2. the replay after a 401 token refresh (§4);
+3. every page a walk fetches (§8), each of which is same-origin by §8's validation.
+
+A hand-written composite (§18) that forwards its options does so to each constituent
+generated call. Options never persist past the call: the next call starts empty.
+
+**Owned headers `[conformance]`.** `Authorization`, `User-Agent`, `Accept` and
+`Content-Type` (the four required headers above) are the SDK's. A caller header naming
+one of them, compared case-insensitively, is **refused** with a `usage` error (§6)
+before any request is sent; it is never silently dropped or silently allowed to win. So
+is a header the HTTP stack cannot send safely: a name that is not an RFC 9110 token, or
+a value containing CR, LF or NUL. `If-None-Match` is not owned: a caller that sends it
+is doing its own conditional GET, so the ETag cache (§17) leaves that request alone — it
+adds no `If-None-Match` of its own and does not answer a 304 from its store — and the
+response reaches the caller as §11 says it does.
+
+**Order on each request.** The SDK builds the request (method, URL, body, owned headers,
+any cache `If-None-Match`), then sets the caller's headers (replacing a same-named
+header the SDK did not own, such as a cache `If-None-Match` — which is why that cache
+steps aside), then runs `configure`, then hands the request and the options to the
+transport. `configure` runs on every attempt and every page, after the SDK's last word
+on the request, so it can change anything, owned headers included. That is the escape
+hatch the refusal above is not: it is code the caller wrote against the native request,
+not a value that could arrive from anywhere, and the SDK does not second-guess it.
+
+**Never across an origin.** Caller headers and `configure` apply only to requests to the
+API origin. Download hop 2 (§14) and any request to another origin carry neither. (The
+download helpers are hand-written and do not take request options yet.)
+
+**Hooks are unchanged.** §12's records carry no options; an observer that needs them reads
+them at the transport.
+
+| SDK | Argument | Values | What the transport receives |
+|-----|----------|--------|-----------------------------|
+| Go | none — `ctx`; `basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Header: …})` | `context.WithValue` | `req.Context()` on every attempt; `basecamp.RequestOptionsFromContext` |
+| TypeScript | trailing `requestOptions?: RequestOptions` | `values` keyed by the caller's symbol or string | `requestOptionsFor(request)` inside the configured `fetch` |
+| Ruby | `request_options:` keyword | `values` hash | Faraday `env.request.context[:basecamp_request_options]` |
+| Python | `request_options=` keyword | `values` mapping | httpx `request.extensions["basecamp.request_options"]` |
+| Swift | `requestOptions: RequestOptions = .init()` | `RequestOptionKey`, `.with(Key.self, value)` | `Transport.data(for:requestOptions:)`, defaulting to `data(for:)` |
+| Kotlin | `requestOptions: RequestOptions = RequestOptions.Default` | Ktor `AttributeKey<T>` | each value copied into `HttpRequestBuilder.attributes`, readable from any Ktor plugin |
+| Rust | trailing `RequestOptions` via the service's `with_request_options` | `http::Extensions` | the `HttpClient` trait's request-options argument |
+
+The conformance cases are `conformance/tests/request_options.json`. The mock server sees
+only the wire, and a value never reaches it, so each runner installs a **probe** at its
+transport seam for these cases: the runner passes the fixture's `requestOptions.probe`
+string under a key of its own, and its probe transport — standing in for an app's —
+reads that key and sets the `X-Conformance-Probe` header from it. A `headerInjected`
+assertion on that header at each `index` is then the proof that the value reached the
+transport on that request.
+
 ---
 
 ## §14. Download
@@ -3158,6 +3256,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | recordings-get | `recordings_get.json` | §3 Client Architecture (account path construction), §6 Error Taxonomy, §10 Type Fidelity (an optional member omitted on a dock tool) |
 | recordings-filing-wait | `recordings_filing_wait.json` | §18 Hand-Written Composite Methods, Appendix F (Filing Waits — Go only so far; the six other runners skip it by name) |
 | project-logo | `project_logo.json` | §10 Type Fidelity |
+| request-options | `request_options.json` | §13 HTTP Transport (Per-Call Request Options) |
 | retry | `retry.json` | §7 Retry |
 | schedule-entries-write | `schedule_entries_write.json` | §5 Merge-Safe Write Surface (Schedule Entries), §18 Hand-Written Composite Methods, §10 Type Fidelity (explicit-empty vs. omitted wire semantics) |
 | search | `search.json` | §10 Type Fidelity — the polymorphic search projection, whose file-attachment branch is recognized by the ABSENCE of the recording envelope's `id`/`title`/`type`/`url`/`app_url` |
@@ -5407,6 +5506,14 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `retry.json` | Partly numeric Retry-After rejected (`1*DIGIT`) | §6, §7 |
 | `retry.json` | GET retries on 503 with Retry-After (honoured at every declared status) | §6, §7 |
 | `retry.json` | Retry-After HTTP-date in the future is honoured (`{{httpdate+Ns}}`) | §6, §7, §19 |
+| `request_options.json` | Caller headers and the probe value reach every retry attempt | §13, §7 |
+| `request_options.json` | Caller headers and the probe value reach every page of a walk | §13, §8 |
+| `request_options.json` | A single-resource read carries request options | §13 |
+| `request_options.json` | A mutation carries request options | §13 |
+| `request_options.json` | A no-content operation carries request options | §13 |
+| `request_options.json` | A caller Authorization header is refused before any request | §13, §6 |
+| `request_options.json` | A caller User-Agent header is refused before any request | §13, §6 |
+| `request_options.json` | A caller header value carrying a line break is refused before any request | §13, §6 |
 | `security.json` | Cross-origin Link rejected | §8, §9 |
 | `security.json` | HTTPS enforced (non-localhost) | §9 |
 | `security.json` | HTTP allowed for localhost | §9 |
