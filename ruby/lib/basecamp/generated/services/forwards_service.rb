@@ -28,6 +28,21 @@ module Basecamp
         end
       end
 
+      # List all replies to a forward
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param forward_id [Integer] forward id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_replies_page(forward_id:, page: nil, continuation: nil)
+        with_operation(service: "forwards", operation: "list_replies", is_mutation: false, resource_id: forward_id) do
+          params = compact_query_params(page: page)
+          read_page("/inbox_forwards/#{forward_id}/replies.json", params: params, operation: "ListForwardReplies", continuation: continuation)
+        end
+      end
+
       # Get a forward reply by ID
       # @param forward_id [Integer] forward id ID
       # @param reply_id [Integer] reply id ID
@@ -58,6 +73,23 @@ module Basecamp
         wrap_paginated(service: "forwards", operation: "list", is_mutation: false, resource_id: inbox_id) do
           params = compact_query_params(sort: sort, direction: direction, page: page)
           paginate("/inboxes/#{inbox_id}/inbox_forwards.json", params: params, operation: "ListForwards", max_items: max_items)
+        end
+      end
+
+      # List all forwards in an inbox
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param inbox_id [Integer] inbox id ID
+      # @param sort [String, nil] created_at|updated_at
+      # @param direction [String, nil] asc|desc
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(inbox_id:, sort: nil, direction: nil, page: nil, continuation: nil)
+        with_operation(service: "forwards", operation: "list", is_mutation: false, resource_id: inbox_id) do
+          params = compact_query_params(sort: sort, direction: direction, page: page)
+          read_page("/inboxes/#{inbox_id}/inbox_forwards.json", params: params, operation: "ListForwards", continuation: continuation)
         end
       end
     end

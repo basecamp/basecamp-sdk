@@ -48,6 +48,21 @@ module Basecamp
         end
       end
 
+      # List boosts on a recording
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param recording_id [Integer] recording id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_recording_boosts_page(recording_id:, page: nil, continuation: nil)
+        with_operation(service: "boosts", operation: "list_recording_boosts", is_mutation: false, resource_id: recording_id) do
+          params = compact_query_params(page: page)
+          read_page("/recordings/#{recording_id}/boosts.json", params: params, operation: "ListRecordingBoosts", continuation: continuation)
+        end
+      end
+
       # Create a boost on a recording
       # @param recording_id [Integer] recording id ID
       # @param content [String] content
@@ -68,6 +83,22 @@ module Basecamp
         wrap_paginated(service: "boosts", operation: "list_event_boosts", is_mutation: false, resource_id: event_id) do
           params = compact_query_params(page: page)
           paginate("/recordings/#{recording_id}/events/#{event_id}/boosts.json", params: params, operation: "ListEventBoosts", max_items: max_items)
+        end
+      end
+
+      # List boosts on a specific event within a recording. Only boostable events carry boosts: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden; an event on a recording the person cannot see answers 404.
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param recording_id [Integer] recording id ID
+      # @param event_id [Integer] event id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_event_boosts_page(recording_id:, event_id:, page: nil, continuation: nil)
+        with_operation(service: "boosts", operation: "list_event_boosts", is_mutation: false, resource_id: event_id) do
+          params = compact_query_params(page: page)
+          read_page("/recordings/#{recording_id}/events/#{event_id}/boosts.json", params: params, operation: "ListEventBoosts", continuation: continuation)
         end
       end
 

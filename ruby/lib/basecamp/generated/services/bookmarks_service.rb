@@ -18,6 +18,20 @@ module Basecamp
         end
       end
 
+      # List the current user's bookmarks, most recently bookmarked first (paginated).
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_my_bookmarks_page(page: nil, continuation: nil)
+        with_operation(service: "bookmarks", operation: "list_my_bookmarks", is_mutation: false) do
+          params = compact_query_params(page: page)
+          read_page("/my/bookmarks.json", params: params, operation: "ListMyBookmarks", continuation: continuation)
+        end
+      end
+
       # Report whether the current user has bookmarked the recording.
       # @param recording_id [Integer] recording id ID
       # @return [Hash] response data

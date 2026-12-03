@@ -51,6 +51,22 @@ module Basecamp
         end
       end
 
+      # List todolists in a todoset
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param todoset_id [Integer] todoset id ID
+      # @param status [String, nil] active|archived|trashed
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(todoset_id:, status: nil, page: nil, continuation: nil)
+        with_operation(service: "todolists", operation: "list", is_mutation: false, resource_id: todoset_id) do
+          params = compact_query_params(status: status, page: page)
+          read_page("/todosets/#{todoset_id}/todolists.json", params: params, operation: "ListTodolists", continuation: continuation)
+        end
+      end
+
       # Create a new todolist in a todoset
       # @param todoset_id [Integer] todoset id ID
       # @param name [String] name

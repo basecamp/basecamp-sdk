@@ -37,6 +37,19 @@ module Basecamp
         end
       end
 
+      # List versions of an upload
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param upload_id [Integer] upload id ID
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_versions_page(upload_id:, continuation: nil)
+        with_operation(service: "uploads", operation: "list_versions", is_mutation: false, resource_id: upload_id) do
+          read_page("/uploads/#{upload_id}/versions.json", operation: "ListUploadVersions", continuation: continuation)
+        end
+      end
+
       # Replace an upload's file with a new version
       # @param upload_id [Integer] upload id ID
       # @param attachable_sgid [String] attachable sgid
@@ -64,6 +77,21 @@ module Basecamp
         wrap_paginated(service: "uploads", operation: "list", is_mutation: false, resource_id: vault_id) do
           params = compact_query_params(page: page)
           paginate("/vaults/#{vault_id}/uploads.json", params: params, operation: "ListUploads", max_items: max_items)
+        end
+      end
+
+      # List uploads in a vault
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param vault_id [Integer] vault id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(vault_id:, page: nil, continuation: nil)
+        with_operation(service: "uploads", operation: "list", is_mutation: false, resource_id: vault_id) do
+          params = compact_query_params(page: page)
+          read_page("/vaults/#{vault_id}/uploads.json", params: params, operation: "ListUploads", continuation: continuation)
         end
       end
 

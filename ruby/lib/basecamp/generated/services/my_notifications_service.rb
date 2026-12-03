@@ -33,6 +33,20 @@ module Basecamp
         end
       end
 
+      # Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param page [Integer, nil] Page number. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def get_bubble_ups_page(page: nil, continuation: nil)
+        with_operation(service: "mynotifications", operation: "get_bubble_ups", is_mutation: false) do
+          params = compact_query_params(page: page)
+          read_page("/my/readings/bubble_ups.json", params: params, operation: "GetBubbleUps", continuation: continuation)
+        end
+      end
+
       # Mark specified items as read
       # @param readables [Array] Array of readable_sgid values identifying the items to mark as read.
       #   At most 500 per request.

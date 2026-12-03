@@ -1,0 +1,303 @@
+# frozen_string_literal: true
+
+# Page siblings of link-paginated operations (SPEC section 8, "Single-Page
+# Reads"): one request per call, that page's items, and a continuation string
+# the caller can persist and hand back.
+
+require "test_helper"
+
+class PageReadsTest < Minitest::Test
+  include TestHelper
+
+  ORIGIN = "https://3.basecampapi.com"
+  PROJECTS_URL = "#{ORIGIN}/12345/projects.json"
+  PROGRESS_URL = "#{ORIGIN}/12345/reports/users/progress/456.json"
+
+  def setup
+    @account = create_account_client(account_id: "12345")
+  end
+
+  def json_headers(extra = {})
+    { "Content-Type" => "application/json" }.merge(extra)
+  end
+
+  def projects(*ids)
+    ids.map { |id| { "id" => id, "name" => "Project #{id}" } }
+  end
+
+  # -- projects.list_page ------------------------------------------------------
+
+  def test_first_page_returns_items_continuation_and_total_count
+    first = stub_request(:get, PROJECTS_URL).to_return(
+      status: 200, body: projects(1, 2).to_json,
+      headers: json_headers("Link" => "</12345/projects.json?page=2>; rel=\"next\"", "X-Total-Count" => "75")
+    )
+    second = stub_request(:get, "#{PROJECTS_URL}?page=2").to_return(status: 200, body: projects(3).to_json, headers: json_headers)
+
+    page = @account.projects.list_page
+
+    assert_kind_of Basecamp::Page, page
+    assert_equal [ 1, 2 ], page.items.map { |p| p["id"] }
+    assert_equal "#{PROJECTS_URL}?page=2", page.next
+    assert_kind_of String, page.next
+    assert_equal 75, page.total_count
+    assert page.has_next?
+    assert_requested first, times: 1
+    assert_not_requested second
+  end
+
+  def test_last_page_has_no_continuation_and_nil_total_count
+    stub_request(:get, PROJECTS_URL).to_return(status: 200, body: projects(1).to_json, headers: json_headers)
+
+    page = @account.projects.list_page
+
+    assert_equal 1, page.items.size
+    assert_nil page.next
+    assert_nil page.total_count, "an absent X-Total-Count is nil, not ListMeta's 0"
+    assert_not page.has_next?
+  end
+
+  def test_relative_next_link_resolves_against_the_response_url
+    stub_request(:get, PROJECTS_URL).to_return(
+      status: 200, body: projects(1).to_json, headers: json_headers("Link" => "<projects.json?page=2>; rel=\"next\"")
+    )
+
+    assert_equal "#{PROJECTS_URL}?page=2", @account.projects.list_page.next
+  end
+
+  def test_following_a_continuation_sends_one_request_to_that_url_verbatim
+    continuation = "#{ORIGIN}/12345/projects/archive.json?page=2&status=archived"
+    stub_request(:get, PROJECTS_URL).to_return(status: 500)
+    followed = stub_request(:get, continuation).to_return(status: 200, body: projects(3).to_json, headers: json_headers)
+
+    # The filter is ignored: the continuation already carries the walk's query.
+    page = @account.projects.list_page(status: "trashed", continuation: continuation.dup)
+
+    assert_requested followed, times: 1
+    assert_not_requested :get, PROJECTS_URL
+    assert_equal [ 3 ], page.map { |p| p["id"] }
+    assert_nil page.next
+  end
+
+  def test_positive_page_selects_the_starting_page
+    stub = stub_request(:get, "#{PROJECTS_URL}?page=3").to_return(
+      status: 200, body: projects(7).to_json, headers: json_headers("Link" => "<#{PROJECTS_URL}?page=4>; rel=\"next\"")
+    )
+
+    page = @account.projects.list_page(page: 3)
+
+    assert_requested stub, times: 1
+    assert_equal "#{PROJECTS_URL}?page=4", page.next
+  end
+
+  def test_continuation_round_trips_through_its_string_form
+    stub_request(:get, PROJECTS_URL).to_return(
+      status: 200, body: projects(1).to_json, headers: json_headers("Link" => "<#{PROJECTS_URL}?page=2>; rel=\"next\"")
+    )
+    stub_request(:get, "#{PROJECTS_URL}?page=2").to_return(status: 200, body: projects(2).to_json, headers: json_headers)
+
+    stored = JSON.parse({ "next" => @account.projects.list_page.next }.to_json)["next"]
+    page = @account.projects.list_page(continuation: stored)
+
+    assert_equal [ 2 ], page.items.map { |p| p["id"] }
+  end
+
+  def test_empty_continuation_reads_the_first_page
+    stub = stub_request(:get, PROJECTS_URL).to_return(status: 200, body: projects(1).to_json, headers: json_headers)
+
+    @account.projects.list_page(continuation: "")
+
+    assert_requested stub, times: 1
+  end
+
+  def test_cross_origin_next_link_is_refused
+    stub = stub_request(:get, PROJECTS_URL).to_return(
+      status: 200, body: projects(1).to_json,
+      headers: json_headers("Link" => "<https://evil.example.com/12345/projects.json?page=2>; rel=\"next\"")
+    )
+
+    error = assert_raises(Basecamp::ApiError) { @account.projects.list_page }
+    assert_match(/different origin/, error.message)
+    assert_requested stub, times: 1
+  end
+
+  def test_downgraded_next_link_is_refused
+    stub_request(:get, PROJECTS_URL).to_return(
+      status: 200, body: projects(1).to_json,
+      headers: json_headers("Link" => "<http://3.basecampapi.com/12345/projects.json?page=2>; rel=\"next\"")
+    )
+
+    assert_raises(Basecamp::ApiError) { @account.projects.list_page }
+  end
+
+  def test_cross_origin_continuation_is_refused_before_any_request
+    stub_request(:any, /.*/)
+
+    [
+      "https://evil.example.com/12345/projects.json?page=2",
+      "http://3.basecampapi.com/12345/projects.json?page=2",
+      "https://3.basecampapi.com:8443/12345/projects.json?page=2"
+    ].each do |continuation|
+      error = assert_raises(Basecamp::UsageError) { @account.projects.list_page(continuation: continuation) }
+      assert_equal "usage", error.code, continuation
+    end
+
+    assert_not_requested :any, /.*/
+  end
+
+  def test_relative_or_malformed_continuation_is_refused_before_any_request
+    stub_request(:any, /.*/)
+
+    [ "/12345/projects.json?page=2", "projects.json?page=2", "mailto:someone", "https://", "http://[bad", 42 ].each do |continuation|
+      error = assert_raises(Basecamp::UsageError) { @account.projects.list_page(continuation: continuation) }
+      assert_equal "usage", error.code, continuation.inspect
+    end
+
+    assert_not_requested :any, /.*/
+  end
+
+  def test_default_port_continuation_is_same_origin
+    continuation = "https://3.basecampapi.com:443/12345/projects.json?page=2"
+    stub = stub_request(:get, "#{PROJECTS_URL}?page=2").to_return(status: 200, body: projects(2).to_json, headers: json_headers)
+
+    @account.projects.list_page(continuation: continuation)
+
+    assert_requested stub, times: 1
+  end
+
+  def test_errors_map_as_the_walk_maps_them
+    stub_request(:get, PROJECTS_URL).to_return(status: 404, body: "{}", headers: json_headers)
+
+    assert_raises(Basecamp::NotFoundError) { @account.projects.list_page }
+  end
+
+  def test_operation_hooks_name_the_walking_operation
+    hooks = RecordingHooks.new
+    account = create_account_client(account_id: "12345", hooks: hooks)
+    stub_request(:get, PROJECTS_URL).to_return(status: 200, body: projects(1).to_json, headers: json_headers)
+
+    account.projects.list_page
+
+    assert_equal [ [ "projects", "list" ] ], hooks.started
+    assert_equal 1, hooks.ended
+  end
+
+  def test_page_is_enumerable_over_its_items
+    page = Basecamp::Page.new(items: [ { "id" => 1 }, { "id" => 2 } ], next_continuation: nil, total_count: 0)
+
+    assert_equal [ 1, 2 ], page.map { |p| p["id"] }
+    assert_equal 2, page.size
+    assert_equal 2, page.each.size
+    assert_equal 0, page.total_count
+    assert_predicate page, :frozen?
+  end
+
+  # -- reports.person_progress_page (wrapped) ----------------------------------
+
+  def progress_body(*ids)
+    { "person" => { "id" => 456, "name" => "Jane Doe" }, "events" => ids.map { |id| { "id" => id } } }
+  end
+
+  def test_wrapped_first_page_returns_the_wrapper_with_one_page
+    stub = stub_request(:get, PROGRESS_URL).to_return(
+      status: 200, body: progress_body(1, 2).to_json,
+      headers: json_headers("Link" => "</12345/reports/users/progress/456.json?page=2>; rel=\"next\"", "X-Total-Count" => "3")
+    )
+    stub_request(:get, "#{PROGRESS_URL}?page=2").to_return(status: 200, body: progress_body(3).to_json, headers: json_headers)
+
+    result = @account.reports.person_progress_page(person_id: 456)
+
+    assert_equal "Jane Doe", result["person"]["name"]
+    assert_equal 456, result["person"]["id"]
+    page = result["events"]
+    assert_kind_of Basecamp::Page, page
+    assert_equal [ 1, 2 ], page.map { |e| e["id"] }
+    assert_equal "#{PROGRESS_URL}?page=2", page.next
+    assert_equal 3, page.total_count
+    assert_requested stub, times: 1
+    assert_not_requested :get, "#{PROGRESS_URL}?page=2"
+  end
+
+  def test_wrapped_last_page_via_continuation
+    stub_request(:get, PROGRESS_URL).to_return(status: 500)
+    followed = stub_request(:get, "#{PROGRESS_URL}?page=2").to_return(
+      status: 200, body: { "person" => { "id" => "456", "name" => "Jane Doe" }, "events" => [ { "id" => 3 } ] }.to_json,
+      headers: json_headers
+    )
+
+    result = @account.reports.person_progress_page(person_id: 456, continuation: "#{PROGRESS_URL}?page=2")
+
+    assert_requested followed, times: 1
+    assert_equal 456, result["person"]["id"], "the continued page's wrapper is decoded too"
+    assert_equal [ 3 ], result["events"].map { |e| e["id"] }
+    assert_nil result["events"].next
+    assert_nil result["events"].total_count
+    assert_not result["events"].has_next?
+  end
+
+  def test_wrapped_cross_origin_next_link_is_refused
+    stub_request(:get, PROGRESS_URL).to_return(
+      status: 200, body: progress_body(1).to_json,
+      headers: json_headers("Link" => "<https://evil.example.com/12345/reports/users/progress/456.json?page=2>; rel=\"next\"")
+    )
+
+    assert_raises(Basecamp::ApiError) { @account.reports.person_progress_page(person_id: 456) }
+  end
+
+  def test_wrapped_cross_origin_continuation_is_refused_before_any_request
+    stub_request(:any, /.*/)
+
+    error = assert_raises(Basecamp::UsageError) do
+      @account.reports.person_progress_page(person_id: 456, continuation: "https://evil.example.com/x.json")
+    end
+    assert_equal "usage", error.code
+    assert_raises(Basecamp::UsageError) do
+      @account.reports.person_progress_page(person_id: 456, continuation: "/12345/reports/users/progress/456.json?page=2")
+    end
+    assert_not_requested :any, /.*/
+  end
+
+  # -- the walk is unchanged and agrees with the page reads ---------------------
+
+  def test_walk_and_page_reads_visit_the_same_pages
+    stub_request(:get, PROJECTS_URL).to_return(
+      status: 200, body: projects(1, 2).to_json, headers: json_headers("Link" => "<projects.json?page=2>; rel=\"next\"")
+    )
+    stub_request(:get, "#{PROJECTS_URL}?page=2").to_return(
+      status: 200, body: projects(3).to_json, headers: json_headers("Link" => "</12345/projects.json?page=3>; rel=\"next\"")
+    )
+    stub_request(:get, "#{PROJECTS_URL}?page=3").to_return(status: 200, body: projects(4).to_json, headers: json_headers)
+
+    walked = @account.projects.list.map { |p| p["id"] }
+
+    read = []
+    continuation = nil
+    loop do
+      page = @account.projects.list_page(continuation: continuation)
+      read.concat(page.map { |p| p["id"] })
+      continuation = page.next
+      break unless page.has_next?
+    end
+
+    assert_equal [ 1, 2, 3, 4 ], walked
+    assert_equal walked, read
+  end
+
+  class RecordingHooks < Basecamp::NoopHooks
+    attr_reader :started, :ended
+
+    def initialize
+      super
+      @started = []
+      @ended = 0
+    end
+
+    def on_operation_start(info)
+      @started << [ info.service, info.operation ]
+    end
+
+    def on_operation_end(_info, _result)
+      @ended += 1
+    end
+  end
+end

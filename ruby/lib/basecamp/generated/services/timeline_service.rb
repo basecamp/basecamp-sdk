@@ -18,6 +18,21 @@ module Basecamp
           paginate("/projects/#{project_id}/timeline.json", params: params, operation: "GetProjectTimeline", max_items: max_items)
         end
       end
+
+      # Get project timeline
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param project_id [Integer] project id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def get_project_timeline_page(project_id:, page: nil, continuation: nil)
+        with_operation(service: "timeline", operation: "get_project_timeline", is_mutation: false, project_id: project_id) do
+          params = compact_query_params(page: page)
+          read_page("/projects/#{project_id}/timeline.json", params: params, operation: "GetProjectTimeline", continuation: continuation)
+        end
+      end
     end
   end
 end

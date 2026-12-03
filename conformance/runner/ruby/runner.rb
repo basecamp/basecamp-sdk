@@ -355,6 +355,12 @@ module RequestCount
   # an auto-paginating SDK cannot satisfy.
   LINK_HEADER_TAG = "link-header"
 
+  # Marks a fixture that runs a page sibling (SPEC §8 "Single-Page Reads").
+  # A page read sends exactly one request per call however its response is
+  # linked, so its count is exact even when it also carries `link-header` —
+  # and that count is the property the case exists to pin.
+  PAGE_READ_TAG = "page-read"
+
   # Whether a fixture's `requestCount` assertion is meaningful for this SDK.
   #
   # SCOPE: this suppresses ONE ASSERTION, not the whole test case. An earlier
@@ -369,7 +375,8 @@ module RequestCount
   # are the assertions that catch an auto-paginating SDK that walked the Link
   # header into an error.
   def self.applies?(tags)
-    !(tags || []).include?(LINK_HEADER_TAG)
+    tags ||= []
+    tags.include?(PAGE_READ_TAG) || !tags.include?(LINK_HEADER_TAG)
   end
 end
 
@@ -427,8 +434,23 @@ class OperationMapper
     @account = account_client
   end
 
-  def call(operation, path_params: {}, query_params: {}, body: nil, path: "", max_items: nil, page: nil)
+  def call(operation, path_params: {}, query_params: {}, body: nil, path: "", max_items: nil, page: nil,
+    continuation: nil, follow_next: 0)
     case operation
+    # Page siblings (SPEC §8 "Single-Page Reads"). The first call takes the
+    # fixture's continuation verbatim; each follow passes the previous page's
+    # `next` through its string form, as a caller persisting it would, and
+    # stops early on the last page. Assertions read the LAST page.
+    when "ListProjectsPage"
+      page = follow_pages(continuation, follow_next) do |c|
+        @account.projects.list_page(continuation: c)
+      end
+      summarize_page(page)
+    when "GetPersonProgressPage"
+      result = follow_pages(continuation, follow_next, key: "events") do |c|
+        @account.reports.person_progress_page(person_id: path_params["personId"], continuation: c)
+      end
+      summarize_page(result["events"]).merge("personId" => result.dig("person", "id"))
     when "DownloadURL"
       raise "DownloadURL test case requires a non-empty path" if path.nil? || path.empty?
       raw_url = "https://storage.3.basecamp.com" + path
@@ -1198,6 +1220,38 @@ class OperationMapper
   # it carries the two responseMeta fields under their JSON names as well; the
   # responseMeta arm falls back to a Hash lookup when the result has no #meta.
   # `truncated` is final only after the enumeration completes, which #to_a is.
+  # Calls a page sibling, then follows its continuation +follow_next+ times.
+  # The continuation crosses each call as a String rebuilt from its JSON
+  # encoding, so nothing but its string form carries over.
+  def follow_pages(continuation, follow_next, key: nil)
+    result = yield continuation
+    follow_next.to_i.times do
+      page = key ? result[key] : result
+      break unless page.has_next?
+
+      result = yield JSON.parse(JSON.generate([ page.next ])).first
+    end
+    result
+  end
+
+  # responseMeta for a page read: itemCount, hasNext, totalCount, and next with
+  # the mock server's origin written as {origin}.
+  def summarize_page(page)
+    {
+      "itemCount" => page.items.length,
+      "hasNext" => page.has_next?,
+      "next" => page.next && origin_placeholder(page.next),
+      "totalCount" => page.total_count
+    }
+  end
+
+  def origin_placeholder(url)
+    base = URI.parse(@account.config.base_url)
+    port = base.port && base.port != base.default_port ? ":#{base.port}" : ""
+    origin = "#{base.scheme.downcase}://#{base.host.downcase}#{port}"
+    url.start_with?(origin) ? "{origin}#{url.delete_prefix(origin)}" : url
+  end
+
   def summarize_projects(enum)
     items = enum.to_a
     {
@@ -1419,7 +1473,9 @@ class TestRunner
         body: @test["requestBody"],
         path: @test["path"] || "",
         max_items: (@test["configOverrides"] || {})["maxItems"],
-        page: (@test["configOverrides"] || {})["page"]
+        page: (@test["configOverrides"] || {})["page"],
+        continuation: @test["continuation"],
+        follow_next: @test["followNext"] || 0
       )
       # Consume-then-assert: pagination metadata (truncated in particular) is
       # final only after the lazy enumeration completes, and consumption is

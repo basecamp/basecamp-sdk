@@ -21,6 +21,23 @@ module Basecamp
         end
       end
 
+      # List all client approvals in a project
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param bucket_id [Integer] bucket id ID
+      # @param sort [String, nil] created_at|updated_at
+      # @param direction [String, nil] asc|desc
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(bucket_id:, sort: nil, direction: nil, page: nil, continuation: nil)
+        with_operation(service: "clientapprovals", operation: "list", is_mutation: false, project_id: bucket_id) do
+          params = compact_query_params(sort: sort, direction: direction, page: page)
+          read_page("/buckets/#{bucket_id}/client/approvals.json", params: params, operation: "ListClientApprovals", continuation: continuation)
+        end
+      end
+
       # Get a single client approval by id
       # @param approval_id [Integer] approval id ID
       # @return [Hash] response data

@@ -30,6 +30,21 @@ module Basecamp
         end
       end
 
+      # List groups in a todolist
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param todolist_id [Integer] todolist id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(todolist_id:, page: nil, continuation: nil)
+        with_operation(service: "todolistgroups", operation: "list", is_mutation: false, resource_id: todolist_id) do
+          params = compact_query_params(page: page)
+          read_page("/todolists/#{todolist_id}/groups.json", params: params, operation: "ListTodolistGroups", continuation: continuation)
+        end
+      end
+
       # Create a new group in a todolist
       # @param todolist_id [Integer] todolist id ID
       # @param name [String] name

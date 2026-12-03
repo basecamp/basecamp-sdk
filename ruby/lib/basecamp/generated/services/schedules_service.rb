@@ -108,6 +108,22 @@ module Basecamp
         end
       end
 
+      # List entries on a schedule
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param schedule_id [Integer] schedule id ID
+      # @param status [String, nil] active|archived|trashed
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_entries_page(schedule_id:, status: nil, page: nil, continuation: nil)
+        with_operation(service: "schedules", operation: "list_entries", is_mutation: false, resource_id: schedule_id) do
+          params = compact_query_params(status: status, page: page)
+          read_page("/schedules/#{schedule_id}/entries.json", params: params, operation: "ListScheduleEntries", continuation: continuation)
+        end
+      end
+
       # Create a new schedule entry
       # @param schedule_id [Integer] schedule id ID
       # @param summary [String] summary

@@ -32,6 +32,25 @@ module Basecamp
         end
       end
 
+      # List recordings of a given type across projects
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param type [String] Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
+      # @param bucket [String, nil] bucket
+      # @param status [String, nil] active|archived|trashed
+      # @param sort [String, nil] created_at|updated_at
+      # @param direction [String, nil] asc|desc
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(type:, bucket: nil, status: nil, sort: nil, direction: nil, page: nil, continuation: nil)
+        with_operation(service: "recordings", operation: "list", is_mutation: false) do
+          params = compact_query_params(type: type, bucket: bucket, status: status, sort: sort, direction: direction, page: page)
+          read_page("/projects/recordings.json", params: params, operation: "ListRecordings", continuation: continuation)
+        end
+      end
+
       # Get any recording by its id, without knowing its type.
       # @param recording_id [Integer] recording id ID
       # @return [Hash] response data

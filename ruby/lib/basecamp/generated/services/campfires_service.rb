@@ -20,6 +20,20 @@ module Basecamp
         end
       end
 
+      # List all chatbots for a campfire
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param bucket_id [Integer] bucket id ID
+      # @param campfire_id [Integer] campfire id ID
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_chatbots_page(bucket_id:, campfire_id:, continuation: nil)
+        with_operation(service: "campfires", operation: "list_chatbots", is_mutation: false, project_id: bucket_id, resource_id: campfire_id) do
+          read_page("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations.json", operation: "ListChatbots", continuation: continuation)
+        end
+      end
+
       # Create a new chatbot for a campfire
       # @param bucket_id [Integer] bucket id ID
       # @param campfire_id [Integer] campfire id ID
@@ -79,6 +93,20 @@ module Basecamp
         end
       end
 
+      # List all campfires across the account
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(page: nil, continuation: nil)
+        with_operation(service: "campfires", operation: "list", is_mutation: false) do
+          params = compact_query_params(page: page)
+          read_page("/chats.json", params: params, operation: "ListCampfires", continuation: continuation)
+        end
+      end
+
       # Get a campfire by ID
       # @param campfire_id [Integer] campfire id ID
       # @return [Hash] response data
@@ -99,6 +127,23 @@ module Basecamp
         wrap_paginated(service: "campfires", operation: "list_lines", is_mutation: false, resource_id: campfire_id) do
           params = compact_query_params(sort: sort, direction: direction, page: page)
           paginate("/chats/#{campfire_id}/lines.json", params: params, operation: "ListCampfireLines", max_items: max_items)
+        end
+      end
+
+      # List all lines (messages) in a campfire
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param campfire_id [Integer] campfire id ID
+      # @param sort [String, nil] created_at|updated_at
+      # @param direction [String, nil] asc|desc
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_lines_page(campfire_id:, sort: nil, direction: nil, page: nil, continuation: nil)
+        with_operation(service: "campfires", operation: "list_lines", is_mutation: false, resource_id: campfire_id) do
+          params = compact_query_params(sort: sort, direction: direction, page: page)
+          read_page("/chats/#{campfire_id}/lines.json", params: params, operation: "ListCampfireLines", continuation: continuation)
         end
       end
 
@@ -157,6 +202,23 @@ module Basecamp
         wrap_paginated(service: "campfires", operation: "list_uploads", is_mutation: false, resource_id: campfire_id) do
           params = compact_query_params(sort: sort, direction: direction, page: page)
           paginate("/chats/#{campfire_id}/uploads.json", params: params, operation: "ListCampfireUploads", max_items: max_items)
+        end
+      end
+
+      # List uploaded files in a campfire
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param campfire_id [Integer] campfire id ID
+      # @param sort [String, nil] created_at|updated_at
+      # @param direction [String, nil] asc|desc
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_uploads_page(campfire_id:, sort: nil, direction: nil, page: nil, continuation: nil)
+        with_operation(service: "campfires", operation: "list_uploads", is_mutation: false, resource_id: campfire_id) do
+          params = compact_query_params(sort: sort, direction: direction, page: page)
+          read_page("/chats/#{campfire_id}/uploads.json", params: params, operation: "ListCampfireUploads", continuation: continuation)
         end
       end
 

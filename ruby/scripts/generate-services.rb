@@ -766,9 +766,15 @@ class ServiceGenerator
     lines << '    # @generated from OpenAPI spec'
     lines << "    class #{service[:class_name]} < BaseService"
 
+    check_page_sibling_names!(service)
+
     service[:operations].each do |op|
       lines << ''
       lines.concat(generate_method(op, service_name: service[:name]))
+      next unless page_sibling?(op)
+
+      lines << ''
+      lines.concat(generate_page_method(op, service_name: service[:name]))
     end
 
     (HAND_WRITTEN_METHODS[service[:name]] || []).each do |method_code|
@@ -801,47 +807,7 @@ class ServiceGenerator
     # YARD documentation
     lines << "      # #{op[:description]}"
 
-    # Add @param tags for path params
-    op[:path_params].each do |p|
-      ruby_name = to_snake_case(p[:name])
-      type = p[:type] || 'Integer'
-      desc = yard_param_description(p[:description] || "#{ruby_name.gsub('_', ' ')} ID")
-      lines << "      # @param #{ruby_name} [#{type}] #{desc}"
-    end
-
-    # Add @param tags for binary upload params
-    if op[:has_binary_body]
-      lines << '      # @param data [String] Binary file data to upload'
-      lines << '      # @param content_type [String] MIME type of the file (e.g., "application/pdf", "image/png")'
-    end
-
-    # Add @param tags for multipart upload params
-    if op[:has_multipart_body]
-      lines << '      # @param io [IO, String] File data to upload (IO object or string)'
-      lines << '      # @param filename [String] Display name for the uploaded file'
-      lines << '      # @param content_type [String] MIME type of the file (e.g., "image/png")'
-    end
-
-    # Add @param tags for body params
-    if op[:body_params]&.any?
-      op[:body_params].each do |b|
-        ruby_name = to_snake_case(b[:name])
-        type = b[:type] || 'Object'
-        type = "#{type}, nil" unless b[:required]
-        desc = yard_param_description(b[:description] || ruby_name.gsub('_', ' '))
-        format_hint = b[:format_hint] ? " (#{b[:format_hint]})" : ''
-        lines << "      # @param #{ruby_name} [#{type}] #{desc}#{format_hint}"
-      end
-    end
-
-    # Add @param tags for query params
-    op[:query_params].each do |q|
-      ruby_name = to_snake_case(q[:name])
-      type = q[:type] || 'String'
-      type = "#{type}, nil" unless q[:required]
-      desc = yard_param_description(q[:description] || ruby_name.gsub('_', ' '))
-      lines << "      # @param #{ruby_name} [#{type}] #{desc}"
-    end
+    lines.concat(param_doc_lines(op))
 
     # Add @param tag for the pagination cap on paginated operations
     if is_paginated || is_wrapped_paginated
@@ -896,6 +862,125 @@ class ServiceGenerator
       lines << '        end'
     end
 
+    lines << '      end'
+    lines
+  end
+
+  # YARD @param tags for an operation's path, upload, body and query
+  # parameters, shared by the walking method and its page sibling.
+  def param_doc_lines(op)
+    lines = []
+
+    # Add @param tags for path params
+    op[:path_params].each do |p|
+      ruby_name = to_snake_case(p[:name])
+      type = p[:type] || 'Integer'
+      desc = yard_param_description(p[:description] || "#{ruby_name.gsub('_', ' ')} ID")
+      lines << "      # @param #{ruby_name} [#{type}] #{desc}"
+    end
+
+    # Add @param tags for binary upload params
+    if op[:has_binary_body]
+      lines << '      # @param data [String] Binary file data to upload'
+      lines << '      # @param content_type [String] MIME type of the file (e.g., "application/pdf", "image/png")'
+    end
+
+    # Add @param tags for multipart upload params
+    if op[:has_multipart_body]
+      lines << '      # @param io [IO, String] File data to upload (IO object or string)'
+      lines << '      # @param filename [String] Display name for the uploaded file'
+      lines << '      # @param content_type [String] MIME type of the file (e.g., "image/png")'
+    end
+
+    # Add @param tags for body params
+    if op[:body_params]&.any?
+      op[:body_params].each do |b|
+        ruby_name = to_snake_case(b[:name])
+        type = b[:type] || 'Object'
+        type = "#{type}, nil" unless b[:required]
+        desc = yard_param_description(b[:description] || ruby_name.gsub('_', ' '))
+        format_hint = b[:format_hint] ? " (#{b[:format_hint]})" : ''
+        lines << "      # @param #{ruby_name} [#{type}] #{desc}#{format_hint}"
+      end
+    end
+
+    # Add @param tags for query params
+    op[:query_params].each do |q|
+      ruby_name = to_snake_case(q[:name])
+      type = q[:type] || 'String'
+      type = "#{type}, nil" unless q[:required]
+      desc = yard_param_description(q[:description] || ruby_name.gsub('_', ' '))
+      lines << "      # @param #{ruby_name} [#{type}] #{desc}"
+    end
+
+    lines
+  end
+
+  # The page sibling's name: the walking method's name with `_page` appended
+  # (SPEC section 8, "Single-Page Reads").
+  def page_method_name(op)
+    "#{op[:method_name]}_page"
+  end
+
+  # Link-style operations get a page sibling; cursor-style ones do not (each
+  # call already answers one page with its own position).
+  def page_sibling?(op)
+    op[:has_pagination]
+  end
+
+  # Refuses a service whose page sibling name would collide with any other
+  # method on it — a generated operation, a hand-written method, or another
+  # sibling. Emitting both would leave the later `def` silently replacing the
+  # earlier one.
+  def check_page_sibling_names!(service)
+    names = service[:operations].map { |op| op[:method_name] }
+    (HAND_WRITTEN_METHODS[service[:name]] || []).each do |code|
+      names.concat(code.scan(/^\s*def\s+(\w+[?!]?)/).flatten)
+    end
+
+    seen = names.tally
+    service[:operations].select { |op| page_sibling?(op) }.each do |op|
+      sibling = page_method_name(op)
+      if seen.key?(sibling)
+        raise "#{op[:operation_id]}: page sibling #{sibling.inspect} collides with another method " \
+              "on #{service[:class_name]}"
+      end
+
+      seen[sibling] = 1
+    end
+  end
+
+  # The single-page sibling of a link-paginated operation: the walk's
+  # parameters minus max_items, plus a continuation (SPEC section 8).
+  def generate_page_method(op, service_name:)
+    lines = []
+    lines << "      # #{op[:description]}"
+    lines << '      #'
+    lines << '      # Reads ONE page with one request. Pass the returned page\'s #next back as'
+    lines << '      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").'
+    lines.concat(param_doc_lines(op))
+    lines << '      # @param continuation [String, nil] a previous page\'s #next from this method; nil or empty reads the first page'
+    lines << if op[:pagination_key]
+      "      # @return [Hash] this response's wrapper fields merged with a Basecamp::Page of its #{op[:pagination_key].inspect}"
+    else
+      '      # @return [Basecamp::Page<Hash>] this page\'s items and the continuation for the next one'
+    end
+
+    params = [ build_params(op), 'continuation: nil' ].reject(&:empty?).join(', ')
+    lines << "      def #{page_method_name(op)}(#{params})"
+    lines << "        with_operation(#{build_hook_kwargs(op, service_name)}) do"
+
+    path_expr = build_path_expression(op)
+    reader = op[:pagination_key] ? "read_page_wrapped(#{path_expr}, key: \"#{op[:pagination_key]}\", " : "read_page(#{path_expr}, "
+    if op[:query_params].any?
+      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
+      lines << "          params = compact_query_params(#{param_names.join(', ')})"
+      lines << "          #{reader}params: params, operation: \"#{op[:operation_id]}\", continuation: continuation)"
+    else
+      lines << "          #{reader}operation: \"#{op[:operation_id]}\", continuation: continuation)"
+    end
+
+    lines << '        end'
     lines << '      end'
     lines
   end

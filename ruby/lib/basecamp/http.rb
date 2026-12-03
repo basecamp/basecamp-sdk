@@ -383,9 +383,47 @@ module Basecamp
         # the site the previous null sweep did not reach — `nil.reject` raised
         # NoMethodError out of a public method where the reference reads a zero
         # value and reports no events.
-        wrapper = first_data.is_a?(Hash) ? first_data.reject { |k, _| k == key } : {}
+        wrapper = wrapper_fields(first_data, key)
       end
       wrapper.merge(key => events)
+    end
+
+    # Reads ONE page of a link-paginated resource with exactly one request
+    # (SPEC §8, "Single-Page Reads"): the page sibling of {#paginate}.
+    #
+    # With no continuation it sends the walk's own first request (path, query
+    # params and any positive +page+); with one, it sends a GET to the
+    # continuation verbatim and ignores +params+. The continuation is checked
+    # before any request: it must be an absolute URL on the configured base
+    # URL's origin, or {UsageError} is raised. The returned page's +next+ is the
+    # response's Link rel="next" target resolved against the request URL; one
+    # off the request's origin raises the same {ApiError} the walk raises.
+    #
+    # @param path [String] the walk's initial URL path
+    # @param params [Hash] query parameters of the first request
+    # @param operation [String, nil] canonical operation ID (retry policy and
+    #   person-id decode)
+    # @param continuation [String, nil] a previous page's +next+; nil or empty
+    #   reads the first page
+    # @return [Page] this page's items, continuation and X-Total-Count
+    # @raise [UsageError] when the continuation is not an absolute same-origin URL
+    def read_page(path, params: {}, operation: nil, continuation: nil)
+      read_one_page(path, key: nil, params: params, operation: operation, continuation: continuation).last
+    end
+
+    # Reads ONE page of a wrapped link-paginated resource: the page sibling of
+    # {#paginate_wrapped}. Same request rules as {#read_page}.
+    #
+    # @param path [String] the walk's initial URL path
+    # @param key [String] the key containing the array of paginated items
+    # @param params [Hash] query parameters of the first request
+    # @param operation [String, nil] canonical operation ID
+    # @param continuation [String, nil] a previous page's continuation
+    # @return [Hash] this response's wrapper fields merged with key => {Page}
+    # @raise [UsageError] when the continuation is not an absolute same-origin URL
+    def read_page_wrapped(path, key:, params: {}, operation: nil, continuation: nil)
+      data, page = read_one_page(path, key: key, params: params, operation: operation, continuation: continuation)
+      wrapper_fields(data, key).merge(key => page)
     end
 
     # The parsed Retry-After for a response some other path is mapping itself
@@ -420,11 +458,7 @@ module Basecamp
     def paginated_enumerator(path, params:, operation:, max_items:, key: nil)
       max_items = nil if max_items && max_items <= 0
       single_page = single_page_selected?(params)
-      base_url = build_url(path)
-
-      @hooks.on_paginate(base_url, 1)
-      first_response = get(base_url, params: params, operation: operation)
-      first_data = parse_page(first_response, page: 1, operation: operation)
+      base_url, first_response, first_data = fetch_first_page(path, params: params, operation: operation)
       yield first_data if block_given?
       first_items = extract_page_items(first_data, key: key, page: 1)
 
@@ -437,9 +471,8 @@ module Basecamp
           response = first_response
           items = first_items
         else
-          @hooks.on_paginate(base_url, 1)
-          response = get(base_url, params: params, operation: operation)
-          items = extract_page_items(parse_page(response, page: 1, operation: operation), key: key, page: 1)
+          _, response, data = fetch_first_page(path, params: params, operation: operation)
+          items = extract_page_items(data, key: key, page: 1)
           meta.restart!(total_count: parse_total_count(response.headers))
         end
 
@@ -476,12 +509,7 @@ module Basecamp
           break if single_page
           break if next_link.nil?
 
-          next_url = Security.resolve_url(url, next_link)
-          unless Security.same_origin?(next_url, base_url)
-            raise Basecamp::ApiError.new(
-              "Pagination Link header points to different origin: #{Security.truncate(next_url)}"
-            )
-          end
+          next_url = resolve_next_link!(url, next_link, origin: base_url)
 
           if page >= @config.max_pages
             meta.mark_truncated!
@@ -490,16 +518,105 @@ module Basecamp
 
           page += 1
           @hooks.on_paginate(next_url, page)
-          response = get(next_url, operation: operation)
-          # No whole-page decode on a followed page (operation: nil): see
-          # PersonIdSites.decode_item!. A wrapped listing decodes every item
-          # under its key before the cap trims them, as timeline.go:444-465
-          # does; a bare array decodes each kept item in the yield loop above.
-          items = extract_page_items(parse_page(response, page: page, operation: nil), key: key, page: page)
-          items.each { |item| PersonIdSites.decode_item!(item, operation, key: key) } if key
+          response, _, items = fetch_followed_page(next_url, page: page, operation: operation, key: key)
           url = next_url
         end
       end
+    end
+
+    # The walk's first request, shared by the walk and the page read so the two
+    # cannot disagree about what page 1 is: the URL built from +path+, the
+    # +on_paginate+ hook, the operation's GET, and the whole-page parse and
+    # person-id decode the reference gives a first page.
+    # @return [Array(String, Response, Object)] request URL, response, parsed body
+    def fetch_first_page(path, params:, operation:)
+      url = build_url(path)
+      @hooks.on_paginate(url, 1)
+      response = get(url, params: params, operation: operation)
+      [ url, response, parse_page(response, page: 1, operation: operation) ]
+    end
+
+    # A followed page's request, shared by the walk and a continuation read.
+    # No whole-page decode (operation: nil): see PersonIdSites.decode_item!. A
+    # wrapped listing decodes every item under its key here, before any cap
+    # trims them, as timeline.go:444-465 does; a bare array is decoded item by
+    # item by the caller, which the walk does only for the items it keeps.
+    # @return [Array(Response, Object, Array)] response, parsed body, items
+    def fetch_followed_page(url, page:, operation:, key:)
+      response = get(url, operation: operation)
+      data = parse_page(response, page: page, operation: nil)
+      items = extract_page_items(data, key: key, page: page)
+      items.each { |item| PersonIdSites.decode_item!(item, operation, key: key) } if key
+      [ response, data, items ]
+    end
+
+    # Resolves a raw Link rel="next" target against the URL the response
+    # answered and refuses one off +origin+ — the check the walk makes before
+    # following a link and the page read makes before handing one out.
+    # @return [String] the absolute next-page URL
+    # @raise [ApiError] when the resolved URL is not same-origin with +origin+
+    def resolve_next_link!(request_url, raw_next_link, origin:)
+      next_url = Security.resolve_url(request_url, raw_next_link)
+      unless Security.same_origin?(next_url, origin)
+        raise Basecamp::ApiError.new(
+          "Pagination Link header points to different origin: #{Security.truncate(next_url)}"
+        )
+      end
+
+      next_url
+    end
+
+    # SPEC §8 readPage: one request, either the walk's first request or a GET
+    # to a validated continuation, then this page's items, continuation and
+    # total count.
+    # @return [Array(Object, Page)] the parsed body (for wrapper fields) and the page
+    def read_one_page(path, key:, params:, operation:, continuation:)
+      if continuation.nil? || continuation == ""
+        url, response, data = fetch_first_page(path, params: params, operation: operation)
+        items = extract_page_items(data, key: key, page: 1)
+      else
+        url = validate_continuation!(continuation)
+        response, data, items = fetch_followed_page(url, page: "continued", operation: operation, key: key)
+        if key
+          # The walk never reads a followed page's wrapper, but a page read
+          # returns it, so its own person-id sites are decoded as page 1's are.
+          # A shallow copy without the key: the items were decoded above.
+          PersonIdSites.decode!(wrapper_fields(data, key), operation)
+        else
+          items.each { |item| PersonIdSites.decode_item!(item, operation) }
+        end
+      end
+
+      raw_next = parse_next_link(response.headers["Link"])
+      next_url = raw_next && resolve_next_link!(url, raw_next, origin: url)
+      [ data, Page.new(items: items, next_continuation: next_url, total_count: parse_optional_total_count(response.headers)) ]
+    end
+
+    # A continuation is caller-held input, so it is checked before any request:
+    # an absolute URL (scheme and host) on the configured base URL's origin.
+    # No localhost carve-out — credentials go only where the client was
+    # configured to send them.
+    # @return [String] the continuation, unchanged
+    # @raise [UsageError] otherwise
+    def validate_continuation!(continuation)
+      uri = continuation.is_a?(String) ? URI.parse(continuation) : nil
+      absolute = uri && !uri.scheme.to_s.empty? && !uri.host.to_s.empty?
+      if absolute && Security.same_origin?(continuation, @config.base_url)
+        continuation
+      else
+        raise Basecamp::UsageError.new(
+          "Page continuation must be an absolute URL on the configured base URL's origin: " \
+          "#{Security.truncate(continuation.to_s)}"
+        )
+      end
+    rescue URI::Error
+      raise Basecamp::UsageError.new("Page continuation is not a valid URL: #{Security.truncate(continuation.to_s)}")
+    end
+
+    # The fields of a wrapped page other than its paginated key; a non-object
+    # body is an empty wrapper, not a crash.
+    def wrapper_fields(data, key)
+      data.is_a?(Hash) ? data.reject { |k, _| k == key } : {}
     end
 
     # Reports whether the outgoing query pins a single page (SPEC §8).
@@ -616,8 +733,15 @@ module Basecamp
 
     # Parses the X-Total-Count header, returning 0 when absent or malformed.
     def parse_total_count(headers)
+      count = parse_optional_total_count(headers)
+      count&.positive? ? count : 0
+    end
+
+    # Parses the X-Total-Count header for a page read, returning nil when it is
+    # absent or malformed: a page read tells "absent" from "empty" (SPEC §8).
+    def parse_optional_total_count(headers)
       raw = headers["X-Total-Count"] || headers["x-total-count"]
-      return 0 unless raw.is_a?(String)
+      return nil unless raw.is_a?(String)
 
       # The reference reads this with Atoi, which takes a signed decimal and
       # returns 0 on anything else — so a negative, an overflow or a padded
@@ -626,7 +750,7 @@ module Basecamp
       # the sites the person-id sweep hardened, reached on the first response of
       # every paginated call.
       count = Ids.bounded_decimal(raw)
-      count.is_a?(Integer) && count.positive? ? count : 0
+      count.is_a?(Integer) && !count.negative? ? count : nil
     end
 
     def build_faraday_client

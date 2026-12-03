@@ -18,6 +18,20 @@ module Basecamp
         end
       end
 
+      # Get pending check-in reminders for the current user
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def reminders_page(page: nil, continuation: nil)
+        with_operation(service: "checkins", operation: "reminders", is_mutation: false) do
+          params = compact_query_params(page: page)
+          read_page("/my/question_reminders.json", params: params, operation: "GetQuestionReminders", continuation: continuation)
+        end
+      end
+
       # Get a single answer by id
       # @param answer_id [Integer] answer id ID
       # @return [Hash] response data
@@ -57,6 +71,21 @@ module Basecamp
         wrap_paginated(service: "checkins", operation: "list_questions", is_mutation: false, resource_id: questionnaire_id) do
           params = compact_query_params(page: page)
           paginate("/questionnaires/#{questionnaire_id}/questions.json", params: params, operation: "ListQuestions", max_items: max_items)
+        end
+      end
+
+      # List all questions in a questionnaire
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param questionnaire_id [Integer] questionnaire id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_questions_page(questionnaire_id:, page: nil, continuation: nil)
+        with_operation(service: "checkins", operation: "list_questions", is_mutation: false, resource_id: questionnaire_id) do
+          params = compact_query_params(page: page)
+          read_page("/questionnaires/#{questionnaire_id}/questions.json", params: params, operation: "ListQuestions", continuation: continuation)
         end
       end
 
@@ -104,6 +133,21 @@ module Basecamp
         end
       end
 
+      # List all answers for a question
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param question_id [Integer] question id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_answers_page(question_id:, page: nil, continuation: nil)
+        with_operation(service: "checkins", operation: "list_answers", is_mutation: false, resource_id: question_id) do
+          params = compact_query_params(page: page)
+          read_page("/questions/#{question_id}/answers.json", params: params, operation: "ListAnswers", continuation: continuation)
+        end
+      end
+
       # Create a new answer for a question
       # @param question_id [Integer] question id ID
       # @param content [String] content
@@ -125,6 +169,19 @@ module Basecamp
         end
       end
 
+      # List all people who have answered a question (answerers)
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param question_id [Integer] question id ID
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def answerers_page(question_id:, continuation: nil)
+        with_operation(service: "checkins", operation: "answerers", is_mutation: false, resource_id: question_id) do
+          read_page("/questions/#{question_id}/answers/by.json", operation: "ListQuestionAnswerers", continuation: continuation)
+        end
+      end
+
       # Get all answers from a specific person for a question
       # @param question_id [Integer] question id ID
       # @param person_id [Integer] person id ID
@@ -135,6 +192,22 @@ module Basecamp
         wrap_paginated(service: "checkins", operation: "by_person", is_mutation: false, resource_id: person_id) do
           params = compact_query_params(page: page)
           paginate("/questions/#{question_id}/answers/by/#{person_id}", params: params, operation: "GetAnswersByPerson", max_items: max_items)
+        end
+      end
+
+      # Get all answers from a specific person for a question
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param question_id [Integer] question id ID
+      # @param person_id [Integer] person id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def by_person_page(question_id:, person_id:, page: nil, continuation: nil)
+        with_operation(service: "checkins", operation: "by_person", is_mutation: false, resource_id: person_id) do
+          params = compact_query_params(page: page)
+          read_page("/questions/#{question_id}/answers/by/#{person_id}", params: params, operation: "GetAnswersByPerson", continuation: continuation)
         end
       end
 

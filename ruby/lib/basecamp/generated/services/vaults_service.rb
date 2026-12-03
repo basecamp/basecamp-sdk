@@ -38,6 +38,21 @@ module Basecamp
         end
       end
 
+      # List vaults (subfolders) in a vault
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param vault_id [Integer] vault id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(vault_id:, page: nil, continuation: nil)
+        with_operation(service: "vaults", operation: "list", is_mutation: false, resource_id: vault_id) do
+          params = compact_query_params(page: page)
+          read_page("/vaults/#{vault_id}/vaults.json", params: params, operation: "ListVaults", continuation: continuation)
+        end
+      end
+
       # Create a new vault (subfolder) in a vault
       # @param vault_id [Integer] vault id ID
       # @param title [String] title

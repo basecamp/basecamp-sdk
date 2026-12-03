@@ -39,6 +39,21 @@ module Basecamp
         end
       end
 
+      # List the progress updates on a todoset's hill chart, newest first.
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param todoset_id [Integer] todoset id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_versions_page(todoset_id:, page: nil, continuation: nil)
+        with_operation(service: "hillcharts", operation: "list_versions", is_mutation: false, resource_id: todoset_id) do
+          params = compact_query_params(page: page)
+          read_page("/todosets/#{todoset_id}/hills/versions.json", params: params, operation: "ListHillChartVersions", continuation: continuation)
+        end
+      end
+
       # Post a progress update on a todoset's hill chart.
       # @param todoset_id [Integer] todoset id ID
       # @param description [String, nil] A note about the update, as rich text (HTML).

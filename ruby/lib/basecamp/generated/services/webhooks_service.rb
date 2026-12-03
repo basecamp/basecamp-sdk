@@ -17,6 +17,19 @@ module Basecamp
         end
       end
 
+      # List all webhooks for a project
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param bucket_id [Integer] bucket id ID
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(bucket_id:, continuation: nil)
+        with_operation(service: "webhooks", operation: "list", is_mutation: false, project_id: bucket_id) do
+          read_page("/buckets/#{bucket_id}/webhooks.json", operation: "ListWebhooks", continuation: continuation)
+        end
+      end
+
       # Create a new webhook for a project
       # @param bucket_id [Integer] bucket id ID
       # @param payload_url [String] payload url

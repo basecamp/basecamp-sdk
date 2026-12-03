@@ -17,6 +17,20 @@ module Basecamp
           paginate("/my/drafts.json", params: params, operation: "ListMyDrafts", max_items: max_items)
         end
       end
+
+      # List the current user's drafts across their active projects, most recently
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_my_drafts_page(page: nil, continuation: nil)
+        with_operation(service: "drafts", operation: "list_my_drafts", is_mutation: false) do
+          params = compact_query_params(page: page)
+          read_page("/my/drafts.json", params: params, operation: "ListMyDrafts", continuation: continuation)
+        end
+      end
     end
   end
 end
