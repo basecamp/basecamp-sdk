@@ -1146,6 +1146,33 @@ httpClient := &http.Client{
 client := basecamp.NewClient(cfg, token, basecamp.WithHTTPClient(httpClient))
 ```
 
+## Per-Call Request Options
+
+The call's `context.Context` carries anything your transport needs to know about one call. Attach your own values with `context.WithValue` and read them in the `http.RoundTripper` you pass to `WithTransport`, from `req.Context()`. The SDK never reads them, and they reach your transport on every request the call makes: each retry, the replay after a token refresh, and each page of a list.
+
+```go
+type cachePolicyKey struct{}
+
+type appTransport struct{ inner http.RoundTripper }
+
+func (t appTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+    if policy, ok := req.Context().Value(cachePolicyKey{}).(string); ok && policy == "cache-only" {
+        // answer from the app's cache
+    }
+    return t.inner.RoundTrip(req)
+}
+
+client := basecamp.NewClient(cfg, token, basecamp.WithTransport(appTransport{inner: http.DefaultTransport}))
+
+ctx = context.WithValue(ctx, cachePolicyKey{}, "cache-only")
+ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{
+    Header: http.Header{"X-Request-Tag": {"sync-42"}},
+})
+projects, err := client.ForAccount(accountID).Projects().List(ctx, nil)
+```
+
+`RequestOptions.Header` is sent on every request to the API. `Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's: naming one, or a value containing CR, LF or NUL, fails the call with a `usage` error before anything is sent. A caller `If-None-Match` turns the ETag cache off for that request. See SPEC.md §13 "Per-Call Request Options".
+
 ## Observability
 
 The SDK provides a hooks interface for observability at two levels:

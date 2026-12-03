@@ -2162,7 +2162,7 @@ them at the transport.
 
 | SDK | Argument | Values | What the transport receives |
 |-----|----------|--------|-----------------------------|
-| Go | none — `ctx`; `basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Header: …})` | `context.WithValue` | `req.Context()` on every attempt; `basecamp.RequestOptionsFromContext` |
+| Go | none — `ctx`; `basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Header: …})`; no `configure`, since the `http.RoundTripper` given to `WithTransport` already is one | `context.WithValue` | `req.Context()` on every attempt; `basecamp.RequestOptionsFromContext` |
 | TypeScript | trailing `requestOptions?: RequestOptions` | `values` keyed by the caller's symbol or string | `requestOptionsFor(request)` inside the configured `fetch` |
 | Ruby | `request_options:` keyword | `values` hash | Faraday `env.request.context[:basecamp_request_options]` |
 | Python | `request_options=` keyword | `values` mapping | httpx `request.extensions["basecamp.request_options"]` |
