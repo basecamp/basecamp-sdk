@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 
@@ -94,6 +95,7 @@ export class RecordingsService extends BaseService {
   /**
    * Get the state of a move or copy started by MoveRecording or CopyRecording.
    * @param filingId - The filing ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The filing
    * @throws {BasecampError} If the resource is not found
    *
@@ -102,7 +104,7 @@ export class RecordingsService extends BaseService {
    * const result = await client.recordings.getFiling(123);
    * ```
    */
-  async getFiling(filingId: number): Promise<components["schemas"]["GetFilingResponseContent"]> {
+  async getFiling(filingId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetFilingResponseContent"]> {
     const response = await this.request(
       {
         service: "Recordings",
@@ -111,12 +113,14 @@ export class RecordingsService extends BaseService {
         isMutation: false,
         resourceId: filingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/filings/{filingId}", {
+          ...init,
           params: {
             path: { filingId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -125,6 +129,7 @@ export class RecordingsService extends BaseService {
    * List recordings of a given type across projects
    * @param type - Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Recording across all pages, with .meta.totalCount
    *
    * @example
@@ -135,7 +140,7 @@ export class RecordingsService extends BaseService {
    * const filtered = await client.recordings.list("type", { bucket: [123] });
    * ```
    */
-  async list(type: "Comment" | "Document" | "Door" | "Kanban::Card" | "Kanban::Step" | "Message" | "Question::Answer" | "Schedule::Entry" | "Todo" | "Todolist" | "Upload" | "Vault", options?: ListRecordingOptions): Promise<ListResult<Recording>> {
+  async list(type: "Comment" | "Document" | "Door" | "Kanban::Card" | "Kanban::Step" | "Message" | "Question::Answer" | "Schedule::Entry" | "Todo" | "Todolist" | "Upload" | "Vault", options?: ListRecordingOptions, requestOptions?: RequestOptions): Promise<ListResult<Recording>> {
     return this.requestPaginated(
       {
         service: "Recordings",
@@ -143,19 +148,21 @@ export class RecordingsService extends BaseService {
         resourceType: "recording",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/projects/recordings.json", {
+          ...init,
           params: {
             query: { type: type, bucket: options?.bucket?.join(","), status: options?.status, sort: options?.sort, direction: options?.direction, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
   /**
    * Get any recording by its id, without knowing its type.
    * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Recording
    * @throws {BasecampError} If the resource is not found
    *
@@ -164,7 +171,7 @@ export class RecordingsService extends BaseService {
    * const result = await client.recordings.get(123);
    * ```
    */
-  async get(recordingId: number): Promise<Recording> {
+  async get(recordingId: number, requestOptions?: RequestOptions): Promise<Recording> {
     const response = await this.request(
       {
         service: "Recordings",
@@ -173,12 +180,14 @@ export class RecordingsService extends BaseService {
         isMutation: false,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}", {
+          ...init,
           params: {
             path: { recordingId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -187,6 +196,7 @@ export class RecordingsService extends BaseService {
    * Start copying a recording into another project; poll GetFiling for the result.
    * @param recordingId - The recording ID
    * @param req - Recording request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The recording
    * @throws {BasecampError} If the request fails
    *
@@ -195,7 +205,7 @@ export class RecordingsService extends BaseService {
    * const result = await client.recordings.copy(123, { });
    * ```
    */
-  async copy(recordingId: number, req: CopyRecordingRequest): Promise<components["schemas"]["CopyRecordingResponseContent"]> {
+  async copy(recordingId: number, req: CopyRecordingRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CopyRecordingResponseContent"]> {
     const response = await this.request(
       {
         service: "Recordings",
@@ -204,8 +214,9 @@ export class RecordingsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{recordingId}/copies.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
@@ -216,6 +227,7 @@ export class RecordingsService extends BaseService {
             include_comments: req.includeComments,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -224,6 +236,7 @@ export class RecordingsService extends BaseService {
    * Move a document, upload or vault into another vault in its project, or reorder it in its own vault.
    * @param recordingId - The recording ID
    * @param req - Recording request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -232,7 +245,7 @@ export class RecordingsService extends BaseService {
    * await client.recordings.moveToVault(123, { parentId: 1 });
    * ```
    */
-  async moveToVault(recordingId: number, req: MoveToVaultRecordingRequest): Promise<void> {
+  async moveToVault(recordingId: number, req: MoveToVaultRecordingRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Recordings",
@@ -241,8 +254,9 @@ export class RecordingsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{recordingId}/filing.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
@@ -251,6 +265,7 @@ export class RecordingsService extends BaseService {
             position: req.position,
           },
         })
+      , requestOptions
     );
   }
 
@@ -258,6 +273,7 @@ export class RecordingsService extends BaseService {
    * Start moving a recording into another project; poll GetFiling for the result.
    * @param recordingId - The recording ID
    * @param req - Recording request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The recording
    * @throws {BasecampError} If the request fails
    *
@@ -266,7 +282,7 @@ export class RecordingsService extends BaseService {
    * const result = await client.recordings.move(123, { });
    * ```
    */
-  async move(recordingId: number, req: MoveRecordingRequest): Promise<components["schemas"]["MoveRecordingResponseContent"]> {
+  async move(recordingId: number, req: MoveRecordingRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["MoveRecordingResponseContent"]> {
     const response = await this.request(
       {
         service: "Recordings",
@@ -275,8 +291,9 @@ export class RecordingsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{recordingId}/moves.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
@@ -286,6 +303,7 @@ export class RecordingsService extends BaseService {
             parent_id: req.parentId,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -293,6 +311,7 @@ export class RecordingsService extends BaseService {
   /**
    * Put a recording's card in the spotlight area on its project or template home page.
    * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Recording
    * @throws {BasecampError} If the request fails
    *
@@ -301,7 +320,7 @@ export class RecordingsService extends BaseService {
    * const result = await client.recordings.spotlight(123);
    * ```
    */
-  async spotlight(recordingId: number): Promise<Recording> {
+  async spotlight(recordingId: number, requestOptions?: RequestOptions): Promise<Recording> {
     const response = await this.request(
       {
         service: "Recordings",
@@ -310,12 +329,14 @@ export class RecordingsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{recordingId}/spotlight.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -323,6 +344,7 @@ export class RecordingsService extends BaseService {
   /**
    * Remove a recording from the spotlight area.
    * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -331,7 +353,7 @@ export class RecordingsService extends BaseService {
    * await client.recordings.unspotlight(123);
    * ```
    */
-  async unspotlight(recordingId: number): Promise<void> {
+  async unspotlight(recordingId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Recordings",
@@ -340,18 +362,21 @@ export class RecordingsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/recordings/{recordingId}/spotlight.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Unarchive a recording (restore to active status)
    * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -360,7 +385,7 @@ export class RecordingsService extends BaseService {
    * await client.recordings.unarchive(123);
    * ```
    */
-  async unarchive(recordingId: number): Promise<void> {
+  async unarchive(recordingId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Recordings",
@@ -369,18 +394,21 @@ export class RecordingsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/recordings/{recordingId}/status/active.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Archive a recording; bc3 answers 403 for types it never lets be archived, timesheet entries among them
    * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -389,7 +417,7 @@ export class RecordingsService extends BaseService {
    * await client.recordings.archive(123);
    * ```
    */
-  async archive(recordingId: number): Promise<void> {
+  async archive(recordingId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Recordings",
@@ -398,18 +426,21 @@ export class RecordingsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/recordings/{recordingId}/status/archived.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Trash a recording; bc3 answers 403 for types it never lets be trashed, timesheet entries among them (DestroyTimesheetEntry removes those, permanently). Trashed items can be recovered.
    * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -418,7 +449,7 @@ export class RecordingsService extends BaseService {
    * await client.recordings.trash(123);
    * ```
    */
-  async trash(recordingId: number): Promise<void> {
+  async trash(recordingId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Recordings",
@@ -427,12 +458,14 @@ export class RecordingsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/recordings/{recordingId}/status/trashed.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
         })
+      , requestOptions
     );
   }
 }

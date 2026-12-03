@@ -12,12 +12,14 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import {
   createBasecampClient,
+  requestOptionsFor,
   BasecampError,
   PeopleConfirmationRequiredError,
   RecordingSummaryError,
 } from "@37signals/basecamp";
 import type {
   BasecampClient,
+  RequestOptions,
   CreateEntryScheduleRequest,
   RecordingRef,
   UpdateScheduleEntryRequest,
@@ -76,6 +78,11 @@ interface TestCase {
     page?: number;
     maxRetries?: number;
   };
+  /** SPEC §13 per-call request options the runner attaches to the case's call. */
+  requestOptions?: {
+    headers?: Record<string, string>;
+    probe?: string;
+  };
   /**
    * Live tests are loaded by live-runner.test.ts; this runner ignores them.
    * Defaults to "mock" when omitted.
@@ -97,6 +104,31 @@ const TESTS_DIR = path.resolve(__dirname, "../../tests");
  */
 const TIMER_SLACK_MS = 2;
 const TEST_ACCOUNT_ID = "999";
+
+/**
+ * The runner's own request-options value key (SPEC §13). The fixture's
+ * `requestOptions.probe` travels under it, opaque to the SDK; the probe
+ * transport below — standing in for an app's `fetch` — reads it back with
+ * `requestOptionsFor` and reflects it into X-Conformance-Probe, which is the
+ * only way the value can reach the wire.
+ */
+const PROBE = Symbol("conformance-probe");
+
+function requestOptionsOf(tc: TestCase): RequestOptions | undefined {
+  const ro = tc.requestOptions;
+  if (!ro) return undefined;
+  return {
+    ...(ro.headers ? { headers: ro.headers } : {}),
+    ...(ro.probe !== undefined ? { values: { [PROBE]: ro.probe } } : {}),
+  };
+}
+
+async function probeTransport(request: Request): Promise<Response> {
+  const probe = requestOptionsFor(request)?.values?.[PROBE];
+  if (typeof probe === "string") request.headers.set("X-Conformance-Probe", probe);
+  // Resolved per request so MSW's interception of globalThis.fetch applies.
+  return globalThis.fetch(request);
+}
 
 /**
  * Tests the TS SDK cannot pass, each with its reason. Kept per-line in sync
@@ -763,6 +795,7 @@ async function executeOperation(
         const page = tc.configOverrides?.page;
         const projects = await client.projects.list(
           maxItems || page ? { ...(maxItems ? { maxItems } : {}), ...(page ? { page } : {}) } : undefined,
+          requestOptionsOf(tc),
         );
         return {
           meta: {
@@ -779,7 +812,7 @@ async function executeOperation(
       }
 
       case "GetProject": {
-        const project = await client.projects.get(Number(params.projectId));
+        const project = await client.projects.get(Number(params.projectId), requestOptionsOf(tc));
         return { result: project };
       }
 
@@ -996,7 +1029,7 @@ async function executeOperation(
         // The mock server controls what status/body is returned.
         await client.projects.create({
           name: String(body.name || "Conformance Test"),
-        });
+        }, requestOptionsOf(tc));
         break;
 
       case "UpdateProject":
@@ -1006,7 +1039,7 @@ async function executeOperation(
         break;
 
       case "TrashProject":
-        await client.projects.trash(Number(params.projectId));
+        await client.projects.trash(Number(params.projectId), requestOptionsOf(tc));
         break;
 
       case "ListTodos": {
@@ -2456,7 +2489,8 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
     filename === "retry.json" ||
     filename === "idempotency.json" ||
     filename === "network-retry.json" ||
-    filename === "downloads.json"
+    filename === "downloads.json" ||
+    filename === "request_options.json"
   ) {
     // network-retry.json's CreateTodo safety case must run retry-ENABLED so it
     // actually proves the SDK doesn't re-send a non-idempotent POST on a network
@@ -2464,7 +2498,8 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
     // downloads.json exercises the hop-1 retry policy (SPEC §14), and its
     // no-retry cases (500, redirect-no-Location) stay single-attempt because
     // those failures are outside the declared retry set, not because retry is
-    // disabled.
+    // disabled. request_options.json pins that options reach every retry
+    // attempt, so its 503-then-200 case needs the retry it asserts on.
     return true;
   }
 
@@ -2556,6 +2591,9 @@ for (const { filename, tests } of suites) {
             baseUrl,
             enableRetry,
             maxPages: tc.configOverrides?.maxPages,
+            // The probe transport only where a case carries request options;
+            // every other case keeps the default transport.
+            ...(tc.requestOptions ? { fetch: probeTransport } : {}),
           });
 
           result = await executeOperation(client, tc);

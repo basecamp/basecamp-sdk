@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -51,6 +52,7 @@ export class FoldersService extends BaseService {
 
   /**
    * List the authenticated user's folders in home-screen order.
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Array of Folder
    *
    * @example
@@ -58,7 +60,7 @@ export class FoldersService extends BaseService {
    * const result = await client.folders.listFolders();
    * ```
    */
-  async listFolders(): Promise<Folder[]> {
+  async listFolders(requestOptions?: RequestOptions): Promise<Folder[]> {
     const response = await this.request(
       {
         service: "Folders",
@@ -66,9 +68,11 @@ export class FoldersService extends BaseService {
         resourceType: "folder",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/stacks.json", {
+          ...init,
         })
+      , requestOptions
     );
     return response ?? [];
   }
@@ -76,6 +80,7 @@ export class FoldersService extends BaseService {
   /**
    * Create a folder for the authenticated user and file the given projects into it.
    * @param req - Folder creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The FolderWithProjects
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -84,7 +89,7 @@ export class FoldersService extends BaseService {
    * const result = await client.folders.createFolder({ });
    * ```
    */
-  async createFolder(req: CreateFolderFolderRequest): Promise<FolderWithProjects> {
+  async createFolder(req: CreateFolderFolderRequest, requestOptions?: RequestOptions): Promise<FolderWithProjects> {
     const response = await this.request(
       {
         service: "Folders",
@@ -92,13 +97,15 @@ export class FoldersService extends BaseService {
         resourceType: "folder",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.POST("/stacks.json", {
+          ...init,
           body: {
             name: req.name,
             project_ids: req.projectIds,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -106,6 +113,7 @@ export class FoldersService extends BaseService {
   /**
    * Get one folder, with the projects grouped inside it expanded under `projects`.
    * @param folderId - The folder ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The FolderWithProjects
    * @throws {BasecampError} If the resource is not found
    *
@@ -114,7 +122,7 @@ export class FoldersService extends BaseService {
    * const result = await client.folders.getFolder(123);
    * ```
    */
-  async getFolder(folderId: number): Promise<FolderWithProjects> {
+  async getFolder(folderId: number, requestOptions?: RequestOptions): Promise<FolderWithProjects> {
     const response = await this.request(
       {
         service: "Folders",
@@ -123,12 +131,14 @@ export class FoldersService extends BaseService {
         isMutation: false,
         resourceId: folderId,
       },
-      () =>
+      (init) =>
         this.client.GET("/stacks/{folderId}", {
+          ...init,
           params: {
             path: { folderId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -137,6 +147,7 @@ export class FoldersService extends BaseService {
    * Rename a folder.
    * @param folderId - The folder ID
    * @param req - Folder update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The FolderWithProjects
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -145,7 +156,7 @@ export class FoldersService extends BaseService {
    * const result = await client.folders.updateFolder(123, { name: "My example" });
    * ```
    */
-  async updateFolder(folderId: number, req: UpdateFolderFolderRequest): Promise<FolderWithProjects> {
+  async updateFolder(folderId: number, req: UpdateFolderFolderRequest, requestOptions?: RequestOptions): Promise<FolderWithProjects> {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
@@ -157,8 +168,9 @@ export class FoldersService extends BaseService {
         isMutation: true,
         resourceId: folderId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/stacks/{folderId}", {
+          ...init,
           params: {
             path: { folderId },
           },
@@ -166,6 +178,7 @@ export class FoldersService extends BaseService {
             name: req.name,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -173,6 +186,7 @@ export class FoldersService extends BaseService {
   /**
    * Delete a folder and unpin its projects from the home screen.
    * @param folderId - The folder ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -181,7 +195,7 @@ export class FoldersService extends BaseService {
    * await client.folders.deleteFolder(123);
    * ```
    */
-  async deleteFolder(folderId: number): Promise<void> {
+  async deleteFolder(folderId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Folders",
@@ -190,12 +204,14 @@ export class FoldersService extends BaseService {
         isMutation: true,
         resourceId: folderId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/stacks/{folderId}", {
+          ...init,
           params: {
             path: { folderId },
           },
         })
+      , requestOptions
     );
   }
 }

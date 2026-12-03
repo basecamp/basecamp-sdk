@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
@@ -70,6 +71,7 @@ export class TodolistsService extends BaseService {
   /**
    * Get a single todolist or todolist group by id
    * @param id - The id
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todolist
    * @throws {BasecampError} If the resource is not found
    *
@@ -78,7 +80,7 @@ export class TodolistsService extends BaseService {
    * const result = await client.todolists.get(123);
    * ```
    */
-  async get(id: number): Promise<Todolist> {
+  async get(id: number, requestOptions?: RequestOptions): Promise<Todolist> {
     const response = await this.request(
       {
         service: "Todolists",
@@ -87,12 +89,14 @@ export class TodolistsService extends BaseService {
         isMutation: false,
         resourceId: id,
       },
-      () =>
+      (init) =>
         this.client.GET("/todolists/{id}", {
+          ...init,
           params: {
             path: { id },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -101,6 +105,7 @@ export class TodolistsService extends BaseService {
    * Replace a todolist (or todolist group) with a new complete representation.
    * @param id - The id
    * @param req - Todolist_or_group request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todolist
    * @throws {BasecampError} If the request fails
    *
@@ -109,7 +114,7 @@ export class TodolistsService extends BaseService {
    * const result = await client.todolists.replace(123, { name: "My example" });
    * ```
    */
-  async replace(id: number, req: ReplaceTodolistRequest): Promise<Todolist> {
+  async replace(id: number, req: ReplaceTodolistRequest, requestOptions?: RequestOptions): Promise<Todolist> {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
@@ -121,8 +126,9 @@ export class TodolistsService extends BaseService {
         isMutation: true,
         resourceId: id,
       },
-      () =>
+      (init) =>
         this.client.PUT("/todolists/{id}", {
+          ...init,
           params: {
             path: { id },
           },
@@ -131,6 +137,7 @@ export class TodolistsService extends BaseService {
             description: req.description,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -139,6 +146,7 @@ export class TodolistsService extends BaseService {
    * Reposition a to-do list within its to-do set.
    * @param todolistId - The todolist ID
    * @param req - Todolist request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -147,7 +155,7 @@ export class TodolistsService extends BaseService {
    * await client.todolists.reposition(123, { position: 1 });
    * ```
    */
-  async reposition(todolistId: number, req: RepositionTodolistRequest): Promise<void> {
+  async reposition(todolistId: number, req: RepositionTodolistRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Todolists",
@@ -156,8 +164,9 @@ export class TodolistsService extends BaseService {
         isMutation: true,
         resourceId: todolistId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/todosets/todolists/{todolistId}/position.json", {
+          ...init,
           params: {
             path: { todolistId },
           },
@@ -165,6 +174,7 @@ export class TodolistsService extends BaseService {
             position: req.position,
           },
         })
+      , requestOptions
     );
   }
 
@@ -172,6 +182,7 @@ export class TodolistsService extends BaseService {
    * List todolists in a todoset
    * @param todosetId - The todoset ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Todolist across all pages, with .meta.totalCount
    *
    * @example
@@ -182,7 +193,7 @@ export class TodolistsService extends BaseService {
    * const filtered = await client.todolists.list(123, { status: "active" });
    * ```
    */
-  async list(todosetId: number, options?: ListTodolistOptions): Promise<ListResult<Todolist>> {
+  async list(todosetId: number, options?: ListTodolistOptions, requestOptions?: RequestOptions): Promise<ListResult<Todolist>> {
     return this.requestPaginated(
       {
         service: "Todolists",
@@ -191,14 +202,15 @@ export class TodolistsService extends BaseService {
         isMutation: false,
         resourceId: todosetId,
       },
-      () =>
+      (init) =>
         this.client.GET("/todosets/{todosetId}/todolists.json", {
+          ...init,
           params: {
             path: { todosetId },
             query: { status: options?.status, page: options?.page },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -206,6 +218,7 @@ export class TodolistsService extends BaseService {
    * Create a new todolist in a todoset
    * @param todosetId - The todoset ID
    * @param req - Todolist creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todolist
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -214,7 +227,7 @@ export class TodolistsService extends BaseService {
    * const result = await client.todolists.create(123, { name: "My example" });
    * ```
    */
-  async create(todosetId: number, req: CreateTodolistRequest): Promise<Todolist> {
+  async create(todosetId: number, req: CreateTodolistRequest, requestOptions?: RequestOptions): Promise<Todolist> {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
@@ -226,8 +239,9 @@ export class TodolistsService extends BaseService {
         isMutation: true,
         resourceId: todosetId,
       },
-      () =>
+      (init) =>
         this.client.POST("/todosets/{todosetId}/todolists.json", {
+          ...init,
           params: {
             path: { todosetId },
           },
@@ -237,6 +251,7 @@ export class TodolistsService extends BaseService {
             visible_to_clients: req.visibleToClients,
           },
         })
+      , requestOptions
     );
     return response;
   }

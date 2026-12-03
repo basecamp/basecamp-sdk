@@ -1,0 +1,158 @@
+/**
+ * Per-call request options (SPEC §13 "Per-Call Request Options").
+ *
+ * An app that brings its own transport (the `fetch` client option) often
+ * needs to tell it something about one call: a cache policy its repository
+ * layer chose, a tracing tag, an idempotency key it minted. The SDK cannot
+ * know what those mean, so it carries them unread: every generated operation
+ * takes a trailing `requestOptions`, and every request that call makes —
+ * each retry attempt, each page a walk follows — reaches the transport
+ * registered against them, readable with {@link requestOptionsFor}.
+ *
+ * Only `headers`, `configure` and `signal` are interpreted. `values` is
+ * never read, copied onto the request, logged or serialized.
+ */
+
+import type { Middleware } from "openapi-fetch";
+import { BasecampError } from "./errors.js";
+
+/**
+ * Options attached to one SDK call and carried to the transport on every
+ * request that call makes. Options never persist past the call.
+ */
+export interface RequestOptions {
+  /**
+   * Opaque caller-keyed values the SDK never reads. Key them by a symbol (or
+   * string) your own code owns, and read them back inside your `fetch` with
+   * {@link requestOptionsFor}.
+   */
+  readonly values?: Readonly<Record<string | symbol, unknown>>;
+  /**
+   * Extra headers sent on every request the call makes. `Authorization`,
+   * `User-Agent`, `Accept` and `Content-Type` are the SDK's and are refused
+   * (case-insensitively) with a `usage` error before anything is sent, as are
+   * names that are not RFC 9110 tokens and values containing CR, LF or NUL.
+   * A caller `If-None-Match` makes the ETag cache leave the request alone.
+   */
+  readonly headers?: Readonly<Record<string, string>>;
+  /**
+   * Runs on every attempt and every page, after the SDK's last word on the
+   * request (auth, User-Agent, caller headers), just before it is handed to
+   * the transport. Mutate the request in place, or return a replacement.
+   */
+  readonly configure?: (request: Request) => Request | void;
+  /**
+   * Cancels the call: every attempt, the backoff between attempts, and every
+   * page a walk fetches. Combined with the client's per-request timeout.
+   */
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * The extra openapi-fetch init a base entry point hands a generated call
+ * closure. Undefined when the call carries no options, so an option-less call
+ * builds exactly the request it built before request options existed.
+ */
+export interface RequestCallInit {
+  middleware?: Middleware[];
+  signal?: AbortSignal;
+}
+
+/** Every Request the SDK hands to a transport, mapped to its call's options. */
+const bound = new WeakMap<Request, RequestOptions>();
+
+/**
+ * The options of the SDK call that produced `request`, for use inside the
+ * `fetch` passed to `createBasecampClient`. Undefined for a request made
+ * without options (or one the SDK did not make).
+ *
+ * @example
+ * ```ts
+ * const CachePolicy = Symbol("cachePolicy");
+ * const client = createBasecampClient({
+ *   accountId, accessToken,
+ *   fetch: (request) => {
+ *     const policy = requestOptionsFor(request)?.values?.[CachePolicy];
+ *     return policy === "cache-first" ? cachedFetch(request) : fetch(request);
+ *   },
+ * });
+ * await client.projects.list(undefined, { values: { [CachePolicy]: "cache-first" } });
+ * ```
+ */
+export function requestOptionsFor(request: Request): RequestOptions | undefined {
+  return bound.get(request);
+}
+
+const OWNED_HEADERS = new Set(["authorization", "user-agent", "accept", "content-type"]);
+// RFC 9110 §5.6.2 token.
+const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const UNSAFE_VALUE = /[\r\n\0]/;
+
+/**
+ * Refuses, with a `usage` error, caller headers the SDK owns or that the HTTP
+ * stack cannot send safely. Called once per call, before any request.
+ */
+export function validateRequestOptions(options: RequestOptions | undefined): void {
+  if (!options?.headers) return;
+  for (const [name, value] of Object.entries(options.headers)) {
+    if (!TOKEN.test(name)) {
+      throw new BasecampError("usage", `Request option header name is not a valid HTTP token: ${JSON.stringify(name)}`);
+    }
+    if (OWNED_HEADERS.has(name.toLowerCase())) {
+      throw new BasecampError(
+        "usage",
+        `Request option header ${name} is set by the SDK and cannot be overridden`,
+        { hint: "Use configure to change an SDK-owned header deliberately." },
+      );
+    }
+    if (typeof value !== "string" || UNSAFE_VALUE.test(value)) {
+      throw new BasecampError("usage", `Request option header ${name} has a value containing CR, LF or NUL`);
+    }
+  }
+}
+
+/** True when the call's caller headers include `name` (case-insensitive). */
+export function callerSetsHeader(options: RequestOptions | undefined, name: string): boolean {
+  if (!options?.headers) return false;
+  const lower = name.toLowerCase();
+  return Object.keys(options.headers).some((k) => k.toLowerCase() === lower);
+}
+
+/**
+ * The init a base entry point passes to a generated call closure: a
+ * per-request middleware that runs after the client's own (auth, User-Agent,
+ * cache) and binds the final Request to the call's options, plus the signal.
+ */
+export function requestCallInit(options: RequestOptions | undefined): RequestCallInit | undefined {
+  if (!options) return undefined;
+  const binder: Middleware = {
+    onRequest({ request }) {
+      bound.set(request, options);
+      return undefined;
+    },
+  };
+  return options.signal ? { middleware: [binder], signal: options.signal } : { middleware: [binder] };
+}
+
+/** Binds `request` to `options` without applying anything. */
+export function bindRequestOptions(request: Request, options: RequestOptions): void {
+  bound.set(request, options);
+}
+
+/**
+ * Applies a call's options to one SDK-built request, just before it goes to the
+ * transport: caller headers (replacing same-named non-owned headers), then
+ * `configure`, then binds the request actually sent. Returns that request.
+ */
+export function applyRequestOptions(request: Request, options: RequestOptions | undefined): Request {
+  if (!options) return request;
+  if (options.headers) {
+    for (const [name, value] of Object.entries(options.headers)) {
+      request.headers.set(name, value);
+    }
+  }
+  const replaced = options.configure?.(request);
+  const final = replaced instanceof Request ? replaced : request;
+  bound.set(final, options);
+  return final;
+}

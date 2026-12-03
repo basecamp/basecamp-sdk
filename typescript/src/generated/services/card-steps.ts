@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -75,6 +76,7 @@ export class CardStepsService extends BaseService {
    * Reposition a step within a card
    * @param cardId - The card ID
    * @param req - Card_step request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -83,7 +85,7 @@ export class CardStepsService extends BaseService {
    * await client.cardSteps.reposition(123, { sourceId: 1, position: 1 });
    * ```
    */
-  async reposition(cardId: number, req: RepositionCardStepRequest): Promise<void> {
+  async reposition(cardId: number, req: RepositionCardStepRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "CardSteps",
@@ -92,8 +94,9 @@ export class CardStepsService extends BaseService {
         isMutation: true,
         resourceId: cardId,
       },
-      () =>
+      (init) =>
         this.client.POST("/card_tables/cards/{cardId}/positions.json", {
+          ...init,
           params: {
             path: { cardId },
           },
@@ -102,6 +105,7 @@ export class CardStepsService extends BaseService {
             position: req.position,
           },
         })
+      , requestOptions
     );
   }
 
@@ -109,6 +113,7 @@ export class CardStepsService extends BaseService {
    * Create a step on a card
    * @param cardId - The card ID
    * @param req - Card_step creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Subtask
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -117,7 +122,7 @@ export class CardStepsService extends BaseService {
    * const result = await client.cardSteps.create(123, { title: "example" });
    * ```
    */
-  async create(cardId: number, req: CreateCardStepRequest): Promise<Subtask> {
+  async create(cardId: number, req: CreateCardStepRequest, requestOptions?: RequestOptions): Promise<Subtask> {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
@@ -132,8 +137,9 @@ export class CardStepsService extends BaseService {
         isMutation: true,
         resourceId: cardId,
       },
-      () =>
+      (init) =>
         this.client.POST("/card_tables/cards/{cardId}/steps.json", {
+          ...init,
           params: {
             path: { cardId },
           },
@@ -143,6 +149,7 @@ export class CardStepsService extends BaseService {
             assignee_ids: req.assigneeIds,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -150,6 +157,7 @@ export class CardStepsService extends BaseService {
   /**
    * Get a step by ID
    * @param stepId - The step ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Subtask
    * @throws {BasecampError} If the resource is not found
    *
@@ -158,7 +166,7 @@ export class CardStepsService extends BaseService {
    * const result = await client.cardSteps.get(123);
    * ```
    */
-  async get(stepId: number): Promise<Subtask> {
+  async get(stepId: number, requestOptions?: RequestOptions): Promise<Subtask> {
     const response = await this.request(
       {
         service: "CardSteps",
@@ -167,12 +175,14 @@ export class CardStepsService extends BaseService {
         isMutation: false,
         resourceId: stepId,
       },
-      () =>
+      (init) =>
         this.client.GET("/card_tables/steps/{stepId}", {
+          ...init,
           params: {
             path: { stepId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -181,6 +191,7 @@ export class CardStepsService extends BaseService {
    * Update an existing step
    * @param stepId - The step ID
    * @param req - Card_step update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Subtask
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -189,7 +200,7 @@ export class CardStepsService extends BaseService {
    * const result = await client.cardSteps.update(123, { });
    * ```
    */
-  async update(stepId: number, req: UpdateCardStepRequest): Promise<Subtask> {
+  async update(stepId: number, req: UpdateCardStepRequest, requestOptions?: RequestOptions): Promise<Subtask> {
     if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
@@ -201,8 +212,9 @@ export class CardStepsService extends BaseService {
         isMutation: true,
         resourceId: stepId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/card_tables/steps/{stepId}", {
+          ...init,
           params: {
             path: { stepId },
           },
@@ -212,6 +224,7 @@ export class CardStepsService extends BaseService {
             assignee_ids: req.assigneeIds,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -220,6 +233,7 @@ export class CardStepsService extends BaseService {
    * Set card step completion status (PUT with completion: "on" to complete, "" to uncomplete)
    * @param stepId - The step ID
    * @param req - Card_step_completion request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Subtask
    * @throws {BasecampError} If the request fails
    *
@@ -228,7 +242,7 @@ export class CardStepsService extends BaseService {
    * const result = await client.cardSteps.setCompletion(123, { completion: "example" });
    * ```
    */
-  async setCompletion(stepId: number, req: SetCompletionCardStepRequest): Promise<Subtask> {
+  async setCompletion(stepId: number, req: SetCompletionCardStepRequest, requestOptions?: RequestOptions): Promise<Subtask> {
     if (!req.completion) {
       throw Errors.validation("Completion is required");
     }
@@ -240,8 +254,9 @@ export class CardStepsService extends BaseService {
         isMutation: true,
         resourceId: stepId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/card_tables/steps/{stepId}/completions.json", {
+          ...init,
           params: {
             path: { stepId },
           },
@@ -249,6 +264,7 @@ export class CardStepsService extends BaseService {
             completion: req.completion,
           },
         })
+      , requestOptions
     );
     return response;
   }

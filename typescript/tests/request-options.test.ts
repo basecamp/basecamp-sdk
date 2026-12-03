@@ -1,0 +1,280 @@
+/**
+ * SPEC §13 "Per-Call Request Options": options attached to one call reach the
+ * transport (the `fetch` client option) on every request the call makes, and
+ * nothing about them reaches the wire except caller headers.
+ *
+ * Every test here drives a scripted transport passed as `fetch`, so what the
+ * transport receives is observed directly — the Request object, its headers,
+ * and the options registered against it.
+ */
+import { describe, it, expect } from "vitest";
+import {
+  createBasecampClient,
+  requestOptionsFor,
+  BasecampError,
+  type RequestOptions,
+} from "../src/index.js";
+
+const BASE = "https://3.basecampapi.com/999";
+const CACHE_POLICY = Symbol("cachePolicy");
+const SENTINEL = "never-on-the-wire-7f3a";
+
+interface Seen {
+  request: Request;
+  options: RequestOptions | undefined;
+  headers: Record<string, string>;
+  body: string;
+}
+
+const project = (id: number) => ({
+  id,
+  status: "active",
+  created_at: "2025-01-01T00:00:00Z",
+  updated_at: "2025-01-01T00:00:00Z",
+  name: `Project ${id}`,
+  url: `${BASE}/projects/${id}.json`,
+  app_url: `https://3.basecamp.com/999/projects/${id}`,
+});
+
+function json(body: unknown, init: ResponseInit = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+  });
+}
+
+/**
+ * A transport serving `responses` in order and recording each request. A
+ * constructed Response has an empty `url`; pagination resolves Link headers
+ * against it, so it is set to the request's, as a real fetch would.
+ */
+function scripted(responses: Array<Response | ((r: Request) => Response)>) {
+  const seen: Seen[] = [];
+  let i = 0;
+  const fetch = async (request: Request): Promise<Response> => {
+    const headers: Record<string, string> = {};
+    request.headers.forEach((v, k) => { headers[k] = v; });
+    const body = request.body ? await request.clone().text() : "";
+    seen.push({ request, options: requestOptionsFor(request), headers, body });
+    const next = responses[i++];
+    if (!next) throw new Error(`unscripted request ${i}: ${request.method} ${request.url}`);
+    const response = typeof next === "function" ? next(request) : next;
+    Object.defineProperty(response, "url", { value: request.url });
+    return response;
+  };
+  return { seen, fetch };
+}
+
+function client(fetch: (r: Request) => Promise<Response>, extra: { enableCache?: boolean } = {}) {
+  return createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, fetch, ...extra });
+}
+
+describe("per-call request options (SPEC §13)", () => {
+  it("reach the transport, with caller headers, on every retry attempt; configure runs on each", async () => {
+    const t = scripted([new Response(null, { status: 503, headers: { "Retry-After": "1" } }), json([project(1)])]);
+    const configured: Array<Record<string, string | null>> = [];
+    const options: RequestOptions = {
+      values: { [CACHE_POLICY]: "network-only" },
+      headers: { "X-Request-Tag": "t1" },
+      configure: (request) => {
+        configured.push({
+          auth: request.headers.get("Authorization"),
+          ua: request.headers.get("User-Agent"),
+          tag: request.headers.get("X-Request-Tag"),
+          mark: request.headers.get("X-Configured"),
+        });
+        request.headers.set("X-Configured", "yes");
+      },
+    };
+
+    const result = await client(t.fetch).projects.list(undefined, options);
+
+    expect(result.map((p) => p.id)).toEqual([1]);
+    expect(t.seen).toHaveLength(2);
+    for (const s of t.seen) {
+      expect(s.options).toBe(options);
+      expect(s.options?.values?.[CACHE_POLICY]).toBe("network-only");
+      expect(s.headers["x-request-tag"]).toBe("t1");
+      expect(s.headers["x-configured"]).toBe("yes");
+    }
+    // configure ran once per attempt, after auth and User-Agent, and each
+    // attempt starts from the SDK's request, not the previous attempt's edits.
+    expect(configured).toEqual([
+      { auth: "Bearer tok", ua: expect.stringMatching(/^basecamp-sdk-ts\//), tag: "t1", mark: null },
+      { auth: "Bearer tok", ua: expect.stringMatching(/^basecamp-sdk-ts\//), tag: "t1", mark: null },
+    ]);
+  });
+
+  it("reach the transport on every page of a walk", async () => {
+    const t = scripted([
+      json([project(1)], { headers: { Link: `<${BASE}/projects.json?page=2>; rel="next"` } }),
+      json([project(2)]),
+    ]);
+    const options: RequestOptions = { values: { [CACHE_POLICY]: "cache-first" }, headers: { "X-Request-Tag": "walk" } };
+
+    const result = await client(t.fetch).projects.list(undefined, options);
+
+    expect(result.map((p) => p.id)).toEqual([1, 2]);
+    expect(t.seen.map((s) => new URL(s.request.url).search)).toEqual(["", "?page=2"]);
+    for (const s of t.seen) {
+      expect(s.options).toBe(options);
+      expect(s.headers["x-request-tag"]).toBe("walk");
+      expect(s.headers["authorization"]).toBe("Bearer tok");
+    }
+  });
+
+  it("reach the transport on single-resource, mutation, no-content and multipart calls", async () => {
+    const t = scripted([
+      json(project(5)),
+      json(project(6), { status: 201 }),
+      new Response(null, { status: 204 }),
+      new Response(null, { status: 204 }),
+    ]);
+    const c = client(t.fetch);
+    const options: RequestOptions = { headers: { "Idempotency-Key": "k" }, values: { [CACHE_POLICY]: "x" } };
+
+    await c.projects.get(5, options);
+    await c.projects.create({ name: "New" }, options);
+    await c.projects.trash(5, options);
+    await c.projects.updateProjectLogo(5, new Blob(["png"], { type: "image/png" }), "logo.png", options);
+
+    expect(t.seen).toHaveLength(4);
+    for (const s of t.seen) {
+      expect(s.options).toBe(options);
+      expect(s.headers["idempotency-key"]).toBe("k");
+    }
+    expect(t.seen[1]!.headers["content-type"]).toBe("application/json");
+  });
+
+  it.each(["Authorization", "authorization", "USER-AGENT", "Accept", "content-type"])(
+    "refuses the SDK-owned header %s with a usage error before any request",
+    async (name) => {
+      const t = scripted([json([])]);
+      const err = await client(t.fetch).projects.list(undefined, { headers: { [name]: "x" } }).catch((e) => e);
+      expect(err).toBeInstanceOf(BasecampError);
+      expect((err as BasecampError).code).toBe("usage");
+      expect(t.seen).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    ["CR/LF in a value", { "X-Tag": "a\r\nX-Injected: 1" }],
+    ["LF in a value", { "X-Tag": "a\nb" }],
+    ["NUL in a value", { "X-Tag": "a\u0000b" }],
+    ["a name that is not a token", { "X Tag": "a" }],
+    ["an empty name", { "": "a" }],
+  ])("refuses %s with a usage error before any request", async (_label, headers) => {
+    const t = scripted([json(project(1))]);
+    const err = await client(t.fetch).projects.get(1, { headers }).catch((e) => e);
+    expect((err as BasecampError).code).toBe("usage");
+    expect(t.seen).toHaveLength(0);
+  });
+
+  it("a call without options sends exactly what it did before, and registers nothing", async () => {
+    const t = scripted([json(project(1)), json(project(1))]);
+    const c = client(t.fetch);
+
+    await c.projects.get(1);
+    await c.projects.get(1, {});
+
+    expect(t.seen[0]!.options).toBeUndefined();
+    expect(Object.keys(t.seen[0]!.headers).sort()).toEqual(["accept", "authorization", "user-agent"]);
+    // An empty options object is still the call's (so the transport can see
+    // it was given one), and changes nothing on the wire.
+    expect(t.seen[1]!.options).toEqual({});
+    expect(t.seen[1]!.headers).toEqual(t.seen[0]!.headers);
+  });
+
+  it("never puts a value on the wire", async () => {
+    const t = scripted([json(project(1), { status: 201 })]);
+    const options: RequestOptions = {
+      values: { [CACHE_POLICY]: SENTINEL, plainKey: SENTINEL, nested: { deep: SENTINEL } },
+    };
+
+    await client(t.fetch).projects.create({ name: "N" }, options);
+
+    const s = t.seen[0]!;
+    const wire = [s.request.url, JSON.stringify(s.headers), s.body].join("\n");
+    expect(wire).not.toContain(SENTINEL);
+    expect(s.options?.values?.plainKey).toBe(SENTINEL);
+  });
+
+  it("keeps concurrent calls' options apart", async () => {
+    // The transport yields before answering, so the three calls interleave.
+    const seen: Array<{ url: string; tag: string | null; options: RequestOptions | undefined }> = [];
+    const c = client(async (r) => {
+      seen.push({ url: r.url, tag: r.headers.get("X-Tag"), options: requestOptionsFor(r) });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const id = Number(new URL(r.url).pathname.split("/").pop()!.replace(".json", ""));
+      return json(project(id));
+    });
+    const a: RequestOptions = { headers: { "X-Tag": "a" }, values: { [CACHE_POLICY]: "a" } };
+    const b: RequestOptions = { headers: { "X-Tag": "b" }, values: { [CACHE_POLICY]: "b" } };
+
+    await Promise.all([c.projects.get(1, a), c.projects.get(2, b), c.projects.get(3)]);
+
+    const byUrl = Object.fromEntries(seen.map((s) => [new URL(s.url).pathname, s]));
+    expect(byUrl["/999/projects/1"]).toMatchObject({ tag: "a", options: a });
+    expect(byUrl["/999/projects/2"]).toMatchObject({ tag: "b", options: b });
+    expect(byUrl["/999/projects/3"]).toMatchObject({ tag: null, options: undefined });
+  });
+
+  it("hands the transport the Request configure returned, bound to the options", async () => {
+    const t = scripted([json(project(1))]);
+    const options: RequestOptions = {
+      configure: (request) => new Request(request, { headers: { ...Object.fromEntries(request.headers), "X-Replaced": "1" } }),
+    };
+
+    await client(t.fetch).projects.get(1, options);
+
+    expect(t.seen[0]!.headers["x-replaced"]).toBe("1");
+    expect(t.seen[0]!.options).toBe(options);
+  });
+
+  it("configure may change an owned header; the refusal applies only to caller headers", async () => {
+    const t = scripted([json(project(1))]);
+    await client(t.fetch).projects.get(1, {
+      configure: (request) => { request.headers.set("Accept", "application/vnd.test+json"); },
+    });
+    expect(t.seen[0]!.headers["accept"]).toBe("application/vnd.test+json");
+  });
+
+  it("a caller If-None-Match makes the ETag cache step aside", async () => {
+    const t = scripted([
+      json(project(1), { headers: { ETag: '"cached"' } }),
+      new Response(null, { status: 304 }),
+    ]);
+    const c = client(t.fetch, { enableCache: true });
+
+    await c.projects.get(1); // primes the cache with ETag "cached"
+    const err = await c.projects.get(1, { headers: { "If-None-Match": '"mine"' } }).catch((e) => e);
+
+    // The caller's validator went out instead of the cache's...
+    expect(t.seen[1]!.headers["if-none-match"]).toBe('"mine"');
+    // ...and the 304 reached the caller as a 304, not as the cached body.
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).httpStatus).toBe(304);
+  });
+
+  it("the signal cancels the call", async () => {
+    const controller = new AbortController();
+    const c = client(async (request) => {
+      controller.abort(new Error("cancelled by caller"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      request.signal.throwIfAborted();
+      return json(project(1));
+    });
+
+    await expect(c.projects.get(1, { signal: controller.signal })).rejects.toThrow("cancelled by caller");
+  });
+
+  it("options never persist past the call", async () => {
+    const t = scripted([json(project(1)), json(project(1))]);
+    const c = client(t.fetch);
+    await c.projects.get(1, { headers: { "X-Tag": "once" } });
+    await c.projects.get(1);
+    expect(t.seen[1]!.headers["x-tag"]).toBeUndefined();
+    expect(t.seen[1]!.options).toBeUndefined();
+  });
+});
