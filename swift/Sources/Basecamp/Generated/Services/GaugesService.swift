@@ -28,35 +28,38 @@ public struct ListGaugesGaugeOptions: Sendable {
 
 
 public final class GaugesService: BaseService, @unchecked Sendable {
-    public func createGaugeNeedle(projectId: Int, req: CreateGaugeNeedleRequest) async throws -> GaugeNeedle {
+    public func createGaugeNeedle(projectId: Int, req: CreateGaugeNeedleRequest, requestOptions: RequestOptions = .init()) async throws -> GaugeNeedle {
         return try await request(
             OperationInfo(service: "Gauges", operation: "CreateGaugeNeedle", resourceType: "gauge_needle", isMutation: true, projectId: projectId),
             method: "POST",
             path: "/projects/\(projectId)/gauge/needles.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateGaugeNeedle")
+            retryConfig: Metadata.retryConfig(for: "CreateGaugeNeedle"),
+            requestOptions: requestOptions
         )
     }
 
-    public func destroyGaugeNeedle(needleId: Int) async throws {
+    public func destroyGaugeNeedle(needleId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Gauges", operation: "DestroyGaugeNeedle", resourceType: "resource", isMutation: true, resourceId: needleId),
             method: "DELETE",
             path: "/gauge_needles/\(needleId)",
-            retryConfig: Metadata.retryConfig(for: "DestroyGaugeNeedle")
+            retryConfig: Metadata.retryConfig(for: "DestroyGaugeNeedle"),
+            requestOptions: requestOptions
         )
     }
 
-    public func gaugeNeedle(needleId: Int) async throws -> GaugeNeedle {
+    public func gaugeNeedle(needleId: Int, requestOptions: RequestOptions = .init()) async throws -> GaugeNeedle {
         return try await request(
             OperationInfo(service: "Gauges", operation: "GetGaugeNeedle", resourceType: "gauge_needle", isMutation: false, resourceId: needleId),
             method: "GET",
             path: "/gauge_needles/\(needleId)",
-            retryConfig: Metadata.retryConfig(for: "GetGaugeNeedle")
+            retryConfig: Metadata.retryConfig(for: "GetGaugeNeedle"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listGaugeNeedles(projectId: Int, options: ListGaugeNeedlesGaugeOptions? = nil) async throws -> ListResult<GaugeNeedle> {
+    public func listGaugeNeedles(projectId: Int, options: ListGaugeNeedlesGaugeOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<GaugeNeedle> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -66,11 +69,12 @@ public final class GaugesService: BaseService, @unchecked Sendable {
             path: "/projects/\(projectId)/gauge/needles.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListGaugeNeedles")
+            retryConfig: Metadata.retryConfig(for: "ListGaugeNeedles"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listGauges(options: ListGaugesGaugeOptions? = nil) async throws -> ListResult<Gauge> {
+    public func listGauges(options: ListGaugesGaugeOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Gauge> {
         var queryItems: [URLQueryItem] = []
         if let bucketIds = options?.bucketIds {
             queryItems.append(URLQueryItem(name: "bucket_ids", value: bucketIds))
@@ -83,27 +87,30 @@ public final class GaugesService: BaseService, @unchecked Sendable {
             path: "/reports/gauges.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListGauges")
+            retryConfig: Metadata.retryConfig(for: "ListGauges"),
+            requestOptions: requestOptions
         )
     }
 
-    public func toggleGauge(projectId: Int, req: ToggleGaugeRequest) async throws {
+    public func toggleGauge(projectId: Int, req: ToggleGaugeRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Gauges", operation: "ToggleGauge", resourceType: "resource", isMutation: true, projectId: projectId),
             method: "PUT",
             path: "/projects/\(projectId)/gauge.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "ToggleGauge")
+            retryConfig: Metadata.retryConfig(for: "ToggleGauge"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateGaugeNeedle(needleId: Int, req: UpdateGaugeNeedleRequest) async throws -> GaugeNeedle {
+    public func updateGaugeNeedle(needleId: Int, req: UpdateGaugeNeedleRequest, requestOptions: RequestOptions = .init()) async throws -> GaugeNeedle {
         return try await request(
             OperationInfo(service: "Gauges", operation: "UpdateGaugeNeedle", resourceType: "gauge_needle", isMutation: true, resourceId: needleId),
             method: "PUT",
             path: "/gauge_needles/\(needleId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateGaugeNeedle")
+            retryConfig: Metadata.retryConfig(for: "UpdateGaugeNeedle"),
+            requestOptions: requestOptions
         )
     }
 }

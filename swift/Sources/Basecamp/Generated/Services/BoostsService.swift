@@ -25,45 +25,49 @@ public struct ListForRecordingBoostOptions: Sendable {
 
 
 public final class BoostsService: BaseService, @unchecked Sendable {
-    public func createForEvent(recordingId: Int, eventId: Int, req: CreateEventBoostRequest) async throws -> Boost {
+    public func createForEvent(recordingId: Int, eventId: Int, req: CreateEventBoostRequest, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "CreateEventBoost", resourceType: "event_boost", isMutation: true, resourceId: eventId),
             method: "POST",
             path: "/recordings/\(recordingId)/events/\(eventId)/boosts.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateEventBoost")
+            retryConfig: Metadata.retryConfig(for: "CreateEventBoost"),
+            requestOptions: requestOptions
         )
     }
 
-    public func createForRecording(recordingId: Int, req: CreateRecordingBoostRequest) async throws -> Boost {
+    public func createForRecording(recordingId: Int, req: CreateRecordingBoostRequest, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "CreateRecordingBoost", resourceType: "recording_boost", isMutation: true, resourceId: recordingId),
             method: "POST",
             path: "/recordings/\(recordingId)/boosts.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateRecordingBoost")
+            retryConfig: Metadata.retryConfig(for: "CreateRecordingBoost"),
+            requestOptions: requestOptions
         )
     }
 
-    public func delete(boostId: Int) async throws {
+    public func delete(boostId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Boosts", operation: "DeleteBoost", resourceType: "boost", isMutation: true, resourceId: boostId),
             method: "DELETE",
             path: "/boosts/\(boostId)",
-            retryConfig: Metadata.retryConfig(for: "DeleteBoost")
+            retryConfig: Metadata.retryConfig(for: "DeleteBoost"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(boostId: Int) async throws -> Boost {
+    public func get(boostId: Int, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "GetBoost", resourceType: "boost", isMutation: false, resourceId: boostId),
             method: "GET",
             path: "/boosts/\(boostId)",
-            retryConfig: Metadata.retryConfig(for: "GetBoost")
+            retryConfig: Metadata.retryConfig(for: "GetBoost"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listForEvent(recordingId: Int, eventId: Int, options: ListForEventBoostOptions? = nil) async throws -> ListResult<Boost> {
+    public func listForEvent(recordingId: Int, eventId: Int, options: ListForEventBoostOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Boost> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -73,11 +77,12 @@ public final class BoostsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/events/\(eventId)/boosts.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListEventBoosts")
+            retryConfig: Metadata.retryConfig(for: "ListEventBoosts"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listForRecording(recordingId: Int, options: ListForRecordingBoostOptions? = nil) async throws -> ListResult<Boost> {
+    public func listForRecording(recordingId: Int, options: ListForRecordingBoostOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Boost> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -87,17 +92,19 @@ public final class BoostsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/boosts.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListRecordingBoosts")
+            retryConfig: Metadata.retryConfig(for: "ListRecordingBoosts"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(boostId: Int, req: UpdateBoostRequest) async throws -> Boost {
+    public func update(boostId: Int, req: UpdateBoostRequest, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "UpdateBoost", resourceType: "boost", isMutation: true, resourceId: boostId),
             method: "PUT",
             path: "/boosts/\(boostId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateBoost")
+            retryConfig: Metadata.retryConfig(for: "UpdateBoost"),
+            requestOptions: requestOptions
         )
     }
 }

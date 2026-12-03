@@ -244,7 +244,8 @@ private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [St
         if hasOptions {
             lines.append("            paginationOpts: \(paginationOptsArg),")
         }
-        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\")")
+        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\"),")
+        lines.append("            requestOptions: requestOptions")
         lines.append("        ) { (wrapperData: Data, items: ListResult<\(entityName)>) -> \(resultClassName) in")
         lines.append("            let wrapper = try Self.decoder.decode(Wrapper.self, from: wrapperData)")
 
@@ -275,7 +276,8 @@ private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [St
         if hasOptions {
             lines.append("            paginationOpts: \(paginationOptsArg),")
         }
-        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\")")
+        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\"),")
+        lines.append("            requestOptions: requestOptions")
         lines.append("        )")
     } else if op.returnsVoid {
         // Build multipart body inline if needed
@@ -302,7 +304,8 @@ private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [St
             lines.append("            body: multipartBody,")
             lines.append("            contentType: multipartContentType,")
         }
-        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\")")
+        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\"),")
+        lines.append("            requestOptions: requestOptions")
         lines.append("        )")
     } else {
         // Build multipart body inline if needed
@@ -329,7 +332,8 @@ private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [St
             lines.append("            body: multipartBody,")
             lines.append("            contentType: multipartContentType,")
         }
-        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\")")
+        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\"),")
+        lines.append("            requestOptions: requestOptions")
         lines.append("        )")
     }
 
@@ -406,6 +410,10 @@ private func buildSignature(
         params.append("options: \(optionsName)? = nil")
         hasOptions = true
     }
+
+    // Per-call request options (SPEC §13), always last and always defaulted,
+    // threaded unread to the BaseService primitive.
+    params.append("requestOptions: RequestOptions = .init()")
 
     return (params.joined(separator: ", "), hasOptions, hasRequest, optionsName)
 }

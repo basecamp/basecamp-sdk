@@ -147,6 +147,8 @@ struct TestCase: Decodable {
     private let assertions: [Assertion]?
     private let tags: [String]?
     let configOverrides: ConfigOverrides?
+    /// Per-call request options (SPEC §13 "Per-Call Request Options").
+    let requestOptions: RequestOptionsFixture?
     private let mode: String?
 
     var fixtureMethod: String { method ?? "" }
@@ -164,6 +166,14 @@ struct TestCase: Decodable {
     /// the case census (#602) tests the predicate this run loop applies rather
     /// than a copy of it.
     var isMock: Bool { CaseCensus.isMockMode(mode) }
+}
+
+/// A case's `requestOptions`: `headers` become the call's caller headers and
+/// `probe` rides as an opaque value under `ProbeKey`, which only the runner's
+/// probe transport reads.
+struct RequestOptionsFixture: Decodable {
+    let headers: [String: String]?
+    let probe: String?
 }
 
 struct ConfigOverrides: Decodable {

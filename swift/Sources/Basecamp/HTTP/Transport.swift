@@ -11,12 +11,32 @@ public protocol Transport: Sendable {
     /// - Returns: A tuple of the response data and URL response.
     func data(for request: URLRequest) async throws -> (Data, URLResponse)
 
+    /// Loads data for an API request, with the per-call ``RequestOptions`` the
+    /// caller attached to the operation (SPEC §13 "Per-Call Request Options").
+    ///
+    /// The SDK calls this entry point for every API request — each retry
+    /// attempt and every page of a walk — with the same options. The caller's
+    /// headers and `configure` hook have already been applied to `request`;
+    /// the options' values are here for a transport that understands them
+    /// (a cache policy, a tracing tag) and are never read by the SDK.
+    ///
+    /// The default implementation ignores the options and forwards to
+    /// `data(for:)`, so a transport that has no use for them needs no change.
+    func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse)
+
     /// Loads data for the given request without following redirects.
     ///
     /// Used by `downloadURL` for both hops: the first, where the SDK reads the
     /// redirect itself, and the signed second, where a redirect is refused
     /// (SPEC §14 "Hop-2 Redirect Policy").
     func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse)
+}
+
+extension Transport {
+    /// Ignores the options and forwards to `data(for:)`.
+    public func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+        try await data(for: request)
+    }
 }
 
 /// Production transport that delegates to `URLSession`.
