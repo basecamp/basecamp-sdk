@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -30,6 +30,30 @@ class EventsService(BaseService):
             operation="ListEvents",
         )
 
+    def list_page(self, *, recording_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """List all events for a recording.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            recording_id: The recording id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="events", operation="list", is_mutation=False, resource_id=recording_id),
+            f"/recordings/{recording_id}/events.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListEvents",
+        )
+
 
 class AsyncEventsService(AsyncBaseService):
     async def list(self, *, recording_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
@@ -48,5 +72,31 @@ class AsyncEventsService(AsyncBaseService):
             f"/recordings/{recording_id}/events.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="ListEvents",
+        )
+
+    async def list_page(
+        self, *, recording_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List all events for a recording.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            recording_id: The recording id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="events", operation="list", is_mutation=False, resource_id=recording_id),
+            f"/recordings/{recording_id}/events.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="ListEvents",
         )

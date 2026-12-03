@@ -688,6 +688,89 @@ def build_params(op: dict) -> list[dict]:
     return params
 
 
+#: Suffix naming an operation's single-page sibling (SPEC section 8, Single-Page Reads).
+PAGE_SIBLING_SUFFIX = "_page"
+
+PAGE_CONTINUATION_DOC = (
+    "The continuation a previous page returned as its ``next``, as a string. "
+    "None or empty reads the first page. When given, the request is a GET to it "
+    "verbatim and the query arguments are ignored; one that is not an absolute "
+    "URL on the configured base URL's origin raises UsageError before any request."
+)
+
+
+def page_sibling_name(op: dict) -> str:
+    return f"{op['method_name']}{PAGE_SIBLING_SUFFIX}"
+
+
+def build_page_params(op: dict) -> list[dict]:
+    """The page sibling's parameters: the walking method's, minus the item cap, plus a continuation.
+
+    A page read takes no cap: trimming a page and then handing out its
+    continuation would skip the trimmed items for good.
+    """
+    params = [p for p in build_params(op) if p["python_name"] != "max_items"]
+    params.append(
+        {
+            "sig": "continuation: str | None = None",
+            "python_name": "continuation",
+            "description": PAGE_CONTINUATION_DOC,
+        }
+    )
+    return params
+
+
+def page_sibling_docstring(op: dict, params: list[dict]) -> list[str]:
+    extra = (
+        f"Single-page read of ``{op['method_name']}``: sends exactly one request and does not follow "
+        "the Link header. The result's ``next`` is the continuation for the following page "
+        "(SPEC section 8, Single-Page Reads)."
+    )
+    paragraph = textwrap.fill(extra, width=92, break_long_words=False, break_on_hyphens=False)
+    return method_docstring(op, params, extra_paragraphs=[paragraph])
+
+
+def page_sibling_return_type(op: dict) -> str:
+    return "dict[str, Any]" if is_wrapped_paginated(op) else "Page[Any]"
+
+
+def generate_page_method_body(op: dict, service_name: str, *, is_async: bool) -> list[str]:
+    """The page sibling's body: the walking method's request, through the page-read runtime."""
+    info_kwargs = build_info_kwargs(op, service_name)
+    path_expr = build_path_expr(op)
+    params_kwarg = f"params={build_query_params_expr(op)}, " if op["query_params"] else ""
+    lines = []
+    if is_wrapped_paginated(op):
+        lines.append(f"        return {_await(is_async)}self._request_page_wrapped(")
+        lines.append(f'            OperationInfo({info_kwargs}), {path_expr}, "{op["pagination_key"]}",')
+    else:
+        lines.append(f"        return {_await(is_async)}self._request_page(")
+        lines.append(f"            OperationInfo({info_kwargs}), {path_expr},")
+    lines.append(f"            {params_kwarg}continuation=continuation{operation_kwarg(op)},")
+    lines.append("        )")
+    return lines
+
+
+def check_page_sibling_collisions(service: dict) -> None:
+    """Refuse a page sibling whose name another method of the service already has.
+
+    A silent collision would shadow one method with the other in the class body.
+    """
+    names: dict[str, str] = {}
+    for op in service["operations"]:
+        names.setdefault(op["method_name"], op["operation_id"])
+    for op in service["operations"]:
+        if not op["has_pagination"]:
+            continue
+        sibling = page_sibling_name(op)
+        if sibling in names:
+            raise ValueError(
+                f"{service['name']}Service: page sibling {sibling!r} of {op['operation_id']} collides "
+                f"with an existing method ({names[sibling]})"
+            )
+        names[sibling] = f"{op['operation_id']} page sibling"
+
+
 def _wrap_args_entry(python_name: str, description: str) -> list[str]:
     """Wrap one Args entry to Google style: entry at 12 spaces, continuations at 16.
 
@@ -725,7 +808,7 @@ def _deprecation_section(op: dict) -> list[str]:
     return lines
 
 
-def method_docstring(op: dict, params: list[dict]) -> list[str]:
+def method_docstring(op: dict, params: list[dict], *, extra_paragraphs: list[str] | None = None) -> list[str]:
     """Emit the method docstring: summary, extended description, deprecation
     note, and a Google-style Args section.
 
@@ -747,7 +830,7 @@ def method_docstring(op: dict, params: list[dict]) -> list[str]:
         summary += "."
 
     body: list[str] = []
-    for paragraph in [summary] + paragraphs[1:]:
+    for paragraph in [summary] + list(extra_paragraphs or []) + paragraphs[1:]:
         if body:
             body.append("")
         body.extend(f"        {line.rstrip()}".rstrip() for line in paragraph.split("\n"))
@@ -968,9 +1051,20 @@ SERVICE_MODULE_BASE_IMPORT = f"from {SERVICE_PACKAGE}._base import BaseService"
 SERVICE_BARREL = "__init__.py"
 
 
+def _page_sibling_lines(op: dict, service_name: str, *, is_async: bool) -> list[str]:
+    params = build_page_params(op)
+    sig_params = ", ".join(["self", f"*, {', '.join(p['sig'] for p in params)}"])
+    prefix = "async def" if is_async else "def"
+    lines = ["", f"    {prefix} {page_sibling_name(op)}({sig_params}) -> {page_sibling_return_type(op)}:"]
+    lines.extend(page_sibling_docstring(op, params))
+    lines.extend(generate_page_method_body(op, service_name, is_async=is_async))
+    return lines
+
+
 def generate_service_file(service: dict) -> str:
     """Generate complete Python file content for a service."""
     name = service["name"]
+    check_page_sibling_collisions(service)
     sync_class = f"{name}Service"
     async_class = f"Async{name}Service"
 
@@ -983,7 +1077,7 @@ def generate_service_file(service: dict) -> str:
         "",
         SERVICE_MODULE_BASE_IMPORT,
         "from basecamp.generated.services._async_base import AsyncBaseService",
-        "from basecamp._pagination import ListResult",
+        "from basecamp._pagination import ListResult, Page",
         "from basecamp.hooks import OperationInfo",
         "",
         "",
@@ -1000,6 +1094,8 @@ def generate_service_file(service: dict) -> str:
         lines.extend(method_docstring(op, params))
         body = generate_method_body(op, name, is_async=False)
         lines.extend(body)
+        if op["has_pagination"]:
+            lines.extend(_page_sibling_lines(op, name, is_async=False))
 
     lines.append("")
     lines.append("")
@@ -1015,6 +1111,8 @@ def generate_service_file(service: dict) -> str:
         lines.extend(method_docstring(op, params))
         body = generate_method_body(op, name, is_async=True)
         lines.extend(body)
+        if op["has_pagination"]:
+            lines.extend(_page_sibling_lines(op, name, is_async=True))
 
     lines.append("")
     return "\n".join(lines)

@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -28,6 +28,31 @@ class CheckinsService(BaseService):
             "/my/question_reminders.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="GetQuestionReminders",
+        )
+
+    def reminders_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """Get pending check-in reminders for the current user.
+
+        Single-page read of ``reminders``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Returns questions that are pending a response from the authenticated user.
+
+        Args:
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="checkins", operation="reminders", is_mutation=False),
+            "/my/question_reminders.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="GetQuestionReminders",
         )
 
@@ -95,6 +120,34 @@ class CheckinsService(BaseService):
             f"/questionnaires/{questionnaire_id}/questions.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="ListQuestions",
+        )
+
+    def list_questions_page(
+        self, *, questionnaire_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List all questions in a questionnaire.
+
+        Single-page read of ``list_questions``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads).
+
+        Args:
+            questionnaire_id: The questionnaire id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(
+                service="checkins", operation="list_questions", is_mutation=False, resource_id=questionnaire_id
+            ),
+            f"/questionnaires/{questionnaire_id}/questions.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="ListQuestions",
         )
 
@@ -171,6 +224,32 @@ class CheckinsService(BaseService):
             operation="ListAnswers",
         )
 
+    def list_answers_page(
+        self, *, question_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List all answers for a question.
+
+        Single-page read of ``list_answers``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            question_id: The question id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="checkins", operation="list_answers", is_mutation=False, resource_id=question_id),
+            f"/questions/{question_id}/answers.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListAnswers",
+        )
+
     def create_answer(self, *, question_id: int, content: str, group_on: str | None = None) -> dict[str, Any]:
         """Create a new answer for a question.
 
@@ -203,6 +282,27 @@ class CheckinsService(BaseService):
             operation="ListQuestionAnswerers",
         )
 
+    def answerers_page(self, *, question_id: int, continuation: str | None = None) -> Page[Any]:
+        """List all people who have answered a question (answerers).
+
+        Single-page read of ``answerers``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            question_id: The question id.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="checkins", operation="answerers", is_mutation=False, resource_id=question_id),
+            f"/questions/{question_id}/answers/by.json",
+            continuation=continuation,
+            operation="ListQuestionAnswerers",
+        )
+
     def by_person(
         self, *, question_id: int, person_id: int, page: int | None = None, max_items: int | None = None
     ) -> ListResult:
@@ -222,6 +322,33 @@ class CheckinsService(BaseService):
             f"/questions/{question_id}/answers/by/{person_id}",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="GetAnswersByPerson",
+        )
+
+    def by_person_page(
+        self, *, question_id: int, person_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """Get all answers from a specific person for a question.
+
+        Single-page read of ``by_person``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            question_id: The question id.
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="checkins", operation="by_person", is_mutation=False, resource_id=person_id),
+            f"/questions/{question_id}/answers/by/{person_id}",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="GetAnswersByPerson",
         )
 
@@ -296,6 +423,31 @@ class AsyncCheckinsService(AsyncBaseService):
             operation="GetQuestionReminders",
         )
 
+    async def reminders_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """Get pending check-in reminders for the current user.
+
+        Single-page read of ``reminders``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Returns questions that are pending a response from the authenticated user.
+
+        Args:
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="checkins", operation="reminders", is_mutation=False),
+            "/my/question_reminders.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="GetQuestionReminders",
+        )
+
     async def get_answer(self, *, answer_id: int) -> dict[str, Any]:
         """Get a single answer by id.
 
@@ -360,6 +512,34 @@ class AsyncCheckinsService(AsyncBaseService):
             f"/questionnaires/{questionnaire_id}/questions.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="ListQuestions",
+        )
+
+    async def list_questions_page(
+        self, *, questionnaire_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List all questions in a questionnaire.
+
+        Single-page read of ``list_questions``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads).
+
+        Args:
+            questionnaire_id: The questionnaire id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(
+                service="checkins", operation="list_questions", is_mutation=False, resource_id=questionnaire_id
+            ),
+            f"/questionnaires/{questionnaire_id}/questions.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="ListQuestions",
         )
 
@@ -438,6 +618,32 @@ class AsyncCheckinsService(AsyncBaseService):
             operation="ListAnswers",
         )
 
+    async def list_answers_page(
+        self, *, question_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List all answers for a question.
+
+        Single-page read of ``list_answers``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            question_id: The question id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="checkins", operation="list_answers", is_mutation=False, resource_id=question_id),
+            f"/questions/{question_id}/answers.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListAnswers",
+        )
+
     async def create_answer(self, *, question_id: int, content: str, group_on: str | None = None) -> dict[str, Any]:
         """Create a new answer for a question.
 
@@ -470,6 +676,27 @@ class AsyncCheckinsService(AsyncBaseService):
             operation="ListQuestionAnswerers",
         )
 
+    async def answerers_page(self, *, question_id: int, continuation: str | None = None) -> Page[Any]:
+        """List all people who have answered a question (answerers).
+
+        Single-page read of ``answerers``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            question_id: The question id.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="checkins", operation="answerers", is_mutation=False, resource_id=question_id),
+            f"/questions/{question_id}/answers/by.json",
+            continuation=continuation,
+            operation="ListQuestionAnswerers",
+        )
+
     async def by_person(
         self, *, question_id: int, person_id: int, page: int | None = None, max_items: int | None = None
     ) -> ListResult:
@@ -489,6 +716,33 @@ class AsyncCheckinsService(AsyncBaseService):
             f"/questions/{question_id}/answers/by/{person_id}",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="GetAnswersByPerson",
+        )
+
+    async def by_person_page(
+        self, *, question_id: int, person_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """Get all answers from a specific person for a question.
+
+        Single-page read of ``by_person``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            question_id: The question id.
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="checkins", operation="by_person", is_mutation=False, resource_id=person_id),
+            f"/questions/{question_id}/answers/by/{person_id}",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="GetAnswersByPerson",
         )
 

@@ -9,9 +9,13 @@ from basecamp._decoding import decoded_array, decoded_envelope_array, decoded_ob
 from basecamp._pagination import (
     ListMeta,
     ListResult,
+    Page,
+    next_page_url,
     parse_next_link,
+    parse_optional_total_count,
     parse_total_count,
     selects_single_page,
+    validate_continuation,
 )
 from basecamp.errors import ApiError
 
@@ -300,6 +304,115 @@ class BaseService:
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
             raise
 
+    def _first_page_url(self, path: str) -> str:
+        """The absolute URL of a list's first page: the request a walk and its page read share."""
+        return self._client.http._build_url(self._client.account_path(path))
+
+    def _get_page(self, url: str, *, params: dict | None = None, operation: str | None = None) -> Any:
+        """GET one page of a link-paginated list, size-checked: every page request a walk or page read sends."""
+        response = self._client.http.get(url, params=params, operation=operation)
+        _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
+        return response
+
+    def _read_page(
+        self,
+        path: str,
+        *,
+        params: dict | None,
+        continuation: str | None,
+        operation: str | None,
+    ) -> tuple[Any, str, bool, Any]:
+        """Send the one request of a page read (SPEC section 8, Single-Page Reads).
+
+        No continuation: the walk's own first request, ``params`` included (a
+        positive ``page`` starts the reads there). A continuation: validated
+        against the configured origin before anything is sent, then fetched
+        verbatim with ``params`` ignored, since it already carries the query of
+        the walk it continues.
+
+        Returns the response, the URL it answered, whether it was a followed
+        (continuation) page, and the parsed, person-normalized body.
+        """
+        if continuation:
+            validate_continuation(continuation, self._client.config.base_url)
+            url, params = continuation, None
+        else:
+            url = self._first_page_url(path)
+        response = self._get_page(url, params=params, operation=operation)
+        try:
+            body = response.json()
+            _normalize_person_ids(body, embedded_people=_embedded_people(response))
+        except Exception as e:
+            raise ApiError(f"Failed to parse paginated response: {_security.truncate(str(e))}") from e
+        return response, url, bool(continuation), body
+
+    def _request_page(
+        self,
+        info: OperationInfo,
+        path: str,
+        *,
+        params: dict | None = None,
+        continuation: str | None = None,
+        operation: str | None = None,
+    ) -> Page[Any]:
+        """One page of a bare-array link-paginated list: exactly one request, no Link following."""
+        start = time.monotonic()
+        safe_hook(self._hooks.on_operation_start, info)
+        try:
+            response, url, followed, body = self._read_page(
+                path, params=params, continuation=continuation, operation=operation
+            )
+            items = decoded_array(body, "the paginated response body")
+            _decode_person_id_sites(items, _PERSON_ID_SITES, operation, followed_page=followed)
+            result: Page[Any] = Page(
+                items=items,
+                next=next_page_url(response.headers.get("link"), url),
+                total_count=parse_optional_total_count(dict(response.headers)),
+            )
+            duration_ms = int((time.monotonic() - start) * 1000)
+            safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
+            return result
+        except Exception as e:
+            duration_ms = int((time.monotonic() - start) * 1000)
+            safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
+            raise
+
+    def _request_page_wrapped(
+        self,
+        info: OperationInfo,
+        path: str,
+        key: str,
+        *,
+        params: dict | None = None,
+        continuation: str | None = None,
+        operation: str | None = None,
+    ) -> dict:
+        """One page of a wrapped link-paginated list: this response's wrapper fields, ``key`` as a Page."""
+        start = time.monotonic()
+        safe_hook(self._hooks.on_operation_start, info)
+        try:
+            response, url, followed, body = self._read_page(
+                path, params=params, continuation=continuation, operation=operation
+            )
+            # The whole body is decoded, followed page or not: unlike a walk,
+            # which keeps page 1's wrapper, a page read returns THIS response's
+            # wrapper fields.
+            _decode_person_id_sites(body, _PERSON_ID_SITES, operation, followed_page=followed)
+            data = decoded_object(body, "the paginated response body")
+            wrapper = {k: v for k, v in data.items() if k != key}
+            wrapper[key] = Page(
+                items=list(decoded_envelope_array(data, key, f"the {key!r} list")),
+                next=next_page_url(response.headers.get("link"), url),
+                total_count=parse_optional_total_count(dict(response.headers)),
+            )
+            duration_ms = int((time.monotonic() - start) * 1000)
+            safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
+            return wrapper
+        except Exception as e:
+            duration_ms = int((time.monotonic() - start) * 1000)
+            safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
+            raise
+
     def _paginate(
         self,
         path: str,
@@ -310,7 +423,7 @@ class BaseService:
     ) -> ListResult:
         if max_items is not None and max_items <= 0:
             max_items = None  # Non-positive caps disable the cap, matching the other SDKs.
-        base_url = self._client.http._build_url(self._client.account_path(path))
+        base_url = self._first_page_url(path)
         url = base_url
         all_items: list = []
         total_count = 0
@@ -318,8 +431,7 @@ class BaseService:
 
         for page in range(1, self._client.config.max_pages + 1):
             safe_hook(self._hooks.on_paginate, url, page)
-            response = self._client.http.get(url, params=params if page == 1 else None, operation=operation)
-            _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
+            response = self._get_page(url, params=params if page == 1 else None, operation=operation)
 
             if page == 1:
                 total_count = parse_total_count(dict(response.headers))
@@ -354,13 +466,9 @@ class BaseService:
                 all_items = all_items[:max_items]
                 break
 
-            next_url = parse_next_link(response.headers.get("link"))
+            next_url = next_page_url(response.headers.get("link"), url)
             if not next_url:
                 break
-
-            next_url = _security.resolve_url(url, next_url)
-            if not _security.same_origin(next_url, base_url):
-                raise ApiError(f"Pagination Link header points to different origin: {_security.truncate(next_url)}")
 
             url = next_url
         else:
@@ -379,7 +487,7 @@ class BaseService:
     ) -> ListResult:
         if max_items is not None and max_items <= 0:
             max_items = None  # Non-positive caps disable the cap, matching the other SDKs.
-        base_url = self._client.http._build_url(self._client.account_path(path))
+        base_url = self._first_page_url(path)
         url = base_url
         all_items: list = []
         total_count = 0
@@ -387,8 +495,7 @@ class BaseService:
 
         for page in range(1, self._client.config.max_pages + 1):
             safe_hook(self._hooks.on_paginate, url, page)
-            response = self._client.http.get(url, params=params if page == 1 else None, operation=operation)
-            _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
+            response = self._get_page(url, params=params if page == 1 else None, operation=operation)
 
             if page == 1:
                 total_count = parse_total_count(dict(response.headers))
@@ -422,13 +529,9 @@ class BaseService:
                 all_items = all_items[:max_items]
                 break
 
-            next_url = parse_next_link(response.headers.get("link"))
+            next_url = next_page_url(response.headers.get("link"), url)
             if not next_url:
                 break
-
-            next_url = _security.resolve_url(url, next_url)
-            if not _security.same_origin(next_url, base_url):
-                raise ApiError(f"Pagination Link header points to different origin: {_security.truncate(next_url)}")
 
             url = next_url
         else:
@@ -447,11 +550,10 @@ class BaseService:
     ) -> dict:
         if max_items is not None and max_items <= 0:
             max_items = None  # Non-positive caps disable the cap, matching the other SDKs.
-        base_url = self._client.http._build_url(self._client.account_path(path))
+        base_url = self._first_page_url(path)
 
         safe_hook(self._hooks.on_paginate, base_url, 1)
-        first_response = self._client.http.get(base_url, params=params, operation=operation)
-        _security.check_body_size(first_response.content, _security.MAX_RESPONSE_BODY_BYTES)
+        first_response = self._get_page(base_url, params=params, operation=operation)
 
         total_count = parse_total_count(dict(first_response.headers))
 
@@ -466,7 +568,8 @@ class BaseService:
         wrapper = {k: v for k, v in first_data.items() if k != key}
         all_items = list(decoded_envelope_array(first_data, key, f"the {key!r} list (page 1)"))
 
-        next_link = parse_next_link(first_response.headers.get("link"))
+        link_header = first_response.headers.get("link")
+        next_link = parse_next_link(link_header)
         url = base_url
         page = 1
 
@@ -480,13 +583,12 @@ class BaseService:
                 break
 
             page += 1
-            next_url = _security.resolve_url(url, next_link)
-            if not _security.same_origin(next_url, base_url):
-                raise ApiError(f"Pagination Link header points to different origin: {_security.truncate(next_url)}")
+            next_url = next_page_url(link_header, url)
+            if next_url is None:
+                break
 
             safe_hook(self._hooks.on_paginate, next_url, page)
-            response = self._client.http.get(next_url, operation=operation)
-            _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
+            response = self._get_page(next_url, operation=operation)
 
             try:
                 data = response.json()
@@ -500,7 +602,8 @@ class BaseService:
 
             envelope = decoded_object(data, f"the paginated response body (page {page})")
             all_items.extend(decoded_envelope_array(envelope, key, f"the {key!r} list (page {page})"))
-            next_link = parse_next_link(response.headers.get("link"))
+            link_header = response.headers.get("link")
+            next_link = parse_next_link(link_header)
             url = next_url
 
         truncated = next_link is not None

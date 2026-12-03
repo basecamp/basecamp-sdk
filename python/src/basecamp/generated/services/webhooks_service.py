@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -24,6 +24,27 @@ class WebhooksService(BaseService):
             OperationInfo(service="webhooks", operation="list", is_mutation=False, project_id=bucket_id),
             f"/buckets/{bucket_id}/webhooks.json",
             max_items=max_items,
+            operation="ListWebhooks",
+        )
+
+    def list_page(self, *, bucket_id: int, continuation: str | None = None) -> Page[Any]:
+        """List all webhooks for a project.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            bucket_id: The bucket id.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="webhooks", operation="list", is_mutation=False, project_id=bucket_id),
+            f"/buckets/{bucket_id}/webhooks.json",
+            continuation=continuation,
             operation="ListWebhooks",
         )
 
@@ -111,6 +132,27 @@ class AsyncWebhooksService(AsyncBaseService):
             OperationInfo(service="webhooks", operation="list", is_mutation=False, project_id=bucket_id),
             f"/buckets/{bucket_id}/webhooks.json",
             max_items=max_items,
+            operation="ListWebhooks",
+        )
+
+    async def list_page(self, *, bucket_id: int, continuation: str | None = None) -> Page[Any]:
+        """List all webhooks for a project.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            bucket_id: The bucket id.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="webhooks", operation="list", is_mutation=False, project_id=bucket_id),
+            f"/buckets/{bucket_id}/webhooks.json",
+            continuation=continuation,
             operation="ListWebhooks",
         )
 

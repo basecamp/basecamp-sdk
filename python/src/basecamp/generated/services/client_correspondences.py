@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -37,6 +37,40 @@ class ClientCorrespondencesService(BaseService):
             f"/buckets/{bucket_id}/client/correspondences.json",
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
+            operation="ListClientCorrespondences",
+        )
+
+    def list_page(
+        self,
+        *,
+        bucket_id: int,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """List all client correspondences in a project.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            bucket_id: The bucket id.
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="clientcorrespondences", operation="list", is_mutation=False, project_id=bucket_id),
+            f"/buckets/{bucket_id}/client/correspondences.json",
+            params=self._compact(sort=sort, direction=direction, page=page),
+            continuation=continuation,
             operation="ListClientCorrespondences",
         )
 
@@ -83,6 +117,40 @@ class AsyncClientCorrespondencesService(AsyncBaseService):
             f"/buckets/{bucket_id}/client/correspondences.json",
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
+            operation="ListClientCorrespondences",
+        )
+
+    async def list_page(
+        self,
+        *,
+        bucket_id: int,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """List all client correspondences in a project.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            bucket_id: The bucket id.
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="clientcorrespondences", operation="list", is_mutation=False, project_id=bucket_id),
+            f"/buckets/{bucket_id}/client/correspondences.json",
+            params=self._compact(sort=sort, direction=direction, page=page),
+            continuation=continuation,
             operation="ListClientCorrespondences",
         )
 

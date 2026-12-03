@@ -675,6 +675,31 @@ still trims a pinned page.
 All six SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
+### Single-page reads
+
+Every auto-paginating method has a `_page` sibling (`list_page`,
+`person_progress_page`, ...) that sends exactly one request and returns a
+`Page`: `items`, `next` (the continuation for the following page, or
+`None` on the last), `total_count` (`X-Total-Count`, or `None` when the
+header is absent) and `has_next`. It takes the walking method's arguments
+except `max_items`, plus `continuation`:
+
+```python
+page = account.projects.list_page(status="active")
+for project in page.items:
+    print(project["name"])
+
+# The continuation is a plain string: persist it as is, hand it back later.
+saved = page.next
+if saved is not None:
+    later = account.projects.list_page(continuation=saved)
+```
+
+A continuation is an absolute URL on the configured base URL's origin; anything
+else raises `UsageError` before a request is sent. Treat it as opaque. Wrapped
+lists return their usual dict with the paginated member as a `Page`
+(`account.reports.person_progress_page(person_id=1)["events"]`).
+
 ## Error Handling
 
 ```python

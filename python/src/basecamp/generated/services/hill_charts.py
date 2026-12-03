@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -68,6 +68,42 @@ class HillChartsService(BaseService):
             f"/todosets/{todoset_id}/hills/versions.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="ListHillChartVersions",
+        )
+
+    def list_versions_page(
+        self, *, todoset_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List the progress updates on a todoset's hill chart, newest first.
+
+        Single-page read of ``list_versions``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads).
+
+        Each time someone updates a hill chart, Basecamp saves a progress update:
+        the note they wrote (`description`, rich text) and where each tracked
+        todolist sat on the hill at that moment (`dots`). Earlier updates are kept,
+        so this list is the hill chart's history. Discussion on an update is read
+        through its `comments_url`.
+
+        To collect updates across projects, read the progress report: events with
+        a `kind` of `hill_version_created` have a `url` that `GetHillChartVersion`
+        answers.
+
+        Args:
+            todoset_id: The todoset id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="hillcharts", operation="list_versions", is_mutation=False, resource_id=todoset_id),
+            f"/todosets/{todoset_id}/hills/versions.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="ListHillChartVersions",
         )
 
@@ -185,6 +221,42 @@ class AsyncHillChartsService(AsyncBaseService):
             f"/todosets/{todoset_id}/hills/versions.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="ListHillChartVersions",
+        )
+
+    async def list_versions_page(
+        self, *, todoset_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List the progress updates on a todoset's hill chart, newest first.
+
+        Single-page read of ``list_versions``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads).
+
+        Each time someone updates a hill chart, Basecamp saves a progress update:
+        the note they wrote (`description`, rich text) and where each tracked
+        todolist sat on the hill at that moment (`dots`). Earlier updates are kept,
+        so this list is the hill chart's history. Discussion on an update is read
+        through its `comments_url`.
+
+        To collect updates across projects, read the progress report: events with
+        a `kind` of `hill_version_created` have a `url` that `GetHillChartVersion`
+        answers.
+
+        Args:
+            todoset_id: The todoset id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="hillcharts", operation="list_versions", is_mutation=False, resource_id=todoset_id),
+            f"/todosets/{todoset_id}/hills/versions.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="ListHillChartVersions",
         )
 

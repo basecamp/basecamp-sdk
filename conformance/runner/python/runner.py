@@ -819,6 +819,35 @@ class OperationMapper:
     def __init__(self, account_client):
         self._account = account_client
 
+    @staticmethod
+    def _page_chain(read: Any, continuation: str | None, follow_next: int, page_of: Any = None) -> Any:
+        """Read a page, then follow its next ``follow_next`` times, stopping early on the last page.
+
+        Every continuation is passed back through ``str``, the form a caller
+        persists. Returns the last result read.
+        """
+        result = read(continuation)
+        for _ in range(follow_next or 0):
+            page = page_of(result) if page_of else result
+            if page.next is None:
+                break
+            result = read(str(page.next))
+        return result
+
+    def _summarize_page(self, page: Any) -> dict[str, Any]:
+        """The responseMeta keys of a page read, its next relative to the mock origin."""
+        base = httpx.URL(self._account.config.base_url)
+        origin = f"{base.scheme}://{base.netloc.decode('ascii')}"
+        next_value = page.next
+        if next_value is not None and next_value.startswith(origin):
+            next_value = "{origin}" + next_value[len(origin) :]
+        return {
+            "itemCount": len(page.items),
+            "hasNext": page.has_next,
+            "next": next_value,
+            "totalCount": page.total_count,
+        }
+
     def __call__(
         self,
         operation: str,
@@ -829,6 +858,8 @@ class OperationMapper:
         path: str = "",
         max_items: int | None = None,
         page: int | None = None,
+        continuation: str | None = None,
+        follow_next: int = 0,
     ) -> Any:
         match operation:
             case "DownloadURL":
@@ -1189,6 +1220,26 @@ class OperationMapper:
                 return self._account.reports.progress()
             case "GetPersonProgress":
                 return self._account.reports.person_progress(person_id=path_params["personId"])
+            # Single-page reads (SPEC section 8): the case's continuation goes to
+            # the first call verbatim, then each next is passed back through its
+            # string form followNext times. Assertions read the last page.
+            case "ListProjectsPage":
+                page_result = self._page_chain(
+                    lambda c: self._account.projects.list_page(continuation=c), continuation, follow_next
+                )
+                return self._summarize_page(page_result)
+            case "GetPersonProgressPage":
+                wrapper = self._page_chain(
+                    lambda c: self._account.reports.person_progress_page(
+                        person_id=path_params["personId"], continuation=c
+                    ),
+                    continuation,
+                    follow_next,
+                    page_of=lambda w: w["events"],
+                )
+                summary = self._summarize_page(wrapper["events"])
+                summary["personId"] = (wrapper.get("person") or {}).get("id")
+                return summary
             # The window is fixed here rather than read from the case: no mock
             # runner consumes query_params, and no assertion type can pin a
             # query string. Both bounds are required, so the call cannot be made
@@ -1403,6 +1454,8 @@ class TestRunner:
                     path=self._test.get("path", ""),
                     max_items=(self._test.get("configOverrides") or {}).get("maxItems"),
                     page=(self._test.get("configOverrides") or {}).get("page"),
+                    continuation=self._test.get("continuation"),
+                    follow_next=self._test.get("followNext", 0),
                 )
                 return self._verify_assertions(result=result, error=None)
             except Exception as e:

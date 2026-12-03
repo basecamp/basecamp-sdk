@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -77,6 +77,30 @@ class DocumentsService(BaseService):
             f"/vaults/{vault_id}/documents.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="ListDocuments",
+        )
+
+    def list_page(self, *, vault_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """List documents in a vault.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            vault_id: The vault id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="documents", operation="list", is_mutation=False, resource_id=vault_id),
+            f"/vaults/{vault_id}/documents.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="ListDocuments",
         )
 
@@ -184,6 +208,30 @@ class AsyncDocumentsService(AsyncBaseService):
             f"/vaults/{vault_id}/documents.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="ListDocuments",
+        )
+
+    async def list_page(self, *, vault_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """List documents in a vault.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads).
+
+        Args:
+            vault_id: The vault id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string.
+                None or empty reads the first page. When given, the request is a GET to it verbatim
+                and the query arguments are ignored; one that is not an absolute URL on the
+                configured base URL's origin raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="documents", operation="list", is_mutation=False, resource_id=vault_id),
+            f"/vaults/{vault_id}/documents.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="ListDocuments",
         )
 
