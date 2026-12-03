@@ -433,7 +433,10 @@ func (c *Client) initGeneratedClient() {
 				req.Header.Set("Content-Type", "application/json")
 			}
 			req.Header.Set("Accept", "application/json")
-			return nil
+			// Per-call request options (SPEC §13): after the SDK's headers, and
+			// before etagDoer, which steps aside for a caller If-None-Match. An
+			// error here returns before the request is sent.
+			return applyRequestOptions(req)
 		}
 		// The generated client runs its own retry loop, and until #718 it was
 		// never told this client's settings — so a RETRY-ELIGIBLE typed
@@ -832,6 +835,12 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json")
+
+	// Per-call request options (SPEC §13), before the cache looks at the
+	// request so a caller If-None-Match makes it step aside.
+	if err := applyRequestOptions(req); err != nil {
+		return nil, err
+	}
 
 	// Make cached GETs conditional (see conditionalGET).
 	cacheKey, cached := c.conditionalGET(req)
