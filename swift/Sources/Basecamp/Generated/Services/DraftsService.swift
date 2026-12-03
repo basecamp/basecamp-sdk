@@ -14,7 +14,7 @@ public struct ListMyDraftsDraftOptions: Sendable {
 
 
 public final class DraftsService: BaseService, @unchecked Sendable {
-    public func listMyDrafts(options: ListMyDraftsDraftOptions? = nil) async throws -> ListResult<Draft> {
+    public func listMyDrafts(options: ListMyDraftsDraftOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Draft> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -24,7 +24,8 @@ public final class DraftsService: BaseService, @unchecked Sendable {
             path: "/my/drafts.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListMyDrafts")
+            retryConfig: Metadata.retryConfig(for: "ListMyDrafts"),
+            requestOptions: requestOptions
         )
     }
 }

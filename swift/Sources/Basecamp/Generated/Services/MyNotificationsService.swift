@@ -26,7 +26,7 @@ public struct MyNotificationsMyNotificationOptions: Sendable {
 
 
 public final class MyNotificationsService: BaseService, @unchecked Sendable {
-    public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil) async throws -> ListResult<Notification> {
+    public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Notification> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -36,11 +36,12 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
             path: "/my/readings/bubble_ups.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetBubbleUps")
+            retryConfig: Metadata.retryConfig(for: "GetBubbleUps"),
+            requestOptions: requestOptions
         )
     }
 
-    public func myNotifications(options: MyNotificationsMyNotificationOptions? = nil) async throws -> GetMyNotificationsResponseContent {
+    public func myNotifications(options: MyNotificationsMyNotificationOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetMyNotificationsResponseContent {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -52,17 +53,19 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
             OperationInfo(service: "MyNotifications", operation: "GetMyNotifications", resourceType: "my_notification", isMutation: false),
             method: "GET",
             path: "/my/readings.json" + queryString(queryItems),
-            retryConfig: Metadata.retryConfig(for: "GetMyNotifications")
+            retryConfig: Metadata.retryConfig(for: "GetMyNotifications"),
+            requestOptions: requestOptions
         )
     }
 
-    public func markAsRead(req: MarkAsReadRequest) async throws {
+    public func markAsRead(req: MarkAsReadRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "MyNotifications", operation: "MarkAsRead", resourceType: "resource", isMutation: true),
             method: "PUT",
             path: "/my/unreads.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "MarkAsRead")
+            retryConfig: Metadata.retryConfig(for: "MarkAsRead"),
+            requestOptions: requestOptions
         )
     }
 }

@@ -455,7 +455,8 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         let options = (maxItems ?? 0) > 0 || (page ?? 0) > 0
             ? ListProjectOptions(page: page, maxItems: maxItems)
             : nil
-        let result = try await account.projects.list(options: options)
+        let result = try await account.projects.list(
+            options: options, requestOptions: tc.sdkRequestOptions)
         return DispatchResult(
             totalCount: result.meta.totalCount,
             truncated: result.meta.truncated,
@@ -466,7 +467,8 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         return DispatchResult(resultJSON: summarizeSearch(results.items))
 
     case "GetProject":
-        let project = try await account.projects.get(projectId: pathParams.longParam("projectId"))
+        let project = try await account.projects.get(
+            projectId: pathParams.longParam("projectId"), requestOptions: tc.sdkRequestOptions)
         return DispatchResult(resultJSON: try resultJSON(project))
 
     case "ListRecentProjects":
@@ -659,7 +661,8 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         ]))
 
     case "CreateProject":
-        _ = try await account.projects.create(req: CreateProjectRequest(name: rb.stringParam("name")))
+        _ = try await account.projects.create(
+            req: CreateProjectRequest(name: rb.stringParam("name")), requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
 
     case "UpdateProject":
@@ -669,7 +672,8 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         return DispatchResult()
 
     case "TrashProject":
-        try await account.projects.trash(projectId: pathParams.longParam("projectId"))
+        try await account.projects.trash(
+            projectId: pathParams.longParam("projectId"), requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
 
     case "ListTodos":

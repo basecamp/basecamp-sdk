@@ -14,26 +14,28 @@ public struct ListVaultOptions: Sendable {
 
 
 public final class VaultsService: BaseService, @unchecked Sendable {
-    public func create(vaultId: Int, req: CreateVaultRequest) async throws -> Vault {
+    public func create(vaultId: Int, req: CreateVaultRequest, requestOptions: RequestOptions = .init()) async throws -> Vault {
         return try await request(
             OperationInfo(service: "Vaults", operation: "CreateVault", resourceType: "vault", isMutation: true, resourceId: vaultId),
             method: "POST",
             path: "/vaults/\(vaultId)/vaults.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateVault")
+            retryConfig: Metadata.retryConfig(for: "CreateVault"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(vaultId: Int) async throws -> Vault {
+    public func get(vaultId: Int, requestOptions: RequestOptions = .init()) async throws -> Vault {
         return try await request(
             OperationInfo(service: "Vaults", operation: "GetVault", resourceType: "vault", isMutation: false, resourceId: vaultId),
             method: "GET",
             path: "/vaults/\(vaultId)",
-            retryConfig: Metadata.retryConfig(for: "GetVault")
+            retryConfig: Metadata.retryConfig(for: "GetVault"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(vaultId: Int, options: ListVaultOptions? = nil) async throws -> ListResult<Vault> {
+    public func list(vaultId: Int, options: ListVaultOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Vault> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -43,17 +45,19 @@ public final class VaultsService: BaseService, @unchecked Sendable {
             path: "/vaults/\(vaultId)/vaults.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListVaults")
+            retryConfig: Metadata.retryConfig(for: "ListVaults"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(vaultId: Int, req: UpdateVaultRequest) async throws -> Vault {
+    public func update(vaultId: Int, req: UpdateVaultRequest, requestOptions: RequestOptions = .init()) async throws -> Vault {
         return try await request(
             OperationInfo(service: "Vaults", operation: "UpdateVault", resourceType: "vault", isMutation: true, resourceId: vaultId),
             method: "PUT",
             path: "/vaults/\(vaultId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateVault")
+            retryConfig: Metadata.retryConfig(for: "UpdateVault"),
+            requestOptions: requestOptions
         )
     }
 }
