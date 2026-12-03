@@ -37,6 +37,7 @@ from basecamp.errors import (
 )
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, RequestInfo, RequestResult
 from basecamp.mentions import mention_markup, mentioned_person_ids, person_id_from_sgid, with_mentions
+from basecamp.request_options import REQUEST_OPTIONS_EXTENSION, RequestOptions
 from basecamp.services.recordings import (
     RecordingSummary,
     summarizable_event_types,
@@ -45,6 +46,8 @@ from basecamp.services.recordings import (
 
 __all__ = [
     "Client",
+    "RequestOptions",
+    "REQUEST_OPTIONS_EXTENSION",
     "AccountClient",
     "AsyncClient",
     "AsyncAccountClient",

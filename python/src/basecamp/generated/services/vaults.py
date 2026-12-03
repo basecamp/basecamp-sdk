@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class VaultsService(BaseService):
-    def get(self, *, vault_id: int) -> dict[str, Any]:
+    def get(self, *, vault_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single vault by id.
 
         Args:
@@ -22,9 +23,12 @@ class VaultsService(BaseService):
             "GET",
             f"/vaults/{vault_id}",
             operation="GetVault",
+            request_options=request_options,
         )
 
-    def update(self, *, vault_id: int, title: str | None = None) -> dict[str, Any]:
+    def update(
+        self, *, vault_id: int, title: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Update an existing vault.
 
         Args:
@@ -37,9 +41,17 @@ class VaultsService(BaseService):
             f"/vaults/{vault_id}",
             json_body=self._compact(title=title),
             operation="UpdateVault",
+            request_options=request_options,
         )
 
-    def list(self, *, vault_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List vaults (subfolders) in a vault.
 
         Args:
@@ -56,9 +68,10 @@ class VaultsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListVaults",
+            request_options=request_options,
         )
 
-    def create(self, *, vault_id: int, title: str) -> dict[str, Any]:
+    def create(self, *, vault_id: int, title: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Create a new vault (subfolder) in a vault.
 
         Args:
@@ -71,11 +84,12 @@ class VaultsService(BaseService):
             f"/vaults/{vault_id}/vaults.json",
             json_body=self._compact(title=title),
             operation="CreateVault",
+            request_options=request_options,
         )
 
 
 class AsyncVaultsService(AsyncBaseService):
-    async def get(self, *, vault_id: int) -> dict[str, Any]:
+    async def get(self, *, vault_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single vault by id.
 
         Args:
@@ -86,9 +100,12 @@ class AsyncVaultsService(AsyncBaseService):
             "GET",
             f"/vaults/{vault_id}",
             operation="GetVault",
+            request_options=request_options,
         )
 
-    async def update(self, *, vault_id: int, title: str | None = None) -> dict[str, Any]:
+    async def update(
+        self, *, vault_id: int, title: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Update an existing vault.
 
         Args:
@@ -101,9 +118,17 @@ class AsyncVaultsService(AsyncBaseService):
             f"/vaults/{vault_id}",
             json_body=self._compact(title=title),
             operation="UpdateVault",
+            request_options=request_options,
         )
 
-    async def list(self, *, vault_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List vaults (subfolders) in a vault.
 
         Args:
@@ -120,9 +145,12 @@ class AsyncVaultsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListVaults",
+            request_options=request_options,
         )
 
-    async def create(self, *, vault_id: int, title: str) -> dict[str, Any]:
+    async def create(
+        self, *, vault_id: int, title: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a new vault (subfolder) in a vault.
 
         Args:
@@ -135,4 +163,5 @@ class AsyncVaultsService(AsyncBaseService):
             f"/vaults/{vault_id}/vaults.json",
             json_body=self._compact(title=title),
             operation="CreateVault",
+            request_options=request_options,
         )

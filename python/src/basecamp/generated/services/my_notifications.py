@@ -8,10 +8,17 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class MyNotificationsService(BaseService):
-    def get_my_notifications(self, *, page: int | None = None, limit_bubble_ups: bool | None = None) -> dict[str, Any]:
+    def get_my_notifications(
+        self,
+        *,
+        page: int | None = None,
+        limit_bubble_ups: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Get the current user's notifications (the "Hey!" menu in Basecamp 4).
         Notifications are grouped into unreads, reads, bubble-ups, and
         scheduled bubble-ups (`memories` remains as an always-empty
@@ -32,9 +39,12 @@ class MyNotificationsService(BaseService):
             "/my/readings.json",
             params=self._compact(page=page, limit_bubble_ups=limit_bubble_ups),
             operation="GetMyNotifications",
+            request_options=request_options,
         )
 
-    def get_bubble_ups(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def get_bubble_ups(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
         Current bubble-ups are returned first, ordered by most recently bubbled up;
         scheduled bubble-ups follow, ordered by scheduled bubble-up time. Each item
@@ -53,9 +63,10 @@ class MyNotificationsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetBubbleUps",
+            request_options=request_options,
         )
 
-    def mark_as_read(self, *, readables: list[str]) -> None:
+    def mark_as_read(self, *, readables: list[str], request_options: RequestOptions | None = None) -> None:
         """Mark specified items as read.
 
         A batch is capped at 500 readables; a larger one is refused with 422
@@ -71,12 +82,17 @@ class MyNotificationsService(BaseService):
             "/my/unreads.json",
             json_body=self._compact(readables=readables),
             operation="MarkAsRead",
+            request_options=request_options,
         )
 
 
 class AsyncMyNotificationsService(AsyncBaseService):
     async def get_my_notifications(
-        self, *, page: int | None = None, limit_bubble_ups: bool | None = None
+        self,
+        *,
+        page: int | None = None,
+        limit_bubble_ups: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get the current user's notifications (the "Hey!" menu in Basecamp 4).
         Notifications are grouped into unreads, reads, bubble-ups, and
@@ -98,9 +114,12 @@ class AsyncMyNotificationsService(AsyncBaseService):
             "/my/readings.json",
             params=self._compact(page=page, limit_bubble_ups=limit_bubble_ups),
             operation="GetMyNotifications",
+            request_options=request_options,
         )
 
-    async def get_bubble_ups(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def get_bubble_ups(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
         Current bubble-ups are returned first, ordered by most recently bubbled up;
         scheduled bubble-ups follow, ordered by scheduled bubble-up time. Each item
@@ -119,9 +138,10 @@ class AsyncMyNotificationsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetBubbleUps",
+            request_options=request_options,
         )
 
-    async def mark_as_read(self, *, readables: list[str]) -> None:
+    async def mark_as_read(self, *, readables: list[str], request_options: RequestOptions | None = None) -> None:
         """Mark specified items as read.
 
         A batch is capped at 500 readables; a larger one is refused with 422
@@ -137,4 +157,5 @@ class AsyncMyNotificationsService(AsyncBaseService):
             "/my/unreads.json",
             json_body=self._compact(readables=readables),
             operation="MarkAsRead",
+            request_options=request_options,
         )

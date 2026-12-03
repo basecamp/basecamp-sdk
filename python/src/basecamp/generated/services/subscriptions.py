@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class SubscriptionsService(BaseService):
-    def get(self, *, recording_id: int) -> dict[str, Any]:
+    def get(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get subscription information for a recording.
 
         Args:
@@ -22,9 +23,10 @@ class SubscriptionsService(BaseService):
             "GET",
             f"/recordings/{recording_id}/subscription.json",
             operation="GetSubscription",
+            request_options=request_options,
         )
 
-    def subscribe(self, *, recording_id: int) -> dict[str, Any]:
+    def subscribe(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Subscribe the current user to a recording.
 
         Args:
@@ -35,10 +37,16 @@ class SubscriptionsService(BaseService):
             "POST",
             f"/recordings/{recording_id}/subscription.json",
             operation="Subscribe",
+            request_options=request_options,
         )
 
     def update(
-        self, *, recording_id: int, subscriptions: list[int] | None = None, unsubscriptions: list[int] | None = None
+        self,
+        *,
+        recording_id: int,
+        subscriptions: list[int] | None = None,
+        unsubscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update subscriptions by adding or removing specific users.
 
@@ -53,9 +61,10 @@ class SubscriptionsService(BaseService):
             f"/recordings/{recording_id}/subscription.json",
             json_body=self._compact(subscriptions=subscriptions, unsubscriptions=unsubscriptions),
             operation="UpdateSubscription",
+            request_options=request_options,
         )
 
-    def unsubscribe(self, *, recording_id: int) -> None:
+    def unsubscribe(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Unsubscribe the current user from a recording.
 
         Args:
@@ -66,11 +75,12 @@ class SubscriptionsService(BaseService):
             "DELETE",
             f"/recordings/{recording_id}/subscription.json",
             operation="Unsubscribe",
+            request_options=request_options,
         )
 
 
 class AsyncSubscriptionsService(AsyncBaseService):
-    async def get(self, *, recording_id: int) -> dict[str, Any]:
+    async def get(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get subscription information for a recording.
 
         Args:
@@ -81,9 +91,10 @@ class AsyncSubscriptionsService(AsyncBaseService):
             "GET",
             f"/recordings/{recording_id}/subscription.json",
             operation="GetSubscription",
+            request_options=request_options,
         )
 
-    async def subscribe(self, *, recording_id: int) -> dict[str, Any]:
+    async def subscribe(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Subscribe the current user to a recording.
 
         Args:
@@ -94,10 +105,16 @@ class AsyncSubscriptionsService(AsyncBaseService):
             "POST",
             f"/recordings/{recording_id}/subscription.json",
             operation="Subscribe",
+            request_options=request_options,
         )
 
     async def update(
-        self, *, recording_id: int, subscriptions: list[int] | None = None, unsubscriptions: list[int] | None = None
+        self,
+        *,
+        recording_id: int,
+        subscriptions: list[int] | None = None,
+        unsubscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update subscriptions by adding or removing specific users.
 
@@ -112,9 +129,10 @@ class AsyncSubscriptionsService(AsyncBaseService):
             f"/recordings/{recording_id}/subscription.json",
             json_body=self._compact(subscriptions=subscriptions, unsubscriptions=unsubscriptions),
             operation="UpdateSubscription",
+            request_options=request_options,
         )
 
-    async def unsubscribe(self, *, recording_id: int) -> None:
+    async def unsubscribe(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Unsubscribe the current user from a recording.
 
         Args:
@@ -125,4 +143,5 @@ class AsyncSubscriptionsService(AsyncBaseService):
             "DELETE",
             f"/recordings/{recording_id}/subscription.json",
             operation="Unsubscribe",
+            request_options=request_options,
         )

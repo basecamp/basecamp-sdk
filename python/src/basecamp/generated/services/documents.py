@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class DocumentsService(BaseService):
-    def get(self, *, document_id: int) -> dict[str, Any]:
+    def get(self, *, document_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single document by id.
 
         Args:
@@ -22,9 +23,17 @@ class DocumentsService(BaseService):
             "GET",
             f"/documents/{document_id}",
             operation="GetDocument",
+            request_options=request_options,
         )
 
-    def replace(self, *, document_id: int, title: str | None = None, content: str | None = None) -> dict[str, Any]:
+    def replace(
+        self,
+        *,
+        document_id: int,
+        title: str | None = None,
+        content: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Replace a document with a new complete representation.
         The request body is the document's full writable state: any writable field
         omitted from the request is cleared server-side. Omitting content clears it;
@@ -59,9 +68,17 @@ class DocumentsService(BaseService):
             f"/documents/{document_id}",
             json_body=self._compact(title=title, content=content),
             operation="ReplaceDocument",
+            request_options=request_options,
         )
 
-    def list(self, *, vault_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List documents in a vault.
 
         Args:
@@ -78,6 +95,7 @@ class DocumentsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListDocuments",
+            request_options=request_options,
         )
 
     def create(
@@ -89,6 +107,7 @@ class DocumentsService(BaseService):
         status: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new document in a vault.
 
@@ -112,11 +131,12 @@ class DocumentsService(BaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateDocument",
+            request_options=request_options,
         )
 
 
 class AsyncDocumentsService(AsyncBaseService):
-    async def get(self, *, document_id: int) -> dict[str, Any]:
+    async def get(self, *, document_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single document by id.
 
         Args:
@@ -127,10 +147,16 @@ class AsyncDocumentsService(AsyncBaseService):
             "GET",
             f"/documents/{document_id}",
             operation="GetDocument",
+            request_options=request_options,
         )
 
     async def replace(
-        self, *, document_id: int, title: str | None = None, content: str | None = None
+        self,
+        *,
+        document_id: int,
+        title: str | None = None,
+        content: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a document with a new complete representation.
         The request body is the document's full writable state: any writable field
@@ -166,9 +192,17 @@ class AsyncDocumentsService(AsyncBaseService):
             f"/documents/{document_id}",
             json_body=self._compact(title=title, content=content),
             operation="ReplaceDocument",
+            request_options=request_options,
         )
 
-    async def list(self, *, vault_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List documents in a vault.
 
         Args:
@@ -185,6 +219,7 @@ class AsyncDocumentsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListDocuments",
+            request_options=request_options,
         )
 
     async def create(
@@ -196,6 +231,7 @@ class AsyncDocumentsService(AsyncBaseService):
         status: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new document in a vault.
 
@@ -219,4 +255,5 @@ class AsyncDocumentsService(AsyncBaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateDocument",
+            request_options=request_options,
         )

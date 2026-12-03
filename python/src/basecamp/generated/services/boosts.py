@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class BoostsService(BaseService):
-    def get_boost(self, *, boost_id: int) -> dict[str, Any]:
+    def get_boost(self, *, boost_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single boost.
 
         Args:
@@ -22,9 +23,12 @@ class BoostsService(BaseService):
             "GET",
             f"/boosts/{boost_id}",
             operation="GetBoost",
+            request_options=request_options,
         )
 
-    def update_boost(self, *, boost_id: int, content: str) -> dict[str, Any]:
+    def update_boost(
+        self, *, boost_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Replace the content of a boost. Only the boost's creator may update it: an
         admin updating someone else's boost gets 403 Forbidden, as does any caller
         when comments are closed on the boosted recording. A boost on a deleted
@@ -41,9 +45,10 @@ class BoostsService(BaseService):
             f"/boosts/{boost_id}",
             json_body=self._compact(content=content),
             operation="UpdateBoost",
+            request_options=request_options,
         )
 
-    def delete_boost(self, *, boost_id: int) -> None:
+    def delete_boost(self, *, boost_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a boost.
 
         Args:
@@ -54,10 +59,16 @@ class BoostsService(BaseService):
             "DELETE",
             f"/boosts/{boost_id}",
             operation="DeleteBoost",
+            request_options=request_options,
         )
 
     def list_recording_boosts(
-        self, *, recording_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List boosts on a recording.
 
@@ -77,9 +88,12 @@ class BoostsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListRecordingBoosts",
+            request_options=request_options,
         )
 
-    def create_recording_boost(self, *, recording_id: int, content: str) -> dict[str, Any]:
+    def create_recording_boost(
+        self, *, recording_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a boost on a recording.
 
         Args:
@@ -94,10 +108,17 @@ class BoostsService(BaseService):
             f"/recordings/{recording_id}/boosts.json",
             json_body=self._compact(content=content),
             operation="CreateRecordingBoost",
+            request_options=request_options,
         )
 
     def list_event_boosts(
-        self, *, recording_id: int, event_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        recording_id: int,
+        event_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List boosts on a specific event within a recording. Only boostable events carry boosts: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden; an event on a recording the person cannot see answers 404.
 
@@ -116,9 +137,12 @@ class BoostsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListEventBoosts",
+            request_options=request_options,
         )
 
-    def create_event_boost(self, *, recording_id: int, event_id: int, content: str) -> dict[str, Any]:
+    def create_event_boost(
+        self, *, recording_id: int, event_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a boost on a specific event within a recording. Only boostable events accept one: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden, as does an event on a recording whose comments are closed; an event on a recording the person cannot see answers 404.
 
         Args:
@@ -132,11 +156,12 @@ class BoostsService(BaseService):
             f"/recordings/{recording_id}/events/{event_id}/boosts.json",
             json_body=self._compact(content=content),
             operation="CreateEventBoost",
+            request_options=request_options,
         )
 
 
 class AsyncBoostsService(AsyncBaseService):
-    async def get_boost(self, *, boost_id: int) -> dict[str, Any]:
+    async def get_boost(self, *, boost_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single boost.
 
         Args:
@@ -147,9 +172,12 @@ class AsyncBoostsService(AsyncBaseService):
             "GET",
             f"/boosts/{boost_id}",
             operation="GetBoost",
+            request_options=request_options,
         )
 
-    async def update_boost(self, *, boost_id: int, content: str) -> dict[str, Any]:
+    async def update_boost(
+        self, *, boost_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Replace the content of a boost. Only the boost's creator may update it: an
         admin updating someone else's boost gets 403 Forbidden, as does any caller
         when comments are closed on the boosted recording. A boost on a deleted
@@ -166,9 +194,10 @@ class AsyncBoostsService(AsyncBaseService):
             f"/boosts/{boost_id}",
             json_body=self._compact(content=content),
             operation="UpdateBoost",
+            request_options=request_options,
         )
 
-    async def delete_boost(self, *, boost_id: int) -> None:
+    async def delete_boost(self, *, boost_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a boost.
 
         Args:
@@ -179,10 +208,16 @@ class AsyncBoostsService(AsyncBaseService):
             "DELETE",
             f"/boosts/{boost_id}",
             operation="DeleteBoost",
+            request_options=request_options,
         )
 
     async def list_recording_boosts(
-        self, *, recording_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List boosts on a recording.
 
@@ -202,9 +237,12 @@ class AsyncBoostsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListRecordingBoosts",
+            request_options=request_options,
         )
 
-    async def create_recording_boost(self, *, recording_id: int, content: str) -> dict[str, Any]:
+    async def create_recording_boost(
+        self, *, recording_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a boost on a recording.
 
         Args:
@@ -219,10 +257,17 @@ class AsyncBoostsService(AsyncBaseService):
             f"/recordings/{recording_id}/boosts.json",
             json_body=self._compact(content=content),
             operation="CreateRecordingBoost",
+            request_options=request_options,
         )
 
     async def list_event_boosts(
-        self, *, recording_id: int, event_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        recording_id: int,
+        event_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List boosts on a specific event within a recording. Only boostable events carry boosts: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden; an event on a recording the person cannot see answers 404.
 
@@ -241,9 +286,12 @@ class AsyncBoostsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListEventBoosts",
+            request_options=request_options,
         )
 
-    async def create_event_boost(self, *, recording_id: int, event_id: int, content: str) -> dict[str, Any]:
+    async def create_event_boost(
+        self, *, recording_id: int, event_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a boost on a specific event within a recording. Only boostable events accept one: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden, as does an event on a recording whose comments are closed; an event on a recording the person cannot see answers 404.
 
         Args:
@@ -257,4 +305,5 @@ class AsyncBoostsService(AsyncBaseService):
             f"/recordings/{recording_id}/events/{event_id}/boosts.json",
             json_body=self._compact(content=content),
             operation="CreateEventBoost",
+            request_options=request_options,
         )

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import threading
 from importlib import resources
-from typing import Any, Self
+from typing import TYPE_CHECKING, Any, Self
 
 from basecamp._http import HttpClient
 from basecamp.auth import AuthStrategy, BearerAuth, StaticTokenProvider, TokenProvider
@@ -12,6 +12,9 @@ from basecamp.download import DownloadResult, download_sync
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, safe_hook
 from basecamp.services._campfire_index import CampfireIndex
 from basecamp.services.authorization import AuthorizationService
+
+if TYPE_CHECKING:
+    import httpx
 
 
 def _load_metadata() -> dict:
@@ -34,6 +37,7 @@ class Client:
         auth: AuthStrategy | None = None,
         hooks: BasecampHooks | None = None,
         user_agent: str | None = None,
+        transport: httpx.BaseTransport | None = None,
     ):
         given = sum(1 for x in (access_token, token_provider, auth) if x is not None)
         if given != 1:
@@ -54,6 +58,7 @@ class Client:
             self._hooks,
             user_agent=user_agent,
             metadata=self._metadata,
+            transport=transport,
         )
         self._lock = threading.Lock()
         self._authorization: AuthorizationService | None = None

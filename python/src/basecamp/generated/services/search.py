@@ -8,6 +8,7 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class SearchService(BaseService):
@@ -27,6 +28,7 @@ class SearchService(BaseService):
         creator_id: int | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Search for content across the account.
 
@@ -79,15 +81,17 @@ class SearchService(BaseService):
             },
             max_items=max_items,
             operation="Search",
+            request_options=request_options,
         )
 
-    def metadata(self) -> dict[str, Any]:
+    def metadata(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get search metadata (available filter options)."""
         return self._request(
             OperationInfo(service="search", operation="metadata", is_mutation=False),
             "GET",
             "/searches/metadata.json",
             operation="GetSearchMetadata",
+            request_options=request_options,
         )
 
 
@@ -108,6 +112,7 @@ class AsyncSearchService(AsyncBaseService):
         creator_id: int | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Search for content across the account.
 
@@ -160,13 +165,15 @@ class AsyncSearchService(AsyncBaseService):
             },
             max_items=max_items,
             operation="Search",
+            request_options=request_options,
         )
 
-    async def metadata(self) -> dict[str, Any]:
+    async def metadata(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get search metadata (available filter options)."""
         return await self._request(
             OperationInfo(service="search", operation="metadata", is_mutation=False),
             "GET",
             "/searches/metadata.json",
             operation="GetSearchMetadata",
+            request_options=request_options,
         )

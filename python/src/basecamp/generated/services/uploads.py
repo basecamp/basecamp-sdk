@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class UploadsService(BaseService):
-    def get(self, *, upload_id: int) -> dict[str, Any]:
+    def get(self, *, upload_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single upload by id.
 
         Args:
@@ -22,9 +23,17 @@ class UploadsService(BaseService):
             "GET",
             f"/uploads/{upload_id}",
             operation="GetUpload",
+            request_options=request_options,
         )
 
-    def update(self, *, upload_id: int, description: str | None = None, base_name: str | None = None) -> dict[str, Any]:
+    def update(
+        self,
+        *,
+        upload_id: int,
+        description: str | None = None,
+        base_name: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Update an existing upload.
 
         Args:
@@ -38,9 +47,12 @@ class UploadsService(BaseService):
             f"/uploads/{upload_id}",
             json_body=self._compact(description=description, base_name=base_name),
             operation="UpdateUpload",
+            request_options=request_options,
         )
 
-    def list_versions(self, *, upload_id: int, max_items: int | None = None) -> ListResult:
+    def list_versions(
+        self, *, upload_id: int, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List versions of an upload.
 
         Args:
@@ -54,6 +66,7 @@ class UploadsService(BaseService):
             f"/uploads/{upload_id}/versions.json",
             max_items=max_items,
             operation="ListUploadVersions",
+            request_options=request_options,
         )
 
     def create_version(
@@ -65,6 +78,7 @@ class UploadsService(BaseService):
         description: str | None = None,
         notify: str | None = None,
         subscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace an upload's file with a new version.
 
@@ -95,9 +109,17 @@ class UploadsService(BaseService):
                 subscriptions=subscriptions,
             ),
             operation="CreateUploadVersion",
+            request_options=request_options,
         )
 
-    def list(self, *, vault_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List uploads in a vault.
 
         Args:
@@ -114,6 +136,7 @@ class UploadsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListUploads",
+            request_options=request_options,
         )
 
     def create(
@@ -125,6 +148,7 @@ class UploadsService(BaseService):
         base_name: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new upload in a vault.
 
@@ -148,11 +172,12 @@ class UploadsService(BaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateUpload",
+            request_options=request_options,
         )
 
 
 class AsyncUploadsService(AsyncBaseService):
-    async def get(self, *, upload_id: int) -> dict[str, Any]:
+    async def get(self, *, upload_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single upload by id.
 
         Args:
@@ -163,10 +188,16 @@ class AsyncUploadsService(AsyncBaseService):
             "GET",
             f"/uploads/{upload_id}",
             operation="GetUpload",
+            request_options=request_options,
         )
 
     async def update(
-        self, *, upload_id: int, description: str | None = None, base_name: str | None = None
+        self,
+        *,
+        upload_id: int,
+        description: str | None = None,
+        base_name: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing upload.
 
@@ -181,9 +212,12 @@ class AsyncUploadsService(AsyncBaseService):
             f"/uploads/{upload_id}",
             json_body=self._compact(description=description, base_name=base_name),
             operation="UpdateUpload",
+            request_options=request_options,
         )
 
-    async def list_versions(self, *, upload_id: int, max_items: int | None = None) -> ListResult:
+    async def list_versions(
+        self, *, upload_id: int, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List versions of an upload.
 
         Args:
@@ -197,6 +231,7 @@ class AsyncUploadsService(AsyncBaseService):
             f"/uploads/{upload_id}/versions.json",
             max_items=max_items,
             operation="ListUploadVersions",
+            request_options=request_options,
         )
 
     async def create_version(
@@ -208,6 +243,7 @@ class AsyncUploadsService(AsyncBaseService):
         description: str | None = None,
         notify: str | None = None,
         subscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace an upload's file with a new version.
 
@@ -238,9 +274,17 @@ class AsyncUploadsService(AsyncBaseService):
                 subscriptions=subscriptions,
             ),
             operation="CreateUploadVersion",
+            request_options=request_options,
         )
 
-    async def list(self, *, vault_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List uploads in a vault.
 
         Args:
@@ -257,6 +301,7 @@ class AsyncUploadsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListUploads",
+            request_options=request_options,
         )
 
     async def create(
@@ -268,6 +313,7 @@ class AsyncUploadsService(AsyncBaseService):
         base_name: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new upload in a vault.
 
@@ -291,4 +337,5 @@ class AsyncUploadsService(AsyncBaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateUpload",
+            request_options=request_options,
         )

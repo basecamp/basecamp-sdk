@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class SchedulesService(BaseService):
-    def get_entry(self, *, entry_id: int) -> dict[str, Any]:
+    def get_entry(self, *, entry_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single schedule entry by id.
         Note: Recurring entries will redirect (302) to their recordable URL.
         Use GetScheduleEntryOccurrence for recurring entries instead.
@@ -24,6 +25,7 @@ class SchedulesService(BaseService):
             "GET",
             f"/schedule_entries/{entry_id}",
             operation="GetScheduleEntry",
+            request_options=request_options,
         )
 
     def replace_entry(
@@ -39,6 +41,7 @@ class SchedulesService(BaseService):
         notify: bool | None = None,
         url: str | None = None,
         highlighted: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a schedule entry with a new complete representation.
         The request body is the entry's full writable state: a writable field
@@ -126,9 +129,12 @@ class SchedulesService(BaseService):
                 highlighted=highlighted,
             ),
             operation="ReplaceScheduleEntry",
+            request_options=request_options,
         )
 
-    def get_entry_occurrence(self, *, entry_id: int, date: str) -> dict[str, Any]:
+    def get_entry_occurrence(
+        self, *, entry_id: int, date: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a specific occurrence of a recurring schedule entry.
 
         Args:
@@ -142,9 +148,10 @@ class SchedulesService(BaseService):
             "GET",
             f"/schedule_entries/{entry_id}/occurrences/{self._path_segment(date)}",
             operation="GetScheduleEntryOccurrence",
+            request_options=request_options,
         )
 
-    def get(self, *, schedule_id: int) -> dict[str, Any]:
+    def get(self, *, schedule_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a schedule.
 
         Args:
@@ -155,9 +162,12 @@ class SchedulesService(BaseService):
             "GET",
             f"/schedules/{schedule_id}",
             operation="GetSchedule",
+            request_options=request_options,
         )
 
-    def update_settings(self, *, schedule_id: int, include_due_assignments: bool) -> dict[str, Any]:
+    def update_settings(
+        self, *, schedule_id: int, include_due_assignments: bool, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Update schedule settings.
 
         Args:
@@ -170,10 +180,17 @@ class SchedulesService(BaseService):
             f"/schedules/{schedule_id}",
             json_body=self._compact(include_due_assignments=include_due_assignments),
             operation="UpdateScheduleSettings",
+            request_options=request_options,
         )
 
     def list_entries(
-        self, *, schedule_id: int, status: str | None = None, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        schedule_id: int,
+        status: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List entries on a schedule.
 
@@ -192,6 +209,7 @@ class SchedulesService(BaseService):
             params=self._compact(status=status, page=page),
             max_items=max_items,
             operation="ListScheduleEntries",
+            request_options=request_options,
         )
 
     def create_entry(
@@ -210,6 +228,7 @@ class SchedulesService(BaseService):
         status: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new schedule entry.
 
@@ -276,11 +295,12 @@ class SchedulesService(BaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateScheduleEntry",
+            request_options=request_options,
         )
 
 
 class AsyncSchedulesService(AsyncBaseService):
-    async def get_entry(self, *, entry_id: int) -> dict[str, Any]:
+    async def get_entry(self, *, entry_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single schedule entry by id.
         Note: Recurring entries will redirect (302) to their recordable URL.
         Use GetScheduleEntryOccurrence for recurring entries instead.
@@ -293,6 +313,7 @@ class AsyncSchedulesService(AsyncBaseService):
             "GET",
             f"/schedule_entries/{entry_id}",
             operation="GetScheduleEntry",
+            request_options=request_options,
         )
 
     async def replace_entry(
@@ -308,6 +329,7 @@ class AsyncSchedulesService(AsyncBaseService):
         notify: bool | None = None,
         url: str | None = None,
         highlighted: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a schedule entry with a new complete representation.
         The request body is the entry's full writable state: a writable field
@@ -395,9 +417,12 @@ class AsyncSchedulesService(AsyncBaseService):
                 highlighted=highlighted,
             ),
             operation="ReplaceScheduleEntry",
+            request_options=request_options,
         )
 
-    async def get_entry_occurrence(self, *, entry_id: int, date: str) -> dict[str, Any]:
+    async def get_entry_occurrence(
+        self, *, entry_id: int, date: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a specific occurrence of a recurring schedule entry.
 
         Args:
@@ -411,9 +436,10 @@ class AsyncSchedulesService(AsyncBaseService):
             "GET",
             f"/schedule_entries/{entry_id}/occurrences/{self._path_segment(date)}",
             operation="GetScheduleEntryOccurrence",
+            request_options=request_options,
         )
 
-    async def get(self, *, schedule_id: int) -> dict[str, Any]:
+    async def get(self, *, schedule_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a schedule.
 
         Args:
@@ -424,9 +450,12 @@ class AsyncSchedulesService(AsyncBaseService):
             "GET",
             f"/schedules/{schedule_id}",
             operation="GetSchedule",
+            request_options=request_options,
         )
 
-    async def update_settings(self, *, schedule_id: int, include_due_assignments: bool) -> dict[str, Any]:
+    async def update_settings(
+        self, *, schedule_id: int, include_due_assignments: bool, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Update schedule settings.
 
         Args:
@@ -439,10 +468,17 @@ class AsyncSchedulesService(AsyncBaseService):
             f"/schedules/{schedule_id}",
             json_body=self._compact(include_due_assignments=include_due_assignments),
             operation="UpdateScheduleSettings",
+            request_options=request_options,
         )
 
     async def list_entries(
-        self, *, schedule_id: int, status: str | None = None, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        schedule_id: int,
+        status: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List entries on a schedule.
 
@@ -461,6 +497,7 @@ class AsyncSchedulesService(AsyncBaseService):
             params=self._compact(status=status, page=page),
             max_items=max_items,
             operation="ListScheduleEntries",
+            request_options=request_options,
         )
 
     async def create_entry(
@@ -479,6 +516,7 @@ class AsyncSchedulesService(AsyncBaseService):
         status: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new schedule entry.
 
@@ -545,4 +583,5 @@ class AsyncSchedulesService(AsyncBaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateScheduleEntry",
+            request_options=request_options,
         )

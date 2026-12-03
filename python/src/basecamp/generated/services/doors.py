@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class DoorsService(BaseService):
-    def list(self, *, bucket_id: int) -> ListResult:
+    def list(self, *, bucket_id: int, request_options: RequestOptions | None = None) -> ListResult:
         """List the active external links in a project
         They come in the order they appear in the project's External links section.
         Not paginated: a project has a handful at most. Clients see only the
@@ -25,9 +26,17 @@ class DoorsService(BaseService):
             OperationInfo(service="doors", operation="list", is_mutation=False, project_id=bucket_id),
             f"/buckets/{bucket_id}/dock/doors.json",
             operation="ListDoors",
+            request_options=request_options,
         )
 
-    def create(self, *, bucket_id: int, door: dict, visible_to_clients: bool | None = None) -> dict[str, Any]:
+    def create(
+        self,
+        *,
+        bucket_id: int,
+        door: dict,
+        visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Create an external link in a project
         It goes at the end of the project's External links section. The link's
         fields go under the `door` key and `visible_to_clients` sits beside it.
@@ -51,9 +60,10 @@ class DoorsService(BaseService):
             f"/buckets/{bucket_id}/dock/doors.json",
             json_body=self._compact(door=door, visible_to_clients=visible_to_clients),
             operation="CreateDoor",
+            request_options=request_options,
         )
 
-    def get(self, *, door_id: int) -> dict[str, Any]:
+    def get(self, *, door_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get an external link by id
         A door hidden from a client, an unknown id, or the id of a recording that is
         not a door is a 404.
@@ -66,10 +76,16 @@ class DoorsService(BaseService):
             "GET",
             f"/dock/doors/{door_id}",
             operation="GetDoor",
+            request_options=request_options,
         )
 
     def update(
-        self, *, door_id: int, door: dict | None = None, visible_to_clients: bool | None = None
+        self,
+        *,
+        door_id: int,
+        door: dict | None = None,
+        visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an external link
         A partial update: every field is optional, and those left out keep their
@@ -90,9 +106,10 @@ class DoorsService(BaseService):
             f"/dock/doors/{door_id}",
             json_body=self._compact(door=door, visible_to_clients=visible_to_clients),
             operation="UpdateDoor",
+            request_options=request_options,
         )
 
-    def delete(self, *, door_id: int) -> None:
+    def delete(self, *, door_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete an external link (returns 204 No Content)
         Its status becomes "deleted" and it leaves the project's External links section. It does not
         go to the trash: Basecamp permanently destroys it about five days later.
@@ -106,11 +123,12 @@ class DoorsService(BaseService):
             "DELETE",
             f"/dock/doors/{door_id}",
             operation="DeleteDoor",
+            request_options=request_options,
         )
 
 
 class AsyncDoorsService(AsyncBaseService):
-    async def list(self, *, bucket_id: int) -> ListResult:
+    async def list(self, *, bucket_id: int, request_options: RequestOptions | None = None) -> ListResult:
         """List the active external links in a project
         They come in the order they appear in the project's External links section.
         Not paginated: a project has a handful at most. Clients see only the
@@ -124,9 +142,17 @@ class AsyncDoorsService(AsyncBaseService):
             OperationInfo(service="doors", operation="list", is_mutation=False, project_id=bucket_id),
             f"/buckets/{bucket_id}/dock/doors.json",
             operation="ListDoors",
+            request_options=request_options,
         )
 
-    async def create(self, *, bucket_id: int, door: dict, visible_to_clients: bool | None = None) -> dict[str, Any]:
+    async def create(
+        self,
+        *,
+        bucket_id: int,
+        door: dict,
+        visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Create an external link in a project
         It goes at the end of the project's External links section. The link's
         fields go under the `door` key and `visible_to_clients` sits beside it.
@@ -150,9 +176,10 @@ class AsyncDoorsService(AsyncBaseService):
             f"/buckets/{bucket_id}/dock/doors.json",
             json_body=self._compact(door=door, visible_to_clients=visible_to_clients),
             operation="CreateDoor",
+            request_options=request_options,
         )
 
-    async def get(self, *, door_id: int) -> dict[str, Any]:
+    async def get(self, *, door_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get an external link by id
         A door hidden from a client, an unknown id, or the id of a recording that is
         not a door is a 404.
@@ -165,10 +192,16 @@ class AsyncDoorsService(AsyncBaseService):
             "GET",
             f"/dock/doors/{door_id}",
             operation="GetDoor",
+            request_options=request_options,
         )
 
     async def update(
-        self, *, door_id: int, door: dict | None = None, visible_to_clients: bool | None = None
+        self,
+        *,
+        door_id: int,
+        door: dict | None = None,
+        visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an external link
         A partial update: every field is optional, and those left out keep their
@@ -189,9 +222,10 @@ class AsyncDoorsService(AsyncBaseService):
             f"/dock/doors/{door_id}",
             json_body=self._compact(door=door, visible_to_clients=visible_to_clients),
             operation="UpdateDoor",
+            request_options=request_options,
         )
 
-    async def delete(self, *, door_id: int) -> None:
+    async def delete(self, *, door_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete an external link (returns 204 No Content)
         Its status becomes "deleted" and it leaves the project's External links section. It does not
         go to the trash: Basecamp permanently destroys it about five days later.
@@ -205,4 +239,5 @@ class AsyncDoorsService(AsyncBaseService):
             "DELETE",
             f"/dock/doors/{door_id}",
             operation="DeleteDoor",
+            request_options=request_options,
         )

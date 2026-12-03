@@ -8,10 +8,13 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class ClientVisibilityService(BaseService):
-    def set_visibility(self, *, recording_id: int, visible_to_clients: bool) -> dict[str, Any]:
+    def set_visibility(
+        self, *, recording_id: int, visible_to_clients: bool, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Set client visibility for a recording.
 
         Args:
@@ -26,11 +29,14 @@ class ClientVisibilityService(BaseService):
             f"/recordings/{recording_id}/client_visibility.json",
             json_body=self._compact(visible_to_clients=visible_to_clients),
             operation="SetClientVisibility",
+            request_options=request_options,
         )
 
 
 class AsyncClientVisibilityService(AsyncBaseService):
-    async def set_visibility(self, *, recording_id: int, visible_to_clients: bool) -> dict[str, Any]:
+    async def set_visibility(
+        self, *, recording_id: int, visible_to_clients: bool, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Set client visibility for a recording.
 
         Args:
@@ -45,4 +51,5 @@ class AsyncClientVisibilityService(AsyncBaseService):
             f"/recordings/{recording_id}/client_visibility.json",
             json_body=self._compact(visible_to_clients=visible_to_clients),
             operation="SetClientVisibility",
+            request_options=request_options,
         )

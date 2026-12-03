@@ -8,10 +8,13 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class MessageTypesService(BaseService):
-    def list(self, *, bucket_id: int, max_items: int | None = None) -> ListResult:
+    def list(
+        self, *, bucket_id: int, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List message types in a project.
 
         Args:
@@ -25,9 +28,12 @@ class MessageTypesService(BaseService):
             f"/buckets/{bucket_id}/categories.json",
             max_items=max_items,
             operation="ListMessageTypes",
+            request_options=request_options,
         )
 
-    def create(self, *, bucket_id: int, name: str, icon: str) -> dict[str, Any]:
+    def create(
+        self, *, bucket_id: int, name: str, icon: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a new message type in a project.
 
         Args:
@@ -41,9 +47,10 @@ class MessageTypesService(BaseService):
             f"/buckets/{bucket_id}/categories.json",
             json_body=self._compact(name=name, icon=icon),
             operation="CreateMessageType",
+            request_options=request_options,
         )
 
-    def get(self, *, bucket_id: int, type_id: int) -> dict[str, Any]:
+    def get(self, *, bucket_id: int, type_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single message type by id.
 
         Args:
@@ -57,10 +64,17 @@ class MessageTypesService(BaseService):
             "GET",
             f"/buckets/{bucket_id}/categories/{type_id}",
             operation="GetMessageType",
+            request_options=request_options,
         )
 
     def update(
-        self, *, bucket_id: int, type_id: int, name: str | None = None, icon: str | None = None
+        self,
+        *,
+        bucket_id: int,
+        type_id: int,
+        name: str | None = None,
+        icon: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing message type.
 
@@ -78,9 +92,10 @@ class MessageTypesService(BaseService):
             f"/buckets/{bucket_id}/categories/{type_id}",
             json_body=self._compact(name=name, icon=icon),
             operation="UpdateMessageType",
+            request_options=request_options,
         )
 
-    def delete(self, *, bucket_id: int, type_id: int) -> None:
+    def delete(self, *, bucket_id: int, type_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a message type.
 
         Args:
@@ -94,11 +109,14 @@ class MessageTypesService(BaseService):
             "DELETE",
             f"/buckets/{bucket_id}/categories/{type_id}",
             operation="DeleteMessageType",
+            request_options=request_options,
         )
 
 
 class AsyncMessageTypesService(AsyncBaseService):
-    async def list(self, *, bucket_id: int, max_items: int | None = None) -> ListResult:
+    async def list(
+        self, *, bucket_id: int, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List message types in a project.
 
         Args:
@@ -112,9 +130,12 @@ class AsyncMessageTypesService(AsyncBaseService):
             f"/buckets/{bucket_id}/categories.json",
             max_items=max_items,
             operation="ListMessageTypes",
+            request_options=request_options,
         )
 
-    async def create(self, *, bucket_id: int, name: str, icon: str) -> dict[str, Any]:
+    async def create(
+        self, *, bucket_id: int, name: str, icon: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a new message type in a project.
 
         Args:
@@ -128,9 +149,12 @@ class AsyncMessageTypesService(AsyncBaseService):
             f"/buckets/{bucket_id}/categories.json",
             json_body=self._compact(name=name, icon=icon),
             operation="CreateMessageType",
+            request_options=request_options,
         )
 
-    async def get(self, *, bucket_id: int, type_id: int) -> dict[str, Any]:
+    async def get(
+        self, *, bucket_id: int, type_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a single message type by id.
 
         Args:
@@ -144,10 +168,17 @@ class AsyncMessageTypesService(AsyncBaseService):
             "GET",
             f"/buckets/{bucket_id}/categories/{type_id}",
             operation="GetMessageType",
+            request_options=request_options,
         )
 
     async def update(
-        self, *, bucket_id: int, type_id: int, name: str | None = None, icon: str | None = None
+        self,
+        *,
+        bucket_id: int,
+        type_id: int,
+        name: str | None = None,
+        icon: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing message type.
 
@@ -165,9 +196,10 @@ class AsyncMessageTypesService(AsyncBaseService):
             f"/buckets/{bucket_id}/categories/{type_id}",
             json_body=self._compact(name=name, icon=icon),
             operation="UpdateMessageType",
+            request_options=request_options,
         )
 
-    async def delete(self, *, bucket_id: int, type_id: int) -> None:
+    async def delete(self, *, bucket_id: int, type_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a message type.
 
         Args:
@@ -181,4 +213,5 @@ class AsyncMessageTypesService(AsyncBaseService):
             "DELETE",
             f"/buckets/{bucket_id}/categories/{type_id}",
             operation="DeleteMessageType",
+            request_options=request_options,
         )

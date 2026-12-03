@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class MyAssignmentsService(BaseService):
-    def get_my_assignments(self) -> dict[str, Any]:
+    def get_my_assignments(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the current user's active assignments grouped into priorities and non_priorities.
         Card table steps are normalized to their parent card with steps as children.
         This endpoint is not paginated.
@@ -21,9 +22,10 @@ class MyAssignmentsService(BaseService):
             "GET",
             "/my/assignments.json",
             operation="GetMyAssignments",
+            request_options=request_options,
         )
 
-    def get_my_completed_assignments(self) -> ListResult:
+    def get_my_completed_assignments(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """Get the current user's completed assignments.
         Archived and trashed recordings are excluded. This endpoint is not paginated.
         """
@@ -31,9 +33,12 @@ class MyAssignmentsService(BaseService):
             OperationInfo(service="myassignments", operation="get_my_completed_assignments", is_mutation=False),
             "/my/assignments/completed.json",
             operation="GetMyCompletedAssignments",
+            request_options=request_options,
         )
 
-    def get_my_due_assignments(self, *, scope: str | None = None) -> ListResult:
+    def get_my_due_assignments(
+        self, *, scope: str | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """Get the current user's assignments filtered by due date scope.
         Defaults to overdue when no scope is provided. This endpoint is not paginated.
 
@@ -46,9 +51,10 @@ class MyAssignmentsService(BaseService):
             "/my/assignments/due.json",
             params=self._compact(scope=scope),
             operation="GetMyDueAssignments",
+            request_options=request_options,
         )
 
-    def prioritize_assignment(self, *, id: int) -> None:
+    def prioritize_assignment(self, *, id: int, request_options: RequestOptions | None = None) -> None:
         """Add a recording to Up Next — the current user's ordered list of prioritized
         assignments (the priorities returned by GetMyAssignments). Identify the item
         by the recording id that carries the priority; for a card table step
@@ -64,9 +70,10 @@ class MyAssignmentsService(BaseService):
             "/my/priorities.json",
             json_body=self._compact(id=id),
             operation="PrioritizeAssignment",
+            request_options=request_options,
         )
 
-    def deprioritize_assignment(self, *, recording_id: int) -> None:
+    def deprioritize_assignment(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove a recording from Up Next (returns 204 No Content). Exact-target:
         only the priority carried by the identified recording is cleared, and
         deleting an absent priority is a no-op 204 — so the DELETE is idempotent
@@ -83,9 +90,10 @@ class MyAssignmentsService(BaseService):
             "DELETE",
             f"/my/priorities/{recording_id}",
             operation="DeprioritizeAssignment",
+            request_options=request_options,
         )
 
-    def reorder_up_next(self, *, source_id: int, position: int) -> None:
+    def reorder_up_next(self, *, source_id: int, position: int, request_options: RequestOptions | None = None) -> None:
         """Move an already-prioritized recording to a new 1-based position in Up Next
         (returns 204 No Content). NOT idempotent: a positional move's meaning
         shifts as the list changes, so a retry can land the item somewhere else —
@@ -104,11 +112,12 @@ class MyAssignmentsService(BaseService):
             "/my/priority_moves.json",
             json_body=self._compact(source_id=source_id, position=position),
             operation="ReorderUpNext",
+            request_options=request_options,
         )
 
 
 class AsyncMyAssignmentsService(AsyncBaseService):
-    async def get_my_assignments(self) -> dict[str, Any]:
+    async def get_my_assignments(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the current user's active assignments grouped into priorities and non_priorities.
         Card table steps are normalized to their parent card with steps as children.
         This endpoint is not paginated.
@@ -118,9 +127,10 @@ class AsyncMyAssignmentsService(AsyncBaseService):
             "GET",
             "/my/assignments.json",
             operation="GetMyAssignments",
+            request_options=request_options,
         )
 
-    async def get_my_completed_assignments(self) -> ListResult:
+    async def get_my_completed_assignments(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """Get the current user's completed assignments.
         Archived and trashed recordings are excluded. This endpoint is not paginated.
         """
@@ -128,9 +138,12 @@ class AsyncMyAssignmentsService(AsyncBaseService):
             OperationInfo(service="myassignments", operation="get_my_completed_assignments", is_mutation=False),
             "/my/assignments/completed.json",
             operation="GetMyCompletedAssignments",
+            request_options=request_options,
         )
 
-    async def get_my_due_assignments(self, *, scope: str | None = None) -> ListResult:
+    async def get_my_due_assignments(
+        self, *, scope: str | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """Get the current user's assignments filtered by due date scope.
         Defaults to overdue when no scope is provided. This endpoint is not paginated.
 
@@ -143,9 +156,10 @@ class AsyncMyAssignmentsService(AsyncBaseService):
             "/my/assignments/due.json",
             params=self._compact(scope=scope),
             operation="GetMyDueAssignments",
+            request_options=request_options,
         )
 
-    async def prioritize_assignment(self, *, id: int) -> None:
+    async def prioritize_assignment(self, *, id: int, request_options: RequestOptions | None = None) -> None:
         """Add a recording to Up Next — the current user's ordered list of prioritized
         assignments (the priorities returned by GetMyAssignments). Identify the item
         by the recording id that carries the priority; for a card table step
@@ -161,9 +175,12 @@ class AsyncMyAssignmentsService(AsyncBaseService):
             "/my/priorities.json",
             json_body=self._compact(id=id),
             operation="PrioritizeAssignment",
+            request_options=request_options,
         )
 
-    async def deprioritize_assignment(self, *, recording_id: int) -> None:
+    async def deprioritize_assignment(
+        self, *, recording_id: int, request_options: RequestOptions | None = None
+    ) -> None:
         """Remove a recording from Up Next (returns 204 No Content). Exact-target:
         only the priority carried by the identified recording is cleared, and
         deleting an absent priority is a no-op 204 — so the DELETE is idempotent
@@ -180,9 +197,12 @@ class AsyncMyAssignmentsService(AsyncBaseService):
             "DELETE",
             f"/my/priorities/{recording_id}",
             operation="DeprioritizeAssignment",
+            request_options=request_options,
         )
 
-    async def reorder_up_next(self, *, source_id: int, position: int) -> None:
+    async def reorder_up_next(
+        self, *, source_id: int, position: int, request_options: RequestOptions | None = None
+    ) -> None:
         """Move an already-prioritized recording to a new 1-based position in Up Next
         (returns 204 No Content). NOT idempotent: a positional move's meaning
         shifts as the list changes, so a retry can land the item somewhere else —
@@ -201,4 +221,5 @@ class AsyncMyAssignmentsService(AsyncBaseService):
             "/my/priority_moves.json",
             json_body=self._compact(source_id=source_id, position=position),
             operation="ReorderUpNext",
+            request_options=request_options,
         )
