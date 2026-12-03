@@ -16,8 +16,9 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * Get timesheet for a specific project
      * @param projectId The project ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun forProject(projectId: Long, options: GetProjectTimesheetOptions? = null): ListResult<TimesheetEntry> {
+    suspend fun forProject(projectId: Long, options: GetProjectTimesheetOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetProjectTimesheet",
@@ -32,7 +33,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             "person_id" to options?.personId,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/projects/${projectId}/timesheet.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<TimesheetEntry>>(body)
@@ -43,8 +44,9 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * Get timesheet for a specific recording
      * @param recordingId The recording ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun forRecording(recordingId: Long, options: GetRecordingTimesheetOptions? = null): ListResult<TimesheetEntry> {
+    suspend fun forRecording(recordingId: Long, options: GetRecordingTimesheetOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetRecordingTimesheet",
@@ -59,7 +61,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             "person_id" to options?.personId,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/recordings/${recordingId}/timesheet.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<TimesheetEntry>>(body)
@@ -70,8 +72,9 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * Create a timesheet entry on a recording
      * @param recordingId The recording ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(recordingId: Long, body: CreateTimesheetEntryBody): TimesheetEntry {
+    suspend fun create(recordingId: Long, body: CreateTimesheetEntryBody, requestOptions: RequestOptions = RequestOptions.Default): TimesheetEntry {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "CreateTimesheetEntry",
@@ -80,7 +83,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/timesheet/entries.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("date", kotlinx.serialization.json.JsonPrimitive(body.date))
                 put("hours", kotlinx.serialization.json.JsonPrimitive(body.hours))
@@ -95,8 +98,9 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
     /**
      * Get account-wide timesheet report
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun report(options: GetTimesheetReportOptions? = null): List<TimesheetEntry> {
+    suspend fun report(options: GetTimesheetReportOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): List<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetTimesheetReport",
@@ -110,7 +114,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             "to" to options?.to,
             "person_id" to options?.personId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/reports/timesheet.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<TimesheetEntry>>(body)
@@ -120,8 +124,9 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single timesheet entry
      * @param entryId The entry ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(entryId: Long): TimesheetEntry {
+    suspend fun get(entryId: Long, requestOptions: RequestOptions = RequestOptions.Default): TimesheetEntry {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetTimesheetEntry",
@@ -130,7 +135,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = entryId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/timesheet_entries/${entryId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<TimesheetEntry>(body)
@@ -141,8 +146,9 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * Update a timesheet entry
      * @param entryId The entry ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(entryId: Long, body: UpdateTimesheetEntryBody): TimesheetEntry {
+    suspend fun update(entryId: Long, body: UpdateTimesheetEntryBody, requestOptions: RequestOptions = RequestOptions.Default): TimesheetEntry {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "UpdateTimesheetEntry",
@@ -151,7 +157,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = entryId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/timesheet_entries/${entryId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.date?.let { put("date", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.hours?.let { put("hours", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -166,8 +172,9 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
     /**
      * Permanently delete a timesheet entry, which never appears in the trash and cannot be restored; this is the only way to remove one, since bc3 answers 403 to TrashRecording and ArchiveRecording for every timesheet entry, and it answers 403 when the caller may not remove the entry.
      * @param entryId The entry ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun destroy(entryId: Long): Unit {
+    suspend fun destroy(entryId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "DestroyTimesheetEntry",
@@ -176,7 +183,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = entryId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/timesheet_entries/${entryId}", operationName = info.operation)
         }) { Unit }
     }

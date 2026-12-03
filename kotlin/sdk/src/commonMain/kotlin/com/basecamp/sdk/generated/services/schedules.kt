@@ -15,8 +15,9 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single schedule entry by id.
      * @param entryId The entry ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getEntry(entryId: Long): ScheduleEntry {
+    suspend fun getEntry(entryId: Long, requestOptions: RequestOptions = RequestOptions.Default): ScheduleEntry {
         val info = OperationInfo(
             service = "Schedules",
             operation = "GetScheduleEntry",
@@ -25,7 +26,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = entryId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/schedule_entries/${entryId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ScheduleEntry>(body)
@@ -36,8 +37,9 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
      * Replace a schedule entry with a new complete representation.
      * @param entryId The entry ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun replaceEntry(entryId: Long, body: ReplaceScheduleEntryBody): ScheduleEntry {
+    suspend fun replaceEntry(entryId: Long, body: ReplaceScheduleEntryBody, requestOptions: RequestOptions = RequestOptions.Default): ScheduleEntry {
         val info = OperationInfo(
             service = "Schedules",
             operation = "ReplaceScheduleEntry",
@@ -46,7 +48,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = entryId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/schedule_entries/${entryId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.summary?.let { put("summary", kotlinx.serialization.json.JsonPrimitive(it)) }
                 put("starts_at", kotlinx.serialization.json.JsonPrimitive(body.startsAt))
@@ -67,8 +69,9 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
      * Get a specific occurrence of a recurring schedule entry
      * @param entryId The entry ID
      * @param date The date
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getEntryOccurrence(entryId: Long, date: String): ScheduleEntry {
+    suspend fun getEntryOccurrence(entryId: Long, date: String, requestOptions: RequestOptions = RequestOptions.Default): ScheduleEntry {
         val info = OperationInfo(
             service = "Schedules",
             operation = "GetScheduleEntryOccurrence",
@@ -77,7 +80,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = entryId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/schedule_entries/${entryId}/occurrences/${pathSegment(date)}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ScheduleEntry>(body)
@@ -87,8 +90,9 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
     /**
      * Get a schedule
      * @param scheduleId The schedule ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(scheduleId: Long): Schedule {
+    suspend fun get(scheduleId: Long, requestOptions: RequestOptions = RequestOptions.Default): Schedule {
         val info = OperationInfo(
             service = "Schedules",
             operation = "GetSchedule",
@@ -97,7 +101,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = scheduleId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/schedules/${scheduleId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Schedule>(body)
@@ -108,8 +112,9 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
      * Update schedule settings
      * @param scheduleId The schedule ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateSettings(scheduleId: Long, body: UpdateScheduleSettingsBody): Schedule {
+    suspend fun updateSettings(scheduleId: Long, body: UpdateScheduleSettingsBody, requestOptions: RequestOptions = RequestOptions.Default): Schedule {
         val info = OperationInfo(
             service = "Schedules",
             operation = "UpdateScheduleSettings",
@@ -118,7 +123,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = scheduleId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/schedules/${scheduleId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("include_due_assignments", kotlinx.serialization.json.JsonPrimitive(body.includeDueAssignments))
             }), operationName = info.operation)
@@ -131,8 +136,9 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
      * List entries on a schedule
      * @param scheduleId The schedule ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listEntries(scheduleId: Long, options: ListScheduleEntriesOptions? = null): ListResult<ScheduleEntry> {
+    suspend fun listEntries(scheduleId: Long, options: ListScheduleEntriesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<ScheduleEntry> {
         val info = OperationInfo(
             service = "Schedules",
             operation = "ListScheduleEntries",
@@ -145,7 +151,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
             "status" to options?.status,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/schedules/${scheduleId}/entries.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<ScheduleEntry>>(body)
@@ -156,8 +162,9 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
      * Create a new schedule entry
      * @param scheduleId The schedule ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createEntry(scheduleId: Long, body: CreateScheduleEntryBody): ScheduleEntry {
+    suspend fun createEntry(scheduleId: Long, body: CreateScheduleEntryBody, requestOptions: RequestOptions = RequestOptions.Default): ScheduleEntry {
         val info = OperationInfo(
             service = "Schedules",
             operation = "CreateScheduleEntry",
@@ -166,7 +173,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = scheduleId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/schedules/${scheduleId}/entries.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("summary", kotlinx.serialization.json.JsonPrimitive(body.summary))
                 put("starts_at", kotlinx.serialization.json.JsonPrimitive(body.startsAt))

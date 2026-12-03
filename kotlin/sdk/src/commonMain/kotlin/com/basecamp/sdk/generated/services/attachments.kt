@@ -17,8 +17,9 @@ class AttachmentsService(client: AccountClient) : BaseService(client) {
      * @param data Binary file data to upload
      * @param contentType MIME type of the file
      * @param name name
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(data: ByteArray, contentType: String, name: String): JsonElement {
+    suspend fun create(data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "Attachments",
             operation = "CreateAttachment",
@@ -30,7 +31,7 @@ class AttachmentsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "name" to name,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPostBinary("/attachments.json" + qs, data, contentType)
         }) { body ->
             json.decodeFromString<JsonElement>(body)

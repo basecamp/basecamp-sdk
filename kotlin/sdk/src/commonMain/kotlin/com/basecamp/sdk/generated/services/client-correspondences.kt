@@ -16,8 +16,9 @@ class ClientCorrespondencesService(client: AccountClient) : BaseService(client) 
      * List all client correspondences in a project
      * @param bucketId The bucket ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(bucketId: Long, options: ListClientCorrespondencesOptions? = null): ListResult<ClientCorrespondence> {
+    suspend fun list(bucketId: Long, options: ListClientCorrespondencesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<ClientCorrespondence> {
         val info = OperationInfo(
             service = "ClientCorrespondences",
             operation = "ListClientCorrespondences",
@@ -31,7 +32,7 @@ class ClientCorrespondencesService(client: AccountClient) : BaseService(client) 
             "direction" to options?.direction,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/buckets/${bucketId}/client/correspondences.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<ClientCorrespondence>>(body)
@@ -41,8 +42,9 @@ class ClientCorrespondencesService(client: AccountClient) : BaseService(client) 
     /**
      * Get a single client correspondence by id
      * @param correspondenceId The correspondence ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(correspondenceId: Long): ClientCorrespondence {
+    suspend fun get(correspondenceId: Long, requestOptions: RequestOptions = RequestOptions.Default): ClientCorrespondence {
         val info = OperationInfo(
             service = "ClientCorrespondences",
             operation = "GetClientCorrespondence",
@@ -51,7 +53,7 @@ class ClientCorrespondencesService(client: AccountClient) : BaseService(client) 
             projectId = null,
             resourceId = correspondenceId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/client/correspondences/${correspondenceId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ClientCorrespondence>(body)

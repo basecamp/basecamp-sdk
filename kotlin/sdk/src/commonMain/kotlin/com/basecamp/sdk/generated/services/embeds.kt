@@ -15,8 +15,9 @@ class EmbedsService(client: AccountClient) : BaseService(client) {
     /**
      * Create an embed for a URL, or return the one Basecamp already has for it.
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(body: CreateEmbedBody): Embed {
+    suspend fun create(body: CreateEmbedBody, requestOptions: RequestOptions = RequestOptions.Default): Embed {
         val info = OperationInfo(
             service = "Embeds",
             operation = "CreateEmbed",
@@ -25,7 +26,7 @@ class EmbedsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/embeds.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
             }), operationName = info.operation)
@@ -37,8 +38,9 @@ class EmbedsService(client: AccountClient) : BaseService(client) {
     /**
      * Get an embed by its sgid.
      * @param sgid An embed's signed global id, an opaque string.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(sgid: String): Embed {
+    suspend fun get(sgid: String, requestOptions: RequestOptions = RequestOptions.Default): Embed {
         val info = OperationInfo(
             service = "Embeds",
             operation = "GetEmbed",
@@ -47,7 +49,7 @@ class EmbedsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/embeds/${pathSegment(sgid)}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Embed>(body)

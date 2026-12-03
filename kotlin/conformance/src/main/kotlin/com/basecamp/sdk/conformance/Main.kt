@@ -562,6 +562,8 @@ data class TestCase(
     val assertions: List<Assertion> = emptyList(),
     val tags: List<String> = emptyList(),
     val configOverrides: ConfigOverrides? = null,
+    /** Per-call request options (SPEC §13) the runner attaches to this case's call. */
+    val requestOptions: RequestOptionsFixture? = null,
     /**
      * Execution mode. Defaults to "mock". Live tests are owned by the TS
      * runner only (canonical wire-capturer); other-language runners filter
@@ -569,6 +571,46 @@ data class TestCase(
      */
     val mode: String = "mock",
 )
+
+@kotlinx.serialization.Serializable
+data class RequestOptionsFixture(
+    val headers: Map<String, String> = emptyMap(),
+    val probe: String? = null,
+)
+
+/**
+ * The runner's own key for a fixture's `requestOptions.probe` value. The SDK
+ * never reads it; the probe plugin below — standing in for an app's — does.
+ */
+private val PROBE_KEY = io.ktor.util.AttributeKey<String>("com.basecamp.sdk.conformance.Probe")
+
+/**
+ * A Ktor client plugin over the case's MockEngine, installed on an app-owned
+ * HttpClient the way an app installs its own: it reads [PROBE_KEY] from each
+ * request's attributes and reflects it into `X-Conformance-Probe`, which is
+ * how a `headerInjected` assertion observes that the opaque value reached the
+ * transport on that request.
+ */
+private val ProbePlugin = io.ktor.client.plugins.api.createClientPlugin("ConformanceProbe") {
+    onRequest { request, _ ->
+        request.attributes.getOrNull(PROBE_KEY)?.let { request.headers["X-Conformance-Probe"] = it }
+    }
+}
+
+/**
+ * Set when a dispatch arm forwards the case's request options. A case that
+ * declares `requestOptions` but whose arm never forwarded them fails, rather
+ * than passing with the options silently dropped. The runner is sequential.
+ */
+private var requestOptionsForwarded = false
+
+/** The case's request options, as the SDK type, recording that the arm forwarded them. */
+private fun requestOptionsOf(tc: TestCase): RequestOptions {
+    requestOptionsForwarded = true
+    val fixture = tc.requestOptions ?: return RequestOptions.Default
+    val options = RequestOptions(headers = fixture.headers)
+    return fixture.probe?.let { options.with(PROBE_KEY, it) } ?: options
+}
 
 @kotlinx.serialization.Serializable
 data class ConfigOverrides(
@@ -730,11 +772,18 @@ private fun runTest(tc: TestCase): TestResult {
 
     val overrideBaseUrl = tc.configOverrides?.baseUrl
 
+    // A request-options case runs over an app-owned HttpClient carrying the
+    // probe plugin, so the value is read where an app would read it.
+    val probeClient = tc.requestOptions?.let {
+        io.ktor.client.HttpClient(engine) { install(ProbePlugin) }
+    }
+    requestOptionsForwarded = false
+
     try {
         val client = BasecampClient {
             accessToken("conformance-test-token")
             baseUrl = overrideBaseUrl ?: "http://localhost:3000"
-            this.engine = engine
+            if (probeClient != null) httpClient = probeClient else this.engine = engine
             tc.configOverrides?.maxPages?.let { maxPages = it }
             // Kotlin's transport floors the cap at one attempt on every path
             // (computeMaxAttempts), so a 0 here is "no retries, exactly one
@@ -817,6 +866,12 @@ private fun runTest(tc: TestCase): TestResult {
         // Map to BasecampException.Usage for assertion compatibility.
         caughtException = BasecampException.Usage(e.message ?: "HTTPS required")
         dispatchFailed = true
+    } finally {
+        probeClient?.close()
+    }
+
+    if (tc.requestOptions != null && !requestOptionsForwarded) {
+        return TestResult(false, "Case declares requestOptions but the ${tc.operation} dispatch arm does not forward them")
     }
 
     // Run assertions
@@ -1084,10 +1139,13 @@ private fun runTest(tc: TestCase): TestResult {
                 if (requestHeadersList.isEmpty()) {
                     return TestResult(false, "Expected header $headerName=\"$expected\", but no requests were recorded")
                 }
-                var actual = requestHeadersList[0][headerName]
+                val requestIndex = assertion.index ?: 0
+                val idx = resolveRequestIndex(requestIndex, requestHeadersList.size)
+                    ?: return TestResult(false, "headerInjected $headerName[$requestIndex]: no request recorded at that index (${requestHeadersList.size} requests)")
+                var actual = requestHeadersList[idx][headerName]
                 // Ktor stores Content-Type on the body OutgoingContent, not in headers
                 if (actual == null && headerName.equals("Content-Type", ignoreCase = true)) {
-                    actual = requestContentTypes.firstOrNull()
+                    actual = requestContentTypes[idx]
                 }
                 // Content-Type may include charset (e.g., "application/json; charset=UTF-8")
                 val matches = if (headerName.equals("Content-Type", ignoreCase = true)) {
@@ -1221,7 +1279,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             val opts = if ((maxItems != null && maxItems > 0) || (page != null && page > 0)) {
                 ListProjectsOptions(maxItems = maxItems, page = page)
             } else null
-            val result = account.projects.list(opts)
+            val result = account.projects.list(opts, requestOptions = requestOptionsOf(tc))
             DispatchResult(
                 totalCount = result.meta.totalCount,
                 truncated = result.meta.truncated,
@@ -1236,7 +1294,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
 
         "GetProject" -> {
             val projectId = tc.pathParams.longParam("projectId")
-            val project = account.projects.get(projectId)
+            val project = account.projects.get(projectId, requestOptions = requestOptionsOf(tc))
             val resultJson = Json.encodeToJsonElement(Project.serializer(), project)
             DispatchResult(resultJson = resultJson)
         }
@@ -1461,7 +1519,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
 
         "CreateProject" -> {
             val name = tc.requestBody.stringParam("name")
-            account.projects.create(CreateProjectBody(name = name))
+            account.projects.create(CreateProjectBody(name = name), requestOptions = requestOptionsOf(tc))
             DispatchResult()
         }
 
@@ -1474,7 +1532,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
 
         "TrashProject" -> {
             val projectId = tc.pathParams.longParam("projectId")
-            account.projects.trash(projectId)
+            account.projects.trash(projectId, requestOptions = requestOptionsOf(tc))
             DispatchResult()
         }
 

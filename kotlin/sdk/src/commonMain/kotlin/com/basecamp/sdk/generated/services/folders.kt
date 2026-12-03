@@ -14,8 +14,9 @@ class FoldersService(client: AccountClient) : BaseService(client) {
 
     /**
      * List the authenticated user's folders in home-screen order.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listFolders(): List<Folder> {
+    suspend fun listFolders(requestOptions: RequestOptions = RequestOptions.Default): List<Folder> {
         val info = OperationInfo(
             service = "Folders",
             operation = "ListFolders",
@@ -24,7 +25,7 @@ class FoldersService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/stacks.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Folder>>(body)
@@ -34,8 +35,9 @@ class FoldersService(client: AccountClient) : BaseService(client) {
     /**
      * Create a folder for the authenticated user and file the given projects into it.
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createFolder(body: CreateFolderBody): FolderWithProjects {
+    suspend fun createFolder(body: CreateFolderBody, requestOptions: RequestOptions = RequestOptions.Default): FolderWithProjects {
         val info = OperationInfo(
             service = "Folders",
             operation = "CreateFolder",
@@ -44,7 +46,7 @@ class FoldersService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/stacks.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.projectIds?.let { put("project_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
@@ -57,8 +59,9 @@ class FoldersService(client: AccountClient) : BaseService(client) {
     /**
      * Get one folder, with the projects grouped inside it expanded under `projects`.
      * @param folderId The folder ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getFolder(folderId: Long): FolderWithProjects {
+    suspend fun getFolder(folderId: Long, requestOptions: RequestOptions = RequestOptions.Default): FolderWithProjects {
         val info = OperationInfo(
             service = "Folders",
             operation = "GetFolder",
@@ -67,7 +70,7 @@ class FoldersService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = folderId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/stacks/${folderId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<FolderWithProjects>(body)
@@ -78,8 +81,9 @@ class FoldersService(client: AccountClient) : BaseService(client) {
      * Rename a folder.
      * @param folderId The folder ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateFolder(folderId: Long, body: UpdateFolderBody): FolderWithProjects {
+    suspend fun updateFolder(folderId: Long, body: UpdateFolderBody, requestOptions: RequestOptions = RequestOptions.Default): FolderWithProjects {
         val info = OperationInfo(
             service = "Folders",
             operation = "UpdateFolder",
@@ -88,7 +92,7 @@ class FoldersService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = folderId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/stacks/${folderId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
             }), operationName = info.operation)
@@ -100,8 +104,9 @@ class FoldersService(client: AccountClient) : BaseService(client) {
     /**
      * Delete a folder and unpin its projects from the home screen.
      * @param folderId The folder ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun deleteFolder(folderId: Long): Unit {
+    suspend fun deleteFolder(folderId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Folders",
             operation = "DeleteFolder",
@@ -110,7 +115,7 @@ class FoldersService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = folderId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/stacks/${folderId}", operationName = info.operation)
         }) { Unit }
     }

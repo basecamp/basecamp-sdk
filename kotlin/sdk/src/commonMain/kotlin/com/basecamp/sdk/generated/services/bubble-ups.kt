@@ -16,8 +16,9 @@ class BubbleUpsService(client: AccountClient) : BaseService(client) {
      * Bubble up a recording for the current user, resurfacing it in the current
      * @param recordingId The recording ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createBubbleUp(recordingId: Long, body: CreateBubbleUpBody): Unit {
+    suspend fun createBubbleUp(recordingId: Long, body: CreateBubbleUpBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "BubbleUps",
             operation = "CreateBubbleUp",
@@ -26,7 +27,7 @@ class BubbleUpsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/bubble_up.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.at?.let { put("at", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
@@ -36,8 +37,9 @@ class BubbleUpsService(client: AccountClient) : BaseService(client) {
     /**
      * Remove the current user's bubble-up from a recording.
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun deleteBubbleUp(recordingId: Long): Unit {
+    suspend fun deleteBubbleUp(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "BubbleUps",
             operation = "DeleteBubbleUp",
@@ -46,7 +48,7 @@ class BubbleUpsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/recordings/${recordingId}/bubble_up.json", operationName = info.operation)
         }) { Unit }
     }

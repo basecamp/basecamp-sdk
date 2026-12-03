@@ -14,8 +14,9 @@ class MyNotesService(client: AccountClient) : BaseService(client) {
 
     /**
      * Get the authenticated user's note — a per-person notebook singleton at
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getMyNote(): MyNote {
+    suspend fun getMyNote(requestOptions: RequestOptions = RequestOptions.Default): MyNote {
         val info = OperationInfo(
             service = "MyNotes",
             operation = "GetMyNote",
@@ -24,7 +25,7 @@ class MyNotesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/my/notes.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<MyNote>(body)
@@ -34,8 +35,9 @@ class MyNotesService(client: AccountClient) : BaseService(client) {
     /**
      * Replace the note's content, recording a new revision server-side.
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateMyNote(body: UpdateMyNoteBody): MyNote {
+    suspend fun updateMyNote(body: UpdateMyNoteBody, requestOptions: RequestOptions = RequestOptions.Default): MyNote {
         val info = OperationInfo(
             service = "MyNotes",
             operation = "UpdateMyNote",
@@ -44,7 +46,7 @@ class MyNotesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/my/notes.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("note", body.note)
             }), operationName = info.operation)

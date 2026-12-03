@@ -14,8 +14,9 @@ class LineupService(client: AccountClient) : BaseService(client) {
 
     /**
      * List all lineup markers for the account
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listLineupMarkers(): List<LineupMarker> {
+    suspend fun listLineupMarkers(requestOptions: RequestOptions = RequestOptions.Default): List<LineupMarker> {
         val info = OperationInfo(
             service = "Lineup",
             operation = "ListLineupMarkers",
@@ -24,7 +25,7 @@ class LineupService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/lineup/markers.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<LineupMarker>>(body)
@@ -34,8 +35,9 @@ class LineupService(client: AccountClient) : BaseService(client) {
     /**
      * Create a new lineup marker. Returns the created marker.
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(body: CreateLineupMarkerBody): LineupMarker {
+    suspend fun create(body: CreateLineupMarkerBody, requestOptions: RequestOptions = RequestOptions.Default): LineupMarker {
         val info = OperationInfo(
             service = "Lineup",
             operation = "CreateLineupMarker",
@@ -44,7 +46,7 @@ class LineupService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/lineup/markers.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 put("date", kotlinx.serialization.json.JsonPrimitive(body.date))
@@ -58,8 +60,9 @@ class LineupService(client: AccountClient) : BaseService(client) {
      * Update an existing lineup marker. Returns the updated marker.
      * @param markerId The marker ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(markerId: Long, body: UpdateLineupMarkerBody): LineupMarker {
+    suspend fun update(markerId: Long, body: UpdateLineupMarkerBody, requestOptions: RequestOptions = RequestOptions.Default): LineupMarker {
         val info = OperationInfo(
             service = "Lineup",
             operation = "UpdateLineupMarker",
@@ -68,7 +71,7 @@ class LineupService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = markerId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/lineup/markers/${markerId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.date?.let { put("date", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -81,8 +84,9 @@ class LineupService(client: AccountClient) : BaseService(client) {
     /**
      * Delete a lineup marker
      * @param markerId The marker ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun delete(markerId: Long): Unit {
+    suspend fun delete(markerId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Lineup",
             operation = "DeleteLineupMarker",
@@ -91,7 +95,7 @@ class LineupService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = markerId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/lineup/markers/${markerId}", operationName = info.operation)
         }) { Unit }
     }

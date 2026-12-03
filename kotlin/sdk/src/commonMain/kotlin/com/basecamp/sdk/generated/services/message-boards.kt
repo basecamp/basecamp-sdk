@@ -15,8 +15,9 @@ class MessageBoardsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a message board
      * @param boardId The board ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(boardId: Long): MessageBoard {
+    suspend fun get(boardId: Long, requestOptions: RequestOptions = RequestOptions.Default): MessageBoard {
         val info = OperationInfo(
             service = "MessageBoards",
             operation = "GetMessageBoard",
@@ -25,7 +26,7 @@ class MessageBoardsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = boardId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/message_boards/${boardId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<MessageBoard>(body)
