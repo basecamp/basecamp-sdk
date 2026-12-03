@@ -16,9 +16,10 @@ class SearchService(client: AccountClient) : BaseService(client) {
      * Search for content across the account
      * @param q q
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     @Suppress("DEPRECATION")
-    suspend fun search(q: String, options: SearchOptions? = null): ListResult<SearchResult> {
+    suspend fun search(q: String, options: SearchOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<SearchResult> {
         val info = OperationInfo(
             service = "Search",
             operation = "Search",
@@ -41,7 +42,7 @@ class SearchService(client: AccountClient) : BaseService(client) {
             "creator_id" to options?.creatorId,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/search.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<SearchResult>>(body)
@@ -50,8 +51,9 @@ class SearchService(client: AccountClient) : BaseService(client) {
 
     /**
      * Get search metadata (available filter options)
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun metadata(): JsonElement {
+    suspend fun metadata(requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "Search",
             operation = "GetSearchMetadata",
@@ -60,7 +62,7 @@ class SearchService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/searches/metadata.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)

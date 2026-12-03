@@ -646,6 +646,52 @@ val projects = account.projects.list()
 val projects2 = account.projects.list()
 ```
 
+## Per-Call Request Options
+
+Every generated operation takes a trailing `requestOptions: RequestOptions = RequestOptions.Default`.
+The SDK carries the options to every request that call makes: each retry attempt and every page of a
+walk. Nothing about them reaches the wire unless you add a header. The options never outlive the call.
+
+- **Values** are opaque, keyed by Ktor `AttributeKey`s you define. On each request the SDK copies every
+  value into `HttpRequestBuilder.attributes`, and the whole options object goes under
+  `RequestOptions.Key`. A plugin on the `HttpClient` you passed to the builder reads them. The SDK
+  never reads, logs or serializes a value.
+- **Headers** are sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and
+  `Content-Type` belong to the SDK, in any case. A call that names one, uses a name that is not an HTTP
+  token, or has a value containing a control character other than tab (CR, LF and NUL included) fails with `BasecampException.Usage` before anything is sent.
+- **`configure`** runs on the Ktor `HttpRequestBuilder` of every attempt and page. It runs after the SDK
+  has set authentication and its own headers, so it has the last word. If it throws, the call fails
+  with that exception and is not retried.
+
+```kotlin
+val CachePolicyKey = AttributeKey<CachePolicy>("CachePolicy")
+
+val http = HttpClient(OkHttp) {
+    install(createClientPlugin("CachePolicy") {
+        onRequest { request, _ ->
+            when (request.attributes.getOrNull(CachePolicyKey)) {
+                CachePolicy.CacheThenNetwork -> request.headers.remove("Cache-Control")
+                CachePolicy.NetworkOnly -> request.headers["Cache-Control"] = "no-cache"
+                null -> Unit
+            }
+        }
+    })
+}
+val client = BasecampClient {
+    accessToken("your-token")
+    httpClient = http
+}
+
+val projects = client.forAccount("12345").projects.list(
+    requestOptions = RequestOptions.Default
+        .with(CachePolicyKey, CachePolicy.CacheThenNetwork)
+        .withHeader("X-Request-Tag", "home-screen"),
+)
+```
+
+The download helpers don't take request options yet. Hand-written composites, such as the merge-safe
+`update` methods and `summarize`, don't take them either.
+
 ## Error Handling
 
 The SDK uses a `BasecampException` sealed class for exhaustive `when` matching:

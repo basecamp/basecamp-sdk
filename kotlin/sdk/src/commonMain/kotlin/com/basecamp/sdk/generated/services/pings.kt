@@ -14,8 +14,9 @@ class PingsService(client: AccountClient) : BaseService(client) {
 
     /**
      * Get Pings: the caller's active Pings that have a line in them, most
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(): List<Ping> {
+    suspend fun list(requestOptions: RequestOptions = RequestOptions.Default): List<Ping> {
         val info = OperationInfo(
             service = "Pings",
             operation = "ListPings",
@@ -24,7 +25,7 @@ class PingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/circles.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Ping>>(body)
@@ -34,8 +35,9 @@ class PingsService(client: AccountClient) : BaseService(client) {
     /**
      * Create a Ping with people, or return the one that already holds exactly
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(body: CreatePingBody): Ping {
+    suspend fun create(body: CreatePingBody, requestOptions: RequestOptions = RequestOptions.Default): Ping {
         val info = OperationInfo(
             service = "Pings",
             operation = "CreatePing",
@@ -44,7 +46,7 @@ class PingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/circles.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("user_ids", kotlinx.serialization.json.JsonArray(body.userIds.map { kotlinx.serialization.json.JsonPrimitive(it) }))
                 body.newGroup?.let { put("new_group", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -59,8 +61,9 @@ class PingsService(client: AccountClient) : BaseService(client) {
      * @param pingId A Ping's id is the id of the bucket that holds it (the bucket type is
 "Circle", which is also the wire path), so the `bucket.id` a Ping's
 recordings carry is the id GetPing takes.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(pingId: Long): Ping {
+    suspend fun get(pingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Ping {
         val info = OperationInfo(
             service = "Pings",
             operation = "GetPing",
@@ -69,7 +72,7 @@ recordings carry is the id GetPing takes.
             projectId = null,
             resourceId = pingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/circles/${pingId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Ping>(body)

@@ -17,8 +17,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param campfireId The campfire ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listChatbots(bucketId: Long, campfireId: Long, options: PaginationOptions? = null): ListResult<Chatbot> {
+    suspend fun listChatbots(bucketId: Long, campfireId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Chatbot> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListChatbots",
@@ -27,7 +28,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = campfireId,
         )
-        return requestPaginated(info, options, {
+        return requestPaginated(info, options, requestOptions, {
             httpGet("/buckets/${bucketId}/chats/${campfireId}/integrations.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Chatbot>>(body)
@@ -39,8 +40,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param campfireId The campfire ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createChatbot(bucketId: Long, campfireId: Long, body: CreateChatbotBody): Chatbot {
+    suspend fun createChatbot(bucketId: Long, campfireId: Long, body: CreateChatbotBody, requestOptions: RequestOptions = RequestOptions.Default): Chatbot {
         val info = OperationInfo(
             service = "Campfires",
             operation = "CreateChatbot",
@@ -49,7 +51,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = campfireId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/buckets/${bucketId}/chats/${campfireId}/integrations.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("service_name", kotlinx.serialization.json.JsonPrimitive(body.serviceName))
                 body.commandUrl?.let { put("command_url", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -64,8 +66,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param campfireId The campfire ID
      * @param chatbotId The chatbot ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getChatbot(bucketId: Long, campfireId: Long, chatbotId: Long): Chatbot {
+    suspend fun getChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, requestOptions: RequestOptions = RequestOptions.Default): Chatbot {
         val info = OperationInfo(
             service = "Campfires",
             operation = "GetChatbot",
@@ -74,7 +77,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = chatbotId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/buckets/${bucketId}/chats/${campfireId}/integrations/${chatbotId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Chatbot>(body)
@@ -87,8 +90,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param campfireId The campfire ID
      * @param chatbotId The chatbot ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, body: UpdateChatbotBody): Chatbot {
+    suspend fun updateChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, body: UpdateChatbotBody, requestOptions: RequestOptions = RequestOptions.Default): Chatbot {
         val info = OperationInfo(
             service = "Campfires",
             operation = "UpdateChatbot",
@@ -97,7 +101,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = chatbotId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/buckets/${bucketId}/chats/${campfireId}/integrations/${chatbotId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("service_name", kotlinx.serialization.json.JsonPrimitive(body.serviceName))
                 body.commandUrl?.let { put("command_url", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -112,8 +116,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param campfireId The campfire ID
      * @param chatbotId The chatbot ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun deleteChatbot(bucketId: Long, campfireId: Long, chatbotId: Long): Unit {
+    suspend fun deleteChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Campfires",
             operation = "DeleteChatbot",
@@ -122,7 +127,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = chatbotId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/buckets/${bucketId}/chats/${campfireId}/integrations/${chatbotId}", operationName = info.operation)
         }) { Unit }
     }
@@ -130,8 +135,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
     /**
      * List all campfires across the account
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(options: ListCampfiresOptions): ListResult<Campfire> {
+    suspend fun list(options: ListCampfiresOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Campfire> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfires",
@@ -143,7 +149,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page,
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/chats.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Campfire>>(body)
@@ -160,14 +166,15 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [list] needs an expected type to disambiguate.
      */
-    suspend fun list(options: PaginationOptions? = null): ListResult<Campfire> =
-        list(ListCampfiresOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun list(options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Campfire> =
+        list(ListCampfiresOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * Get a campfire by ID
      * @param campfireId The campfire ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(campfireId: Long): Campfire {
+    suspend fun get(campfireId: Long, requestOptions: RequestOptions = RequestOptions.Default): Campfire {
         val info = OperationInfo(
             service = "Campfires",
             operation = "GetCampfire",
@@ -176,7 +183,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = campfireId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/chats/${campfireId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Campfire>(body)
@@ -187,8 +194,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * List all lines (messages) in a campfire
      * @param campfireId The campfire ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listLines(campfireId: Long, options: ListCampfireLinesOptions? = null): ListResult<CampfireLine> {
+    suspend fun listLines(campfireId: Long, options: ListCampfireLinesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<CampfireLine> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfireLines",
@@ -202,7 +210,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             "direction" to options?.direction,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/chats/${campfireId}/lines.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<CampfireLine>>(body)
@@ -213,8 +221,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * Create a new line (message) in a campfire
      * @param campfireId The campfire ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createLine(campfireId: Long, body: CreateCampfireLineBody): CampfireLine {
+    suspend fun createLine(campfireId: Long, body: CreateCampfireLineBody, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine {
         val info = OperationInfo(
             service = "Campfires",
             operation = "CreateCampfireLine",
@@ -223,7 +232,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = campfireId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/chats/${campfireId}/lines.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
                 body.contentType?.let { put("content_type", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -237,8 +246,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * Get a campfire line by ID
      * @param campfireId The campfire ID
      * @param lineId The line ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getLine(campfireId: Long, lineId: Long): CampfireLine {
+    suspend fun getLine(campfireId: Long, lineId: Long, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine {
         val info = OperationInfo(
             service = "Campfires",
             operation = "GetCampfireLine",
@@ -247,7 +257,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = lineId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/chats/${campfireId}/lines/${lineId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<CampfireLine>(body)
@@ -259,8 +269,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param campfireId The campfire ID
      * @param lineId The line ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateLine(campfireId: Long, lineId: Long, body: UpdateCampfireLineBody): Unit {
+    suspend fun updateLine(campfireId: Long, lineId: Long, body: UpdateCampfireLineBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Campfires",
             operation = "UpdateCampfireLine",
@@ -269,7 +280,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = lineId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPut("/chats/${campfireId}/lines/${lineId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
             }), operationName = info.operation)
@@ -280,8 +291,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * Delete a campfire line; allowed for the line's creator or an admin.
      * @param campfireId The campfire ID
      * @param lineId The line ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun deleteLine(campfireId: Long, lineId: Long): Unit {
+    suspend fun deleteLine(campfireId: Long, lineId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Campfires",
             operation = "DeleteCampfireLine",
@@ -290,7 +302,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = lineId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/chats/${campfireId}/lines/${lineId}", operationName = info.operation)
         }) { Unit }
     }
@@ -299,8 +311,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * List uploaded files in a campfire
      * @param campfireId The campfire ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listUploads(campfireId: Long, options: ListCampfireUploadsOptions? = null): ListResult<CampfireLine> {
+    suspend fun listUploads(campfireId: Long, options: ListCampfireUploadsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<CampfireLine> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfireUploads",
@@ -314,7 +327,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             "direction" to options?.direction,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/chats/${campfireId}/uploads.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<CampfireLine>>(body)
@@ -327,8 +340,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param data Binary file data to upload
      * @param contentType MIME type of the file
      * @param name Filename for the uploaded file (e.g. "report.pdf").
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String): CampfireLine {
+    suspend fun createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine {
         val info = OperationInfo(
             service = "Campfires",
             operation = "CreateCampfireUpload",
@@ -340,7 +354,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "name" to name,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPostBinary("/chats/${campfireId}/uploads.json" + qs, data, contentType)
         }) { body ->
             json.decodeFromString<CampfireLine>(body)

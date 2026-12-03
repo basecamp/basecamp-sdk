@@ -15,8 +15,9 @@ class MyNotificationsService(client: AccountClient) : BaseService(client) {
     /**
      * Get the current user's notifications (the "Hey!" menu in Basecamp 4).
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myNotifications(options: GetMyNotificationsOptions? = null): JsonElement {
+    suspend fun myNotifications(options: GetMyNotificationsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "MyNotifications",
             operation = "GetMyNotifications",
@@ -29,7 +30,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client) {
             "page" to options?.page,
             "limit_bubble_ups" to options?.limitBubbleUps,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/my/readings.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -39,8 +40,9 @@ class MyNotificationsService(client: AccountClient) : BaseService(client) {
     /**
      * Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun bubbleUps(options: GetBubbleUpsOptions? = null): ListResult<Notification> {
+    suspend fun bubbleUps(options: GetBubbleUpsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Notification> {
         val info = OperationInfo(
             service = "MyNotifications",
             operation = "GetBubbleUps",
@@ -52,7 +54,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/my/readings/bubble_ups.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Notification>>(body)
@@ -62,8 +64,9 @@ class MyNotificationsService(client: AccountClient) : BaseService(client) {
     /**
      * Mark specified items as read
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun markAsRead(body: MarkAsReadBody): Unit {
+    suspend fun markAsRead(body: MarkAsReadBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "MyNotifications",
             operation = "MarkAsRead",
@@ -72,7 +75,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPut("/my/unreads.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("readables", kotlinx.serialization.json.JsonArray(body.readables.map { kotlinx.serialization.json.JsonPrimitive(it) }))
             }), operationName = info.operation)

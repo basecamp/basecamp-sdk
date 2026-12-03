@@ -16,8 +16,9 @@ class ClientApprovalsService(client: AccountClient) : BaseService(client) {
      * List all client approvals in a project
      * @param bucketId The bucket ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(bucketId: Long, options: ListClientApprovalsOptions? = null): ListResult<ClientApproval> {
+    suspend fun list(bucketId: Long, options: ListClientApprovalsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<ClientApproval> {
         val info = OperationInfo(
             service = "ClientApprovals",
             operation = "ListClientApprovals",
@@ -31,7 +32,7 @@ class ClientApprovalsService(client: AccountClient) : BaseService(client) {
             "direction" to options?.direction,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/buckets/${bucketId}/client/approvals.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<ClientApproval>>(body)
@@ -41,8 +42,9 @@ class ClientApprovalsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single client approval by id
      * @param approvalId The approval ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(approvalId: Long): ClientApproval {
+    suspend fun get(approvalId: Long, requestOptions: RequestOptions = RequestOptions.Default): ClientApproval {
         val info = OperationInfo(
             service = "ClientApprovals",
             operation = "GetClientApproval",
@@ -51,7 +53,7 @@ class ClientApprovalsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = approvalId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/client/approvals/${approvalId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ClientApproval>(body)

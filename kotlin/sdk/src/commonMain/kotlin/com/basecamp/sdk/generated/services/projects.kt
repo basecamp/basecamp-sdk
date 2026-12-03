@@ -14,8 +14,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
 
     /**
      * List the projects the current user has most recently visited, most recent visit first.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listRecentProjects(): List<Project> {
+    suspend fun listRecentProjects(requestOptions: RequestOptions = RequestOptions.Default): List<Project> {
         val info = OperationInfo(
             service = "Projects",
             operation = "ListRecentProjects",
@@ -24,7 +25,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/my/recent_projects.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Project>>(body)
@@ -34,8 +35,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
     /**
      * List projects (active by default; optionally archived/trashed)
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(options: ListProjectsOptions? = null): ListResult<Project> {
+    suspend fun list(options: ListProjectsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Project> {
         val info = OperationInfo(
             service = "Projects",
             operation = "ListProjects",
@@ -48,7 +50,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             "status" to options?.status,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/projects.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Project>>(body)
@@ -58,8 +60,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
     /**
      * Create a new project
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(body: CreateProjectBody): Project {
+    suspend fun create(body: CreateProjectBody, requestOptions: RequestOptions = RequestOptions.Default): Project {
         val info = OperationInfo(
             service = "Projects",
             operation = "CreateProject",
@@ -68,7 +71,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/projects.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -86,8 +89,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single project by id
      * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(projectId: Long): Project {
+    suspend fun get(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Project {
         val info = OperationInfo(
             service = "Projects",
             operation = "GetProject",
@@ -96,7 +100,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/projects/${projectId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Project>(body)
@@ -107,8 +111,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * Update an existing project
      * @param projectId The project ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(projectId: Long, body: UpdateProjectBody): Project {
+    suspend fun update(projectId: Long, body: UpdateProjectBody, requestOptions: RequestOptions = RequestOptions.Default): Project {
         val info = OperationInfo(
             service = "Projects",
             operation = "UpdateProject",
@@ -117,7 +122,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/projects/${projectId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -136,8 +141,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
     /**
      * Trash a project. Trashed items can be recovered.
      * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun trash(projectId: Long): Unit {
+    suspend fun trash(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "TrashProject",
@@ -146,7 +152,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/projects/${projectId}", operationName = info.operation)
         }) { Unit }
     }
@@ -157,8 +163,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param data Raw bytes of the file to upload
      * @param filename Display name for the uploaded file
      * @param contentType MIME type of the file (e.g., "image/png")
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateProjectLogo(projectId: Long, data: ByteArray, filename: String, contentType: String): Unit {
+    suspend fun updateProjectLogo(projectId: Long, data: ByteArray, filename: String, contentType: String, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "UpdateProjectLogo",
@@ -167,7 +174,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPutMultipart("/projects/${projectId}/logo.json", "logo", data, filename, contentType, operationName = info.operation)
         }) { Unit }
     }
@@ -175,8 +182,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
     /**
      * Remove the project's logo. Wallpaper is unchanged.
      * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun removeProjectLogo(projectId: Long): Unit {
+    suspend fun removeProjectLogo(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "RemoveProjectLogo",
@@ -185,7 +193,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/projects/${projectId}/logo.json", operationName = info.operation)
         }) { Unit }
     }
@@ -193,8 +201,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
     /**
      * Record that the current user visited a project, moving it to the front of ListRecentProjects.
      * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun recordProjectVisit(projectId: Long): Unit {
+    suspend fun recordProjectVisit(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "RecordProjectVisit",
@@ -203,7 +212,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPost("/projects/${projectId}/recent_visit.json", operationName = info.operation)
         }) { Unit }
     }
@@ -211,8 +220,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
     /**
      * Restore a project to active status from trash as well as from the archive.
      * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unarchive(projectId: Long): Unit {
+    suspend fun unarchive(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "UnarchiveProject",
@@ -221,7 +231,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPut("/projects/${projectId}/status/active.json", operationName = info.operation)
         }) { Unit }
     }
@@ -229,8 +239,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
     /**
      * Archive a project, removing it from the active project list.
      * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun archive(projectId: Long): Unit {
+    suspend fun archive(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "ArchiveProject",
@@ -239,7 +250,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPut("/projects/${projectId}/status/archived.json", operationName = info.operation)
         }) { Unit }
     }
@@ -251,8 +262,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param filename Display name for the uploaded file
      * @param contentType MIME type of the file (e.g., "image/png")
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateProjectWallpaper(projectId: Long, data: ByteArray, filename: String, contentType: String, options: UpdateProjectWallpaperOptions? = null): Unit {
+    suspend fun updateProjectWallpaper(projectId: Long, data: ByteArray, filename: String, contentType: String, options: UpdateProjectWallpaperOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "UpdateProjectWallpaper",
@@ -264,7 +276,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "mode" to options?.mode,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPutMultipart("/projects/${projectId}/wallpaper.json" + qs, "wallpaper", data, filename, contentType, operationName = info.operation)
         }) { Unit }
     }
@@ -272,8 +284,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
     /**
      * Remove the project's wallpaper.
      * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun removeProjectWallpaper(projectId: Long): Unit {
+    suspend fun removeProjectWallpaper(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "RemoveProjectWallpaper",
@@ -282,7 +295,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/projects/${projectId}/wallpaper.json", operationName = info.operation)
         }) { Unit }
     }

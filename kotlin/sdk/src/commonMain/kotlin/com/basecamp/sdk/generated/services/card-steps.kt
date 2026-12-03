@@ -16,8 +16,9 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
      * Reposition a step within a card
      * @param cardId The card ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun reposition(cardId: Long, body: RepositionCardStepBody): Unit {
+    suspend fun reposition(cardId: Long, body: RepositionCardStepBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "CardSteps",
             operation = "RepositionCardStep",
@@ -26,7 +27,7 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = cardId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPost("/card_tables/cards/${cardId}/positions.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("source_id", kotlinx.serialization.json.JsonPrimitive(body.sourceId))
                 put("position", kotlinx.serialization.json.JsonPrimitive(body.position))
@@ -38,8 +39,9 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
      * Create a step on a card
      * @param cardId The card ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(cardId: Long, body: CreateCardStepBody): Subtask {
+    suspend fun create(cardId: Long, body: CreateCardStepBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask {
         val info = OperationInfo(
             service = "CardSteps",
             operation = "CreateCardStep",
@@ -48,7 +50,7 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = cardId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/card_tables/cards/${cardId}/steps.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("title", kotlinx.serialization.json.JsonPrimitive(body.title))
                 body.dueOn?.let { put("due_on", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -62,8 +64,9 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a step by ID
      * @param stepId The step ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(stepId: Long): Subtask {
+    suspend fun get(stepId: Long, requestOptions: RequestOptions = RequestOptions.Default): Subtask {
         val info = OperationInfo(
             service = "CardSteps",
             operation = "GetCardStep",
@@ -72,7 +75,7 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = stepId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/card_tables/steps/${stepId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Subtask>(body)
@@ -83,8 +86,9 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
      * Update an existing step
      * @param stepId The step ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(stepId: Long, body: UpdateCardStepBody): Subtask {
+    suspend fun update(stepId: Long, body: UpdateCardStepBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask {
         val info = OperationInfo(
             service = "CardSteps",
             operation = "UpdateCardStep",
@@ -93,7 +97,7 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = stepId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/card_tables/steps/${stepId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.dueOn?.let { put("due_on", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -108,8 +112,9 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
      * Set card step completion status (PUT with completion: "on" to complete, "" to uncomplete)
      * @param stepId The step ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun setCompletion(stepId: Long, body: SetCardStepCompletionBody): Subtask {
+    suspend fun setCompletion(stepId: Long, body: SetCardStepCompletionBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask {
         val info = OperationInfo(
             service = "CardSteps",
             operation = "SetCardStepCompletion",
@@ -118,7 +123,7 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = stepId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/card_tables/steps/${stepId}/completions.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("completion", kotlinx.serialization.json.JsonPrimitive(body.completion))
             }), operationName = info.operation)

@@ -15,8 +15,9 @@ class GaugesService(client: AccountClient) : BaseService(client) {
     /**
      * Get a gauge needle by ID
      * @param needleId The needle ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun gaugeNeedle(needleId: Long): JsonElement {
+    suspend fun gaugeNeedle(needleId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "Gauges",
             operation = "GetGaugeNeedle",
@@ -25,7 +26,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = needleId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/gauge_needles/${needleId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -36,8 +37,9 @@ class GaugesService(client: AccountClient) : BaseService(client) {
      * Update a gauge needle's description. Position and color are immutable.
      * @param needleId The needle ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateGaugeNeedle(needleId: Long, body: UpdateGaugeNeedleBody): JsonElement {
+    suspend fun updateGaugeNeedle(needleId: Long, body: UpdateGaugeNeedleBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "Gauges",
             operation = "UpdateGaugeNeedle",
@@ -46,7 +48,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = needleId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/gauge_needles/${needleId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("gauge_needle", body.gaugeNeedle)
             }), operationName = info.operation)
@@ -58,8 +60,9 @@ class GaugesService(client: AccountClient) : BaseService(client) {
     /**
      * Destroy a gauge needle
      * @param needleId The needle ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun destroyGaugeNeedle(needleId: Long): Unit {
+    suspend fun destroyGaugeNeedle(needleId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Gauges",
             operation = "DestroyGaugeNeedle",
@@ -68,7 +71,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = needleId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/gauge_needles/${needleId}", operationName = info.operation)
         }) { Unit }
     }
@@ -77,8 +80,9 @@ class GaugesService(client: AccountClient) : BaseService(client) {
      * Enable or disable the gauge for a project. Only project admins can toggle gauges.
      * @param projectId The project ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun toggleGauge(projectId: Long, body: ToggleGaugeBody): Unit {
+    suspend fun toggleGauge(projectId: Long, body: ToggleGaugeBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Gauges",
             operation = "ToggleGauge",
@@ -87,7 +91,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPut("/projects/${projectId}/gauge.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("gauge", body.gauge)
             }), operationName = info.operation)
@@ -98,8 +102,9 @@ class GaugesService(client: AccountClient) : BaseService(client) {
      * List gauge needles for a project, ordered newest first.
      * @param projectId The project ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listGaugeNeedles(projectId: Long, options: ListGaugeNeedlesOptions): ListResult<JsonElement> {
+    suspend fun listGaugeNeedles(projectId: Long, options: ListGaugeNeedlesOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<JsonElement> {
         val info = OperationInfo(
             service = "Gauges",
             operation = "ListGaugeNeedles",
@@ -111,7 +116,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page,
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/projects/${projectId}/gauge/needles.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<JsonElement>>(body)
@@ -128,15 +133,16 @@ class GaugesService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [listGaugeNeedles] needs an expected type to disambiguate.
      */
-    suspend fun listGaugeNeedles(projectId: Long, options: PaginationOptions? = null): ListResult<JsonElement> =
-        listGaugeNeedles(projectId, ListGaugeNeedlesOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun listGaugeNeedles(projectId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<JsonElement> =
+        listGaugeNeedles(projectId, ListGaugeNeedlesOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * Create a gauge needle (progress update) for a project
      * @param projectId The project ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createGaugeNeedle(projectId: Long, body: CreateGaugeNeedleBody): JsonElement {
+    suspend fun createGaugeNeedle(projectId: Long, body: CreateGaugeNeedleBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "Gauges",
             operation = "CreateGaugeNeedle",
@@ -145,7 +151,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/projects/${projectId}/gauge/needles.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("gauge_needle", body.gaugeNeedle)
                 body.notify?.let { put("notify", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -159,8 +165,9 @@ class GaugesService(client: AccountClient) : BaseService(client) {
     /**
      * List gauges across all projects the authenticated user has access to.
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listGauges(options: ListGaugesOptions? = null): ListResult<JsonElement> {
+    suspend fun listGauges(options: ListGaugesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<JsonElement> {
         val info = OperationInfo(
             service = "Gauges",
             operation = "ListGauges",
@@ -173,7 +180,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
             "bucket_ids" to options?.bucketIds,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/reports/gauges.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<JsonElement>>(body)

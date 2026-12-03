@@ -15,8 +15,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
     /**
      * Get the state of a move or copy started by MoveRecording or CopyRecording.
      * @param filingId The filing ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getFiling(filingId: Long): Filing {
+    suspend fun getFiling(filingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Filing {
         val info = OperationInfo(
             service = "Recordings",
             operation = "GetFiling",
@@ -25,7 +26,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = filingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/filings/${filingId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Filing>(body)
@@ -36,8 +37,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
      * List recordings of a given type across projects
      * @param type Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(type: String, options: ListRecordingsOptions? = null): ListResult<Recording> {
+    suspend fun list(type: String, options: ListRecordingsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Recording> {
         val info = OperationInfo(
             service = "Recordings",
             operation = "ListRecordings",
@@ -54,7 +56,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             "direction" to options?.direction,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/projects/recordings.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)
@@ -64,8 +66,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
     /**
      * Get any recording by its id, without knowing its type.
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(recordingId: Long): Recording {
+    suspend fun get(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Recording {
         val info = OperationInfo(
             service = "Recordings",
             operation = "GetRecording",
@@ -74,7 +77,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/recordings/${recordingId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Recording>(body)
@@ -85,8 +88,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
      * Start copying a recording into another project; poll GetFiling for the result.
      * @param recordingId The recording ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun copy(recordingId: Long, body: CopyRecordingBody): Filing {
+    suspend fun copy(recordingId: Long, body: CopyRecordingBody, requestOptions: RequestOptions = RequestOptions.Default): Filing {
         val info = OperationInfo(
             service = "Recordings",
             operation = "CopyRecording",
@@ -95,7 +99,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/copies.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.filingDestinationId?.let { put("filing_destination_id", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.destinationProjectId?.let { put("destination_project_id", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -111,8 +115,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
      * Move a document, upload or vault into another vault in its project, or reorder it in its own vault.
      * @param recordingId The recording ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun moveToVault(recordingId: Long, body: MoveRecordingToVaultBody): Unit {
+    suspend fun moveToVault(recordingId: Long, body: MoveRecordingToVaultBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Recordings",
             operation = "MoveRecordingToVault",
@@ -121,7 +126,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/filing.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("parent_id", kotlinx.serialization.json.JsonPrimitive(body.parentId))
                 body.position?.let { put("position", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -133,8 +138,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
      * Start moving a recording into another project; poll GetFiling for the result.
      * @param recordingId The recording ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun move(recordingId: Long, body: MoveRecordingBody): Filing {
+    suspend fun move(recordingId: Long, body: MoveRecordingBody, requestOptions: RequestOptions = RequestOptions.Default): Filing {
         val info = OperationInfo(
             service = "Recordings",
             operation = "MoveRecording",
@@ -143,7 +149,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/moves.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.filingDestinationId?.let { put("filing_destination_id", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.destinationProjectId?.let { put("destination_project_id", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -157,8 +163,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
     /**
      * Put a recording's card in the spotlight area on its project or template home page.
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun spotlight(recordingId: Long): Recording {
+    suspend fun spotlight(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Recording {
         val info = OperationInfo(
             service = "Recordings",
             operation = "SpotlightRecording",
@@ -167,7 +174,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/spotlight.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Recording>(body)
@@ -177,8 +184,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
     /**
      * Remove a recording from the spotlight area.
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unspotlight(recordingId: Long): Unit {
+    suspend fun unspotlight(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Recordings",
             operation = "UnspotlightRecording",
@@ -187,7 +195,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/recordings/${recordingId}/spotlight.json", operationName = info.operation)
         }) { Unit }
     }
@@ -195,8 +203,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
     /**
      * Unarchive a recording (restore to active status)
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unarchive(recordingId: Long): Unit {
+    suspend fun unarchive(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Recordings",
             operation = "UnarchiveRecording",
@@ -205,7 +214,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPut("/recordings/${recordingId}/status/active.json", operationName = info.operation)
         }) { Unit }
     }
@@ -213,8 +222,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
     /**
      * Archive a recording; bc3 answers 403 for types it never lets be archived, timesheet entries among them
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun archive(recordingId: Long): Unit {
+    suspend fun archive(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Recordings",
             operation = "ArchiveRecording",
@@ -223,7 +233,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPut("/recordings/${recordingId}/status/archived.json", operationName = info.operation)
         }) { Unit }
     }
@@ -231,8 +241,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
     /**
      * Trash a recording; bc3 answers 403 for types it never lets be trashed, timesheet entries among them (DestroyTimesheetEntry removes those, permanently). Trashed items can be recovered.
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun trash(recordingId: Long): Unit {
+    suspend fun trash(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Recordings",
             operation = "TrashRecording",
@@ -241,7 +252,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPut("/recordings/${recordingId}/status/trashed.json", operationName = info.operation)
         }) { Unit }
     }

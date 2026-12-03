@@ -15,8 +15,9 @@ class BoostsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single boost
      * @param boostId The boost ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(boostId: Long): Boost {
+    suspend fun get(boostId: Long, requestOptions: RequestOptions = RequestOptions.Default): Boost {
         val info = OperationInfo(
             service = "Boosts",
             operation = "GetBoost",
@@ -25,7 +26,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = boostId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/boosts/${boostId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Boost>(body)
@@ -36,8 +37,9 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      * Replace the content of a boost. Only the boost's creator may update it: an
      * @param boostId The boost ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(boostId: Long, body: UpdateBoostBody): Boost {
+    suspend fun update(boostId: Long, body: UpdateBoostBody, requestOptions: RequestOptions = RequestOptions.Default): Boost {
         val info = OperationInfo(
             service = "Boosts",
             operation = "UpdateBoost",
@@ -46,7 +48,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = boostId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/boosts/${boostId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
             }), operationName = info.operation)
@@ -58,8 +60,9 @@ class BoostsService(client: AccountClient) : BaseService(client) {
     /**
      * Delete a boost
      * @param boostId The boost ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun delete(boostId: Long): Unit {
+    suspend fun delete(boostId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Boosts",
             operation = "DeleteBoost",
@@ -68,7 +71,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = boostId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/boosts/${boostId}", operationName = info.operation)
         }) { Unit }
     }
@@ -77,8 +80,9 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      * List boosts on a recording
      * @param recordingId The recording ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listForRecording(recordingId: Long, options: ListRecordingBoostsOptions): ListResult<Boost> {
+    suspend fun listForRecording(recordingId: Long, options: ListRecordingBoostsOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Boost> {
         val info = OperationInfo(
             service = "Boosts",
             operation = "ListRecordingBoosts",
@@ -90,7 +94,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page,
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/recordings/${recordingId}/boosts.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Boost>>(body)
@@ -107,15 +111,16 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [listForRecording] needs an expected type to disambiguate.
      */
-    suspend fun listForRecording(recordingId: Long, options: PaginationOptions? = null): ListResult<Boost> =
-        listForRecording(recordingId, ListRecordingBoostsOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun listForRecording(recordingId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Boost> =
+        listForRecording(recordingId, ListRecordingBoostsOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * Create a boost on a recording
      * @param recordingId The recording ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createForRecording(recordingId: Long, body: CreateRecordingBoostBody): Boost {
+    suspend fun createForRecording(recordingId: Long, body: CreateRecordingBoostBody, requestOptions: RequestOptions = RequestOptions.Default): Boost {
         val info = OperationInfo(
             service = "Boosts",
             operation = "CreateRecordingBoost",
@@ -124,7 +129,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/boosts.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
             }), operationName = info.operation)
@@ -138,8 +143,9 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      * @param recordingId The recording ID
      * @param eventId The event ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listForEvent(recordingId: Long, eventId: Long, options: ListEventBoostsOptions): ListResult<Boost> {
+    suspend fun listForEvent(recordingId: Long, eventId: Long, options: ListEventBoostsOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Boost> {
         val info = OperationInfo(
             service = "Boosts",
             operation = "ListEventBoosts",
@@ -151,7 +157,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page,
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/recordings/${recordingId}/events/${eventId}/boosts.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Boost>>(body)
@@ -168,16 +174,17 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [listForEvent] needs an expected type to disambiguate.
      */
-    suspend fun listForEvent(recordingId: Long, eventId: Long, options: PaginationOptions? = null): ListResult<Boost> =
-        listForEvent(recordingId, eventId, ListEventBoostsOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun listForEvent(recordingId: Long, eventId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Boost> =
+        listForEvent(recordingId, eventId, ListEventBoostsOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * Create a boost on a specific event within a recording. Only boostable events accept one: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden, as does an event on a recording whose comments are closed; an event on a recording the person cannot see answers 404.
      * @param recordingId The recording ID
      * @param eventId The event ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createForEvent(recordingId: Long, eventId: Long, body: CreateEventBoostBody): Boost {
+    suspend fun createForEvent(recordingId: Long, eventId: Long, body: CreateEventBoostBody, requestOptions: RequestOptions = RequestOptions.Default): Boost {
         val info = OperationInfo(
             service = "Boosts",
             operation = "CreateEventBoost",
@@ -186,7 +193,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = eventId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/events/${eventId}/boosts.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
             }), operationName = info.operation)

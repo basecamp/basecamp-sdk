@@ -16,8 +16,9 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
      * List all webhooks for a project
      * @param bucketId The bucket ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(bucketId: Long, options: PaginationOptions? = null): ListResult<Webhook> {
+    suspend fun list(bucketId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Webhook> {
         val info = OperationInfo(
             service = "Webhooks",
             operation = "ListWebhooks",
@@ -26,7 +27,7 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = null,
         )
-        return requestPaginated(info, options, {
+        return requestPaginated(info, options, requestOptions, {
             httpGet("/buckets/${bucketId}/webhooks.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Webhook>>(body)
@@ -37,8 +38,9 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
      * Create a new webhook for a project
      * @param bucketId The bucket ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(bucketId: Long, body: CreateWebhookBody): Webhook {
+    suspend fun create(bucketId: Long, body: CreateWebhookBody, requestOptions: RequestOptions = RequestOptions.Default): Webhook {
         val info = OperationInfo(
             service = "Webhooks",
             operation = "CreateWebhook",
@@ -47,7 +49,7 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/buckets/${bucketId}/webhooks.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("payload_url", kotlinx.serialization.json.JsonPrimitive(body.payloadUrl))
                 put("types", kotlinx.serialization.json.JsonArray(body.types.map { kotlinx.serialization.json.JsonPrimitive(it) }))
@@ -61,8 +63,9 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single webhook by id
      * @param webhookId The webhook ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(webhookId: Long): Webhook {
+    suspend fun get(webhookId: Long, requestOptions: RequestOptions = RequestOptions.Default): Webhook {
         val info = OperationInfo(
             service = "Webhooks",
             operation = "GetWebhook",
@@ -71,7 +74,7 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = webhookId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/webhooks/${webhookId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Webhook>(body)
@@ -82,8 +85,9 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
      * Update an existing webhook
      * @param webhookId The webhook ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(webhookId: Long, body: UpdateWebhookBody): Webhook {
+    suspend fun update(webhookId: Long, body: UpdateWebhookBody, requestOptions: RequestOptions = RequestOptions.Default): Webhook {
         val info = OperationInfo(
             service = "Webhooks",
             operation = "UpdateWebhook",
@@ -92,7 +96,7 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = webhookId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/webhooks/${webhookId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.payloadUrl?.let { put("payload_url", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.types?.let { put("types", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
@@ -106,8 +110,9 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
     /**
      * Delete a webhook
      * @param webhookId The webhook ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun delete(webhookId: Long): Unit {
+    suspend fun delete(webhookId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Webhooks",
             operation = "DeleteWebhook",
@@ -116,7 +121,7 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = webhookId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/webhooks/${webhookId}", operationName = info.operation)
         }) { Unit }
     }

@@ -14,8 +14,9 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
 
     /**
      * Get the current user's active assignments grouped into priorities and non_priorities.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myAssignments(): JsonElement {
+    suspend fun myAssignments(requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "MyAssignments",
             operation = "GetMyAssignments",
@@ -24,7 +25,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/my/assignments.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -33,8 +34,9 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
 
     /**
      * Get the current user's completed assignments.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myCompletedAssignments(): JsonElement {
+    suspend fun myCompletedAssignments(requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "MyAssignments",
             operation = "GetMyCompletedAssignments",
@@ -43,7 +45,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/my/assignments/completed.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -53,8 +55,9 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
     /**
      * Get the current user's assignments filtered by due date scope.
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myDueAssignments(options: GetMyDueAssignmentsOptions? = null): JsonElement {
+    suspend fun myDueAssignments(options: GetMyDueAssignmentsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "MyAssignments",
             operation = "GetMyDueAssignments",
@@ -66,7 +69,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "scope" to options?.scope,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/my/assignments/due.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -76,8 +79,9 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
     /**
      * Add a recording to Up Next — the current user's ordered list of prioritized
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun prioritizeAssignment(body: PrioritizeAssignmentBody): Unit {
+    suspend fun prioritizeAssignment(body: PrioritizeAssignmentBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "MyAssignments",
             operation = "PrioritizeAssignment",
@@ -86,7 +90,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPost("/my/priorities.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("id", kotlinx.serialization.json.JsonPrimitive(body.id))
             }), operationName = info.operation)
@@ -96,8 +100,9 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
     /**
      * Remove a recording from Up Next. Exact-target:
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun deprioritizeAssignment(recordingId: Long): Unit {
+    suspend fun deprioritizeAssignment(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "MyAssignments",
             operation = "DeprioritizeAssignment",
@@ -106,7 +111,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/my/priorities/${recordingId}", operationName = info.operation)
         }) { Unit }
     }
@@ -114,8 +119,9 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
     /**
      * Move an already-prioritized recording to a new 1-based position in Up Next
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun reorderUpNext(body: ReorderUpNextBody): Unit {
+    suspend fun reorderUpNext(body: ReorderUpNextBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "MyAssignments",
             operation = "ReorderUpNext",
@@ -124,7 +130,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPost("/my/priority_moves.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("source_id", kotlinx.serialization.json.JsonPrimitive(body.sourceId))
                 put("position", kotlinx.serialization.json.JsonPrimitive(body.position))

@@ -15,8 +15,9 @@ class DraftsService(client: AccountClient) : BaseService(client) {
     /**
      * List the current user's drafts across their active projects, most recently
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listMyDrafts(options: ListMyDraftsOptions? = null): ListResult<Draft> {
+    suspend fun listMyDrafts(options: ListMyDraftsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Draft> {
         val info = OperationInfo(
             service = "Drafts",
             operation = "ListMyDrafts",
@@ -28,7 +29,7 @@ class DraftsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/my/drafts.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Draft>>(body)

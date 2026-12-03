@@ -17,8 +17,9 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param columnId The column ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun setColor(bucketId: Long, columnId: Long, body: SetCardColumnColorBody): CardColumn {
+    suspend fun setColor(bucketId: Long, columnId: Long, body: SetCardColumnColorBody, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "SetCardColumnColor",
@@ -27,7 +28,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = columnId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/buckets/${bucketId}/card_tables/columns/${columnId}/color.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("color", kotlinx.serialization.json.JsonPrimitive(body.color))
             }), operationName = info.operation)
@@ -40,8 +41,9 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * Enable on-hold section in a column
      * @param bucketId The bucket ID
      * @param columnId The column ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun enableOnHold(bucketId: Long, columnId: Long): CardColumn {
+    suspend fun enableOnHold(bucketId: Long, columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "EnableCardColumnOnHold",
@@ -50,7 +52,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = columnId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/buckets/${bucketId}/card_tables/columns/${columnId}/on_hold.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<CardColumn>(body)
@@ -61,8 +63,9 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * Disable on-hold section in a column
      * @param bucketId The bucket ID
      * @param columnId The column ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun disableOnHold(bucketId: Long, columnId: Long): CardColumn {
+    suspend fun disableOnHold(bucketId: Long, columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "DisableCardColumnOnHold",
@@ -71,7 +74,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = columnId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpDelete("/buckets/${bucketId}/card_tables/columns/${columnId}/on_hold.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<CardColumn>(body)
@@ -81,8 +84,9 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a card column by ID
      * @param columnId The column ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(columnId: Long): CardColumn {
+    suspend fun get(columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "GetCardColumn",
@@ -91,7 +95,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = columnId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/card_tables/columns/${columnId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<CardColumn>(body)
@@ -102,8 +106,9 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * Update an existing column
      * @param columnId The column ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(columnId: Long, body: UpdateCardColumnBody): CardColumn {
+    suspend fun update(columnId: Long, body: UpdateCardColumnBody, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "UpdateCardColumn",
@@ -112,7 +117,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = columnId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/card_tables/columns/${columnId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -125,8 +130,9 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
     /**
      * Subscribe to a card column (watch for changes)
      * @param columnId The column ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun subscribeToColumn(columnId: Long): Unit {
+    suspend fun subscribeToColumn(columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "SubscribeToCardColumn",
@@ -135,7 +141,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = columnId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPost("/card_tables/lists/${columnId}/subscription.json", operationName = info.operation)
         }) { Unit }
     }
@@ -143,8 +149,9 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
     /**
      * Unsubscribe from a card column (stop watching for changes)
      * @param columnId The column ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unsubscribeFromColumn(columnId: Long): Unit {
+    suspend fun unsubscribeFromColumn(columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "UnsubscribeFromCardColumn",
@@ -153,7 +160,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = columnId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/card_tables/lists/${columnId}/subscription.json", operationName = info.operation)
         }) { Unit }
     }
@@ -162,8 +169,9 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * Create a column in a card table
      * @param cardTableId The card table ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(cardTableId: Long, body: CreateCardColumnBody): CardColumn {
+    suspend fun create(cardTableId: Long, body: CreateCardColumnBody, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "CreateCardColumn",
@@ -172,7 +180,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = cardTableId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/card_tables/${cardTableId}/columns.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("title", kotlinx.serialization.json.JsonPrimitive(body.title))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -186,8 +194,9 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * Move a column to a slot within its card table. target_id is the card table's own id (the same as cardTableId), not a column; position is the 1-based slot among the columns, not counting Triage, Not Now or Done.
      * @param cardTableId The card table ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun move(cardTableId: Long, body: MoveCardColumnBody): Unit {
+    suspend fun move(cardTableId: Long, body: MoveCardColumnBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "MoveCardColumn",
@@ -196,7 +205,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = cardTableId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPost("/card_tables/${cardTableId}/moves.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("source_id", kotlinx.serialization.json.JsonPrimitive(body.sourceId))
                 put("target_id", kotlinx.serialization.json.JsonPrimitive(body.targetId))
