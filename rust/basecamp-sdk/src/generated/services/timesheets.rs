@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `GetProjectTimesheet`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -111,6 +111,31 @@ impl<'a> TimesheetsService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::for_project`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::for_project`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn for_project_page(
+        &self,
+        project_id: i64,
+        params: &GetProjectTimesheetParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<TimesheetEntry>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_PROJECT_TIMESHEET, &[&project_id]);
+        operation.query_optional("from", params.from.as_ref());
+        operation.query_optional("to", params.to.as_ref());
+        operation.query_optional("person_id", params.person_id.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetProjectTimesheetResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Get timesheet for a specific recording
     ///
     /// `GET /recordings/{recordingId}/timesheet.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -127,6 +152,31 @@ impl<'a> TimesheetsService<'a> {
         operation.query_optional("person_id", params.person_id.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::for_recording`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::for_recording`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn for_recording_page(
+        &self,
+        recording_id: i64,
+        params: &GetRecordingTimesheetParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<TimesheetEntry>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_RECORDING_TIMESHEET, &[&recording_id]);
+        operation.query_optional("from", params.from.as_ref());
+        operation.query_optional("to", params.to.as_ref());
+        operation.query_optional("person_id", params.person_id.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetRecordingTimesheetResponseContent>(operation, continuation)
+            .await
     }
 
     /// Get a single timesheet entry

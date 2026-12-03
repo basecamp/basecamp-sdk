@@ -47,11 +47,14 @@ pub fn check_all(run: &Run) -> Result<(), String> {
 }
 
 pub const LINK_HEADER_TAG: &str = "link-header";
+pub const PAGE_READ_TAG: &str = "page-read";
 
 /// Whether a `requestCount` applies: the SDK auto-paginates, so a fixture that counts
-/// first-page requests only is inapplicable — but ONLY its count is (#573).
+/// first-page requests only is inapplicable — but ONLY its count is (#573). A page read
+/// (SPEC §8, Single-Page Reads) sends exactly the requests it is asked for, so its count
+/// always applies.
 pub fn request_count_applies(tags: &[String]) -> bool {
-    !tags.iter().any(|tag| tag == LINK_HEADER_TAG)
+    tags.iter().any(|tag| tag == PAGE_READ_TAG) || !tags.iter().any(|tag| tag == LINK_HEADER_TAG)
 }
 
 pub fn check_request_count(actual: usize, expected: i64) -> Option<String> {
@@ -661,6 +664,10 @@ mod tests {
         assert!(check_request_count(3, 2).is_some());
         assert!(request_count_applies(&["pagination".to_string()]));
         assert!(!request_count_applies(&["link-header".to_string()]));
+        assert!(request_count_applies(&[
+            "link-header".to_string(),
+            "page-read".to_string()
+        ]));
     }
 
     #[test]

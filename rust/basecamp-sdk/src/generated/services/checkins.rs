@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `GetAnswersByPerson`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -75,6 +75,26 @@ impl<'a> CheckinsService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::answerers`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::answerers`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn answerers_page(
+        &self,
+        question_id: i64,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Person>, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_QUESTION_ANSWERERS, &[&question_id]);
+        self.client
+            .read_page::<ListQuestionAnswerersResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Get all answers from a specific person for a question
     ///
     /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
@@ -92,6 +112,29 @@ impl<'a> CheckinsService<'a> {
             .operation(&routes::GET_ANSWERS_BY_PERSON, &[&question_id, &person_id]);
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::by_person`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::by_person`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn by_person_page(
+        &self,
+        question_id: i64,
+        person_id: i64,
+        params: &GetAnswersByPersonParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<QuestionAnswer>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_ANSWERS_BY_PERSON, &[&question_id, &person_id]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetAnswersByPersonResponseContent>(operation, continuation)
+            .await
     }
 
     /// Create a new answer for a question
@@ -176,6 +219,28 @@ impl<'a> CheckinsService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::list_answers`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::list_answers`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn list_answers_page(
+        &self,
+        question_id: i64,
+        params: &ListAnswersParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<QuestionAnswer>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_ANSWERS, &[&question_id]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListAnswersResponseContent>(operation, continuation)
+            .await
+    }
+
     /// List all questions in a questionnaire
     ///
     /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
@@ -192,6 +257,28 @@ impl<'a> CheckinsService<'a> {
             .operation(&routes::LIST_QUESTIONS, &[&questionnaire_id]);
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_questions`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::list_questions`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn list_questions_page(
+        &self,
+        questionnaire_id: i64,
+        params: &ListQuestionsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Question>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_QUESTIONS, &[&questionnaire_id]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListQuestionsResponseContent>(operation, continuation)
+            .await
     }
 
     /// Pause a check-in question (stops sending reminders)
@@ -219,6 +306,25 @@ impl<'a> CheckinsService<'a> {
         let mut operation = self.client.operation(&routes::GET_QUESTION_REMINDERS, &[]);
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::reminders`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::reminders`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn reminders_page(
+        &self,
+        params: &GetQuestionRemindersParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<QuestionReminder>, Error> {
+        let mut operation = self.client.operation(&routes::GET_QUESTION_REMINDERS, &[]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetQuestionRemindersResponseContent>(operation, continuation)
+            .await
     }
 
     /// Resume a paused check-in question (resumes sending reminders)

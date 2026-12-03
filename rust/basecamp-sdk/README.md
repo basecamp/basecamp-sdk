@@ -54,6 +54,28 @@ an envelope around the collection gathers the same way: its generated shape impl
 [`PageItems`]. A `Link` header pointing off the API origin
 is refused, never followed.
 
+To read one page per call — a cache that revalidates page by page, an infinite scroll —
+every `Link`-paginated read has a page sibling named with `_page` (`list_page`,
+`person_progress_page`, …). It sends exactly one request and answers a [`PageRead`]:
+that page's items, `total_count` (`None` when the server sent no `X-Total-Count`), and
+`next`, a plain-string continuation to store and pass back for the following page.
+A continuation off the client's `base_url` origin is refused before anything is sent.
+
+```rust,no_run
+# async fn example(account: basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
+let first = account.projects().list_page(&Default::default(), None).await?;
+let stored: Option<String> = first.next.clone(); // persist it as is
+if let Some(continuation) = stored.as_deref() {
+    let second = account
+        .projects()
+        .list_page(&Default::default(), Some(continuation))
+        .await?;
+    println!("{} more, next page: {}", second.items.len(), second.has_next());
+}
+# Ok(())
+# }
+```
+
 ## Errors
 
 Every call answers a [`Result<T, Error>`](crate::Error). The error carries the SPEC §6

@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListGaugeNeedles`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -101,6 +101,28 @@ impl<'a> GaugesService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::list_gauge_needles`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::list_gauge_needles`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn list_gauge_needles_page(
+        &self,
+        project_id: i64,
+        params: &ListGaugeNeedlesParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<GaugeNeedle>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_GAUGE_NEEDLES, &[&project_id]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListGaugeNeedlesResponseContent>(operation, continuation)
+            .await
+    }
+
     /// List gauges across all projects the authenticated user has access to.
     /// Gauges are sorted by risk level (red, yellow, green), then alphabetically.
     ///
@@ -113,6 +135,26 @@ impl<'a> GaugesService<'a> {
         operation.query_optional("bucket_ids", params.bucket_ids.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_gauges`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::list_gauges`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn list_gauges_page(
+        &self,
+        params: &ListGaugesParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Gauge>, Error> {
+        let mut operation = self.client.operation(&routes::LIST_GAUGES, &[]);
+        operation.query_optional("bucket_ids", params.bucket_ids.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListGaugesResponseContent>(operation, continuation)
+            .await
     }
 
     /// Enable or disable the gauge for a project. Only project admins can toggle gauges.

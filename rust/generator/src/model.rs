@@ -178,6 +178,30 @@ impl PaginationMode {
     }
 }
 
+/// SPEC §8's single-page reads: every Link-paginated operation gets a sibling named after
+/// its walking method with `_page` appended. A sibling that would take a name another method
+/// of the same service already has is refused, never emitted beside it.
+fn check_page_siblings(service: &str, operations: &[Operation]) -> Result<(), String> {
+    for operation in operations
+        .iter()
+        .filter(|operation| operation.pagination.link().is_some())
+    {
+        let sibling = page_sibling_name(&operation.method_name);
+        if let Some(other) = operations.iter().find(|other| other.method_name == sibling) {
+            return Err(format!(
+                "{}'s page sibling {service}::{sibling} collides with {}; add an [operation_methods] override to names.toml",
+                operation.id, other.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The method name of a Link-paginated operation's single-page sibling (SPEC §8).
+pub(crate) fn page_sibling_name(method_name: &str) -> String {
+    format!("{}_page", method_name.trim_start_matches("r#"))
+}
+
 #[allow(clippy::struct_field_names)] // `retry_on` is the model's own key
 pub(crate) struct Retry {
     pub(crate) max: u32,
@@ -711,6 +735,7 @@ fn build_services(
                 ));
             }
         }
+        check_page_siblings(&name, &operations)?;
         result.push(Service {
             module: module_name(&name),
             struct_name: struct_name(&name),

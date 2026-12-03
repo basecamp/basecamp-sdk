@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `GetAssignedTodos`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -111,6 +111,33 @@ impl<'a> ReportsService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::person_progress`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::person_progress`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn person_progress_page(
+        &self,
+        person_id: i64,
+        params: &GetPersonProgressParams,
+        continuation: Option<&str>,
+    ) -> Result<GetPersonProgressPage, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_PERSON_PROGRESS, &[&person_id]);
+        operation.query_optional("page", params.page.as_ref());
+        let (value, cursor) = self
+            .client
+            .read_page_value::<GetPersonProgressResponseContent>(operation, continuation)
+            .await?;
+        Ok(GetPersonProgressPage {
+            person: value.person,
+            events: cursor.with_items(value.events),
+        })
+    }
+
     /// Get account-wide activity feed (progress report)
     ///
     /// `GET /reports/progress.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -121,6 +148,25 @@ impl<'a> ReportsService<'a> {
         let mut operation = self.client.operation(&routes::GET_PROGRESS_REPORT, &[]);
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::progress`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::progress`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn progress_page(
+        &self,
+        params: &GetProgressReportParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<TimelineEvent>, Error> {
+        let mut operation = self.client.operation(&routes::GET_PROGRESS_REPORT, &[]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetProgressReportResponseContent>(operation, continuation)
+            .await
     }
 
     /// Get upcoming schedule entries and assignable items within a date window.

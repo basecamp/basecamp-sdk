@@ -1,4 +1,5 @@
-//! Walking a paginated read: a page at a time, or all at once under a cap.
+//! Walking a paginated read: a page at a time, or all at once under a cap; or reading one
+//! page per call from a stored continuation.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // an example stops on a missing environment variable
 
@@ -50,5 +51,20 @@ async fn main() -> Result<(), basecamp_sdk::Error> {
             ""
         }
     );
+
+    // Or one page per call, resuming later from a stored continuation: the page sibling
+    // sends exactly one request, and `next` is a plain string to persist as is.
+    let page = account
+        .todos()
+        .list_page(todolist_id, &params, None)
+        .await?;
+    println!("{} to-dos on the first page", page.items.len());
+    if let Some(continuation) = page.next {
+        let following = account
+            .todos()
+            .list_page(todolist_id, &params, Some(&continuation))
+            .await?;
+        println!("{} on the next", following.items.len());
+    }
     Ok(())
 }

@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// `MessageTypes` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
@@ -84,6 +84,26 @@ impl<'a> MessageTypesService<'a> {
             .client
             .operation(&routes::LIST_MESSAGE_TYPES, &[&bucket_id]);
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::list`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn list_page(
+        &self,
+        bucket_id: i64,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<MessageType>, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_MESSAGE_TYPES, &[&bucket_id]);
+        self.client
+            .read_page::<ListMessageTypesResponseContent>(operation, continuation)
+            .await
     }
 
     /// Update an existing message type

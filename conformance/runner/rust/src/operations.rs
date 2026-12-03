@@ -23,7 +23,9 @@ use basecamp_sdk::services::{
     DateChange, bookmarks, drafts, event_feed, projects, reports, search, timeline, timesheets,
     todolist_groups, todos,
 };
-use basecamp_sdk::{AccountClient, Client, Config, Date, Error, FlexibleTime, ListResult, Page};
+use basecamp_sdk::{
+    AccountClient, Client, Config, Date, Error, FlexibleTime, ListResult, Page, PageRead,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -159,6 +161,22 @@ fn list_meta<T>(result: &ListResult<T>) -> BTreeMap<String, Value> {
     ])
 }
 
+/// What a page read (SPEC §8, Single-Page Reads) reports. `next` is written with the
+/// client's origin as `{origin}`, so a fixture can pin it without knowing the mock's.
+fn page_read_meta<T>(account: &AccountClient, page: &PageRead<T>) -> BTreeMap<String, Value> {
+    let origin = account.base_url().origin().ascii_serialization();
+    let next = page.next.as_deref().map(|next| {
+        next.strip_prefix(origin.as_str())
+            .map_or_else(|| next.to_string(), |rest| format!("{{origin}}{rest}"))
+    });
+    BTreeMap::from([
+        ("itemCount".to_string(), json!(page.items.len())),
+        ("hasNext".to_string(), json!(page.has_next())),
+        ("next".to_string(), json!(next)),
+        ("totalCount".to_string(), json!(page.total_count)),
+    ])
+}
+
 /// Walks every page of a list read and answers its metadata, with the items as the body.
 async fn list<P>(
     account: &AccountClient,
@@ -214,6 +232,26 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 |projects| Ok(summarize_projects(projects)),
             )
             .await
+        }
+        "ListProjectsPage" => {
+            let params = projects::ListProjectsParams {
+                page: page_param(case),
+                ..Default::default()
+            };
+            let service = account.projects();
+            let mut page = service
+                .list_page(&params, case.continuation.as_deref())
+                .await?;
+            for _ in 0..case.follow_next.unwrap_or(0) {
+                let Some(next) = page.next.clone() else {
+                    break;
+                };
+                page = service.list_page(&params, Some(&next)).await?;
+            }
+            Ok(Outcome::List {
+                meta: page_read_meta(account, &page),
+                value: summarize_projects(&page.items),
+            })
         }
         "GetProject" => json(account.projects().get(id("projectId")).await?),
         "ListRecentProjects" => {
@@ -1065,6 +1103,30 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                     .await,
             )
             .await
+        }
+        "GetPersonProgressPage" => {
+            let params = reports::GetPersonProgressParams {
+                page: page_param(case),
+            };
+            let service = account.reports();
+            let person_id = id("personId");
+            let mut page = service
+                .person_progress_page(person_id, &params, case.continuation.as_deref())
+                .await?;
+            for _ in 0..case.follow_next.unwrap_or(0) {
+                let Some(next) = page.events.next.clone() else {
+                    break;
+                };
+                page = service
+                    .person_progress_page(person_id, &params, Some(&next))
+                    .await?;
+            }
+            let mut meta = page_read_meta(account, &page.events);
+            meta.insert("personId".to_string(), json!(page.person.id));
+            Ok(Outcome::List {
+                meta,
+                value: serde_json::to_value(&page.events.items).unwrap_or(Value::Null),
+            })
         }
         "GetUpcomingSchedule" => {
             let result = account

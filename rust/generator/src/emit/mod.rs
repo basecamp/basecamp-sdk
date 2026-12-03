@@ -70,6 +70,11 @@ pub(crate) fn wrapped_items<'m>(
     keyed_items(operation, model, response, key).map(Some)
 }
 
+/// The type a wrapped read's page sibling answers (SPEC §8, Single-Page Reads).
+pub(crate) fn wrapped_page_type(operation: &Operation) -> String {
+    format!("{}Page", operation.id)
+}
+
 /// A cursor operation's key names its page's items, and nothing consumes it
 /// except the route catalogue -- which is exactly why it has to be checked
 /// here. `wrapped_items` refuses a key that is not a required array member of

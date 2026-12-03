@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListWidgets`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -80,6 +80,29 @@ impl<'a> WidgetsService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::list_widgets`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::list_widgets`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    #[allow(deprecated)]
+    pub async fn list_widgets_page(
+        &self,
+        params: &ListWidgetsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Widget>, Error> {
+        let mut operation = self.client.operation(&routes::LIST_WIDGETS, &[]);
+        operation.query_optional("status", params.status.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        operation.query_list_optional("tag_ids[]", params.tag_ids.as_deref());
+        operation.query_optional("type", params.r#type.as_ref());
+        self.client
+            .read_page::<ListWidgetsResponseContent>(operation, continuation)
+            .await
+    }
+
     /// `PUT /buckets/{bucketId}/widgets/{widgetId}` — idempotent; retries up to 3 attempt(s) on 503.
     pub async fn replace_widget(
         &self,
@@ -117,5 +140,32 @@ impl<'a> WidgetsService<'a> {
             .operation(&routes::GET_WIDGET_PROGRESS, &[&widget_id]);
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::widget_progress`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::widget_progress`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn widget_progress_page(
+        &self,
+        widget_id: i64,
+        params: &GetWidgetProgressParams,
+        continuation: Option<&str>,
+    ) -> Result<GetWidgetProgressPage, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_WIDGET_PROGRESS, &[&widget_id]);
+        operation.query_optional("page", params.page.as_ref());
+        let (value, cursor) = self
+            .client
+            .read_page_value::<GetWidgetProgressResponseContent>(operation, continuation)
+            .await?;
+        Ok(GetWidgetProgressPage {
+            owner: value.owner,
+            events: cursor.with_items(value.events),
+        })
     }
 }

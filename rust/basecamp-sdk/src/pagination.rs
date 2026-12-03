@@ -11,6 +11,7 @@ use crate::error::Error;
 use crate::hooks::OperationInfo;
 use crate::operation::Operation;
 use crate::route::Route;
+use crate::security::{is_same_origin, redact_url};
 
 /// One page of a paginated read, with the cursor Basecamp handed out for the next one.
 ///
@@ -39,13 +40,8 @@ impl<T> Page<T> {
         info: OperationInfo,
         pinned: bool,
     ) -> Page<T> {
-        let next = response
-            .header("link")
-            .and_then(parse_next_link)
-            .map(|target| response.url.join(&target).map_err(|_| target));
-        let total_count = response
-            .header("x-total-count")
-            .and_then(|value| value.trim().parse().ok());
+        let next = next_link(response);
+        let total_count = total_count_of(response);
         Page {
             value,
             next,
@@ -104,9 +100,7 @@ impl<T> Page<T> {
         }
         self.next.as_ref().map(|next| match next {
             Ok(url) => Ok(url.clone()),
-            Err(_) => Err(Error::usage(
-                "pagination Link header names a target that is not a URL",
-            )),
+            Err(_) => Err(unresolvable_next()),
         })
     }
 
@@ -343,6 +337,178 @@ impl AccountClient {
             Ok(operation) => Pending::Fetch(operation),
             Err(error) => Pending::Refused(error),
         })
+    }
+}
+
+/// A response's `rel="next"` target, resolved against the URL the response answered; the
+/// raw target when it does not resolve to a URL. The walk and the page read both read the
+/// next page here, so they cannot disagree about what it is.
+fn next_link(response: &Response) -> Option<Result<Url, String>> {
+    response
+        .header("link")
+        .and_then(parse_next_link)
+        .map(|target| response.url.join(&target).map_err(|_| target))
+}
+
+/// `X-Total-Count`, when the response carried one that reads as a count.
+fn total_count_of(response: &Response) -> Option<u64> {
+    response
+        .header("x-total-count")
+        .and_then(|value| value.trim().parse().ok())
+}
+
+/// The refusal for a `rel="next"` target that does not resolve to a URL.
+fn unresolvable_next() -> Error {
+    Error::usage("pagination Link header names a target that is not a URL")
+}
+
+/// SPEC §8: a next page off the origin of the page that named it — another host, another
+/// port, or plain HTTP in place of HTTPS — is refused, whether the walk is about to follow
+/// it or a page read is about to hand it out.
+pub(crate) fn require_same_origin_next(next: &Url, origin: &Url) -> Result<(), Error> {
+    if is_same_origin(next, origin) {
+        Ok(())
+    } else {
+        Err(Error::usage(format!(
+            "pagination Link header points to a different origin: {}",
+            redact_url(next)
+        )))
+    }
+}
+
+/// SPEC §8's single-page read: one page of a `Link`-paginated collection and the
+/// continuation for the page after it.
+///
+/// Every `Link`-paginated operation has a page sibling — `list` has `list_page`,
+/// `person_progress` has `person_progress_page` — that sends exactly one request and answers
+/// this. Pass [`PageRead::next`] back to the same sibling to read the following page; it is
+/// a plain string, so it can be stored and handed back later, but it is opaque: nothing
+/// other than the sibling that produced it should read it.
+///
+/// Unlike [`ListMeta::total_count`], [`PageRead::total_count`] tells an absent
+/// `X-Total-Count` (`None`) apart from an empty collection (`Some(0)`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PageRead<T> {
+    /// This page's items, decoded as the walk decodes them.
+    pub items: Vec<T>,
+    /// The continuation for the page after this one: the absolute URL Basecamp's `Link`
+    /// header named, already checked to share this page's origin. `None` on the last page.
+    pub next: Option<String>,
+    /// `X-Total-Count`, or `None` when the response carried none.
+    pub total_count: Option<u64>,
+}
+
+impl<T> PageRead<T> {
+    /// Whether there is a page after this one.
+    pub fn has_next(&self) -> bool {
+        self.next.is_some()
+    }
+
+    /// This page's items, by reference.
+    pub fn iter(&self) -> std::slice::Iter<'_, T> {
+        self.items.iter()
+    }
+}
+
+impl<T> IntoIterator for PageRead<T> {
+    type Item = T;
+    type IntoIter = std::vec::IntoIter<T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.into_iter()
+    }
+}
+
+impl<'a, T> IntoIterator for &'a PageRead<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.iter()
+    }
+}
+
+/// What one page read learned besides its body: the continuation and the total. Generated
+/// page siblings of a wrapped read pair it with the envelope's collection member.
+#[derive(Debug, Clone)]
+pub(crate) struct PageCursor {
+    next: Option<String>,
+    total_count: Option<u64>,
+}
+
+impl PageCursor {
+    /// The page read of `items` under this cursor.
+    pub(crate) fn with_items<T>(self, items: Vec<T>) -> PageRead<T> {
+        PageRead {
+            items,
+            next: self.next,
+            total_count: self.total_count,
+        }
+    }
+}
+
+impl AccountClient {
+    /// SPEC §8's `readPage`: one request, never followed. With no continuation (or an empty
+    /// one) it sends `operation` — the same first request the walking method sends; with
+    /// one, it sends a GET to the continuation verbatim instead, under `operation`'s route
+    /// and hooks identity. A continuation that is not an absolute URL on the configured
+    /// `base_url`'s origin is refused with a `usage` error before anything is sent, and so
+    /// is a `Link` that names a next page off the request's origin.
+    pub async fn read_page<P: PageItems + DeserializeOwned>(
+        &self,
+        operation: Operation,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<P::Item>, Error> {
+        let (value, cursor) = self.read_page_value::<P>(operation, continuation).await?;
+        Ok(cursor.with_items(value.into_items()))
+    }
+
+    /// [`AccountClient::read_page`], answering the whole decoded body and the cursor apart,
+    /// for a wrapped read whose envelope members the sibling hands back too.
+    pub(crate) async fn read_page_value<T: DeserializeOwned>(
+        &self,
+        operation: Operation,
+        continuation: Option<&str>,
+    ) -> Result<(T, PageCursor), Error> {
+        let operation = self.continue_at(operation, continuation)?;
+        self.run(operation, |response| {
+            let next = match next_link(&response) {
+                None => None,
+                Some(Err(_)) => return Err(unresolvable_next()),
+                Some(Ok(next)) => {
+                    require_same_origin_next(&next, &response.url)?;
+                    Some(next.to_string())
+                }
+            };
+            let total_count = total_count_of(&response);
+            Ok((response.json()?, PageCursor { next, total_count }))
+        })
+        .await
+    }
+
+    /// The request a page read sends: `operation` itself for the first page, or a GET to the
+    /// continuation once it has been checked as an absolute URL on the configured origin.
+    fn continue_at(
+        &self,
+        operation: Operation,
+        continuation: Option<&str>,
+    ) -> Result<Operation, Error> {
+        let Some(continuation) = continuation.filter(|continuation| !continuation.is_empty())
+        else {
+            return Ok(operation);
+        };
+        let url = Url::parse(continuation)
+            .ok()
+            .filter(Url::has_host)
+            .ok_or_else(|| Error::usage("page continuation is not an absolute URL"))?;
+        if !is_same_origin(&url, self.base_url()) {
+            return Err(Error::usage(format!(
+                "page continuation points to a different origin than base_url: {}",
+                redact_url(&url)
+            )));
+        }
+        Ok(Operation::at(operation.route, operation.info, url))
     }
 }
 

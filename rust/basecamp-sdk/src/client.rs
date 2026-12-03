@@ -369,12 +369,7 @@ impl AccountClient {
         origin: &Url,
         next: &Url,
     ) -> Result<Operation, Error> {
-        if !is_same_origin(next, origin) {
-            return Err(Error::usage(format!(
-                "pagination Link header points to a different origin: {}",
-                crate::security::redact_url(next)
-            )));
-        }
+        crate::pagination::require_same_origin_next(next, origin)?;
         Ok(Operation::at(route, info.clone(), next.clone()))
     }
 

@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `Search`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -94,5 +94,37 @@ impl<'a> SearchService<'a> {
         operation.query_optional("creator_id", params.creator_id.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::search`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::search`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    #[allow(deprecated)]
+    pub async fn search_page(
+        &self,
+        q: &str,
+        params: &SearchParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<SearchResult>, Error> {
+        let mut operation = self.client.operation(&routes::SEARCH, &[]);
+        operation.query("q", q);
+        operation.query_list_optional("type_names[]", params.type_names.as_deref());
+        operation.query_list_optional("bucket_ids[]", params.bucket_ids.as_deref());
+        operation.query_list_optional("creator_ids[]", params.creator_ids.as_deref());
+        operation.query_optional("file_type", params.file_type.as_ref());
+        operation.query_optional("exclude_chat", params.exclude_chat.as_ref());
+        operation.query_optional("since", params.since.as_ref());
+        operation.query_optional("sort", params.sort.as_ref());
+        operation.query_optional("type", params.r#type.as_ref());
+        operation.query_optional("bucket_id", params.bucket_id.as_ref());
+        operation.query_optional("creator_id", params.creator_id.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<SearchResponseContent>(operation, continuation)
+            .await
     }
 }

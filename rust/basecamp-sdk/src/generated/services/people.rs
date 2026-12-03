@@ -15,7 +15,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListPeople`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -145,6 +145,25 @@ impl<'a> PeopleService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::list`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::list`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn list_page(
+        &self,
+        params: &ListPeopleParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Person>, Error> {
+        let mut operation = self.client.operation(&routes::LIST_PEOPLE, &[]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListPeopleResponseContent>(operation, continuation)
+            .await
+    }
+
     /// List people who can be assigned todos
     ///
     /// `GET /reports/todos/assigned.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -171,6 +190,28 @@ impl<'a> PeopleService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::list_for_project`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::list_for_project`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn list_for_project_page(
+        &self,
+        project_id: i64,
+        params: &ListProjectPeopleParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Person>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_PROJECT_PEOPLE, &[&project_id]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListProjectPeopleResponseContent>(operation, continuation)
+            .await
+    }
+
     /// List all account users who can be pinged
     ///
     /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
@@ -180,6 +221,23 @@ impl<'a> PeopleService<'a> {
     pub async fn list_pingable(&self) -> Result<Page<ListPingablePeopleResponseContent>, Error> {
         let operation = self.client.operation(&routes::LIST_PINGABLE_PEOPLE, &[]);
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_pingable`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::list_pingable`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn list_pingable_page(
+        &self,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Person>, Error> {
+        let operation = self.client.operation(&routes::LIST_PINGABLE_PEOPLE, &[]);
+        self.client
+            .read_page::<ListPingablePeopleResponseContent>(operation, continuation)
+            .await
     }
 
     /// Get the current authenticated user's profile

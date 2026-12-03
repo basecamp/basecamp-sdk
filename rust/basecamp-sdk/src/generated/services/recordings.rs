@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListRecordings`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -153,6 +153,31 @@ impl<'a> RecordingsService<'a> {
         operation.query_optional("direction", params.direction.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
+    /// reads the first page, as [`Self::list`] would; pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
+    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
+    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    pub async fn list_page(
+        &self,
+        r#type: &str,
+        params: &ListRecordingsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Recording>, Error> {
+        let mut operation = self.client.operation(&routes::LIST_RECORDINGS, &[]);
+        operation.query("type", r#type);
+        operation.query_optional("bucket", params.bucket.as_ref());
+        operation.query_optional("status", params.status.as_ref());
+        operation.query_optional("sort", params.sort.as_ref());
+        operation.query_optional("direction", params.direction.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListRecordingsResponseContent>(operation, continuation)
+            .await
     }
 
     /// Start moving a recording into another project; poll GetFiling for the result.
