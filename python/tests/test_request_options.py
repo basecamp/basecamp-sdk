@@ -190,6 +190,77 @@ class TestPropagation:
         assert "X-Request-Tag" not in transport.requests[1].headers
 
 
+class TestEveryBaseEntryPoint:
+    """The base entry points the generator emits besides _request,
+    _request_paginated and _request_void, each one's own get/post site."""
+
+    def test_wrapped_walk_every_page(self):
+        page = '</999/reports/users/progress/7.json?page=2>; rel="next"'
+        transport = RecordingTransport(
+            httpx.Response(200, json={"person": {"id": 7}, "events": [{"id": 1}]}, headers={"Link": page}),
+            httpx.Response(200, json={"person": {"id": 7}, "events": [{"id": 2}]}),
+        )
+        options = _options()
+        result = _account(transport).reports.person_progress(person_id=7, request_options=options)
+        assert len(result["events"]) == 2
+        _assert_carried(transport, options, 2)
+
+    def test_unpaginated_list(self):
+        transport = RecordingTransport(httpx.Response(503), httpx.Response(200, json=[]))
+        options = _options()
+        _account(transport).pings.list(request_options=options)
+        _assert_carried(transport, options, 2)
+
+    def test_raw_upload_single_request_path(self):
+        # CreateAttachment is not idempotent: post_raw's non-retry branch.
+        transport = RecordingTransport(httpx.Response(200, json={"attachable_sgid": "s"}))
+        options = _options()
+        _account(transport).attachments.create(
+            content=b"bytes", content_type="image/png", name="a.png", request_options=options
+        )
+        _assert_carried(transport, options, 1)
+        assert transport.requests[0].headers["Content-Type"] == "image/png"
+
+    def test_multipart_upload_retry_path(self):
+        # UpdateAccountLogo is idempotent: request_multipart's retry branch.
+        transport = RecordingTransport(httpx.Response(503), httpx.Response(204))
+        options = _options()
+        _account(transport).account.update_account_logo(
+            content=b"bytes", filename="logo.png", content_type="image/png", request_options=options
+        )
+        _assert_carried(transport, options, 2)
+
+
+def _generated_service_classes():
+    import inspect as _inspect
+
+    import basecamp.generated.services as package
+
+    return [
+        c
+        for _, c in _inspect.getmembers(package, _inspect.isclass)
+        if c.__module__.startswith("basecamp.generated.services.") and not c.__module__.endswith("_base")
+    ]
+
+
+def test_every_generated_operation_takes_request_options_last_and_keyword_only():
+    import inspect as _inspect
+
+    methods = [
+        (cls.__name__, name, fn)
+        for cls in _generated_service_classes()
+        for name, fn in vars(cls).items()
+        if _inspect.isfunction(fn) and not name.startswith("_")
+    ]
+    # 303 operations, each once on a sync and once on an async class.
+    assert len(methods) == 2 * 303
+    for cls_name, name, fn in methods:
+        last = list(_inspect.signature(fn).parameters.values())[-1]
+        assert last.name == "request_options", f"{cls_name}.{name}"
+        assert last.kind is _inspect.Parameter.KEYWORD_ONLY, f"{cls_name}.{name}"
+        assert last.default is None, f"{cls_name}.{name}"
+
+
 class TestOrderAndWire:
     def test_configure_sees_the_sdks_final_headers_and_may_change_them(self):
         seen: dict = {}
@@ -336,6 +407,37 @@ class TestAsync:
         )
         assert provider.refreshes == 1
         _assert_carried(transport, options, 2)
+
+    @pytest.mark.asyncio
+    async def test_wrapped_walk_every_page(self):
+        page = '</999/reports/users/progress/7.json?page=2>; rel="next"'
+        transport = AsyncRecordingTransport(
+            httpx.Response(200, json={"person": {"id": 7}, "events": [{"id": 1}]}, headers={"Link": page}),
+            httpx.Response(200, json={"person": {"id": 7}, "events": [{"id": 2}]}),
+        )
+        options = _options()
+        await _async_account(transport).reports.person_progress(person_id=7, request_options=options)
+        _assert_carried(transport, options, 2)
+
+    @pytest.mark.asyncio
+    async def test_raw_and_multipart_uploads(self):
+        transport = AsyncRecordingTransport(
+            httpx.Response(200, json={"attachable_sgid": "s"}), httpx.Response(503), httpx.Response(204)
+        )
+        options = _options()
+        account = _async_account(transport)
+        await account.attachments.create(content=b"b", content_type="image/png", name="a.png", request_options=options)
+        await account.account.update_account_logo(
+            content=b"b", filename="l.png", content_type="image/png", request_options=options
+        )
+        _assert_carried(transport, options, 3)
+
+    @pytest.mark.asyncio
+    async def test_unpaginated_list(self):
+        transport = AsyncRecordingTransport(httpx.Response(200, json=[]))
+        options = _options()
+        await _async_account(transport).pings.list(request_options=options)
+        _assert_carried(transport, options, 1)
 
     @pytest.mark.asyncio
     async def test_owned_header_is_refused_before_any_request(self):

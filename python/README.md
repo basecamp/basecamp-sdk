@@ -160,7 +160,7 @@ Configuration is immutable (frozen dataclass). Create a new `Config` to change s
 - `headers`: extra headers sent on the call's requests. `Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's (any case), and naming one, or a name that is not an HTTP token, or a value with CR, LF or NUL, raises `UsageError` when the `RequestOptions` is built, so before anything is sent.
 - `configure`: a callable receiving the `httpx.Request` just before it is sent, after the SDK's own headers (auth included). It can change anything.
 
-The same options reach the transport on every request the call makes: each retry, the replay after a token refresh, every page of a list. Without options (or with an empty `RequestOptions()`) nothing changes and the extension is absent. Downloads (`download_url`, `uploads.download`) and the hand-written composites (merge-safe `update`/`edit`, `summarize`, mention helpers) do not take request options yet.
+The same options reach the transport on every request the call makes: each retry, the replay after a token refresh, every page of a list. Without options (or with an empty `RequestOptions()`) nothing changes and the extension is absent. Your transport carries API-origin traffic, download hop 1 included; download hop 2 (the signed storage URL) and the OAuth endpoints use their own clients. Downloads (`download_url`, `uploads.download`) and the hand-written composites (merge-safe `update`/`edit`, `summarize`, mention helpers) do not take request options yet.
 
 ```python
 import httpx
