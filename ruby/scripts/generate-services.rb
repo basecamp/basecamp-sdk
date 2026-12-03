@@ -848,6 +848,9 @@ class ServiceGenerator
       lines << '      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap'
     end
 
+    # Every generated operation takes per-call request options (SPEC §13)
+    lines << '      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport'
+
     # Add @return tag
     if op[:returns_void]
       lines << '      # @return [void]'
@@ -962,6 +965,9 @@ class ServiceGenerator
     # Client-side pagination cap, threaded into the base paginators
     params << 'max_items: nil' if paginated
 
+    # Per-call request options (SPEC §13), last so every other signature is unchanged
+    params << 'request_options: nil'
+
     params.join(', ')
   end
 
@@ -995,12 +1001,12 @@ class ServiceGenerator
         params_arg = ", params: compact_query_params(#{param_names.join(', ')})"
       end
       lines << "        http_#{http_method}_multipart(#{path_expr}, io: io, filename: filename, " \
-               "content_type: content_type, field: \"#{field}\"#{params_arg})"
+               "content_type: content_type, field: \"#{field}\"#{params_arg}, request_options: request_options)"
     elsif op[:has_body]
       body_expr = build_body_expression(op)
-      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr})"
+      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr}, request_options: request_options)"
     else
-      lines << "        http_#{http_method}(#{path_expr})"
+      lines << "        http_#{http_method}(#{path_expr}, request_options: request_options)"
     end
     lines << '        nil'
     lines
@@ -1013,9 +1019,10 @@ class ServiceGenerator
     if op[:query_params].any?
       param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
       lines << "        params = compact_query_params(#{param_names.join(', ')})"
-      lines << "        paginate(#{path_expr}, params: params, operation: \"#{op[:operation_id]}\", max_items: max_items)"
+      lines << "        paginate(#{path_expr}, params: params, operation: \"#{op[:operation_id]}\", max_items: max_items" \
+               ", request_options: request_options)"
     else
-      lines << "        paginate(#{path_expr}, operation: \"#{op[:operation_id]}\", max_items: max_items)"
+      lines << "        paginate(#{path_expr}, operation: \"#{op[:operation_id]}\", max_items: max_items, request_options: request_options)"
     end
 
     lines
@@ -1028,10 +1035,10 @@ class ServiceGenerator
       param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
       lines << "        params = compact_query_params(#{param_names.join(', ')})"
       lines << "        paginate_wrapped(#{path_expr}, key: \"#{pagination_key}\", params: params, " \
-               "operation: \"#{op[:operation_id]}\", max_items: max_items)"
+               "operation: \"#{op[:operation_id]}\", max_items: max_items, request_options: request_options)"
     else
       lines << "        paginate_wrapped(#{path_expr}, key: \"#{pagination_key}\", " \
-               "operation: \"#{op[:operation_id]}\", max_items: max_items)"
+               "operation: \"#{op[:operation_id]}\", max_items: max_items, request_options: request_options)"
     end
 
     lines
@@ -1059,18 +1066,21 @@ class ServiceGenerator
         query_string = query_parts.join('&')
         # Modify path_expr to include query string
         path_expr_with_query = path_expr.sub(/"$/, "?#{query_string}\"")
-        lines << "        http_#{http_method}_raw(#{path_expr_with_query}, body: data, content_type: content_type)#{json_call}"
+        lines << "        http_#{http_method}_raw(#{path_expr_with_query}, body: data, content_type: content_type" \
+                 ", request_options: request_options)#{json_call}"
       else
-        lines << "        http_#{http_method}_raw(#{path_expr}, body: data, content_type: content_type)#{json_call}"
+        lines << "        http_#{http_method}_raw(#{path_expr}, body: data, content_type: content_type" \
+                 ", request_options: request_options)#{json_call}"
       end
     elsif op[:has_body]
       body_expr = build_body_expression(op)
-      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr})#{json_call}"
+      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr}, request_options: request_options)#{json_call}"
     elsif op[:query_params].any?
       param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
-      lines << "        http_#{http_method}(#{path_expr}, params: compact_query_params(#{param_names.join(', ')})#{operation_arg})#{json_call}"
+      lines << "        http_#{http_method}(#{path_expr}, params: compact_query_params(#{param_names.join(', ')})" \
+               "#{operation_arg}, request_options: request_options)#{json_call}"
     else
-      lines << "        http_#{http_method}(#{path_expr}#{operation_arg})#{json_call}"
+      lines << "        http_#{http_method}(#{path_expr}#{operation_arg}, request_options: request_options)#{json_call}"
     end
 
     lines

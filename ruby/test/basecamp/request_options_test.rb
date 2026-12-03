@@ -1,0 +1,270 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "faraday"
+
+# SPEC §13 "Per-Call Request Options": the options a caller attaches to one call
+# reach the transport on every request that call makes, and only caller headers
+# ever reach the wire.
+class RequestOptionsTest < Minitest::Test
+  include TestHelper
+
+  # Refreshes once per call, for the 401 replay cases.
+  class RefreshingProvider
+    include Basecamp::TokenProvider
+
+    attr_reader :refresh_count
+
+    def initialize
+      @refresh_count = 0
+    end
+
+    def access_token
+      "token-#{@refresh_count}"
+    end
+
+    def refreshable?
+      true
+    end
+
+    def refresh
+      @refresh_count += 1
+      true
+    end
+  end
+
+  # Stands in for an app's own Faraday adapter: records the options each
+  # request carried in its context, then sends it as Net::HTTP would (so
+  # WebMock still answers it).
+  class RecordingAdapter < Faraday::Adapter::NetHttp
+    class << self
+      attr_accessor :seen
+    end
+
+    def call(env)
+      self.class.seen << env.request.context&.[](Basecamp::RequestOptions::CONTEXT_KEY)
+      super
+    end
+  end
+
+  # A key the app owns, as the SPEC asks: nothing else can collide with it.
+  CACHE_POLICY = Object.new.freeze
+  SECRET_VALUE = "value-that-must-never-reach-the-wire"
+  JSON_HEADERS = { "Content-Type" => "application/json" }.freeze
+  PROJECT = { "id" => 1, "name" => "P" }.freeze
+
+  def setup
+    @previous_adapter = Faraday.default_adapter
+    Faraday.default_adapter = RecordingAdapter
+    RecordingAdapter.seen = []
+    @config = Basecamp::Config.new(base_url: TestHelpers::BASE_URL, max_retries: 3, base_delay: 0.001, max_jitter: 0.0)
+    @http = Basecamp::Http.new(config: @config, token_provider: test_token_provider)
+  end
+
+  def teardown
+    Faraday.default_adapter = @previous_adapter
+    super
+  end
+
+  def options(**kwargs)
+    Basecamp::RequestOptions.new(values: { CACHE_POLICY => SECRET_VALUE }, headers: { "X-Request-Tag" => "tag" }, **kwargs)
+  end
+
+  def url(path)
+    "https://3.basecampapi.com#{path}"
+  end
+
+  def assert_every_request_carries(opts, count)
+    assert_equal count, RecordingAdapter.seen.size
+    RecordingAdapter.seen.each { |seen| assert_same opts, seen }
+    assert_requested(:any, /3\.basecampapi\.com/, headers: { "X-Request-Tag" => "tag" }, times: count)
+  end
+
+  def test_every_retry_attempt_carries_the_options
+    stub_request(:get, url("/a.json")).to_return({ status: 503 }, { status: 200, body: "{}", headers: JSON_HEADERS })
+    opts = options
+
+    @http.get("/a.json", request_options: opts)
+
+    assert_every_request_carries(opts, 2)
+  end
+
+  def test_a_network_error_retry_carries_the_options
+    stub_request(:get, url("/a.json")).to_raise(Errno::ECONNREFUSED).then
+      .to_return(status: 200, body: "{}", headers: JSON_HEADERS)
+    opts = options
+
+    @http.get("/a.json", request_options: opts)
+
+    assert_every_request_carries(opts, 2)
+  end
+
+  def test_every_page_of_a_walk_carries_the_options
+    stub_request(:get, url("/p.json"))
+      .to_return(status: 200, body: [ PROJECT ].to_json, headers: JSON_HEADERS.merge("Link" => '<https://3.basecampapi.com/p.json?page=2>; rel="next"'))
+    stub_request(:get, url("/p.json?page=2")).to_return(status: 200, body: [ PROJECT ].to_json, headers: JSON_HEADERS)
+    opts = options
+
+    assert_equal 2, @http.paginate("/p.json", request_options: opts).to_a.size
+
+    assert_every_request_carries(opts, 2)
+  end
+
+  def test_a_re_enumeration_refetch_carries_the_options
+    stub_request(:get, url("/p.json")).to_return(status: 200, body: [ PROJECT ].to_json, headers: JSON_HEADERS)
+    opts = options
+    enum = @http.paginate("/p.json", request_options: opts)
+
+    2.times { enum.to_a }
+
+    assert_every_request_carries(opts, 2)
+  end
+
+  def test_the_get_refresh_replay_carries_the_options
+    provider = RefreshingProvider.new
+    http = Basecamp::Http.new(config: @config, token_provider: provider)
+    stub_request(:get, url("/a.json")).to_return({ status: 401 }, { status: 200, body: "{}", headers: JSON_HEADERS })
+    opts = options
+
+    http.get("/a.json", request_options: opts)
+
+    assert_equal 1, provider.refresh_count
+    assert_every_request_carries(opts, 2)
+  end
+
+  def test_the_mutation_refresh_replay_carries_the_options
+    provider = RefreshingProvider.new
+    http = Basecamp::Http.new(config: @config, token_provider: provider)
+    stub_request(:post, url("/a.json")).to_return({ status: 401 }, { status: 201, body: "{}", headers: JSON_HEADERS })
+    opts = options
+
+    http.post("/a.json", body: { "x" => 1 }, request_options: opts)
+
+    assert_equal 1, provider.refresh_count
+    assert_every_request_carries(opts, 2)
+  end
+
+  def test_configure_runs_on_every_attempt_after_the_sdk_headers
+    seen = []
+    opts = options(configure: lambda { |req|
+      seen << req.headers.to_h.slice("Authorization", "User-Agent", "Accept", "Content-Type", "X-Request-Tag")
+      req.headers["X-Configured"] = "yes"
+    })
+    stub_request(:post, url("/a.json")).to_return(status: 201, body: "{}", headers: JSON_HEADERS)
+    stub_request(:get, url("/b.json")).to_return({ status: 503 }, { status: 200, body: "{}", headers: JSON_HEADERS })
+
+    @http.post("/a.json", body: { "x" => 1 }, request_options: opts)
+    @http.get("/b.json", request_options: opts)
+
+    assert_equal 3, seen.size
+    assert_equal "Bearer #{TestHelpers::ACCESS_TOKEN}", seen.first["Authorization"]
+    assert_equal Basecamp::Http::USER_AGENT, seen.first["User-Agent"]
+    assert_equal "application/json", seen.first["Content-Type"]
+    assert_equal "tag", seen.first["X-Request-Tag"]
+    assert_requested(:post, url("/a.json"), headers: { "X-Configured" => "yes", "Content-Type" => "application/json" },
+      body: '{"x":1}')
+    assert_requested(:get, url("/b.json"), headers: { "X-Configured" => "yes" }, times: 2)
+  end
+
+  def test_configure_can_change_an_owned_header
+    opts = Basecamp::RequestOptions.new(configure: ->(req) { req.headers["Accept"] = "application/vnd.test" })
+    stub_request(:get, url("/a.json")).to_return(status: 200, body: "{}", headers: JSON_HEADERS)
+
+    @http.get("/a.json", request_options: opts)
+
+    assert_requested(:get, url("/a.json"), headers: { "Accept" => "application/vnd.test" })
+  end
+
+  def test_a_caller_header_replaces_a_same_named_header_in_any_case
+    opts = Basecamp::RequestOptions.new(headers: { "x-request-tag" => "lower" })
+    stub_request(:get, url("/a.json")).to_return(status: 200, body: "{}", headers: JSON_HEADERS)
+
+    @http.get("/a.json", request_options: opts)
+
+    assert_requested(:get, url("/a.json"), headers: { "X-Request-Tag" => "lower" })
+  end
+
+  def test_owned_headers_are_refused_case_insensitively_before_any_request
+    stub_request(:any, /3\.basecampapi\.com/)
+
+    %w[Authorization authorization USER-AGENT Accept content-type].each do |name|
+      error = assert_raises(Basecamp::UsageError) { Basecamp::RequestOptions.new(headers: { name => "x" }) }
+      assert_equal "usage", error.code
+    end
+
+    assert_not_requested(:any, /3\.basecampapi\.com/)
+  end
+
+  def test_unsafe_header_names_and_values_are_refused
+    [ { "X-Tag" => "a\r\nX-Injected: 1" }, { "X-Tag" => "a\nb" }, { "X-Tag" => "a\0b" },
+      { "Bad Name" => "v" }, { "Bad:Name" => "v" }, { "" => "v" }, { "X-Tag" => 1 } ].each do |headers|
+      assert_raises(Basecamp::UsageError, headers.inspect) { Basecamp::RequestOptions.new(headers: headers) }
+    end
+  end
+
+  def test_a_value_that_is_not_request_options_is_a_usage_error_before_any_request
+    stub_request(:any, /3\.basecampapi\.com/)
+    account = Basecamp::Client.new(config: @config, token_provider: test_token_provider).for_account("1")
+
+    error = assert_raises(Basecamp::UsageError) { account.projects.list(request_options: { headers: {} }) }
+
+    assert_equal "usage", error.code
+    assert_not_requested(:any, /3\.basecampapi\.com/)
+  end
+
+  def test_empty_options_change_nothing
+    stub_request(:post, url("/a.json")).to_return(status: 201, body: "{}", headers: JSON_HEADERS)
+    captured = []
+    WebMock.after_request { |req, _| captured << [ req.headers, req.body, req.uri.to_s ] }
+
+    @http.post("/a.json", body: { "x" => 1 })
+    @http.post("/a.json", body: { "x" => 1 }, request_options: Basecamp::RequestOptions.new)
+
+    assert_equal [ nil, nil ], RecordingAdapter.seen
+    assert_equal captured[0], captured[1]
+  ensure
+    WebMock::CallbackRegistry.reset
+  end
+
+  def test_values_never_reach_the_wire_and_do_not_persist
+    stub_request(:post, url("/a.json")).to_return(status: 201, body: "{}", headers: JSON_HEADERS)
+    wire = []
+    WebMock.after_request { |req, _| wire << [ req.headers.to_a.flatten, req.body, req.uri.to_s ].flatten.join("\n") }
+
+    @http.post("/a.json", body: { "x" => 1 }, request_options: options)
+    @http.post("/a.json", body: { "x" => 1 })
+
+    wire.each { |text| assert_not_includes text, SECRET_VALUE }
+    assert_includes wire[0], "tag"
+    assert_not_includes wire[1], "X-Request-Tag"
+    assert_nil RecordingAdapter.seen[1]
+  ensure
+    WebMock::CallbackRegistry.reset
+  end
+
+  def test_generated_operations_carry_the_options_through_every_page
+    account = Basecamp::Client.new(config: @config, token_provider: test_token_provider).for_account("1")
+    stub_request(:get, url("/1/projects.json"))
+      .to_return(status: 200, body: [ PROJECT ].to_json,
+        headers: JSON_HEADERS.merge("Link" => '<https://3.basecampapi.com/1/projects.json?page=2>; rel="next"'))
+    stub_request(:get, url("/1/projects.json?page=2")).to_return(status: 200, body: [ PROJECT ].to_json, headers: JSON_HEADERS)
+    stub_request(:delete, url("/1/projects/7")).to_return(status: 204)
+    opts = options
+
+    account.projects.list(request_options: opts).to_a
+    account.projects.trash(project_id: 7, request_options: opts)
+
+    assert_every_request_carries(opts, 3)
+  end
+
+  def test_multipart_uploads_carry_the_options
+    account = Basecamp::Client.new(config: @config, token_provider: test_token_provider).for_account("1")
+    stub_request(:put, url("/1/projects/7/logo.json")).to_return(status: 204)
+    opts = options
+
+    account.projects.update_project_logo(project_id: 7, io: "png", filename: "a.png", content_type: "image/png",
+      request_options: opts)
+
+    assert_every_request_carries(opts, 1)
+  end
+end

@@ -14,20 +14,22 @@ module Basecamp
       #   date (e.g. `"2026-09-10"`) schedules it to resurface later. bc3 requires a
       #   value — omitting `at` errors server-side (`Date.iso8601(nil)`) — so send
       #   `"now"` for the immediate case.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def create_bubble_up(recording_id:, at: nil)
+      def create_bubble_up(recording_id:, at: nil, request_options: nil)
         with_operation(service: "bubbleups", operation: "create_bubble_up", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/bubble_up.json", body: compact_params(at: at))
+          http_post("/recordings/#{recording_id}/bubble_up.json", body: compact_params(at: at), request_options: request_options)
           nil
         end
       end
 
       # Remove the current user's bubble-up from a recording (returns 204 No Content).
       # @param recording_id [Integer] recording id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def delete_bubble_up(recording_id:)
+      def delete_bubble_up(recording_id:, request_options: nil)
         with_operation(service: "bubbleups", operation: "delete_bubble_up", is_mutation: true, resource_id: recording_id) do
-          http_delete("/recordings/#{recording_id}/bubble_up.json")
+          http_delete("/recordings/#{recording_id}/bubble_up.json", request_options: request_options)
           nil
         end
       end

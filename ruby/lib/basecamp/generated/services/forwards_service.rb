@@ -9,10 +9,11 @@ module Basecamp
 
       # Get a forward by ID
       # @param forward_id [Integer] forward id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(forward_id:)
+      def get(forward_id:, request_options: nil)
         with_operation(service: "forwards", operation: "get", is_mutation: false, resource_id: forward_id) do
-          http_get("/inbox_forwards/#{forward_id}", operation: "GetForward").json(operation: "GetForward")
+          http_get("/inbox_forwards/#{forward_id}", operation: "GetForward", request_options: request_options).json(operation: "GetForward")
         end
       end
 
@@ -20,30 +21,33 @@ module Basecamp
       # @param forward_id [Integer] forward id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list_replies(forward_id:, page: nil, max_items: nil)
+      def list_replies(forward_id:, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "forwards", operation: "list_replies", is_mutation: false, resource_id: forward_id) do
           params = compact_query_params(page: page)
-          paginate("/inbox_forwards/#{forward_id}/replies.json", params: params, operation: "ListForwardReplies", max_items: max_items)
+          paginate("/inbox_forwards/#{forward_id}/replies.json", params: params, operation: "ListForwardReplies", max_items: max_items, request_options: request_options)
         end
       end
 
       # Get a forward reply by ID
       # @param forward_id [Integer] forward id ID
       # @param reply_id [Integer] reply id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_reply(forward_id:, reply_id:)
+      def get_reply(forward_id:, reply_id:, request_options: nil)
         with_operation(service: "forwards", operation: "get_reply", is_mutation: false, resource_id: reply_id) do
-          http_get("/inbox_forwards/#{forward_id}/replies/#{reply_id}", operation: "GetForwardReply").json(operation: "GetForwardReply")
+          http_get("/inbox_forwards/#{forward_id}/replies/#{reply_id}", operation: "GetForwardReply", request_options: request_options).json(operation: "GetForwardReply")
         end
       end
 
       # Get an inbox by ID
       # @param inbox_id [Integer] inbox id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_inbox(inbox_id:)
+      def get_inbox(inbox_id:, request_options: nil)
         with_operation(service: "forwards", operation: "get_inbox", is_mutation: false, resource_id: inbox_id) do
-          http_get("/inboxes/#{inbox_id}", operation: "GetInbox").json(operation: "GetInbox")
+          http_get("/inboxes/#{inbox_id}", operation: "GetInbox", request_options: request_options).json(operation: "GetInbox")
         end
       end
 
@@ -53,11 +57,12 @@ module Basecamp
       # @param direction [String, nil] asc|desc
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list(inbox_id:, sort: nil, direction: nil, page: nil, max_items: nil)
+      def list(inbox_id:, sort: nil, direction: nil, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "forwards", operation: "list", is_mutation: false, resource_id: inbox_id) do
           params = compact_query_params(sort: sort, direction: direction, page: page)
-          paginate("/inboxes/#{inbox_id}/inbox_forwards.json", params: params, operation: "ListForwards", max_items: max_items)
+          paginate("/inboxes/#{inbox_id}/inbox_forwards.json", params: params, operation: "ListForwards", max_items: max_items, request_options: request_options)
         end
       end
     end

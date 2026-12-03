@@ -1,0 +1,113 @@
+# frozen_string_literal: true
+
+module Basecamp
+  # Per-call request options (SPEC §13 "Per-Call Request Options"): what a
+  # caller attaches to one call for the transport it brought, carried unread
+  # to that transport on every request the call makes — each retry attempt,
+  # the replay after a 401 token refresh, every page a walk fetches.
+  #
+  # - +values+ is opaque. The SDK never reads, copies into the request, logs or
+  #   serializes it; key it by something the caller owns (a Symbol or an object
+  #   it exported). The transport reads it from the Faraday request context:
+  #   +env.request.context[Basecamp::RequestOptions::CONTEXT_KEY]+ is this
+  #   object, so +.values+ is right there.
+  # - +headers+ are extra request headers, sent on every request the call
+  #   makes. A caller header replaces a same-named header the SDK does not own.
+  #   The SDK's own headers (+Authorization+, +User-Agent+, +Accept+,
+  #   +Content-Type+, compared case-insensitively) are refused, as is a name
+  #   that is not an RFC 9110 token or a value carrying CR, LF or NUL: each is a
+  #   {UsageError} raised here, at construction, so no request is ever sent.
+  # - +configure+ is an optional callable receiving the +Faraday::Request+ on
+  #   every attempt and page, after the SDK's own headers and the caller's, just
+  #   before the request enters the middleware stack. It can change anything,
+  #   owned headers included; that is the escape hatch the refusal is not.
+  #
+  # Caller headers and +configure+ apply to API-origin requests only; the
+  # download helpers take no request options.
+  #
+  # @example A cache policy chosen per call, read by the app's adapter
+  #   CACHE_POLICY = Object.new.freeze  # a key the app owns
+  #   opts = Basecamp::RequestOptions.new(values: { CACHE_POLICY => :cache_then_network })
+  #   account.projects.list(request_options: opts)
+  #   # ...and in the app's Faraday adapter or middleware:
+  #   #   policy = env.request.context&.dig(Basecamp::RequestOptions::CONTEXT_KEY)&.values&.[](CACHE_POLICY)
+  class RequestOptions
+    # The Faraday request-context key the options ride under.
+    CONTEXT_KEY = :basecamp_request_options
+
+    # The SDK's own headers, lower-cased. A caller header naming one is refused.
+    OWNED_HEADERS = %w[authorization user-agent accept content-type].freeze
+
+    # RFC 9110 §5.6.2 token.
+    TOKEN = /\A[!#$%&'*+\-.^_`|~0-9A-Za-z]+\z/
+
+    # Characters a header value must not carry.
+    UNSAFE_VALUE = /[\r\n\0]/
+
+    # @return [Hash] the caller's opaque values, never read by the SDK
+    attr_reader :values
+
+    # @return [Hash{String => String}] extra request headers (frozen)
+    attr_reader :headers
+
+    # @return [#call, nil] hook receiving the Faraday::Request before each send
+    attr_reader :configure
+
+    # @param values [Hash] opaque caller-keyed values for the transport
+    # @param headers [Hash{String, Symbol => String}] extra request headers
+    # @param configure [#call, nil] called with the Faraday::Request before each send
+    # @raise [UsageError] on an owned header, a non-token name, a non-String
+    #   value or one carrying CR, LF or NUL, a non-Hash +values+, or a
+    #   +configure+ that is not callable
+    def initialize(values: {}, headers: {}, configure: nil)
+      raise UsageError.new("request_options values must be a Hash") unless values.is_a?(Hash)
+      raise UsageError.new("request_options configure must respond to #call") \
+        unless configure.nil? || configure.respond_to?(:call)
+
+      @values = values
+      @headers = RequestOptions.validate_headers(headers)
+      @configure = configure
+    end
+
+    # Whether these options change nothing about a request.
+    # @return [Boolean]
+    def empty?
+      values.empty? && headers.empty? && configure.nil?
+    end
+
+    # Refuses anything but a RequestOptions or nil, so a stray Hash is a usage
+    # error at the call rather than a NoMethodError mid-request.
+    # @api private
+    # @param options [RequestOptions, nil]
+    # @return [RequestOptions, nil]
+    def self.check!(options)
+      unless options.nil? || options.is_a?(RequestOptions)
+        raise UsageError.new("request_options must be a Basecamp::RequestOptions, got #{options.class}")
+      end
+
+      options
+    end
+
+    # @api private
+    def self.validate_headers(headers)
+      raise UsageError.new("request_options headers must be a Hash") unless headers.is_a?(Hash)
+
+      headers.each_with_object({}) do |(name, value), out|
+        name = name.to_s
+        if OWNED_HEADERS.include?(name.downcase)
+          raise UsageError.new("request_options header #{name.inspect} is owned by the SDK", \
+            hint: "Authorization, User-Agent, Accept and Content-Type are set by the SDK; " \
+                  "use configure to change them deliberately.")
+        end
+        raise UsageError.new("request_options header name #{name.inspect} is not an HTTP token") \
+          unless name.match?(TOKEN)
+        raise UsageError.new("request_options header #{name} must have a String value") \
+          unless value.is_a?(String)
+        raise UsageError.new("request_options header #{name} value contains CR, LF or NUL") \
+          if value.match?(UNSAFE_VALUE)
+
+        out[name] = value.dup.freeze
+      end.freeze
+    end
+  end
+end

@@ -9,10 +9,11 @@ module Basecamp
 
       # Get a card table by ID
       # @param card_table_id [Integer] card table id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(card_table_id:)
+      def get(card_table_id:, request_options: nil)
         with_operation(service: "cardtables", operation: "get", is_mutation: false, resource_id: card_table_id) do
-          http_get("/card_tables/#{card_table_id}", operation: "GetCardTable").json(operation: "GetCardTable")
+          http_get("/card_tables/#{card_table_id}", operation: "GetCardTable", request_options: request_options).json(operation: "GetCardTable")
         end
       end
     end
