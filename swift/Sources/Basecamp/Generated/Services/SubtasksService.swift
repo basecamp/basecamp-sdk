@@ -14,44 +14,48 @@ public struct ListSubtaskOptions: Sendable {
 
 
 public final class SubtasksService: BaseService, @unchecked Sendable {
-    public func complete(subtaskId: Int) async throws {
+    public func complete(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "CompleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "POST",
             path: "/subtasks/\(subtaskId)/completion.json",
-            retryConfig: Metadata.retryConfig(for: "CompleteSubtask")
+            retryConfig: Metadata.retryConfig(for: "CompleteSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func create(recordingId: Int, req: CreateSubtaskRequest) async throws -> Subtask {
+    public func create(recordingId: Int, req: CreateSubtaskRequest, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "CreateSubtask", resourceType: "subtask", isMutation: true, resourceId: recordingId),
             method: "POST",
             path: "/recordings/\(recordingId)/subtasks.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateSubtask")
+            retryConfig: Metadata.retryConfig(for: "CreateSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func delete(subtaskId: Int) async throws {
+    public func delete(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "DeleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "DELETE",
             path: "/subtasks/\(subtaskId)",
-            retryConfig: Metadata.retryConfig(for: "DeleteSubtask")
+            retryConfig: Metadata.retryConfig(for: "DeleteSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(subtaskId: Int) async throws -> Subtask {
+    public func get(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "GetSubtask", resourceType: "subtask", isMutation: false, resourceId: subtaskId),
             method: "GET",
             path: "/subtasks/\(subtaskId)",
-            retryConfig: Metadata.retryConfig(for: "GetSubtask")
+            retryConfig: Metadata.retryConfig(for: "GetSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(recordingId: Int, options: ListSubtaskOptions? = nil) async throws -> ListResult<Subtask> {
+    public func list(recordingId: Int, options: ListSubtaskOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Subtask> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -61,36 +65,40 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/subtasks.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListSubtasks")
+            retryConfig: Metadata.retryConfig(for: "ListSubtasks"),
+            requestOptions: requestOptions
         )
     }
 
-    public func reposition(subtaskId: Int, req: RepositionSubtaskRequest) async throws {
+    public func reposition(subtaskId: Int, req: RepositionSubtaskRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "RepositionSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "PUT",
             path: "/subtasks/\(subtaskId)/position.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "RepositionSubtask")
+            retryConfig: Metadata.retryConfig(for: "RepositionSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func uncomplete(subtaskId: Int) async throws {
+    public func uncomplete(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "UncompleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "DELETE",
             path: "/subtasks/\(subtaskId)/completion.json",
-            retryConfig: Metadata.retryConfig(for: "UncompleteSubtask")
+            retryConfig: Metadata.retryConfig(for: "UncompleteSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(subtaskId: Int, req: UpdateSubtaskRequest) async throws -> Subtask {
+    public func update(subtaskId: Int, req: UpdateSubtaskRequest, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "UpdateSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "PUT",
             path: "/subtasks/\(subtaskId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateSubtask")
+            retryConfig: Metadata.retryConfig(for: "UpdateSubtask"),
+            requestOptions: requestOptions
         )
     }
 }

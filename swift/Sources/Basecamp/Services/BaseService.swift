@@ -29,6 +29,8 @@ open class BaseService: @unchecked Sendable {
     ///   - path: URL path relative to the account base (e.g., "/projects.json").
     ///   - body: Optional encodable request body.
     ///   - retryConfig: Optional per-operation retry configuration.
+    ///   - requestOptions: Per-call options (SPEC §13), carried to the transport
+    ///     on every request the call makes.
     /// - Returns: The decoded response.
     public func request<T: Decodable & Sendable>(
         _ info: OperationInfo,
@@ -36,7 +38,8 @@ open class BaseService: @unchecked Sendable {
         path: String,
         body: (any Encodable & Sendable)? = nil,
         contentType: String? = nil,
-        retryConfig: RetryConfig? = nil
+        retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init()
     ) async throws -> T {
         let startTime = CFAbsoluteTimeGetCurrent()
 
@@ -53,7 +56,8 @@ open class BaseService: @unchecked Sendable {
 
             let (data, response) = try await accountClient.httpClient.performRequest(
                 method: method, url: url, body: bodyData, contentType: contentType,
-                retryConfig: retryConfig, idempotent: Metadata.isIdempotent(for: info.operation)
+                retryConfig: retryConfig, idempotent: Metadata.isIdempotent(for: info.operation),
+                requestOptions: requestOptions
             )
 
             let durationMs = millisSince(startTime)
@@ -87,13 +91,16 @@ open class BaseService: @unchecked Sendable {
     ///   - path: URL path relative to the account base.
     ///   - body: Optional encodable request body.
     ///   - retryConfig: Optional per-operation retry configuration.
+    ///   - requestOptions: Per-call options (SPEC §13), carried to the transport
+    ///     on every request the call makes.
     public func requestVoid(
         _ info: OperationInfo,
         method: String,
         path: String,
         body: (any Encodable & Sendable)? = nil,
         contentType: String? = nil,
-        retryConfig: RetryConfig? = nil
+        retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init()
     ) async throws {
         let startTime = CFAbsoluteTimeGetCurrent()
 
@@ -110,7 +117,8 @@ open class BaseService: @unchecked Sendable {
 
             let (data, response) = try await accountClient.httpClient.performRequest(
                 method: method, url: url, body: bodyData, contentType: contentType,
-                retryConfig: retryConfig, idempotent: Metadata.isIdempotent(for: info.operation)
+                retryConfig: retryConfig, idempotent: Metadata.isIdempotent(for: info.operation),
+                requestOptions: requestOptions
             )
 
             let durationMs = millisSince(startTime)
@@ -141,13 +149,16 @@ open class BaseService: @unchecked Sendable {
     ///   - queryItems: Optional query parameters.
     ///   - paginationOpts: Optional pagination control.
     ///   - retryConfig: Optional per-operation retry configuration.
+    ///   - requestOptions: Per-call options (SPEC §13), carried to the transport
+    ///     on every request the call makes.
     /// - Returns: A `ListResult` containing all items across pages.
     public func requestPaginated<T: Decodable & Sendable>(
         _ info: OperationInfo,
         path: String,
         queryItems: [URLQueryItem]? = nil,
         paginationOpts: PaginationOptions? = nil,
-        retryConfig: RetryConfig? = nil
+        retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init()
     ) async throws -> ListResult<T> {
         let startTime = CFAbsoluteTimeGetCurrent()
 
@@ -163,7 +174,8 @@ open class BaseService: @unchecked Sendable {
 
             let (data, response) = try await accountClient.httpClient.performRequest(
                 method: "GET", url: urlString, retryConfig: retryConfig,
-                idempotent: Metadata.isIdempotent(for: info.operation)
+                idempotent: Metadata.isIdempotent(for: info.operation),
+                requestOptions: requestOptions
             )
 
             guard response.statusCode >= 200 && response.statusCode < 300 else {
@@ -205,7 +217,8 @@ open class BaseService: @unchecked Sendable {
                 initialURL: urlString,
                 initialResponse: response,
                 firstPageItems: firstPageItems,
-                maxItems: maxItems
+                maxItems: maxItems,
+                requestOptions: requestOptions
             )
 
             let durationMs = millisSince(startTime)
@@ -234,6 +247,8 @@ open class BaseService: @unchecked Sendable {
     ///   - queryItems: Optional query parameters.
     ///   - paginationOpts: Optional pagination control.
     ///   - retryConfig: Optional per-operation retry configuration.
+    ///   - requestOptions: Per-call options (SPEC §13), carried to the transport
+    ///     on every request the call makes.
     ///   - buildResult: Decodes the first page's remaining wrapper members and
     ///     combines them with the accumulated items. It runs **inside this
     ///     primitive's decode isolation**, which is why it is a parameter rather
@@ -253,6 +268,7 @@ open class BaseService: @unchecked Sendable {
         queryItems: [URLQueryItem]? = nil,
         paginationOpts: PaginationOptions? = nil,
         retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init(),
         buildResult: (Data, ListResult<T>) throws -> R
     ) async throws -> R {
         let startTime = CFAbsoluteTimeGetCurrent()
@@ -269,7 +285,8 @@ open class BaseService: @unchecked Sendable {
 
             let (data, response) = try await accountClient.httpClient.performRequest(
                 method: "GET", url: urlString, retryConfig: retryConfig,
-                idempotent: Metadata.isIdempotent(for: info.operation)
+                idempotent: Metadata.isIdempotent(for: info.operation),
+                requestOptions: requestOptions
             )
 
             guard response.statusCode >= 200 && response.statusCode < 300 else {
@@ -315,7 +332,8 @@ open class BaseService: @unchecked Sendable {
                 initialResponse: response,
                 firstPageItems: firstPageItems,
                 itemsKey: itemsKey,
-                maxItems: maxItems
+                maxItems: maxItems,
+                requestOptions: requestOptions
             )
 
             return try finishWrapped(
@@ -380,7 +398,8 @@ open class BaseService: @unchecked Sendable {
         initialURL: String,
         initialResponse: HTTPURLResponse,
         firstPageItems: [T],
-        maxItems: Int?
+        maxItems: Int?,
+        requestOptions: RequestOptions
     ) async throws -> (items: [T], truncated: Bool) {
         var allItems = firstPageItems
         var response = initialResponse
@@ -401,7 +420,7 @@ open class BaseService: @unchecked Sendable {
                 )
             }
 
-            let (data, nextResponse) = try await accountClient.httpClient.fetchPage(url: nextURL)
+            let (data, nextResponse) = try await accountClient.httpClient.fetchPage(url: nextURL, requestOptions: requestOptions)
 
             guard nextResponse.statusCode >= 200 && nextResponse.statusCode < 300 else {
                 throw BasecampError.fromHTTPResponse(
@@ -438,7 +457,8 @@ open class BaseService: @unchecked Sendable {
         initialResponse: HTTPURLResponse,
         firstPageItems: [T],
         itemsKey: String,
-        maxItems: Int?
+        maxItems: Int?,
+        requestOptions: RequestOptions
     ) async throws -> (items: [T], truncated: Bool) {
         var allItems = firstPageItems
         var response = initialResponse
@@ -459,7 +479,7 @@ open class BaseService: @unchecked Sendable {
                 )
             }
 
-            let (data, nextResponse) = try await accountClient.httpClient.fetchPage(url: nextURL)
+            let (data, nextResponse) = try await accountClient.httpClient.fetchPage(url: nextURL, requestOptions: requestOptions)
 
             guard nextResponse.statusCode >= 200 && nextResponse.statusCode < 300 else {
                 throw BasecampError.fromHTTPResponse(

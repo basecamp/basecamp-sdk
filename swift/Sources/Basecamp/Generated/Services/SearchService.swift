@@ -57,16 +57,17 @@ public struct SearchSearchOptions: Sendable {
 
 
 public final class SearchService: BaseService, @unchecked Sendable {
-    public func metadata() async throws -> SearchMetadata {
+    public func metadata(requestOptions: RequestOptions = .init()) async throws -> SearchMetadata {
         return try await request(
             OperationInfo(service: "Search", operation: "GetSearchMetadata", resourceType: "search_metadata", isMutation: false),
             method: "GET",
             path: "/searches/metadata.json",
-            retryConfig: Metadata.retryConfig(for: "GetSearchMetadata")
+            retryConfig: Metadata.retryConfig(for: "GetSearchMetadata"),
+            requestOptions: requestOptions
         )
     }
 
-    public func search(q: String, options: SearchSearchOptions? = nil) async throws -> ListResult<SearchResult> {
+    public func search(q: String, options: SearchSearchOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<SearchResult> {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "q", value: q))
         if let typeNames = options?.typeNames {
@@ -113,7 +114,8 @@ public final class SearchService: BaseService, @unchecked Sendable {
             path: "/search.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "Search")
+            retryConfig: Metadata.retryConfig(for: "Search"),
+            requestOptions: requestOptions
         )
     }
 }

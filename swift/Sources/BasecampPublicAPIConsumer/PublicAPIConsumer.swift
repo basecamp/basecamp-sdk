@@ -195,4 +195,52 @@ public enum PublicAPIConsumer {
         _ = GetPersonProgressResponseContent(
             events: [], person: Person(id: 1, name: "Victor Cooper"))
     }
+
+    // MARK: - Per-call request options (SPEC §13)
+
+    /// The motivating case, written as an app writes it: a cache policy chosen
+    /// per call, carried to the app's own transport under the app's own key.
+    public enum CachePolicy: Sendable { case cacheOnly, network }
+
+    public enum CachePolicyKey: RequestOptionKey {
+        public typealias Value = CachePolicy
+    }
+
+    /// A transport that reads the options. `data(for:)` and `dataNoRedirect`
+    /// are still required; the options entry point is the one the SDK calls.
+    public struct CachePolicyTransport: Transport {
+        public init() {}
+
+        public func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+            let policy: CachePolicy? = requestOptions[CachePolicyKey.self]
+            _ = policy
+            return try await data(for: request)
+        }
+
+        public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+            throw URLError(.notConnectedToInternet)
+        }
+
+        public func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {
+            throw URLError(.notConnectedToInternet)
+        }
+    }
+
+    public static func listProjectsFromCache(account: AccountClient) async throws -> ListResult<Project> {
+        try await account.projects.list(
+            requestOptions: .init().with(CachePolicyKey.self, .cacheOnly))
+    }
+
+    public static func requestOptionsSurface() -> RequestOptions {
+        var options = RequestOptions(headers: ["X-Request-Tag": "t"]) { request in
+            request.timeoutInterval = 5
+        }
+        options[CachePolicyKey.self] = .network
+        _ = options.value(for: CachePolicyKey.self)
+        _ = options.isEmpty
+        options.headers["Idempotency-Key"] = "k"
+        options.configure = nil
+        return options.with(CachePolicyKey.self, .cacheOnly)
+    }
+
 }

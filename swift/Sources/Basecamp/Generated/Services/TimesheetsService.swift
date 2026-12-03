@@ -61,26 +61,28 @@ public struct ReportTimesheetOptions: Sendable {
 
 
 public final class TimesheetsService: BaseService, @unchecked Sendable {
-    public func create(recordingId: Int, req: CreateTimesheetEntryRequest) async throws -> TimesheetEntry {
+    public func create(recordingId: Int, req: CreateTimesheetEntryRequest, requestOptions: RequestOptions = .init()) async throws -> TimesheetEntry {
         return try await request(
             OperationInfo(service: "Timesheets", operation: "CreateTimesheetEntry", resourceType: "timesheet_entry", isMutation: true, resourceId: recordingId),
             method: "POST",
             path: "/recordings/\(recordingId)/timesheet/entries.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateTimesheetEntry")
+            retryConfig: Metadata.retryConfig(for: "CreateTimesheetEntry"),
+            requestOptions: requestOptions
         )
     }
 
-    public func destroy(entryId: Int) async throws {
+    public func destroy(entryId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Timesheets", operation: "DestroyTimesheetEntry", resourceType: "timesheet_entry", isMutation: true, resourceId: entryId),
             method: "DELETE",
             path: "/timesheet_entries/\(entryId)",
-            retryConfig: Metadata.retryConfig(for: "DestroyTimesheetEntry")
+            retryConfig: Metadata.retryConfig(for: "DestroyTimesheetEntry"),
+            requestOptions: requestOptions
         )
     }
 
-    public func forProject(projectId: Int, options: ForProjectTimesheetOptions? = nil) async throws -> ListResult<TimesheetEntry> {
+    public func forProject(projectId: Int, options: ForProjectTimesheetOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
         if let from = options?.from {
             queryItems.append(URLQueryItem(name: "from", value: from))
@@ -99,11 +101,12 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
             path: "/projects/\(projectId)/timesheet.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetProjectTimesheet")
+            retryConfig: Metadata.retryConfig(for: "GetProjectTimesheet"),
+            requestOptions: requestOptions
         )
     }
 
-    public func forRecording(recordingId: Int, options: ForRecordingTimesheetOptions? = nil) async throws -> ListResult<TimesheetEntry> {
+    public func forRecording(recordingId: Int, options: ForRecordingTimesheetOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
         if let from = options?.from {
             queryItems.append(URLQueryItem(name: "from", value: from))
@@ -122,20 +125,22 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/timesheet.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetRecordingTimesheet")
+            retryConfig: Metadata.retryConfig(for: "GetRecordingTimesheet"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(entryId: Int) async throws -> TimesheetEntry {
+    public func get(entryId: Int, requestOptions: RequestOptions = .init()) async throws -> TimesheetEntry {
         return try await request(
             OperationInfo(service: "Timesheets", operation: "GetTimesheetEntry", resourceType: "timesheet_entry", isMutation: false, resourceId: entryId),
             method: "GET",
             path: "/timesheet_entries/\(entryId)",
-            retryConfig: Metadata.retryConfig(for: "GetTimesheetEntry")
+            retryConfig: Metadata.retryConfig(for: "GetTimesheetEntry"),
+            requestOptions: requestOptions
         )
     }
 
-    public func report(options: ReportTimesheetOptions? = nil) async throws -> [TimesheetEntry] {
+    public func report(options: ReportTimesheetOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> [TimesheetEntry] {
         var queryItems: [URLQueryItem] = []
         if let from = options?.from {
             queryItems.append(URLQueryItem(name: "from", value: from))
@@ -150,17 +155,19 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
             OperationInfo(service: "Timesheets", operation: "GetTimesheetReport", resourceType: "timesheet_report", isMutation: false),
             method: "GET",
             path: "/reports/timesheet.json" + queryString(queryItems),
-            retryConfig: Metadata.retryConfig(for: "GetTimesheetReport")
+            retryConfig: Metadata.retryConfig(for: "GetTimesheetReport"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(entryId: Int, req: UpdateTimesheetEntryRequest) async throws -> TimesheetEntry {
+    public func update(entryId: Int, req: UpdateTimesheetEntryRequest, requestOptions: RequestOptions = .init()) async throws -> TimesheetEntry {
         return try await request(
             OperationInfo(service: "Timesheets", operation: "UpdateTimesheetEntry", resourceType: "timesheet_entry", isMutation: true, resourceId: entryId),
             method: "PUT",
             path: "/timesheet_entries/\(entryId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateTimesheetEntry")
+            retryConfig: Metadata.retryConfig(for: "UpdateTimesheetEntry"),
+            requestOptions: requestOptions
         )
     }
 }

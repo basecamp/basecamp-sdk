@@ -249,6 +249,8 @@ package final class HTTPClient: Sendable {
     ///   - idempotent: Whether the operation's effect is idempotent. Retries are
     ///     gated on this so non-idempotent POSTs are attempted exactly once; the
     ///     default is `false` so a caller that omits it never over-retries.
+    ///   - requestOptions: The call's per-call options (SPEC §13), validated
+    ///     once here and handed to the transport on every attempt.
     /// - Returns: A tuple of (data, HTTPURLResponse).
     package func performRequest(
         method: String,
@@ -256,8 +258,16 @@ package final class HTTPClient: Sendable {
         body: Data? = nil,
         contentType: String? = nil,
         retryConfig: RetryConfig? = nil,
-        idempotent: Bool = false
+        idempotent: Bool = false,
+        requestOptions: RequestOptions = .init()
     ) async throws -> (Data, HTTPURLResponse) {
+        // SPEC §13: refused caller headers are a usage error before anything
+        // is sent. Validated once here; the pages of a walk reuse the verdict.
+        try requestOptions.validate()
+        // A caller If-None-Match is its own conditional GET: the ETag cache
+        // adds nothing, answers no 304 from its store and stores nothing.
+        let cacheApplies = !requestOptions.hasConditionalHeader
+
         let effectiveConfig = retryConfig ?? .default
 
         guard let requestURL = URL(string: url) else {
@@ -280,7 +290,7 @@ package final class HTTPClient: Sendable {
         request.httpBody = body
 
         // ETag cache: add If-None-Match for GET requests
-        if method == "GET", let cache, let etag = cache.etag(for: url) {
+        if method == "GET", cacheApplies, let cache, let etag = cache.etag(for: url) {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
         }
 
@@ -313,7 +323,12 @@ package final class HTTPClient: Sendable {
             let directive: AttemptDirective
 
             do {
-                let (data, response) = try await transport.data(for: request)
+                // SPEC §13 order: the SDK's request (re-authenticated on a
+                // retry), then the caller's headers, then configure — rebuilt
+                // from the SDK's copy on every attempt, so configure always
+                // sees the SDK's last word and never its own previous edit.
+                let (data, response) = try await transport.data(
+                    for: requestOptions.applied(to: request), requestOptions: requestOptions)
 
                 guard let httpResponse = response as? HTTPURLResponse else {
                     throw InvalidResponseTypeError()
@@ -323,7 +338,7 @@ package final class HTTPClient: Sendable {
 
                 // Handle 304 Not Modified — return cached data with a synthetic 200 response
                 // so callers don't need to special-case 304 in their status checks.
-                if httpResponse.statusCode == 304, let cache, let cached = cache.data(for: url) {
+                if httpResponse.statusCode == 304, cacheApplies, let cache, let cached = cache.data(for: url) {
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
                             statusCode: 200, durationMs: durationMs, fromCache: true))
@@ -337,7 +352,7 @@ package final class HTTPClient: Sendable {
                     directive = .done(cached, syntheticResponse)
                 } else {
                     // Cache successful GET responses with ETag
-                    if method == "GET", httpResponse.statusCode == 200,
+                    if method == "GET", httpResponse.statusCode == 200, cacheApplies,
                        let cache, let etag = httpResponse.value(forHTTPHeaderField: "ETag") {
                         cache.store(url: url, data: data, etag: etag)
                     }
@@ -444,7 +459,9 @@ package final class HTTPClient: Sendable {
     }
 
     /// Fetches a pagination follow-up page using the same auth context.
-    package func fetchPage(url: String) async throws -> (Data, HTTPURLResponse) {
+    package func fetchPage(
+        url: String, requestOptions: RequestOptions = .init()
+    ) async throws -> (Data, HTTPURLResponse) {
         guard let requestURL = URL(string: url) else {
             throw BasecampError.usage(message: "Invalid pagination URL: \(url)", hint: nil)
         }
@@ -461,7 +478,12 @@ package final class HTTPClient: Sendable {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await transport.data(for: request)
+            // The page is the SDK's request, not the caller's, but it is part
+            // of the same call: same caller headers, same configure, same
+            // options at the transport (SPEC §13 propagation 3). Validated by
+            // performRequest before the first page was sent.
+            (data, response) = try await transport.data(
+                for: requestOptions.applied(to: request), requestOptions: requestOptions)
         } catch {
             // A follow-up page's URL carries the server's query; the failure
             // propagates as the caller has always seen it, projected (SPEC §9).

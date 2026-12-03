@@ -55,36 +55,39 @@ public struct ListQuestionsCheckinOptions: Sendable {
 
 
 public final class CheckinsService: BaseService, @unchecked Sendable {
-    public func createAnswer(questionId: Int, req: QuestionAnswerPayload) async throws -> Answer {
+    public func createAnswer(questionId: Int, req: QuestionAnswerPayload, requestOptions: RequestOptions = .init()) async throws -> Answer {
         return try await request(
             OperationInfo(service: "Checkins", operation: "CreateAnswer", resourceType: "answer", isMutation: true, resourceId: questionId),
             method: "POST",
             path: "/questions/\(questionId)/answers.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateAnswer")
+            retryConfig: Metadata.retryConfig(for: "CreateAnswer"),
+            requestOptions: requestOptions
         )
     }
 
-    public func createQuestion(questionnaireId: Int, req: CreateQuestionRequest) async throws -> Question {
+    public func createQuestion(questionnaireId: Int, req: CreateQuestionRequest, requestOptions: RequestOptions = .init()) async throws -> Question {
         return try await request(
             OperationInfo(service: "Checkins", operation: "CreateQuestion", resourceType: "question", isMutation: true, resourceId: questionnaireId),
             method: "POST",
             path: "/questionnaires/\(questionnaireId)/questions.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateQuestion")
+            retryConfig: Metadata.retryConfig(for: "CreateQuestion"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getAnswer(answerId: Int) async throws -> Answer {
+    public func getAnswer(answerId: Int, requestOptions: RequestOptions = .init()) async throws -> Answer {
         return try await request(
             OperationInfo(service: "Checkins", operation: "GetAnswer", resourceType: "answer", isMutation: false, resourceId: answerId),
             method: "GET",
             path: "/question_answers/\(answerId)",
-            retryConfig: Metadata.retryConfig(for: "GetAnswer")
+            retryConfig: Metadata.retryConfig(for: "GetAnswer"),
+            requestOptions: requestOptions
         )
     }
 
-    public func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions? = nil) async throws -> ListResult<Answer> {
+    public func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Answer> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -94,20 +97,22 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/questions/\(questionId)/answers/by/\(personId)",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetAnswersByPerson")
+            retryConfig: Metadata.retryConfig(for: "GetAnswersByPerson"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getQuestion(questionId: Int) async throws -> Question {
+    public func getQuestion(questionId: Int, requestOptions: RequestOptions = .init()) async throws -> Question {
         return try await request(
             OperationInfo(service: "Checkins", operation: "GetQuestion", resourceType: "question", isMutation: false, resourceId: questionId),
             method: "GET",
             path: "/questions/\(questionId)",
-            retryConfig: Metadata.retryConfig(for: "GetQuestion")
+            retryConfig: Metadata.retryConfig(for: "GetQuestion"),
+            requestOptions: requestOptions
         )
     }
 
-    public func reminders(options: RemindersCheckinOptions? = nil) async throws -> ListResult<QuestionReminder> {
+    public func reminders(options: RemindersCheckinOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<QuestionReminder> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -117,20 +122,22 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/my/question_reminders.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetQuestionReminders")
+            retryConfig: Metadata.retryConfig(for: "GetQuestionReminders"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getQuestionnaire(questionnaireId: Int) async throws -> Questionnaire {
+    public func getQuestionnaire(questionnaireId: Int, requestOptions: RequestOptions = .init()) async throws -> Questionnaire {
         return try await request(
             OperationInfo(service: "Checkins", operation: "GetQuestionnaire", resourceType: "questionnaire", isMutation: false, resourceId: questionnaireId),
             method: "GET",
             path: "/questionnaires/\(questionnaireId)",
-            retryConfig: Metadata.retryConfig(for: "GetQuestionnaire")
+            retryConfig: Metadata.retryConfig(for: "GetQuestionnaire"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listAnswers(questionId: Int, options: ListAnswersCheckinOptions? = nil) async throws -> ListResult<Answer> {
+    public func listAnswers(questionId: Int, options: ListAnswersCheckinOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Answer> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -140,20 +147,22 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/questions/\(questionId)/answers.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListAnswers")
+            retryConfig: Metadata.retryConfig(for: "ListAnswers"),
+            requestOptions: requestOptions
         )
     }
 
-    public func answerers(questionId: Int, options: AnswerersCheckinOptions? = nil) async throws -> ListResult<Person> {
+    public func answerers(questionId: Int, options: AnswerersCheckinOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Person> {
         return try await requestPaginated(
             OperationInfo(service: "Checkins", operation: "ListQuestionAnswerers", resourceType: "question_answerer", isMutation: false, resourceId: questionId),
             path: "/questions/\(questionId)/answers/by.json",
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems) },
-            retryConfig: Metadata.retryConfig(for: "ListQuestionAnswerers")
+            retryConfig: Metadata.retryConfig(for: "ListQuestionAnswerers"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions? = nil) async throws -> ListResult<Question> {
+    public func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Question> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -163,55 +172,61 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/questionnaires/\(questionnaireId)/questions.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListQuestions")
+            retryConfig: Metadata.retryConfig(for: "ListQuestions"),
+            requestOptions: requestOptions
         )
     }
 
-    public func pause(questionId: Int) async throws -> PauseQuestionResponseContent {
+    public func pause(questionId: Int, requestOptions: RequestOptions = .init()) async throws -> PauseQuestionResponseContent {
         return try await request(
             OperationInfo(service: "Checkins", operation: "PauseQuestion", resourceType: "question", isMutation: true, resourceId: questionId),
             method: "POST",
             path: "/questions/\(questionId)/pause.json",
-            retryConfig: Metadata.retryConfig(for: "PauseQuestion")
+            retryConfig: Metadata.retryConfig(for: "PauseQuestion"),
+            requestOptions: requestOptions
         )
     }
 
-    public func resume(questionId: Int) async throws -> ResumeQuestionResponseContent {
+    public func resume(questionId: Int, requestOptions: RequestOptions = .init()) async throws -> ResumeQuestionResponseContent {
         return try await request(
             OperationInfo(service: "Checkins", operation: "ResumeQuestion", resourceType: "question", isMutation: true, resourceId: questionId),
             method: "DELETE",
             path: "/questions/\(questionId)/pause.json",
-            retryConfig: Metadata.retryConfig(for: "ResumeQuestion")
+            retryConfig: Metadata.retryConfig(for: "ResumeQuestion"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateAnswer(answerId: Int, req: QuestionAnswerUpdatePayload) async throws {
+    public func updateAnswer(answerId: Int, req: QuestionAnswerUpdatePayload, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Checkins", operation: "UpdateAnswer", resourceType: "answer", isMutation: true, resourceId: answerId),
             method: "PUT",
             path: "/question_answers/\(answerId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateAnswer")
+            retryConfig: Metadata.retryConfig(for: "UpdateAnswer"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateQuestion(questionId: Int, req: UpdateQuestionRequest) async throws -> Question {
+    public func updateQuestion(questionId: Int, req: UpdateQuestionRequest, requestOptions: RequestOptions = .init()) async throws -> Question {
         return try await request(
             OperationInfo(service: "Checkins", operation: "UpdateQuestion", resourceType: "question", isMutation: true, resourceId: questionId),
             method: "PUT",
             path: "/questions/\(questionId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateQuestion")
+            retryConfig: Metadata.retryConfig(for: "UpdateQuestion"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateNotificationSettings(questionId: Int, req: UpdateQuestionNotificationSettingsRequest) async throws -> UpdateQuestionNotificationSettingsResponseContent {
+    public func updateNotificationSettings(questionId: Int, req: UpdateQuestionNotificationSettingsRequest, requestOptions: RequestOptions = .init()) async throws -> UpdateQuestionNotificationSettingsResponseContent {
         return try await request(
             OperationInfo(service: "Checkins", operation: "UpdateQuestionNotificationSettings", resourceType: "question_notification_setting", isMutation: true, resourceId: questionId),
             method: "PUT",
             path: "/questions/\(questionId)/notification_settings.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateQuestionNotificationSettings")
+            retryConfig: Metadata.retryConfig(for: "UpdateQuestionNotificationSettings"),
+            requestOptions: requestOptions
         )
     }
 }

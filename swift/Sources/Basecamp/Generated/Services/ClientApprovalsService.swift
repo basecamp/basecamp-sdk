@@ -25,16 +25,17 @@ public struct ListClientApprovalOptions: Sendable {
 
 
 public final class ClientApprovalsService: BaseService, @unchecked Sendable {
-    public func get(approvalId: Int) async throws -> ClientApproval {
+    public func get(approvalId: Int, requestOptions: RequestOptions = .init()) async throws -> ClientApproval {
         return try await request(
             OperationInfo(service: "ClientApprovals", operation: "GetClientApproval", resourceType: "client_approval", isMutation: false, resourceId: approvalId),
             method: "GET",
             path: "/client/approvals/\(approvalId)",
-            retryConfig: Metadata.retryConfig(for: "GetClientApproval")
+            retryConfig: Metadata.retryConfig(for: "GetClientApproval"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(bucketId: Int, options: ListClientApprovalOptions? = nil) async throws -> ListResult<ClientApproval> {
+    public func list(bucketId: Int, options: ListClientApprovalOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ClientApproval> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -50,7 +51,8 @@ public final class ClientApprovalsService: BaseService, @unchecked Sendable {
             path: "/buckets/\(bucketId)/client/approvals.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListClientApprovals")
+            retryConfig: Metadata.retryConfig(for: "ListClientApprovals"),
+            requestOptions: requestOptions
         )
     }
 }

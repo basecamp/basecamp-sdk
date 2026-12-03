@@ -336,6 +336,55 @@ let projects = try await account.projects.list()
 let projects2 = try await account.projects.list()
 ```
 
+## Per-Call Request Options
+
+An app that brings its own `Transport` often needs to tell it something about one
+call — a cache policy, a tracing tag. Every generated operation takes a trailing
+`requestOptions: RequestOptions = .init()`; the SDK carries it, unread, to
+`Transport.data(for:requestOptions:)` on every request the call makes: each retry
+attempt and every page of a walk.
+
+```swift
+enum CachePolicyKey: RequestOptionKey {
+    typealias Value = MyCachePolicy
+}
+
+struct AppTransport: Transport {
+    let session: URLSession
+
+    func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+        switch requestOptions[CachePolicyKey.self] {
+        case .cacheOnly?: return try await cachedResponse(for: request)
+        default: return try await session.data(for: request)
+        }
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await session.data(for: request)
+    }
+
+    func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) { /* ... */ }
+}
+
+let projects = try await account.projects.list(
+    requestOptions: .init().with(CachePolicyKey.self, .cacheOnly))
+```
+
+- **Values** are opaque: the SDK never reads, logs or sends them. They reach the
+  wire only if your transport puts them there.
+- **`headers`** are sent on every request of the call. `Authorization`,
+  `User-Agent`, `Accept` and `Content-Type` belong to the SDK (in any case), and
+  naming one — or a non-token name, or a value with CR, LF or NUL — throws
+  `BasecampError.usage` before anything is sent. A caller `If-None-Match` makes
+  the call your own conditional GET: the ETag cache leaves that request alone.
+- **`configure`** (`@Sendable (inout URLRequest) -> Void`) runs on every attempt
+  and page, after the SDK's own headers and yours, and may change anything.
+- The default `data(for:requestOptions:)` forwards to `data(for:)`, so existing
+  transports compile and behave unchanged. Downloads (`downloadURL`) take no
+  request options. Hooks are unchanged.
+
+See SPEC section 13, "Per-Call Request Options".
+
 ## Error Handling
 
 The SDK uses a `BasecampError` enum with associated values for exhaustive `switch` matching:

@@ -14,34 +14,37 @@ public struct ListMyBookmarksBookmarkOptions: Sendable {
 
 
 public final class BookmarksService: BaseService, @unchecked Sendable {
-    public func createBookmark(recordingId: Int) async throws -> Bookmark {
+    public func createBookmark(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> Bookmark {
         return try await request(
             OperationInfo(service: "Bookmarks", operation: "CreateBookmark", resourceType: "bookmark", isMutation: true, resourceId: recordingId),
             method: "POST",
             path: "/recordings/\(recordingId)/bookmark.json",
-            retryConfig: Metadata.retryConfig(for: "CreateBookmark")
+            retryConfig: Metadata.retryConfig(for: "CreateBookmark"),
+            requestOptions: requestOptions
         )
     }
 
-    public func deleteBookmark(recordingId: Int) async throws {
+    public func deleteBookmark(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Bookmarks", operation: "DeleteBookmark", resourceType: "bookmark", isMutation: true, resourceId: recordingId),
             method: "DELETE",
             path: "/recordings/\(recordingId)/bookmark.json",
-            retryConfig: Metadata.retryConfig(for: "DeleteBookmark")
+            retryConfig: Metadata.retryConfig(for: "DeleteBookmark"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getBookmark(recordingId: Int) async throws -> BookmarkStatus {
+    public func getBookmark(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> BookmarkStatus {
         return try await request(
             OperationInfo(service: "Bookmarks", operation: "GetBookmark", resourceType: "bookmark", isMutation: false, resourceId: recordingId),
             method: "GET",
             path: "/recordings/\(recordingId)/bookmark.json",
-            retryConfig: Metadata.retryConfig(for: "GetBookmark")
+            retryConfig: Metadata.retryConfig(for: "GetBookmark"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listMyBookmarks(options: ListMyBookmarksBookmarkOptions? = nil) async throws -> ListResult<Bookmark> {
+    public func listMyBookmarks(options: ListMyBookmarksBookmarkOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Bookmark> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -51,7 +54,8 @@ public final class BookmarksService: BaseService, @unchecked Sendable {
             path: "/my/bookmarks.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListMyBookmarks")
+            retryConfig: Metadata.retryConfig(for: "ListMyBookmarks"),
+            requestOptions: requestOptions
         )
     }
 }

@@ -1,0 +1,145 @@
+import Foundation
+
+/// A caller-defined key for a value carried in ``RequestOptions``.
+///
+/// Declare one type per value your transport understands; its `Value` is the
+/// type that value has. The SDK never reads, copies, logs or serializes a value
+/// — it only hands the whole ``RequestOptions`` to
+/// ``Transport/data(for:requestOptions:)`` (SPEC §13 "Per-Call Request Options").
+///
+/// ```swift
+/// enum CachePolicyKey: RequestOptionKey {
+///     typealias Value = MyCachePolicy
+/// }
+/// ```
+public protocol RequestOptionKey {
+    /// The type of the value stored under this key.
+    associatedtype Value: Sendable
+}
+
+/// Per-call options carried, unread, to the caller's ``Transport`` on every
+/// request a call makes: each retry attempt and every page a walk fetches
+/// (SPEC §13 "Per-Call Request Options").
+///
+/// Every generated operation takes a trailing
+/// `requestOptions: RequestOptions = .init()`. The empty default changes
+/// nothing: same requests, same headers.
+///
+/// - Values (set with ``with(_:_:)``, read with the subscript): opaque,
+///   keyed by ``RequestOptionKey`` types the caller defines. Never read by the
+///   SDK and never put on the wire by it.
+/// - ``headers``: extra request headers sent on every request the call makes.
+///   `Authorization`, `User-Agent`, `Accept` and `Content-Type` are the
+///   SDK's (compared case-insensitively); naming one, a name that is not an
+///   RFC 9110 token, or a value containing CR, LF or NUL is a `usage` error
+///   thrown before any request is sent.
+/// - ``configure``: runs on the `URLRequest` just before each send, after the
+///   SDK's own headers and the caller's ``headers``; it may change anything.
+///
+/// Caller headers and `configure` apply only to API-origin requests; the
+/// download helpers do not take request options.
+public struct RequestOptions: Sendable {
+    private var values: [ObjectIdentifier: any Sendable]
+
+    /// Extra headers sent on every request the call makes. A same-named header
+    /// the SDK set but does not own (such as an ETag-cache `If-None-Match`) is
+    /// replaced; an owned header is refused with a `usage` error.
+    public var headers: [String: String]
+
+    /// Mutates the native request just before each send — every retry attempt
+    /// and every page — after the SDK's last word on it.
+    public var configure: (@Sendable (inout URLRequest) -> Void)?
+
+    /// Creates request options. The no-argument form is the empty default.
+    public init(
+        headers: [String: String] = [:],
+        configure: (@Sendable (inout URLRequest) -> Void)? = nil
+    ) {
+        self.values = [:]
+        self.headers = headers
+        self.configure = configure
+    }
+
+    /// Returns a copy carrying `value` under `key`.
+    public func with<K: RequestOptionKey>(_ key: K.Type, _ value: K.Value) -> RequestOptions {
+        var copy = self
+        copy[key] = value
+        return copy
+    }
+
+    /// The value stored under `key`, or nil.
+    public subscript<K: RequestOptionKey>(_ key: K.Type) -> K.Value? {
+        get { values[ObjectIdentifier(key)] as? K.Value }
+        set { values[ObjectIdentifier(key)] = newValue }
+    }
+
+    /// The value stored under `key`, or nil. Same as the subscript.
+    public func value<K: RequestOptionKey>(for key: K.Type) -> K.Value? {
+        self[key]
+    }
+
+    /// True when there are no values, no headers and no `configure` hook.
+    public var isEmpty: Bool {
+        values.isEmpty && headers.isEmpty && configure == nil
+    }
+
+    // MARK: - SDK internals
+
+    /// Headers the SDK sets itself; a caller header naming one is refused.
+    static let ownedHeaders: Set<String> = ["authorization", "user-agent", "accept", "content-type"]
+
+    /// Refuses headers the SDK owns or the HTTP stack cannot send safely.
+    /// Run once per call, before any request is sent.
+    func validate() throws {
+        for (name, value) in headers {
+            guard Self.isToken(name) else {
+                throw BasecampError.usage(
+                    message: "Request option header name is not a valid HTTP token: \(BasecampError.truncate(name))",
+                    hint: nil)
+            }
+            if Self.ownedHeaders.contains(name.lowercased()) {
+                throw BasecampError.usage(
+                    message: "Request option header \(name) is set by the SDK and cannot be overridden",
+                    hint: "Use RequestOptions.configure to change the request directly")
+            }
+            if value.unicodeScalars.contains(where: { $0 == "\r" || $0 == "\n" || $0 == "\0" }) {
+                throw BasecampError.usage(
+                    message: "Request option header \(name) has a value containing CR, LF or NUL",
+                    hint: nil)
+            }
+        }
+    }
+
+    /// True when the caller sent its own `If-None-Match`, so the ETag cache
+    /// must leave the request alone (SPEC §13, §17).
+    var hasConditionalHeader: Bool {
+        headers.keys.contains { $0.caseInsensitiveCompare("If-None-Match") == .orderedSame }
+    }
+
+    /// The request as the transport receives it: caller headers set over the
+    /// SDK's (replacing a same-named non-owned one), then `configure`.
+    func applied(to request: URLRequest) -> URLRequest {
+        guard !headers.isEmpty || configure != nil else { return request }
+        var request = request
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        configure?(&request)
+        return request
+    }
+
+    /// RFC 9110 §5.6.2 `token`: one or more tchar.
+    private static func isToken(_ name: String) -> Bool {
+        guard !name.isEmpty else { return false }
+        return name.unicodeScalars.allSatisfy { scalar in
+            switch scalar {
+            case "a"..."z", "A"..."Z", "0"..."9":
+                return true
+            case "!", "#", "$", "%", "&", "'", "*", "+", "-", ".", "^", "_", "`", "|", "~":
+                return true
+            default:
+                return false
+            }
+        }
+    }
+}

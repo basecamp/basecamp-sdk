@@ -69,16 +69,17 @@ public struct PollInboxEventFeedOptions: Sendable {
 
 
 public final class EventFeedService: BaseService, @unchecked Sendable {
-    public func createStreamTicket() async throws -> CreateStreamTicketResponseContent {
+    public func createStreamTicket(requestOptions: RequestOptions = .init()) async throws -> CreateStreamTicketResponseContent {
         return try await request(
             OperationInfo(service: "EventFeed", operation: "CreateStreamTicket", resourceType: "stream_ticket", isMutation: true),
             method: "POST",
             path: "/events/stream_ticket.json",
-            retryConfig: Metadata.retryConfig(for: "CreateStreamTicket")
+            retryConfig: Metadata.retryConfig(for: "CreateStreamTicket"),
+            requestOptions: requestOptions
         )
     }
 
-    public func pollEvents(options: PollEventsEventFeedOptions? = nil) async throws -> PollEventsResponseContent {
+    public func pollEvents(options: PollEventsEventFeedOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> PollEventsResponseContent {
         var queryItems: [URLQueryItem] = []
         if let since = options?.since {
             queryItems.append(URLQueryItem(name: "since", value: since))
@@ -108,11 +109,12 @@ public final class EventFeedService: BaseService, @unchecked Sendable {
             OperationInfo(service: "EventFeed", operation: "PollEvents", resourceType: "feed_event", isMutation: false),
             method: "GET",
             path: "/events.json" + queryString(queryItems),
-            retryConfig: Metadata.retryConfig(for: "PollEvents")
+            retryConfig: Metadata.retryConfig(for: "PollEvents"),
+            requestOptions: requestOptions
         )
     }
 
-    public func pollInbox(options: PollInboxEventFeedOptions? = nil) async throws -> PollInboxResponseContent {
+    public func pollInbox(options: PollInboxEventFeedOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> PollInboxResponseContent {
         var queryItems: [URLQueryItem] = []
         if let since = options?.since {
             queryItems.append(URLQueryItem(name: "since", value: since))
@@ -133,7 +135,8 @@ public final class EventFeedService: BaseService, @unchecked Sendable {
             OperationInfo(service: "EventFeed", operation: "PollInbox", resourceType: "inbox_item", isMutation: false),
             method: "GET",
             path: "/inbox.json" + queryString(queryItems),
-            retryConfig: Metadata.retryConfig(for: "PollInbox")
+            retryConfig: Metadata.retryConfig(for: "PollInbox"),
+            requestOptions: requestOptions
         )
     }
 }
