@@ -442,6 +442,26 @@ private func summarizeUploadVersions(_ versions: [UploadVersion]) -> JSON {
     return .object(summary)
 }
 
+/// Reduces a page to what the page-read fixtures assert on. `next` has the
+/// mock server's origin (scheme://host[:port] of the configured base URL)
+/// replaced by the literal `{origin}` when it starts with it, so the fixture
+/// can pin the resolved continuation without naming the runner's port.
+private func pageMeta<Item>(_ page: Page<Item>, account: AccountClient) -> PageMeta {
+    PageMeta(
+        itemCount: page.items.count,
+        hasNext: page.hasNext,
+        next: page.next.map { originTemplated($0, baseURL: account.baseURL) },
+        totalCount: page.totalCount)
+}
+
+private func originTemplated(_ url: String, baseURL: String) -> String {
+    guard let base = URL(string: baseURL), let scheme = base.scheme, let host = base.host else {
+        return url
+    }
+    let origin = "\(scheme)://\(host)" + (base.port.map { ":\($0)" } ?? "")
+    return url.hasPrefix(origin) ? "{origin}" + url.dropFirst(origin.count) : url
+}
+
 /// Dispatches the test operation against the SDK and returns observed metadata.
 /// Direct port of the Kotlin dispatch table.
 func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws -> DispatchResult {
@@ -460,6 +480,31 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             totalCount: result.meta.totalCount,
             truncated: result.meta.truncated,
             resultJSON: summarizeProjects(result.items))
+
+    // SPEC section 8, Single-Page Reads. The first call takes the fixture's
+    // literal continuation; each `followNext` call passes the previous page's
+    // `next` back through its string form, stopping at the last page.
+    // Assertions read the last page.
+    case "ListProjectsPage":
+        var page = try await account.projects.listPage(continuation: tc.continuation)
+        for _ in 0..<(tc.followNext ?? 0) {
+            guard let next = page.next else { break }
+            page = try await account.projects.listPage(continuation: String(next))
+        }
+        return DispatchResult(page: pageMeta(page, account: account))
+
+    case "GetPersonProgressPage":
+        let personId = try pathParams.longParam("personId")
+        var result = try await account.reports.personProgressPage(
+            personId: personId, continuation: tc.continuation)
+        for _ in 0..<(tc.followNext ?? 0) {
+            guard let next = result.events.next else { break }
+            result = try await account.reports.personProgressPage(
+                personId: personId, continuation: String(next))
+        }
+        var meta = pageMeta(result.events, account: account)
+        meta.personId = result.person.id.value
+        return DispatchResult(page: meta)
 
     case "Search":
         let results = try await account.search.search(q: searchQuery)

@@ -154,29 +154,10 @@ open class BaseService: @unchecked Sendable {
         safeInvokeHooks { $0.onOperationStart(info) }
 
         do {
-            var urlString = try buildURL(path)
-            if let queryItems, !queryItems.isEmpty {
-                var components = URLComponents(string: urlString)
-                components?.queryItems = queryItems
-                urlString = components?.string ?? urlString
-            }
+            let urlString = try firstPageURL(path, queryItems: queryItems)
+            let (data, response) = try await getPage(info, url: urlString, retryConfig: retryConfig)
 
-            let (data, response) = try await accountClient.httpClient.performRequest(
-                method: "GET", url: urlString, retryConfig: retryConfig,
-                idempotent: Metadata.isIdempotent(for: info.operation)
-            )
-
-            guard response.statusCode >= 200 && response.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: response.statusCode, data: data,
-                    headers: response.allHeaderFields as? [String: String] ?? [:],
-                    requestId: response.value(forHTTPHeaderField: "X-Request-Id")
-                )
-            }
-
-            let firstPageItems = try Self.decoding(info.operation) {
-                try Self.decoder.decode([T].self, from: Self.normalizePersonIds(in: data))
-            }
+            let firstPageItems: [T] = try Self.decodeArrayItems(info.operation, data: data)
             let totalCount = parseTotalCount(response)
             let maxItems = paginationOpts?.maxItems
 
@@ -260,25 +241,8 @@ open class BaseService: @unchecked Sendable {
         safeInvokeHooks { $0.onOperationStart(info) }
 
         do {
-            var urlString = try buildURL(path)
-            if let queryItems, !queryItems.isEmpty {
-                var components = URLComponents(string: urlString)
-                components?.queryItems = queryItems
-                urlString = components?.string ?? urlString
-            }
-
-            let (data, response) = try await accountClient.httpClient.performRequest(
-                method: "GET", url: urlString, retryConfig: retryConfig,
-                idempotent: Metadata.isIdempotent(for: info.operation)
-            )
-
-            guard response.statusCode >= 200 && response.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: response.statusCode, data: data,
-                    headers: response.allHeaderFields as? [String: String] ?? [:],
-                    requestId: response.value(forHTTPHeaderField: "X-Request-Id")
-                )
-            }
+            let urlString = try firstPageURL(path, queryItems: queryItems)
+            let (data, response) = try await getPage(info, url: urlString, retryConfig: retryConfig)
 
             let firstPageData = data
             let firstPageItems: [T] = try Self.decodeWrappedItems(
@@ -330,8 +294,151 @@ open class BaseService: @unchecked Sendable {
         }
     }
 
-    /// The single exit of `requestPaginatedWrapped`: decode the wrapper, then
-    /// report the operation as ended.
+    // MARK: - Single-Page Reads
+
+    /// Reads exactly one page of a link-paginated list (SPEC section 8,
+    /// "Single-Page Reads") and returns its items with the continuation for the
+    /// page after it.
+    ///
+    /// The walking primitive above and this one build the first request with
+    /// the same `firstPageURL` and send it through the same `getPage`, and both
+    /// resolve and origin-check `Link: rel="next"` with `nextPageURL`, so the
+    /// two cannot disagree about what the next page is. The difference is that
+    /// this one never follows the link: it resolves it eagerly and hands it back
+    /// as `Page.next`, refusing a cross-origin target with the same error the
+    /// walk raises rather than producing a continuation that names another
+    /// origin.
+    ///
+    /// - Parameters:
+    ///   - info: Operation metadata for hooks (named as the walking operation).
+    ///   - path: URL path relative to the account base.
+    ///   - queryItems: Optional query parameters for the first page. Ignored
+    ///     when `continuation` is given: the continuation carries its own query.
+    ///   - continuation: A `Page.next` from an earlier read. Nil or empty reads
+    ///     the first page. Must be an absolute URL on the configured base URL's
+    ///     origin, or the read fails with `.usage` before any request is sent.
+    ///   - retryConfig: Optional per-operation retry configuration.
+    /// - Returns: The page's items, its continuation and `X-Total-Count`.
+    public func requestPage<T: Decodable & Sendable>(
+        _ info: OperationInfo,
+        path: String,
+        queryItems: [URLQueryItem]? = nil,
+        continuation: String? = nil,
+        retryConfig: RetryConfig? = nil
+    ) async throws -> Page<T> {
+        let startTime = CFAbsoluteTimeGetCurrent()
+
+        safeInvokeHooks { $0.onOperationStart(info) }
+
+        do {
+            let (data, response, url) = try await readOnePage(
+                info, path: path, queryItems: queryItems,
+                continuation: continuation, retryConfig: retryConfig)
+            let items: [T] = try Self.decodeArrayItems(info.operation, data: data)
+            let page = Page(
+                items,
+                next: try nextPageURL(after: response, requestURL: url),
+                totalCount: parseTotalCountIfPresent(response))
+            let durationMs = millisSince(startTime)
+            safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
+            return page
+        } catch {
+            let durationMs = millisSince(startTime)
+            safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs, error: error)) }
+            throw error
+        }
+    }
+
+    /// Reads exactly one page of a wrapped link-paginated response: the
+    /// single-page counterpart of `requestPaginatedWrapped`.
+    ///
+    /// The paginated member is extracted with the same `decodeWrappedItems`
+    /// the walk uses, and `buildResult` decodes the rest of THIS response's
+    /// wrapper inside the same decode isolation and before `onOperationEnd`,
+    /// through the same `finishWrapped` exit.
+    public func requestPageWrapped<T: Decodable & Sendable, R: Sendable>(
+        _ info: OperationInfo,
+        path: String,
+        itemsKey: String,
+        queryItems: [URLQueryItem]? = nil,
+        continuation: String? = nil,
+        retryConfig: RetryConfig? = nil,
+        buildResult: (Data, Page<T>) throws -> R
+    ) async throws -> R {
+        let startTime = CFAbsoluteTimeGetCurrent()
+
+        safeInvokeHooks { $0.onOperationStart(info) }
+
+        do {
+            let (data, response, url) = try await readOnePage(
+                info, path: path, queryItems: queryItems,
+                continuation: continuation, retryConfig: retryConfig)
+            let items: [T] = try Self.decodeWrappedItems(info.operation, data: data, key: itemsKey)
+            let page = Page(
+                items,
+                next: try nextPageURL(after: response, requestURL: url),
+                totalCount: parseTotalCountIfPresent(response))
+            return try finishWrapped(
+                info, startTime: startTime, wrapperData: data, items: page,
+                buildResult: buildResult)
+        } catch {
+            let durationMs = millisSince(startTime)
+            safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs, error: error)) }
+            throw error
+        }
+    }
+
+    /// Sends the one request of a page read and returns it with the URL it
+    /// was sent to, which `nextPageURL` resolves the next link against.
+    ///
+    /// No continuation: the first request the walk would build. A continuation:
+    /// validated by `continuationURL` first, then fetched verbatim. Either way
+    /// through `getPage`, so the operation's retry policy and error mapping
+    /// apply to a followed continuation exactly as to the first page.
+    private func readOnePage(
+        _ info: OperationInfo,
+        path: String,
+        queryItems: [URLQueryItem]?,
+        continuation: String?,
+        retryConfig: RetryConfig?
+    ) async throws -> (Data, HTTPURLResponse, String) {
+        let url: String
+        if let continuation, !continuation.isEmpty {
+            url = try continuationURL(continuation)
+        } else {
+            url = try firstPageURL(path, queryItems: queryItems)
+        }
+        let (data, response) = try await getPage(info, url: url, retryConfig: retryConfig)
+        return (data, response, url)
+    }
+
+    /// Validates a caller-held continuation before anything is sent.
+    ///
+    /// A persisted continuation is input whoever can write the caller's storage
+    /// controls, so it must be absolute (a relative one cannot be checked
+    /// against an origin, and is refused rather than resolved against anything)
+    /// and on the configured base URL's origin. Deliberately stricter than
+    /// `buildURL` and the transport's own guard: both wave any localhost URL
+    /// through, and `buildURL` appends a schemeless string to the base URL.
+    private func continuationURL(_ continuation: String) throws -> String {
+        guard let url = URL(string: continuation),
+              let scheme = url.scheme, !scheme.isEmpty,
+              let host = url.host, !host.isEmpty
+        else {
+            throw BasecampError.usage(
+                message: "Page continuation must be an absolute URL: \(BasecampError.truncate(continuation))",
+                hint: "Pass the `next` string of a page this operation returned.")
+        }
+        guard isSameOrigin(continuation, accountClient.baseURL) else {
+            throw BasecampError.usage(
+                message: "Page continuation points to a different origin than the configured base URL: \(BasecampError.truncate(continuation))",
+                hint: "Pass the `next` string of a page this operation returned.")
+        }
+        return continuation
+    }
+
+    /// The single exit of `requestPaginatedWrapped` and `requestPageWrapped`:
+    /// decode the wrapper, then report the operation as ended.
     ///
     /// Ordering is the reason this is a function rather than three repetitions.
     /// The wrapper decode has to happen BEFORE `onOperationEnd` fires, or a
@@ -340,12 +447,12 @@ open class BaseService: @unchecked Sendable {
     /// after the primitive had returned. Raising here instead leaves the throw
     /// inside the caller's `do`, so the existing `catch` reports the operation as
     /// failed, once, with the error.
-    private func finishWrapped<T: Decodable & Sendable, R: Sendable>(
+    private func finishWrapped<Items, R: Sendable>(
         _ info: OperationInfo,
         startTime: CFAbsoluteTime,
         wrapperData: Data,
-        items: ListResult<T>,
-        buildResult: (Data, ListResult<T>) throws -> R
+        items: Items,
+        buildResult: (Data, Items) throws -> R
     ) throws -> R {
         let result = try Self.decoding(info.operation) { try buildResult(wrapperData, items) }
         let durationMs = millisSince(startTime)
@@ -375,6 +482,63 @@ open class BaseService: @unchecked Sendable {
 
     // MARK: - Pagination
 
+    /// The URL of a list operation's first page: the account-relative path plus
+    /// the operation's query. Shared by the walk and the page read, so both send
+    /// the same first request.
+    private func firstPageURL(_ path: String, queryItems: [URLQueryItem]?) throws -> String {
+        var urlString = try buildURL(path)
+        if let queryItems, !queryItems.isEmpty {
+            var components = URLComponents(string: urlString)
+            components?.queryItems = queryItems
+            urlString = components?.string ?? urlString
+        }
+        return urlString
+    }
+
+    /// One GET through the operation's ordinary request path (authentication,
+    /// hooks, the operation's retry policy) with the non-2xx mapping applied.
+    private func getPage(
+        _ info: OperationInfo, url: String, retryConfig: RetryConfig?
+    ) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await accountClient.httpClient.performRequest(
+            method: "GET", url: url, retryConfig: retryConfig,
+            idempotent: Metadata.isIdempotent(for: info.operation)
+        )
+
+        guard response.statusCode >= 200 && response.statusCode < 300 else {
+            throw BasecampError.fromHTTPResponse(
+                status: response.statusCode, data: data,
+                headers: response.allHeaderFields as? [String: String] ?? [:],
+                requestId: response.value(forHTTPHeaderField: "X-Request-Id")
+            )
+        }
+        return (data, response)
+    }
+
+    /// The absolute URL of the page after `response`, or nil on the last page.
+    ///
+    /// The `rel="next"` target is resolved against the URL the response
+    /// answered (falling back to `requestURL`) and must share `requestURL`'s
+    /// origin, so a Link header can never steer an authenticated request, or a
+    /// persisted continuation, to another host. The walk calls this only for a
+    /// link it is about to follow; a page read calls it for every response.
+    func nextPageURL(after response: HTTPURLResponse, requestURL: String) throws -> String? {
+        guard let rawNextURL = parseNextLink(response.value(forHTTPHeaderField: "Link")) else {
+            return nil
+        }
+
+        let nextURL = resolveURL(base: response.url?.absoluteString ?? requestURL, target: rawNextURL)
+
+        // Validate same-origin to prevent SSRF / token leakage
+        guard isSameOrigin(nextURL, requestURL) else {
+            throw BasecampError.api(
+                message: "Pagination Link header points to different origin: \(nextURL)",
+                httpStatus: nil, hint: nil, requestId: nil, decodeFailure: nil, retryAfterSeconds: nil
+            )
+        }
+        return nextURL
+    }
+
     private func followPagination<T: Decodable>(
         _ operation: String,
         initialURL: String,
@@ -387,18 +551,8 @@ open class BaseService: @unchecked Sendable {
         let maxPages = accountClient.maxPages
 
         for _ in 1..<maxPages {
-            guard let rawNextURL = parseNextLink(response.value(forHTTPHeaderField: "Link")) else {
+            guard let nextURL = try nextPageURL(after: response, requestURL: initialURL) else {
                 break
-            }
-
-            let nextURL = resolveURL(base: response.url?.absoluteString ?? initialURL, target: rawNextURL)
-
-            // Validate same-origin to prevent SSRF / token leakage
-            guard isSameOrigin(nextURL, initialURL) else {
-                throw BasecampError.api(
-                    message: "Pagination Link header points to different origin: \(nextURL)",
-                    httpStatus: nil, hint: nil, requestId: nil, decodeFailure: nil, retryAfterSeconds: nil
-                )
             }
 
             let (data, nextResponse) = try await accountClient.httpClient.fetchPage(url: nextURL)
@@ -411,9 +565,7 @@ open class BaseService: @unchecked Sendable {
                 )
             }
 
-            let pageItems = try Self.decoding(operation) {
-                try Self.decoder.decode([T].self, from: Self.normalizePersonIds(in: data))
-            }
+            let pageItems: [T] = try Self.decodeArrayItems(operation, data: data)
             allItems.append(contentsOf: pageItems)
 
             // Check maxItems cap: truncated only when items were dropped or the
@@ -445,18 +597,8 @@ open class BaseService: @unchecked Sendable {
         let maxPages = accountClient.maxPages
 
         for _ in 1..<maxPages {
-            guard let rawNextURL = parseNextLink(response.value(forHTTPHeaderField: "Link")) else {
+            guard let nextURL = try nextPageURL(after: response, requestURL: initialURL) else {
                 break
-            }
-
-            let nextURL = resolveURL(base: response.url?.absoluteString ?? initialURL, target: rawNextURL)
-
-            // Validate same-origin to prevent SSRF / token leakage
-            guard isSameOrigin(nextURL, initialURL) else {
-                throw BasecampError.api(
-                    message: "Pagination Link header points to different origin: \(nextURL)",
-                    httpStatus: nil, hint: nil, requestId: nil, decodeFailure: nil, retryAfterSeconds: nil
-                )
             }
 
             let (data, nextResponse) = try await accountClient.httpClient.fetchPage(url: nextURL)
@@ -496,6 +638,14 @@ open class BaseService: @unchecked Sendable {
         init(_ stringValue: String) { self.stringValue = stringValue }
         init?(stringValue: String) { self.init(stringValue) }
         init?(intValue: Int) { nil }
+    }
+
+    /// Decodes one page of a bare-array response. Shared by every page the walk
+    /// reads and by the page read, so both decode items identically.
+    private static func decodeArrayItems<T: Decodable>(_ operation: String, data: Data) throws -> [T] {
+        try decoding(operation) {
+            try decoder.decode([T].self, from: Self.normalizePersonIds(in: data))
+        }
     }
 
     /// Decodes items from a wrapped JSON response by extracting the array at the given key.

@@ -137,7 +137,10 @@ struct Runner {
                 // The Swift SDK auto-paginates list operations (like TS and
                 // Kotlin), so tests that assert requestCount=1 with Link
                 // headers are not applicable.
-                if tc.allTags.contains("link-header") {
+                //
+                // Page-read cases are the exception: a page sibling never
+                // follows the link, so their count is exact for this SDK too.
+                if tc.allTags.contains("link-header"), !tc.allTags.contains("page-read") {
                     skipped += 1
                     excluded.append(.init(
                         file: file.lastPathComponent, name: tc.name,

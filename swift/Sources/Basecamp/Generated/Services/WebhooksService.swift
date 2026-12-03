@@ -48,6 +48,18 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listPage(bucketId: Int, continuation: String? = nil) async throws -> Page<Webhook> {
+        return try await requestPage(
+            OperationInfo(service: "Webhooks", operation: "ListWebhooks", resourceType: "webhook", isMutation: false, projectId: bucketId),
+            path: "/buckets/\(bucketId)/webhooks.json",
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListWebhooks")
+        )
+    }
+
     public func update(webhookId: Int, req: UpdateWebhookRequest) async throws -> Webhook {
         return try await request(
             OperationInfo(service: "Webhooks", operation: "UpdateWebhook", resourceType: "webhook", isMutation: true, resourceId: webhookId),

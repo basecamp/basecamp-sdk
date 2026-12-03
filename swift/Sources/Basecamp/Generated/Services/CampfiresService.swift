@@ -23,6 +23,21 @@ public struct ListLinesCampfireOptions: Sendable {
     }
 }
 
+public struct ListLinesPageCampfireOptions: Sendable {
+    /// created_at|updated_at
+    public var sort: String?
+    /// asc|desc
+    public var direction: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(sort: String? = nil, direction: String? = nil, page: Int? = nil) {
+        self.sort = sort
+        self.direction = direction
+        self.page = page
+    }
+}
+
 public struct ListUploadsCampfireOptions: Sendable {
     /// created_at|updated_at
     public var sort: String?
@@ -45,6 +60,21 @@ public struct ListUploadsCampfireOptions: Sendable {
     }
 }
 
+public struct ListUploadsPageCampfireOptions: Sendable {
+    /// created_at|updated_at
+    public var sort: String?
+    /// asc|desc
+    public var direction: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(sort: String? = nil, direction: String? = nil, page: Int? = nil) {
+        self.sort = sort
+        self.direction = direction
+        self.page = page
+    }
+}
+
 public struct ListCampfireOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     public var page: Int?
@@ -53,6 +83,15 @@ public struct ListCampfireOptions: Sendable {
     public init(page: Int? = nil, maxItems: Int? = nil) {
         self.page = page
         self.maxItems = maxItems
+    }
+}
+
+public struct ListPageCampfireOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
     }
 }
 
@@ -164,6 +203,29 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reads one page of `listLines` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions? = nil, continuation: String? = nil) async throws -> Page<CampfireLine> {
+        var queryItems: [URLQueryItem] = []
+        if let sort = options?.sort {
+            queryItems.append(URLQueryItem(name: "sort", value: sort))
+        }
+        if let direction = options?.direction {
+            queryItems.append(URLQueryItem(name: "direction", value: direction))
+        }
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Campfires", operation: "ListCampfireLines", resourceType: "campfire_line", isMutation: false, resourceId: campfireId),
+            path: "/chats/\(campfireId)/lines.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListCampfireLines")
+        )
+    }
+
     public func listUploads(campfireId: Int, options: ListUploadsCampfireOptions? = nil) async throws -> ListResult<CampfireLine> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
@@ -184,6 +246,29 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reads one page of `listUploads` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions? = nil, continuation: String? = nil) async throws -> Page<CampfireLine> {
+        var queryItems: [URLQueryItem] = []
+        if let sort = options?.sort {
+            queryItems.append(URLQueryItem(name: "sort", value: sort))
+        }
+        if let direction = options?.direction {
+            queryItems.append(URLQueryItem(name: "direction", value: direction))
+        }
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Campfires", operation: "ListCampfireUploads", resourceType: "campfire_upload", isMutation: false, resourceId: campfireId),
+            path: "/chats/\(campfireId)/uploads.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListCampfireUploads")
+        )
+    }
+
     public func list(options: ListCampfireOptions? = nil) async throws -> ListResult<Campfire> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
@@ -198,11 +283,40 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listPage(options: ListPageCampfireOptions? = nil, continuation: String? = nil) async throws -> Page<Campfire> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Campfires", operation: "ListCampfires", resourceType: "campfire", isMutation: false),
+            path: "/chats.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListCampfires")
+        )
+    }
+
     public func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions? = nil) async throws -> ListResult<Chatbot> {
         return try await requestPaginated(
             OperationInfo(service: "Campfires", operation: "ListChatbots", resourceType: "chatbot", isMutation: false, projectId: bucketId, resourceId: campfireId),
             path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations.json",
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems) },
+            retryConfig: Metadata.retryConfig(for: "ListChatbots")
+        )
+    }
+
+    /// Reads one page of `listChatbots` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String? = nil) async throws -> Page<Chatbot> {
+        return try await requestPage(
+            OperationInfo(service: "Campfires", operation: "ListChatbots", resourceType: "chatbot", isMutation: false, projectId: bucketId, resourceId: campfireId),
+            path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations.json",
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListChatbots")
         )
     }

@@ -21,6 +21,23 @@ struct DispatchResult {
     var truncated: Bool? = nil
     /// The deserialized SDK response re-serialized to JSON (responseBody assertions).
     var resultJSON: JSON? = nil
+    /// Set by the page-read arms only, from the LAST page of the chain. Its
+    /// presence is what lets `responseMeta` tell a page whose `next` is
+    /// genuinely null from an operation that produced no page at all.
+    var page: PageMeta? = nil
+}
+
+/// What a page-read case observes of the last `Page` it read (SPEC section 8,
+/// Single-Page Reads).
+struct PageMeta {
+    let itemCount: Int
+    let hasNext: Bool
+    /// The continuation with the mock server's origin written as `{origin}`.
+    let next: String?
+    /// `X-Total-Count`, nil when absent (unlike ListMeta's 0).
+    let totalCount: Int?
+    /// The wrapper person's id, for the wrapped sibling.
+    var personId: Int? = nil
 }
 
 /// Maps a BasecampError onto the conformance error-code vocabulary shared by
@@ -219,7 +236,14 @@ func evaluateAssertions(
     //
     // An EMPTY queue is the deliberate no-request case: the HTTPS-enforcement
     // fixture makes no call at all, and says so with requestCount 0.
-    if !tc.responses.isEmpty, captured.isEmpty {
+    //
+    // A fixture that ASSERTS `requestCount: 0` says the same thing explicitly
+    // about a queued response: the page-read refusals queue a page the SDK must
+    // never fetch, and the exact count assertion still holds them to zero.
+    let assertsNoRequest = tc.allAssertions.contains {
+        $0.type == "requestCount" && $0.expected?.intValue == 0
+    }
+    if !tc.responses.isEmpty, captured.isEmpty, !assertsNoRequest {
         return .fail("fixture queues \(tc.responses.count) mock response(s) but the operation made no request — it never reached the transport")
     }
 
@@ -652,13 +676,33 @@ func evaluateAssertions(
 
         case "responseMeta":
             let fieldPath = assertion.fieldPath
-            let actual: Any? = switch fieldPath {
-            case "totalCount": dispatch.totalCount
-            case "truncated": dispatch.truncated
-            default: nil
-            }
-            if !["totalCount", "truncated"].contains(fieldPath) {
-                return .fail("Unknown response meta field: \(fieldPath)")
+            let actual: Any?
+            if let page = dispatch.page {
+                // A page read: every key reads the last Page, so an explicit
+                // null (next, totalCount) is a value the page reported, never
+                // a field the arm left unset.
+                switch fieldPath {
+                case "itemCount": actual = page.itemCount
+                case "hasNext": actual = page.hasNext
+                case "next": actual = page.next
+                case "totalCount": actual = page.totalCount
+                case "personId":
+                    guard let personId = page.personId else {
+                        return .fail("responseMeta.personId: \(tc.operation) reports no wrapper person")
+                    }
+                    actual = personId
+                default:
+                    return .fail("Unknown page response meta field: \(fieldPath)")
+                }
+            } else {
+                actual = switch fieldPath {
+                case "totalCount": dispatch.totalCount
+                case "truncated": dispatch.truncated
+                default: nil
+                }
+                if !["totalCount", "truncated"].contains(fieldPath) {
+                    return .fail("Unknown response meta field: \(fieldPath)")
+                }
             }
             if let failure = compareValue("meta.\(fieldPath)", assertion.expected, actual) {
                 return .fail(failure)

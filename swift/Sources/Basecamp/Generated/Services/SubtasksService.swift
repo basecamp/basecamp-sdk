@@ -12,6 +12,15 @@ public struct ListSubtaskOptions: Sendable {
     }
 }
 
+public struct ListPageSubtaskOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 
 public final class SubtasksService: BaseService, @unchecked Sendable {
     public func complete(subtaskId: Int) async throws {
@@ -61,6 +70,23 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/subtasks.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListSubtasks")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listPage(recordingId: Int, options: ListPageSubtaskOptions? = nil, continuation: String? = nil) async throws -> Page<Subtask> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Subtasks", operation: "ListSubtasks", resourceType: "subtask", isMutation: false, resourceId: recordingId),
+            path: "/recordings/\(recordingId)/subtasks.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListSubtasks")
         )
     }

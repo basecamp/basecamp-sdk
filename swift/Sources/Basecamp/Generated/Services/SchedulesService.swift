@@ -15,6 +15,18 @@ public struct ListEntriesScheduleOptions: Sendable {
     }
 }
 
+public struct ListEntriesPageScheduleOptions: Sendable {
+    /// active|archived|trashed
+    public var status: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(status: String? = nil, page: Int? = nil) {
+        self.status = status
+        self.page = page
+    }
+}
+
 
 public final class SchedulesService: BaseService, @unchecked Sendable {
     public func createEntry(scheduleId: Int, req: CreateScheduleEntryRequest) async throws -> ScheduleEntry {
@@ -67,6 +79,26 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
             path: "/schedules/\(scheduleId)/entries.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListScheduleEntries")
+        )
+    }
+
+    /// Reads one page of `listEntries` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listEntriesPage(scheduleId: Int, options: ListEntriesPageScheduleOptions? = nil, continuation: String? = nil) async throws -> Page<ScheduleEntry> {
+        var queryItems: [URLQueryItem] = []
+        if let status = options?.status {
+            queryItems.append(URLQueryItem(name: "status", value: status))
+        }
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Schedules", operation: "ListScheduleEntries", resourceType: "schedule_entry", isMutation: false, resourceId: scheduleId),
+            path: "/schedules/\(scheduleId)/entries.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListScheduleEntries")
         )
     }

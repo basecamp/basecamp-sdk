@@ -12,6 +12,15 @@ public struct ListDocumentOptions: Sendable {
     }
 }
 
+public struct ListPageDocumentOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 
 public final class DocumentsService: BaseService, @unchecked Sendable {
     public func create(vaultId: Int, req: CreateDocumentRequest) async throws -> Document {
@@ -43,6 +52,23 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
             path: "/vaults/\(vaultId)/documents.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListDocuments")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listPage(vaultId: Int, options: ListPageDocumentOptions? = nil, continuation: String? = nil) async throws -> Page<Document> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Documents", operation: "ListDocuments", resourceType: "document", isMutation: false, resourceId: vaultId),
+            path: "/vaults/\(vaultId)/documents.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListDocuments")
         )
     }

@@ -1,0 +1,384 @@
+import Foundation
+import XCTest
+@testable import Basecamp
+
+/// SPEC section 8, "Single-Page Reads": the page siblings of the
+/// link-paginated operations, exercised through the projects sibling (bare
+/// array) and the person-progress sibling (wrapped).
+private let origin = "https://3.basecampapi.com"
+
+private func projectJSON(_ id: Int) -> [String: Any] {
+    ["id": id, "name": "Project \(id)", "status": "active",
+     "app_url": "https://3.basecamp.com/1/projects/\(id)",
+     "url": "https://3.basecampapi.com/1/projects/\(id).json",
+     "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"]
+}
+
+private func respond(
+    _ request: URLRequest, _ body: Any, status: Int = 200, headers: [String: String] = [:]
+) throws -> (Data, URLResponse) {
+    let data = try JSONSerialization.data(withJSONObject: body)
+    let response = HTTPURLResponse(
+        url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+    return (data, response)
+}
+
+private func progressJSON(_ ids: [Int]) -> [String: Any] {
+    [
+        "person": ["id": 456, "name": "Jane Doe", "email_address": "jane@example.com"],
+        "events": ids.map {
+            ["id": $0, "action": "created", "target": "todo", "title": "Event \($0)",
+             "created_at": "2026-01-01T00:00:00Z"] as [String: Any]
+        },
+    ]
+}
+
+
+final class PageReadTests: XCTestCase {
+    private func assertUsage(
+        _ body: () async throws -> Void, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        do {
+            try await body()
+            XCTFail("expected a usage error", file: file, line: line)
+        } catch let error as BasecampError {
+            guard case .usage = error else {
+                return XCTFail("expected .usage, got \(error)", file: file, line: line)
+            }
+        } catch {
+            XCTFail("expected BasecampError.usage, got \(error)", file: file, line: line)
+        }
+    }
+
+    // MARK: - Bare array (projects)
+
+    func testFirstPageReturnsItemsNextAndTotalCountInOneRequest() async throws {
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(1), projectJSON(2)], headers: [
+                "Link": "</999999999/projects.json?page=2>; rel=\"next\"",
+                "X-Total-Count": "75",
+            ])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        let page = try await account.projects.listPage()
+
+        XCTAssertEqual(transport.requests.count, 1, "a page read never follows the Link")
+        XCTAssertEqual(page.items.map { $0.id }, [1, 2])
+        XCTAssertEqual(page.count, 2, "Page is a collection over its items")
+        XCTAssertEqual(page.next, "\(origin)/999999999/projects.json?page=2")
+        XCTAssertTrue(page.hasNext)
+        XCTAssertEqual(page.totalCount, 75)
+        XCTAssertEqual(transport.requests[0].request.url?.path, "/999999999/projects.json")
+    }
+
+    func testFirstPageSendsTheFiltersAndPinnedPage() async throws {
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(1)])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.projects.listPage(options: .init(status: "archived", page: 3))
+
+        let query = transport.requests[0].request.url?.query ?? ""
+        XCTAssertTrue(query.contains("status=archived"), query)
+        XCTAssertTrue(query.contains("page=3"), query)
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testLastPageHasNoNextAndANilTotalCount() async throws {
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(1)])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        let page = try await account.projects.listPage()
+
+        XCTAssertNil(page.next)
+        XCTAssertFalse(page.hasNext)
+        XCTAssertNil(page.totalCount, "absent X-Total-Count is nil, not ListMeta's 0")
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testFollowingAContinuationSendsExactlyOneRequestToThatURL() async throws {
+        let continuation = "\(origin)/999999999/projects/archive.json?page=2&status=archived"
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(3)])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        // Filters passed alongside a continuation are ignored: it carries its own query.
+        let page = try await account.projects.listPage(
+            options: .init(status: "active", page: 9), continuation: continuation)
+
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(transport.requests[0].request.url?.absoluteString, continuation)
+        XCTAssertEqual(transport.requests[0].request.httpMethod, "GET")
+        XCTAssertEqual(
+            transport.requests[0].request.value(forHTTPHeaderField: "Authorization"), "Bearer test-token")
+        XCTAssertEqual(page.items.map { $0.id }, [3])
+        XCTAssertNil(page.next)
+    }
+
+    func testAContinuationRoundTripsAsAPlainString() async throws {
+        let transport = MockTransport { request in
+            if request.url!.query?.contains("page=2") == true {
+                return try respond(request, [projectJSON(2)])
+            }
+            return try respond(request, [projectJSON(1)], headers: [
+                "Link": "<\(origin)/999999999/projects.json?page=2>; rel=\"next\"",
+            ])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        let first = try await account.projects.listPage()
+        let persisted: String = try XCTUnwrap(first.next)
+        let second = try await account.projects.listPage(continuation: String(persisted))
+
+        XCTAssertEqual(second.items.map { $0.id }, [2])
+        XCTAssertFalse(second.hasNext)
+        XCTAssertEqual(transport.requests.count, 2)
+    }
+
+    func testEmptyContinuationReadsTheFirstPage() async throws {
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(1)])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.projects.listPage(continuation: "")
+
+        XCTAssertEqual(transport.requests[0].request.url?.path, "/999999999/projects.json")
+    }
+
+    func testCrossOriginNextLinkIsRefusedLikeTheWalk() async throws {
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(1)], headers: [
+                "Link": "<https://evil.example.com/999999999/projects.json?page=2>; rel=\"next\"",
+            ])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            _ = try await account.projects.listPage()
+            XCTFail("a cross-origin Link must not become a continuation")
+        } catch let error as BasecampError {
+            guard case .api(let message, _, _, _, _, _) = error else {
+                return XCTFail("expected the walk's .api refusal, got \(error)")
+            }
+            XCTAssertTrue(message.contains("different origin"), message)
+        }
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testCrossOriginContinuationIsRefusedBeforeAnyRequest() async {
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(1)])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        await assertUsage {
+            _ = try await account.projects.listPage(
+                continuation: "https://evil.example.com/999999999/projects.json?page=2")
+        }
+        // Another port on the same host is another origin.
+        await assertUsage {
+            _ = try await account.projects.listPage(
+                continuation: "https://3.basecampapi.com:8443/999999999/projects.json?page=2")
+        }
+        // And so is localhost, which the transport's own guard would wave through.
+        await assertUsage {
+            _ = try await account.projects.listPage(
+                continuation: "http://localhost:3000/999999999/projects.json?page=2")
+        }
+        XCTAssertEqual(transport.requests.count, 0)
+    }
+
+    func testRelativeContinuationIsRefusedBeforeAnyRequest() async {
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(1)])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        await assertUsage {
+            _ = try await account.projects.listPage(continuation: "/999999999/projects.json?page=2")
+        }
+        await assertUsage {
+            _ = try await account.projects.listPage(continuation: "projects.json?page=2")
+        }
+        XCTAssertEqual(transport.requests.count, 0)
+    }
+
+    func testAPageReadReportsTheWalkingOperationToHooks() async throws {
+        let hooks = OperationRecorder()
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(1)])
+        }
+        let account = makeTestAccountClient(transport: transport, hooks: hooks)
+
+        _ = try await account.projects.listPage()
+
+        XCTAssertEqual(hooks.started, ["ListProjects"])
+        XCTAssertEqual(hooks.ended, ["ListProjects"])
+    }
+
+    func testAContinuationIsRetriedUnderTheOperationsPolicy() async throws {
+        let attempts = Counter()
+        let transport = MockTransport { request in
+            if attempts.increment() == 1 {
+                return try respond(request, ["error": "busy"], status: 503, headers: ["Retry-After": "0"])
+            }
+            return try respond(request, [projectJSON(2)])
+        }
+        let account = makeTestAccountClient(transport: transport, enableRetry: true)
+
+        let page = try await account.projects.listPage(
+            continuation: "\(origin)/999999999/projects.json?page=2")
+
+        XCTAssertEqual(page.items.map { $0.id }, [2])
+        XCTAssertEqual(transport.requests.count, 2, "one 503, one retry under the GET's policy")
+    }
+
+    func testAnHTTPErrorMapsLikeTheWalk() async {
+        let transport = MockTransport { request in
+            try respond(request, ["error": "not found"], status: 404)
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            _ = try await account.projects.listPage()
+            XCTFail("expected a 404 to throw")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 404)
+        } catch {
+            XCTFail("expected BasecampError, got \(error)")
+        }
+    }
+
+    // MARK: - Wrapped (person progress)
+
+    func testWrappedFirstPageReturnsWrapperAndOnePageOfEvents() async throws {
+        let transport = MockTransport { request in
+            try respond(request, progressJSON([1, 2]), headers: [
+                "Link": "</999999999/reports/users/progress/456.json?page=2>; rel=\"next\"",
+                "X-Total-Count": "3",
+            ])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        let result = try await account.reports.personProgressPage(personId: 456)
+
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(result.person.name, "Jane Doe")
+        XCTAssertEqual(result.events.items.map(\.title), ["Event 1", "Event 2"])
+        XCTAssertEqual(result.events.next, "\(origin)/999999999/reports/users/progress/456.json?page=2")
+        XCTAssertTrue(result.events.hasNext)
+        XCTAssertEqual(result.events.totalCount, 3)
+    }
+
+    func testWrappedLastPageAndContinuationFollow() async throws {
+        let continuation = "\(origin)/999999999/reports/users/progress/456.json?page=2"
+        let transport = MockTransport { request in
+            try respond(request, progressJSON([3]))
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        let result = try await account.reports.personProgressPage(personId: 456, continuation: continuation)
+
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(transport.requests[0].request.url?.absoluteString, continuation)
+        XCTAssertEqual(result.events.items.map(\.title), ["Event 3"])
+        XCTAssertNil(result.events.next)
+        XCTAssertNil(result.events.totalCount)
+    }
+
+    func testWrappedCrossOriginLinkAndContinuationAreRefused() async {
+        let transport = MockTransport { request in
+            try respond(request, progressJSON([1]), headers: [
+                "Link": "<https://evil.example.com/999999999/reports/users/progress/456.json?page=2>; rel=\"next\"",
+            ])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        await assertUsage {
+            _ = try await account.reports.personProgressPage(
+                personId: 456, continuation: "https://evil.example.com/x.json?page=2")
+        }
+        await assertUsage {
+            _ = try await account.reports.personProgressPage(
+                personId: 456, continuation: "/999999999/reports/users/progress/456.json?page=2")
+        }
+        XCTAssertEqual(transport.requests.count, 0)
+
+        do {
+            _ = try await account.reports.personProgressPage(personId: 456)
+            XCTFail("a cross-origin Link must not become a continuation")
+        } catch let error as BasecampError {
+            guard case .api = error else { return XCTFail("expected .api, got \(error)") }
+        } catch {
+            XCTFail("expected BasecampError, got \(error)")
+        }
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testWrappedMalformedWrapperIsADecodeFailureReportedToHooksAsFailed() async throws {
+        let hooks = OperationRecorder()
+        let transport = MockTransport { request in
+            try respond(request, ["events": [] as [Any]])  // no person
+        }
+        let account = makeTestAccountClient(transport: transport, hooks: hooks)
+
+        do {
+            _ = try await account.reports.personProgressPage(personId: 456)
+            XCTFail("a wrapper without its person must not decode")
+        } catch let error as BasecampError {
+            XCTAssertNotNil(error.decodeFailure)
+        }
+        XCTAssertEqual(hooks.failed, ["GetPersonProgress"])
+    }
+
+    // MARK: - Page
+
+    func testPageIsACollectionAndEquatable() {
+        let page = Page([1, 2, 3], next: "https://3.basecampapi.com/1/x.json?page=2", totalCount: nil)
+        XCTAssertEqual(page.map { $0 * 2 }, [2, 4, 6])
+        XCTAssertEqual(page[1], 2)
+        XCTAssertTrue(page.hasNext)
+        XCTAssertEqual(page, Page([1, 2, 3], next: page.next, totalCount: nil))
+        XCTAssertFalse(Page<Int>([], next: nil, totalCount: 0).hasNext)
+    }
+}
+
+private final class OperationRecorder: BasecampHooks, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _started: [String] = []
+    private var _ended: [String] = []
+    private var _failed: [String] = []
+
+    var started: [String] { lock.withLock { _started } }
+    var ended: [String] { lock.withLock { _ended } }
+    var failed: [String] { lock.withLock { _failed } }
+
+    func onOperationStart(_ info: OperationInfo) {
+        lock.withLock { _started.append(info.operation) }
+    }
+
+    func onOperationEnd(_ info: OperationInfo, result: OperationResult) {
+        lock.withLock {
+            _ended.append(info.operation)
+            if result.error != nil { _failed.append(info.operation) }
+        }
+    }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    func increment() -> Int {
+        lock.withLock {
+            value += 1
+            return value
+        }
+    }
+}

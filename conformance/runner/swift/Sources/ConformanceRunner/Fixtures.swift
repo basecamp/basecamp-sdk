@@ -148,6 +148,13 @@ struct TestCase: Decodable {
     private let tags: [String]?
     let configOverrides: ConfigOverrides?
     private let mode: String?
+    /// A literal continuation for a page sibling's first call (SPEC section 8,
+    /// Single-Page Reads). Absent reads the first page.
+    let continuation: String?
+    /// How many more times a page-read case calls the sibling after its first
+    /// call, each with the previous page's `next` passed through its string
+    /// form. Absent means none.
+    let followNext: Int?
 
     var fixtureMethod: String { method ?? "" }
     var fixturePath: String { path ?? "" }

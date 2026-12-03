@@ -23,6 +23,21 @@ public struct ListClientApprovalOptions: Sendable {
     }
 }
 
+public struct ListPageClientApprovalOptions: Sendable {
+    /// created_at|updated_at
+    public var sort: String?
+    /// asc|desc
+    public var direction: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(sort: String? = nil, direction: String? = nil, page: Int? = nil) {
+        self.sort = sort
+        self.direction = direction
+        self.page = page
+    }
+}
+
 
 public final class ClientApprovalsService: BaseService, @unchecked Sendable {
     public func get(approvalId: Int) async throws -> ClientApproval {
@@ -50,6 +65,29 @@ public final class ClientApprovalsService: BaseService, @unchecked Sendable {
             path: "/buckets/\(bucketId)/client/approvals.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListClientApprovals")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listPage(bucketId: Int, options: ListPageClientApprovalOptions? = nil, continuation: String? = nil) async throws -> Page<ClientApproval> {
+        var queryItems: [URLQueryItem] = []
+        if let sort = options?.sort {
+            queryItems.append(URLQueryItem(name: "sort", value: sort))
+        }
+        if let direction = options?.direction {
+            queryItems.append(URLQueryItem(name: "direction", value: direction))
+        }
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "ClientApprovals", operation: "ListClientApprovals", resourceType: "client_approval", isMutation: false, projectId: bucketId),
+            path: "/buckets/\(bucketId)/client/approvals.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListClientApprovals")
         )
     }

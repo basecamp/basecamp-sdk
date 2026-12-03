@@ -12,6 +12,15 @@ public struct ListClientReplyOptions: Sendable {
     }
 }
 
+public struct ListPageClientReplyOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 
 public final class ClientRepliesService: BaseService, @unchecked Sendable {
     public func get(bucketId: Int, recordingId: Int, replyId: Int) async throws -> ClientReply {
@@ -33,6 +42,23 @@ public final class ClientRepliesService: BaseService, @unchecked Sendable {
             path: "/buckets/\(bucketId)/client/recordings/\(recordingId)/replies.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListClientReplies")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listPage(bucketId: Int, recordingId: Int, options: ListPageClientReplyOptions? = nil, continuation: String? = nil) async throws -> Page<ClientReply> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "ClientReplies", operation: "ListClientReplies", resourceType: "client_reply", isMutation: false, projectId: bucketId, resourceId: recordingId),
+            path: "/buckets/\(bucketId)/client/recordings/\(recordingId)/replies.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListClientReplies")
         )
     }

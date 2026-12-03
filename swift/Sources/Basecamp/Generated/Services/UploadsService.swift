@@ -20,6 +20,15 @@ public struct ListUploadOptions: Sendable {
     }
 }
 
+public struct ListPageUploadOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 
 public final class UploadsService: BaseService, @unchecked Sendable {
     public func create(vaultId: Int, req: CreateUploadRequest) async throws -> Upload {
@@ -60,6 +69,18 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reads one page of `listVersions` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listVersionsPage(uploadId: Int, continuation: String? = nil) async throws -> Page<UploadVersion> {
+        return try await requestPage(
+            OperationInfo(service: "Uploads", operation: "ListUploadVersions", resourceType: "upload_version", isMutation: false, resourceId: uploadId),
+            path: "/uploads/\(uploadId)/versions.json",
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListUploadVersions")
+        )
+    }
+
     public func list(vaultId: Int, options: ListUploadOptions? = nil) async throws -> ListResult<Upload> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
@@ -70,6 +91,23 @@ public final class UploadsService: BaseService, @unchecked Sendable {
             path: "/vaults/\(vaultId)/uploads.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListUploads")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listPage(vaultId: Int, options: ListPageUploadOptions? = nil, continuation: String? = nil) async throws -> Page<Upload> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Uploads", operation: "ListUploads", resourceType: "upload", isMutation: false, resourceId: vaultId),
+            path: "/vaults/\(vaultId)/uploads.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListUploads")
         )
     }

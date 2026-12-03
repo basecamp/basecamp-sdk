@@ -12,6 +12,15 @@ public struct ListMyDraftsDraftOptions: Sendable {
     }
 }
 
+public struct ListMyDraftsPageDraftOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 
 public final class DraftsService: BaseService, @unchecked Sendable {
     public func listMyDrafts(options: ListMyDraftsDraftOptions? = nil) async throws -> ListResult<Draft> {
@@ -24,6 +33,23 @@ public final class DraftsService: BaseService, @unchecked Sendable {
             path: "/my/drafts.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListMyDrafts")
+        )
+    }
+
+    /// Reads one page of `listMyDrafts` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listMyDraftsPage(options: ListMyDraftsPageDraftOptions? = nil, continuation: String? = nil) async throws -> Page<Draft> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Drafts", operation: "ListMyDrafts", resourceType: "my_draft", isMutation: false),
+            path: "/my/drafts.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListMyDrafts")
         )
     }

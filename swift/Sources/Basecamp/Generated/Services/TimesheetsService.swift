@@ -24,6 +24,26 @@ public struct ForProjectTimesheetOptions: Sendable {
     }
 }
 
+public struct ForProjectPageTimesheetOptions: Sendable {
+    public var from: String?
+    public var to: String?
+    public var personId: Int?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(
+        from: String? = nil,
+        to: String? = nil,
+        personId: Int? = nil,
+        page: Int? = nil
+    ) {
+        self.from = from
+        self.to = to
+        self.personId = personId
+        self.page = page
+    }
+}
+
 public struct ForRecordingTimesheetOptions: Sendable {
     public var from: String?
     public var to: String?
@@ -44,6 +64,26 @@ public struct ForRecordingTimesheetOptions: Sendable {
         self.personId = personId
         self.page = page
         self.maxItems = maxItems
+    }
+}
+
+public struct ForRecordingPageTimesheetOptions: Sendable {
+    public var from: String?
+    public var to: String?
+    public var personId: Int?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(
+        from: String? = nil,
+        to: String? = nil,
+        personId: Int? = nil,
+        page: Int? = nil
+    ) {
+        self.from = from
+        self.to = to
+        self.personId = personId
+        self.page = page
     }
 }
 
@@ -103,6 +143,32 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reads one page of `forProject` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func forProjectPage(projectId: Int, options: ForProjectPageTimesheetOptions? = nil, continuation: String? = nil) async throws -> Page<TimesheetEntry> {
+        var queryItems: [URLQueryItem] = []
+        if let from = options?.from {
+            queryItems.append(URLQueryItem(name: "from", value: from))
+        }
+        if let to = options?.to {
+            queryItems.append(URLQueryItem(name: "to", value: to))
+        }
+        if let personId = options?.personId {
+            queryItems.append(URLQueryItem(name: "person_id", value: String(personId)))
+        }
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Timesheets", operation: "GetProjectTimesheet", resourceType: "project_timesheet", isMutation: false, projectId: projectId),
+            path: "/projects/\(projectId)/timesheet.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "GetProjectTimesheet")
+        )
+    }
+
     public func forRecording(recordingId: Int, options: ForRecordingTimesheetOptions? = nil) async throws -> ListResult<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
         if let from = options?.from {
@@ -122,6 +188,32 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/timesheet.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "GetRecordingTimesheet")
+        )
+    }
+
+    /// Reads one page of `forRecording` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func forRecordingPage(recordingId: Int, options: ForRecordingPageTimesheetOptions? = nil, continuation: String? = nil) async throws -> Page<TimesheetEntry> {
+        var queryItems: [URLQueryItem] = []
+        if let from = options?.from {
+            queryItems.append(URLQueryItem(name: "from", value: from))
+        }
+        if let to = options?.to {
+            queryItems.append(URLQueryItem(name: "to", value: to))
+        }
+        if let personId = options?.personId {
+            queryItems.append(URLQueryItem(name: "person_id", value: String(personId)))
+        }
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Timesheets", operation: "GetRecordingTimesheet", resourceType: "recording_timesheet", isMutation: false, resourceId: recordingId),
+            path: "/recordings/\(recordingId)/timesheet.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "GetRecordingTimesheet")
         )
     }

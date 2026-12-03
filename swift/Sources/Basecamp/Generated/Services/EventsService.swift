@@ -12,6 +12,15 @@ public struct ListEventOptions: Sendable {
     }
 }
 
+public struct ListPageEventOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 
 public final class EventsService: BaseService, @unchecked Sendable {
     public func list(recordingId: Int, options: ListEventOptions? = nil) async throws -> ListResult<Event> {
@@ -24,6 +33,23 @@ public final class EventsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/events.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListEvents")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it; nil reads the first page.
+    public func listPage(recordingId: Int, options: ListPageEventOptions? = nil, continuation: String? = nil) async throws -> Page<Event> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Events", operation: "ListEvents", resourceType: "event", isMutation: false, resourceId: recordingId),
+            path: "/recordings/\(recordingId)/events.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListEvents")
         )
     }
