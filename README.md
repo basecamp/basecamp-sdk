@@ -233,7 +233,7 @@ All SDKs provide:
 - **Full API coverage** - 35+ services covering projects, todos, messages, schedules, campfires, card tables, and more
 - **OAuth 2.0 authentication** - Token refresh, PKCE support (Go, TypeScript, Ruby, Kotlin, Python, Rust), and static token options
 - **Automatic retry** - Exponential backoff with jitter, respects `Retry-After` headers
-- **Pagination** - Link header–based pagination support (high-level handling may vary by SDK; see language docs)
+- **Pagination** - Link header–based pagination support: walk a whole list, or read one page at a time with a continuation you can persist (see language docs and SPEC.md §8)
 - **ETag caching** - Opt-in HTTP caching for efficient API usage (Go, TypeScript, Ruby†, Swift, Kotlin); off by default everywhere
 - **Structured errors** - Typed errors with helpful hints, CLI-friendly exit codes, and per-field validation detail you can bind straight to a form
 - **Observability hooks** - Integration points for logging, metrics, and tracing

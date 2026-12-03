@@ -11,6 +11,47 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Reading one page at a time
+
+Additive in every SDK. Each list that pages by `Link` header gains a sibling
+that reads exactly one page and hands back where the next one is: the walking
+method's name with `Page` appended (`listPage`, `list_page`, `ListPage`,
+`personProgressPage`, …). It takes the walking method's arguments, minus the
+item cap, plus an optional continuation, and returns a page of items, the next
+continuation (null on the last page), `X-Total-Count` as a nullable total, and
+whether there is a next page. SPEC.md §8 "Single-Page Reads" is the contract.
+
+```swift
+let page = try await account.projects.listPage()
+let next = try await account.projects.listPage(continuation: page.next)
+```
+
+The continuation is a plain string, the absolute URL of the next page, so you
+can persist it and pass it back later. A continuation whose origin isn't the
+client's configured base URL, or that isn't an absolute URL, is refused with a
+`usage` error before any request is sent.
+
+| SDK | Page type | Example |
+|-----|-----------|---------|
+| Go | `Page[T]` (`Items`, `Next` empty on the last page, `TotalCount *int`, `HasNext()`) | `ProjectsService.ListPage(ctx, opts, continuation)` |
+| TypeScript | `Page<T>` (`items`, `next`, `totalCount`, `hasNext`) | `projects.listPage({ continuation })` |
+| Ruby | `Basecamp::Page` (`items`, `next`, `total_count`, `has_next?`) | `projects.list_page(continuation:)` |
+| Python | `Page` (`items`, `next`, `total_count`, `has_next`) | `projects.list_page(continuation=...)` |
+| Swift | `Page<Item>` (`items`, `next`, `totalCount`, `hasNext`) | `projects.listPage(continuation:)` |
+| Kotlin | `Page<T>` (`items`, `next`, `totalCount`, `hasNext`) | `projects.listPage(continuation = ...)` |
+| Rust | `PageRead<T>` (`items`, `next`, `total_count`, `has_next()`) | `projects().list_page(&params, continuation)` |
+
+Rust names its type `PageRead` because `basecamp_sdk::Page` is already the
+walk's page cursor. Go's person progress sibling is
+`TimelineService.PersonProgressPage`, returning `PersonProgressPageResult`.
+
+The walking methods are unchanged. One bug fix rides along in Kotlin: a `Link`
+target without a leading slash used to resolve under the origin root, and now
+resolves against the page it came from, as RFC 3986 says. Basecamp's own links
+are absolute, so a walk against Basecamp reads the same pages as before.
+
 # v0.40.0
 
 ### Recordings: reading any recording by id
