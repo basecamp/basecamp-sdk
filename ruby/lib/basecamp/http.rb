@@ -192,8 +192,13 @@ module Basecamp
     # @param token_provider [TokenProvider, nil] OAuth token provider (deprecated, use auth_strategy)
     # @param auth_strategy [AuthStrategy, nil] authentication strategy
     # @param hooks [Hooks] observability hooks
-    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil)
+    # @param faraday [#call, nil] called with the API Faraday::Connection as it
+    #   is built; see {Client#initialize}
+    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil, faraday: nil)
+      raise ArgumentError, "faraday must respond to #call" unless faraday.nil? || faraday.respond_to?(:call)
+
       @config = config
+      @configure_faraday = faraday
       @auth_strategy = auth_strategy || BearerAuth.new(token_provider)
       @token_provider = token_provider || (@auth_strategy.is_a?(BearerAuth) ? @auth_strategy.token_provider : nil)
       @hooks = hooks || NoopHooks.new
@@ -655,6 +660,11 @@ module Basecamp
         f.request :json
         f.response :raise_error
         f.adapter Faraday.default_adapter
+        # The app's hook runs last, so a middleware it adds sits inside the
+        # SDK's (after :json encoding and the owned headers, before the
+        # adapter) and sees the final request and env.request.context; an
+        # f.adapter call here replaces the default one set above.
+        @configure_faraday&.call(f)
       end
     end
 

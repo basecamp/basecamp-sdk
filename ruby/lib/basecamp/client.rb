@@ -39,13 +39,22 @@ module Basecamp
     # @param token_provider [TokenProvider, nil] OAuth token provider (deprecated, use auth_strategy)
     # @param auth_strategy [AuthStrategy, nil] authentication strategy
     # @param hooks [Hooks, nil] observability hooks
-    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil)
+    # @param faraday [#call, nil] the app's transport seam: called once with the
+    #   Faraday::Connection the SDK uses for API requests, after the SDK's own
+    #   middleware is in place, so the app can +use+ its middleware and set its
+    #   +adapter+ (default: +Faraday.default_adapter+). Middleware installed
+    #   here reads per-call {RequestOptions} from
+    #   +env.request.context[RequestOptions::CONTEXT_KEY]+. OAuth, discovery and
+    #   the download's signed second hop use their own connections and never
+    #   see it.
+    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil, faraday: nil)
       raise ArgumentError, "provide either token_provider or auth_strategy, not both" if token_provider && auth_strategy
       raise ArgumentError, "provide token_provider or auth_strategy" if !token_provider && !auth_strategy
 
       @config = config
       @hooks = hooks || NoopHooks.new
-      @http = Http.new(config: config, token_provider: token_provider, auth_strategy: auth_strategy, hooks: @hooks)
+      @http = Http.new(config: config, token_provider: token_provider, auth_strategy: auth_strategy, hooks: @hooks, \
+        faraday: faraday)
       @mutex = Mutex.new
     end
 

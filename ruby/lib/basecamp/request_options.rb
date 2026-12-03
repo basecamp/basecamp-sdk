@@ -8,9 +8,9 @@ module Basecamp
   #
   # - +values+ is opaque. The SDK never reads, copies into the request, logs or
   #   serializes it; key it by something the caller owns (a Symbol or an object
-  #   it exported). The transport (a Faraday adapter, installed today through
-  #   the process-global +Faraday.default_adapter+ before the client is built)
-  #   reads it from the Faraday request context:
+  #   it exported). The transport (Faraday middleware or an adapter the app
+  #   installs through {Client#initialize}'s +faraday:+ seam) reads it from the
+  #   Faraday request context:
   #   +env.request.context[Basecamp::RequestOptions::CONTEXT_KEY]+ is this
   #   object, so +.values+ is right there.
   # - +headers+ are extra request headers, sent on every request the call
@@ -27,11 +27,11 @@ module Basecamp
   # Caller headers and +configure+ apply to API-origin requests only; the
   # download helpers take no request options.
   #
-  # @example A cache policy chosen per call, read by the app's adapter
+  # @example A cache policy chosen per call, read by the app's middleware
   #   CACHE_POLICY = Object.new.freeze  # a key the app owns
   #   opts = Basecamp::RequestOptions.new(values: { CACHE_POLICY => :cache_then_network })
   #   account.projects.list(request_options: opts)
-  #   # ...and in the app's Faraday adapter:
+  #   # ...and in a Faraday middleware installed with Client.new(faraday: ->(c) { c.use ... }):
   #   #   policy = env.request.context&.dig(Basecamp::RequestOptions::CONTEXT_KEY)&.values&.[](CACHE_POLICY)
   class RequestOptions
     # The Faraday request-context key the options ride under.
