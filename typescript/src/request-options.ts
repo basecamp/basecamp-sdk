@@ -108,6 +108,14 @@ export function validateRequestOptions(options: RequestOptions | undefined): voi
     if (typeof value !== "string" || UNSAFE_VALUE.test(value)) {
       throw new BasecampError("usage", `Request option header ${name} has a value containing CR, LF or NUL`);
     }
+    // Anything else the platform's Headers refuses (a character above U+00FF,
+    // say) is refused here too, as usage, rather than as a TypeError from
+    // inside the first attempt.
+    try {
+      new Headers().set(name, value);
+    } catch (error) {
+      throw new BasecampError("usage", `Request option header ${name} has a value HTTP cannot carry`, { cause: error as Error });
+    }
   }
 }
 

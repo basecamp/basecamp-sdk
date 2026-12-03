@@ -122,7 +122,7 @@ const client = createBasecampClient({
 
 ### Custom Transport and Per-Call Request Options
 
-`fetch` is the transport every API request is handed to — each retry attempt and each page a list walks — as a fully built `Request` (auth, `User-Agent` and any per-call headers already set). File downloads (`downloadURL`) don't go through it yet.
+`fetch` is the transport every service-method request to the API is handed to — each retry attempt, each page a list walks, and multipart uploads — as a fully built `Request` (auth, `User-Agent` and any per-call headers already set). File downloads (`downloadURL`), the standalone `fetchAllPages`/`paginateAll` helpers, and the Launchpad/OAuth calls don't go through it yet.
 
 Every service method takes a trailing, optional `requestOptions` argument for one call:
 
