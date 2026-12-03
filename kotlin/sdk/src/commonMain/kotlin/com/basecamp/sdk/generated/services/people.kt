@@ -15,8 +15,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * List all account users who can be pinged
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listPingable(options: PaginationOptions? = null): ListResult<Person> {
+    suspend fun listPingable(options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Person> {
         val info = OperationInfo(
             service = "People",
             operation = "ListPingablePeople",
@@ -25,7 +26,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return requestPaginated(info, options, {
+        return requestPaginated(info, options, requestOptions, {
             httpGet("/circles/people.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Person>>(body)
@@ -37,8 +38,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * @param data Raw bytes of the file to upload
      * @param filename Display name for the uploaded file
      * @param contentType MIME type of the file (e.g., "image/png")
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateMyAvatar(data: ByteArray, filename: String, contentType: String): Unit {
+    suspend fun updateMyAvatar(data: ByteArray, filename: String, contentType: String, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateMyAvatar",
@@ -47,15 +49,16 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPutMultipart("/my/avatar.json", "avatar", data, filename, contentType, operationName = info.operation)
         }) { Unit }
     }
 
     /**
      * Remove the caller's own avatar, leaving their initials.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun deleteMyAvatar(): Unit {
+    suspend fun deleteMyAvatar(requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "People",
             operation = "DeleteMyAvatar",
@@ -64,15 +67,16 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/my/avatar.json", operationName = info.operation)
         }) { Unit }
     }
 
     /**
      * Get the current user's preferences
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myPreferences(): JsonElement {
+    suspend fun myPreferences(requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "GetMyPreferences",
@@ -81,7 +85,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/my/preferences.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -91,8 +95,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * Update the current user's preferences.
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateMyPreferences(body: UpdateMyPreferencesBody): JsonElement {
+    suspend fun updateMyPreferences(body: UpdateMyPreferencesBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateMyPreferences",
@@ -101,7 +106,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/my/preferences.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("person", body.person)
             }), operationName = info.operation)
@@ -112,8 +117,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
 
     /**
      * Get the current authenticated user's profile
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun me(): Person {
+    suspend fun me(requestOptions: RequestOptions = RequestOptions.Default): Person {
         val info = OperationInfo(
             service = "People",
             operation = "GetMyProfile",
@@ -122,7 +128,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/my/profile.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Person>(body)
@@ -132,8 +138,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * Update the current authenticated user's profile
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateMyProfile(body: UpdateMyProfileBody): Unit {
+    suspend fun updateMyProfile(body: UpdateMyProfileBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateMyProfile",
@@ -142,7 +149,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPut("/my/profile.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.emailAddress?.let { put("email_address", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -159,8 +166,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * List all people visible to the current user
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(options: ListPeopleOptions): ListResult<Person> {
+    suspend fun list(options: ListPeopleOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Person> {
         val info = OperationInfo(
             service = "People",
             operation = "ListPeople",
@@ -172,7 +180,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page,
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/people.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Person>>(body)
@@ -189,14 +197,15 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [list] needs an expected type to disambiguate.
      */
-    suspend fun list(options: PaginationOptions? = null): ListResult<Person> =
-        list(ListPeopleOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun list(options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Person> =
+        list(ListPeopleOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * Get a person by ID
      * @param personId The person ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(personId: Long): Person {
+    suspend fun get(personId: Long, requestOptions: RequestOptions = RequestOptions.Default): Person {
         val info = OperationInfo(
             service = "People",
             operation = "GetPerson",
@@ -205,7 +214,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = personId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/people/${personId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Person>(body)
@@ -215,8 +224,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * Get the out of office status for a person
      * @param personId The person ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun outOfOffice(personId: Long): JsonElement {
+    suspend fun outOfOffice(personId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "GetOutOfOffice",
@@ -225,7 +235,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = personId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/people/${personId}/out_of_office.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -236,8 +246,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * Enable or replace out of office for a person.
      * @param personId The person ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun enableOutOfOffice(personId: Long, body: EnableOutOfOfficeBody): JsonElement {
+    suspend fun enableOutOfOffice(personId: Long, body: EnableOutOfOfficeBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "EnableOutOfOffice",
@@ -246,7 +257,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = personId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/people/${personId}/out_of_office.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("out_of_office", body.outOfOffice)
             }), operationName = info.operation)
@@ -258,8 +269,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * Disable out of office for a person.
      * @param personId The person ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun disableOutOfOffice(personId: Long): Unit {
+    suspend fun disableOutOfOffice(personId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "People",
             operation = "DisableOutOfOffice",
@@ -268,7 +280,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = personId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/people/${personId}/out_of_office.json", operationName = info.operation)
         }) { Unit }
     }
@@ -276,8 +288,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * Enable clients on a project so client users can be added to it
      * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun enableProjectClients(projectId: Long): JsonElement {
+    suspend fun enableProjectClients(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "EnableProjectClients",
@@ -286,7 +299,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/projects/${projectId}/client_enablement.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -296,8 +309,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * Disable clients on a project
      * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun disableProjectClients(projectId: Long): JsonElement {
+    suspend fun disableProjectClients(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "DisableProjectClients",
@@ -306,7 +320,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpDelete("/projects/${projectId}/client_enablement.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -317,8 +331,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * List all active people on a project
      * @param projectId The project ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listForProject(projectId: Long, options: ListProjectPeopleOptions): ListResult<Person> {
+    suspend fun listForProject(projectId: Long, options: ListProjectPeopleOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Person> {
         val info = OperationInfo(
             service = "People",
             operation = "ListProjectPeople",
@@ -330,7 +345,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page,
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/projects/${projectId}/people.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Person>>(body)
@@ -347,15 +362,16 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [listForProject] needs an expected type to disambiguate.
      */
-    suspend fun listForProject(projectId: Long, options: PaginationOptions? = null): ListResult<Person> =
-        listForProject(projectId, ListProjectPeopleOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun listForProject(projectId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Person> =
+        listForProject(projectId, ListProjectPeopleOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * Update project client access (grant/revoke/create client users)
      * @param projectId The project ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateProjectClientAccess(projectId: Long, body: UpdateProjectClientAccessBody): JsonElement {
+    suspend fun updateProjectClientAccess(projectId: Long, body: UpdateProjectClientAccessBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateProjectClientAccess",
@@ -364,7 +380,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/projects/${projectId}/people/client_users.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.grant?.let { put("grant", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
                 body.revoke?.let { put("revoke", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
@@ -379,8 +395,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * Update project access (grant/revoke/create people)
      * @param projectId The project ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateProjectAccess(projectId: Long, body: UpdateProjectAccessBody): JsonElement {
+    suspend fun updateProjectAccess(projectId: Long, body: UpdateProjectAccessBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateProjectAccess",
@@ -389,7 +406,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = projectId,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/projects/${projectId}/people/users.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.grant?.let { put("grant", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
                 body.revoke?.let { put("revoke", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
@@ -402,8 +419,9 @@ class PeopleService(client: AccountClient) : BaseService(client) {
 
     /**
      * List people who can be assigned todos
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listAssignable(): List<Person> {
+    suspend fun listAssignable(requestOptions: RequestOptions = RequestOptions.Default): List<Person> {
         val info = OperationInfo(
             service = "People",
             operation = "ListAssignablePeople",
@@ -412,7 +430,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/reports/todos/assigned.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Person>>(body)

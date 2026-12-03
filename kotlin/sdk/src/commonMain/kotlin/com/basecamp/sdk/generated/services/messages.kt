@@ -16,8 +16,9 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * List messages on a message board
      * @param boardId The board ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(boardId: Long, options: ListMessagesOptions? = null): ListResult<Message> {
+    suspend fun list(boardId: Long, options: ListMessagesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Message> {
         val info = OperationInfo(
             service = "Messages",
             operation = "ListMessages",
@@ -31,7 +32,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
             "direction" to options?.direction,
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/message_boards/${boardId}/messages.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Message>>(body)
@@ -42,8 +43,9 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * Create a new message on a message board
      * @param boardId The board ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(boardId: Long, body: CreateMessageBody): Message {
+    suspend fun create(boardId: Long, body: CreateMessageBody, requestOptions: RequestOptions = RequestOptions.Default): Message {
         val info = OperationInfo(
             service = "Messages",
             operation = "CreateMessage",
@@ -52,7 +54,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = boardId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/message_boards/${boardId}/messages.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("subject", kotlinx.serialization.json.JsonPrimitive(body.subject))
                 body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -69,8 +71,9 @@ class MessagesService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single message by id
      * @param messageId The message ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(messageId: Long): Message {
+    suspend fun get(messageId: Long, requestOptions: RequestOptions = RequestOptions.Default): Message {
         val info = OperationInfo(
             service = "Messages",
             operation = "GetMessage",
@@ -79,7 +82,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = messageId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/messages/${messageId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Message>(body)
@@ -90,8 +93,9 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * Update an existing message
      * @param messageId The message ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(messageId: Long, body: UpdateMessageBody): Message {
+    suspend fun update(messageId: Long, body: UpdateMessageBody, requestOptions: RequestOptions = RequestOptions.Default): Message {
         val info = OperationInfo(
             service = "Messages",
             operation = "UpdateMessage",
@@ -100,7 +104,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = messageId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/messages/${messageId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.subject?.let { put("subject", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -115,8 +119,9 @@ class MessagesService(client: AccountClient) : BaseService(client) {
     /**
      * Pin a message to the top of the message board
      * @param messageId The message ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun pin(messageId: Long): Unit {
+    suspend fun pin(messageId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Messages",
             operation = "PinMessage",
@@ -125,7 +130,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = messageId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPost("/recordings/${messageId}/pin.json", operationName = info.operation)
         }) { Unit }
     }
@@ -133,8 +138,9 @@ class MessagesService(client: AccountClient) : BaseService(client) {
     /**
      * Unpin a message from the message board
      * @param messageId The message ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unpin(messageId: Long): Unit {
+    suspend fun unpin(messageId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Messages",
             operation = "UnpinMessage",
@@ -143,7 +149,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = messageId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/recordings/${messageId}/pin.json", operationName = info.operation)
         }) { Unit }
     }

@@ -15,8 +15,9 @@ class EventFeedService(client: AccountClient) : BaseService(client) {
     /**
      * Poll the account event feed for events after a position (oldest first, strict event-id order, up to 100 per page).
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun pollEvents(options: PollEventsOptions? = null): JsonElement {
+    suspend fun pollEvents(options: PollEventsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "EventFeed",
             operation = "PollEvents",
@@ -35,7 +36,7 @@ class EventFeedService(client: AccountClient) : BaseService(client) {
             "exclude_performers" to options?.excludePerformers,
             "actor_types" to options?.actorTypes,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/events.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -44,8 +45,9 @@ class EventFeedService(client: AccountClient) : BaseService(client) {
 
     /**
      * Mint a short-lived stream ticket and the exact WebSocket URL to open a live event stream with.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createStreamTicket(): JsonElement {
+    suspend fun createStreamTicket(requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "EventFeed",
             operation = "CreateStreamTicket",
@@ -54,7 +56,7 @@ class EventFeedService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/events/stream_ticket.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -64,8 +66,9 @@ class EventFeedService(client: AccountClient) : BaseService(client) {
     /**
      * Poll the authenticated agent's inbox for the items that addressed it (oldest first, strict item-id order); people receive 403.
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun pollInbox(options: PollInboxOptions? = null): JsonElement {
+    suspend fun pollInbox(options: PollInboxOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "EventFeed",
             operation = "PollInbox",
@@ -81,7 +84,7 @@ class EventFeedService(client: AccountClient) : BaseService(client) {
             "types" to options?.types,
             "buckets" to options?.buckets,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/inbox.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)

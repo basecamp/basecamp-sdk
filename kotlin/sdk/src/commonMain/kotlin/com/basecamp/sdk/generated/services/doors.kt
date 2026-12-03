@@ -15,8 +15,9 @@ class DoorsService(client: AccountClient) : BaseService(client) {
     /**
      * List the active external links in a project
      * @param bucketId The bucket ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(bucketId: Long): List<Door> {
+    suspend fun list(bucketId: Long, requestOptions: RequestOptions = RequestOptions.Default): List<Door> {
         val info = OperationInfo(
             service = "Doors",
             operation = "ListDoors",
@@ -25,7 +26,7 @@ class DoorsService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/buckets/${bucketId}/dock/doors.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Door>>(body)
@@ -36,8 +37,9 @@ class DoorsService(client: AccountClient) : BaseService(client) {
      * Create an external link in a project
      * @param bucketId The bucket ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(bucketId: Long, body: CreateDoorBody): Door {
+    suspend fun create(bucketId: Long, body: CreateDoorBody, requestOptions: RequestOptions = RequestOptions.Default): Door {
         val info = OperationInfo(
             service = "Doors",
             operation = "CreateDoor",
@@ -46,7 +48,7 @@ class DoorsService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/buckets/${bucketId}/dock/doors.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("door", body.door)
                 body.visibleToClients?.let { put("visible_to_clients", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -59,8 +61,9 @@ class DoorsService(client: AccountClient) : BaseService(client) {
     /**
      * Get an external link by id
      * @param doorId The door ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(doorId: Long): Door {
+    suspend fun get(doorId: Long, requestOptions: RequestOptions = RequestOptions.Default): Door {
         val info = OperationInfo(
             service = "Doors",
             operation = "GetDoor",
@@ -69,7 +72,7 @@ class DoorsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = doorId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/dock/doors/${doorId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Door>(body)
@@ -80,8 +83,9 @@ class DoorsService(client: AccountClient) : BaseService(client) {
      * Update an external link
      * @param doorId The door ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(doorId: Long, body: UpdateDoorBody): Door {
+    suspend fun update(doorId: Long, body: UpdateDoorBody, requestOptions: RequestOptions = RequestOptions.Default): Door {
         val info = OperationInfo(
             service = "Doors",
             operation = "UpdateDoor",
@@ -90,7 +94,7 @@ class DoorsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = doorId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/dock/doors/${doorId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.door?.let { put("door", it) }
                 body.visibleToClients?.let { put("visible_to_clients", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -103,8 +107,9 @@ class DoorsService(client: AccountClient) : BaseService(client) {
     /**
      * Delete an external link
      * @param doorId The door ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun delete(doorId: Long): Unit {
+    suspend fun delete(doorId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Doors",
             operation = "DeleteDoor",
@@ -113,7 +118,7 @@ class DoorsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = doorId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/dock/doors/${doorId}", operationName = info.operation)
         }) { Unit }
     }

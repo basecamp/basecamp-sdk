@@ -15,8 +15,9 @@ open class CardsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a card by ID
      * @param cardId The card ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(cardId: Long): Card {
+    suspend fun get(cardId: Long, requestOptions: RequestOptions = RequestOptions.Default): Card {
         val info = OperationInfo(
             service = "Cards",
             operation = "GetCard",
@@ -25,7 +26,7 @@ open class CardsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = cardId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/card_tables/cards/${cardId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Card>(body)
@@ -36,8 +37,9 @@ open class CardsService(client: AccountClient) : BaseService(client) {
      * Update an existing card
      * @param cardId The card ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateVerbatim(cardId: Long, body: UpdateCardBody): Card {
+    suspend fun updateVerbatim(cardId: Long, body: UpdateCardBody, requestOptions: RequestOptions = RequestOptions.Default): Card {
         val info = OperationInfo(
             service = "Cards",
             operation = "UpdateCard",
@@ -46,7 +48,7 @@ open class CardsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = cardId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/card_tables/cards/${cardId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -63,8 +65,9 @@ open class CardsService(client: AccountClient) : BaseService(client) {
      * Move a card to any column in its project, including on another card table there, or through a linked wormhole to another project (queued: the card gets a new id, and position, if sent, must still be positive but doesn't set placement).
      * @param cardId The card ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun move(cardId: Long, body: MoveCardBody): Unit {
+    suspend fun move(cardId: Long, body: MoveCardBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Cards",
             operation = "MoveCard",
@@ -73,7 +76,7 @@ open class CardsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = cardId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPost("/card_tables/cards/${cardId}/moves.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("column_id", kotlinx.serialization.json.JsonPrimitive(body.columnId))
                 body.position?.let { put("position", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -85,8 +88,9 @@ open class CardsService(client: AccountClient) : BaseService(client) {
      * List cards in a column
      * @param columnId The column ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(columnId: Long, options: ListCardsOptions): ListResult<Card> {
+    suspend fun list(columnId: Long, options: ListCardsOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Card> {
         val info = OperationInfo(
             service = "Cards",
             operation = "ListCards",
@@ -98,7 +102,7 @@ open class CardsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page,
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/card_tables/lists/${columnId}/cards.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Card>>(body)
@@ -115,15 +119,16 @@ open class CardsService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [list] needs an expected type to disambiguate.
      */
-    suspend fun list(columnId: Long, options: PaginationOptions? = null): ListResult<Card> =
-        list(columnId, ListCardsOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun list(columnId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Card> =
+        list(columnId, ListCardsOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * Create a card in a column
      * @param columnId The column ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(columnId: Long, body: CreateCardBody): Card {
+    suspend fun create(columnId: Long, body: CreateCardBody, requestOptions: RequestOptions = RequestOptions.Default): Card {
         val info = OperationInfo(
             service = "Cards",
             operation = "CreateCard",
@@ -132,7 +137,7 @@ open class CardsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = columnId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/card_tables/lists/${columnId}/cards.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("title", kotlinx.serialization.json.JsonPrimitive(body.title))
                 body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }

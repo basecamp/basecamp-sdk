@@ -15,8 +15,9 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
     /**
      * List the current user's bookmarks, most recently bookmarked first (paginated).
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listMyBookmarks(options: ListMyBookmarksOptions? = null): ListResult<Bookmark> {
+    suspend fun listMyBookmarks(options: ListMyBookmarksOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Bookmark> {
         val info = OperationInfo(
             service = "Bookmarks",
             operation = "ListMyBookmarks",
@@ -28,7 +29,7 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page,
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/my/bookmarks.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Bookmark>>(body)
@@ -38,8 +39,9 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
     /**
      * Report whether the current user has bookmarked the recording.
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getBookmark(recordingId: Long): BookmarkStatus {
+    suspend fun getBookmark(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): BookmarkStatus {
         val info = OperationInfo(
             service = "Bookmarks",
             operation = "GetBookmark",
@@ -48,7 +50,7 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/recordings/${recordingId}/bookmark.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<BookmarkStatus>(body)
@@ -58,8 +60,9 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
     /**
      * Bookmark a recording for the current user.
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createBookmark(recordingId: Long): Bookmark {
+    suspend fun createBookmark(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Bookmark {
         val info = OperationInfo(
             service = "Bookmarks",
             operation = "CreateBookmark",
@@ -68,7 +71,7 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/bookmark.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Bookmark>(body)
@@ -78,8 +81,9 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
     /**
      * Remove the current user's bookmark from a recording.
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun deleteBookmark(recordingId: Long): Unit {
+    suspend fun deleteBookmark(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Bookmarks",
             operation = "DeleteBookmark",
@@ -88,7 +92,7 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/recordings/${recordingId}/bookmark.json", operationName = info.operation)
         }) { Unit }
     }

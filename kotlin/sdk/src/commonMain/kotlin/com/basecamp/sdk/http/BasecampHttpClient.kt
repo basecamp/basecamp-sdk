@@ -40,6 +40,7 @@ internal class BasecampHttpClient(
         method: HttpMethod,
         url: String,
         body: String? = null,
+        requestOptions: RequestOptions = RequestOptions.Default,
     ): HttpResponse {
         requireSameOrigin(url)
         return try {
@@ -52,6 +53,7 @@ internal class BasecampHttpClient(
                     header(HttpHeaders.ContentType, "application/json")
                     setBody(body)
                 }
+                applyRequestOptionsClassified(this, requestOptions)
             }
         } catch (e: ResponseException) {
             // External HttpClient with expectSuccess=true throws on non-2xx.
@@ -85,6 +87,29 @@ internal class BasecampHttpClient(
     }
 
     /**
+     * Applies the call's [RequestOptions] (SPEC §13 "Per-Call Request
+     * Options") as the builder's last step: after authentication and the
+     * SDK's own headers, so caller headers replace same-named non-owned ones
+     * and `configure` sees the SDK's final request. Runs inside every attempt,
+     * so each retry carries the same options.
+     *
+     * A throwing `configure` is caller code failing, not the transport: it is
+     * tagged like an auth-phase fault, so it surfaces raw on the attempt that
+     * raised it and spends no retry budget.
+     */
+    private fun applyRequestOptionsClassified(builder: HttpRequestBuilder, requestOptions: RequestOptions) {
+        try {
+            requestOptions.applyTo(builder)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BasecampException) {
+            throw e
+        } catch (e: Exception) {
+            throw AuthPhaseFailure(e)
+        }
+    }
+
+    /**
      * Executes an HTTP request, applying retry logic for retryable errors.
      * Safe HTTP methods (GET, PUT, DELETE, HEAD) are always retried.
      * Non-safe methods (POST, PATCH) are retried only when per-operation
@@ -107,8 +132,9 @@ internal class BasecampHttpClient(
         body: String? = null,
         attempt: Int = 1,
         operationName: String? = null,
+        requestOptions: RequestOptions = RequestOptions.Default,
     ): HttpResponse = requestRetrying(method, url, attempt, operationName) {
-        request(method, url, body)
+        request(method, url, body, requestOptions)
     }
 
     private suspend fun requestRetrying(
@@ -255,6 +281,7 @@ internal class BasecampHttpClient(
         url: String,
         data: ByteArray,
         contentType: String,
+        requestOptions: RequestOptions = RequestOptions.Default,
     ): HttpResponse {
         requireSameOrigin(url)
         return try {
@@ -265,6 +292,7 @@ internal class BasecampHttpClient(
                 header(HttpHeaders.Accept, "application/json")
                 header(HttpHeaders.ContentType, contentType)
                 setBody(data)
+                applyRequestOptionsClassified(this, requestOptions)
             }
         } catch (e: ResponseException) {
             e.response
@@ -282,8 +310,9 @@ internal class BasecampHttpClient(
         contentType: String,
         attempt: Int = 1,
         operationName: String? = null,
+        requestOptions: RequestOptions = RequestOptions.Default,
     ): HttpResponse = requestRetrying(method, url, attempt, operationName) {
-        requestBinary(method, url, data, contentType)
+        requestBinary(method, url, data, contentType, requestOptions)
     }
 
     /**
@@ -367,8 +396,8 @@ private sealed interface AttemptOutcome {
 }
 
 /**
- * Internal tag for an exception thrown by the auth strategy while building an
- * attempt. Never escapes the loop that raised it: every retry entry point —
+ * Internal tag for an exception thrown by the auth strategy — or by a
+ * caller's [RequestOptions.configure] hook — while building an attempt. Never escapes the loop that raised it: every retry entry point —
  * [BasecampHttpClient]'s and the download hop-1 loop's — unwraps it and
  * rethrows [original] raw, so auth-phase faults are never classified as
  * transport failures and never consume retry budget. Module-internal so the

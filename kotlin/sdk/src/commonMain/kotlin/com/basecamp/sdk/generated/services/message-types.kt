@@ -16,8 +16,9 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
      * List message types in a project
      * @param bucketId The bucket ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(bucketId: Long, options: PaginationOptions? = null): ListResult<MessageType> {
+    suspend fun list(bucketId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<MessageType> {
         val info = OperationInfo(
             service = "MessageTypes",
             operation = "ListMessageTypes",
@@ -26,7 +27,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = null,
         )
-        return requestPaginated(info, options, {
+        return requestPaginated(info, options, requestOptions, {
             httpGet("/buckets/${bucketId}/categories.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<MessageType>>(body)
@@ -37,8 +38,9 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
      * Create a new message type in a project
      * @param bucketId The bucket ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(bucketId: Long, body: CreateMessageTypeBody): MessageType {
+    suspend fun create(bucketId: Long, body: CreateMessageTypeBody, requestOptions: RequestOptions = RequestOptions.Default): MessageType {
         val info = OperationInfo(
             service = "MessageTypes",
             operation = "CreateMessageType",
@@ -47,7 +49,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/buckets/${bucketId}/categories.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 put("icon", kotlinx.serialization.json.JsonPrimitive(body.icon))
@@ -61,8 +63,9 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
      * Get a single message type by id
      * @param bucketId The bucket ID
      * @param typeId The type ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(bucketId: Long, typeId: Long): MessageType {
+    suspend fun get(bucketId: Long, typeId: Long, requestOptions: RequestOptions = RequestOptions.Default): MessageType {
         val info = OperationInfo(
             service = "MessageTypes",
             operation = "GetMessageType",
@@ -71,7 +74,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = typeId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/buckets/${bucketId}/categories/${typeId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<MessageType>(body)
@@ -83,8 +86,9 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param typeId The type ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(bucketId: Long, typeId: Long, body: UpdateMessageTypeBody): MessageType {
+    suspend fun update(bucketId: Long, typeId: Long, body: UpdateMessageTypeBody, requestOptions: RequestOptions = RequestOptions.Default): MessageType {
         val info = OperationInfo(
             service = "MessageTypes",
             operation = "UpdateMessageType",
@@ -93,7 +97,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = typeId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/buckets/${bucketId}/categories/${typeId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.icon?.let { put("icon", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -107,8 +111,9 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
      * Delete a message type
      * @param bucketId The bucket ID
      * @param typeId The type ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun delete(bucketId: Long, typeId: Long): Unit {
+    suspend fun delete(bucketId: Long, typeId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "MessageTypes",
             operation = "DeleteMessageType",
@@ -117,7 +122,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = typeId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/buckets/${bucketId}/categories/${typeId}", operationName = info.operation)
         }) { Unit }
     }

@@ -2,6 +2,9 @@ package com.basecamp.sdk.generator
 
 import kotlinx.serialization.json.*
 
+/** The trailing per-call request-options parameter every generated operation takes. */
+private const val REQUEST_OPTIONS_PARAM = "requestOptions: RequestOptions = RequestOptions.Default"
+
 /**
  * Generates Kotlin service classes from parsed operation data.
  */
@@ -80,7 +83,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         val sb = StringBuilder()
 
         val returnType = buildReturnType(op)
-        val params = buildParams(op)
+        val params = withRequestOptionsParam(buildParams(op))
         val description = enrichDescription(op.description.lines().first())
 
         // KDoc
@@ -107,6 +110,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         if (op.queryParams.any { !it.required } || (op.hasPagination && (op.returnsArray || op.paginationKey != null))) {
             sb.appendLine("     * @param options Optional query parameters and pagination control")
         }
+        sb.appendLine("     * @param requestOptions Per-call options carried to the transport on every request this call makes")
         sb.appendLine("     */")
 
         // A function that reads a deprecated query param (e.g. search reads
@@ -172,7 +176,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
             val schema = api.getSchema(op.responseSchemaRef!!)
             val properties = schema?.get("properties")?.jsonObject ?: JsonObject(emptyMap())
 
-            sb.appendLine("        return requestPaginatedWrapped<$entityType, $resultClassName>(info, $wrappedOptionsArg, {")
+            sb.appendLine("        return requestPaginatedWrapped<$entityType, $resultClassName>(info, $wrappedOptionsArg, requestOptions, {")
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             sb.appendLine("        }, { body ->")
             sb.appendLine("            json.decodeFromJsonElement<List<$entityType>>(")
@@ -210,13 +214,13 @@ class ServiceEmitter(private val api: OpenApiParser) {
             val hasOptionalQuery = op.queryParams.any { !it.required }
             val optionsArg = if (hasOptionalQuery) "${optionsAccess(op)}toPaginationOptions()" else "options"
 
-            sb.appendLine("        return requestPaginated(info, $optionsArg, {")
+            sb.appendLine("        return requestPaginated(info, $optionsArg, requestOptions, {")
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             sb.appendLine("        }) { body ->")
             sb.appendLine("            json.decodeFromString<List<$entityType>>(body)")
             sb.appendLine("        }")
         } else if (op.returnsVoid) {
-            sb.appendLine("        request(info, {")
+            sb.appendLine("        request(info, requestOptions, {")
             sb.append(generateHttpCall(op, pathWithQuery))
             sb.appendLine("        }) { Unit }")
         } else {
@@ -229,7 +233,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
                 else -> "JsonElement"
             }
 
-            sb.appendLine("        return request(info, {")
+            sb.appendLine("        return request(info, requestOptions, {")
             sb.append(generateHttpCall(op, pathWithQuery))
             sb.appendLine("        }) { body ->")
             sb.appendLine("            json.decodeFromString<$decodeType>(body)")
@@ -286,14 +290,14 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
         val declared = buildParams(op).split(", ").filter { it.isNotEmpty() }
         // Reuse the primary signature minus its trailing options parameter.
-        val paramDecls = declared.dropLast(1) + "options: PaginationOptions? = null"
+        val paramDecls = declared.dropLast(1) + "options: PaginationOptions? = null" + REQUEST_OPTIONS_PARAM
         // `page` rides across too when the operation declares one: PaginationOptions
         // gained it in #566, and dropping it here would hand the compat overload
         // the exact bug that issue fixed — a pinned page auto-paginating the whole
         // collection because neither the query string nor the pagination options
         // ever saw it.
         val pageArg = if (op.queryParams.any { !it.required && it.name == "page" }) ", page = options?.page" else ""
-        val forwarded = (leading + "$optionsClassName(maxItems = options?.maxItems$pageArg)").joinToString(", ")
+        val forwarded = (leading + "$optionsClassName(maxItems = options?.maxItems$pageArg)" + "requestOptions").joinToString(", ")
 
         val sb = StringBuilder()
         sb.appendLine()
@@ -458,6 +462,15 @@ class ServiceEmitter(private val api: OpenApiParser) {
             else -> "JsonElement"
         }
     }
+
+    /**
+     * Appends the trailing per-call [REQUEST_OPTIONS_PARAM] (SPEC.md §13
+     * "Per-Call Request Options") every generated operation takes. Kept out of
+     * [buildParams] because the PaginationOptions bridge reuses that list minus
+     * its LAST entry, the operation's own options parameter.
+     */
+    private fun withRequestOptionsParam(params: String): String =
+        if (params.isEmpty()) REQUEST_OPTIONS_PARAM else "$params, $REQUEST_OPTIONS_PARAM"
 
     private fun buildParams(op: ParsedOperation): String {
         val parts = mutableListOf<String>()
