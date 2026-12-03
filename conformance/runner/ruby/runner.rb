@@ -412,12 +412,12 @@ end
 
 # The probe for SPEC §13's request-options cases. The mock server sees only the
 # wire, and a request-options value never reaches it, so this stands in for an
-# app's own transport: a Faraday adapter that reads the runner's key out of the
-# options riding in the request context and reflects it into
-# X-Conformance-Probe, which a headerInjected assertion then observes at each
-# request index. It subclasses the Net::HTTP adapter so WebMock still answers
-# the request, and is installed (as the default adapter the SDK builds its
-# connection with) only while a case carrying requestOptions builds its client.
+# app's own transport: a Faraday middleware, installed through the client's
+# +faraday:+ seam, that reads the runner's key out of the options riding in the
+# request context and reflects it into X-Conformance-Probe, which a
+# headerInjected assertion then observes at each request index. The stock
+# adapter stays in place, so WebMock still answers the request. Only a case
+# carrying requestOptions gets the probe.
 module ConformanceProbe
   # A key only the runner holds, as the SPEC asks a caller's key to be.
   KEY = Object.new.freeze
@@ -427,13 +427,18 @@ module ConformanceProbe
   # another fails loudly instead of running without its options.
   OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject].freeze
 
-  class Adapter < Faraday::Adapter::NetHttp
-    def call(env)
+  class Middleware < Faraday::Middleware
+    def on_request(env)
       options = env.request.context&.[](Basecamp::RequestOptions::CONTEXT_KEY)
       probe = options&.values&.[](KEY)
       env.request_headers[HEADER] = probe if probe
-      super
     end
+  end
+
+  # The client's faraday: seam for a case: the probe when it carries
+  # requestOptions, nothing otherwise.
+  def self.seam(enabled)
+    enabled ? ->(conn) { conn.use Middleware } : nil
   end
 
   # The fixture's requestOptions as the SDK's RequestOptions, or nil when the
@@ -444,15 +449,6 @@ module ConformanceProbe
       values = spec.key?("probe") ? { KEY => spec["probe"] } : {}
       Basecamp::RequestOptions.new(values: values, headers: spec["headers"] || {})
     end
-  end
-
-  # Builds a client with the probe adapter in place when +enabled+.
-  def self.installed(enabled)
-    previous = Faraday.default_adapter
-    Faraday.default_adapter = Adapter if enabled
-    yield
-  ensure
-    Faraday.default_adapter = previous
   end
 end
 
@@ -2085,9 +2081,8 @@ class ConformanceRunner
     begin
       config = Basecamp::Config.new(**config_opts)
       token_provider = Basecamp::StaticTokenProvider.new("conformance-test-token")
-      client = ConformanceProbe.installed(test_case.key?("requestOptions")) do
-        Basecamp::Client.new(config: config, token_provider: token_provider)
-      end
+      client = Basecamp::Client.new(config: config, token_provider: token_provider, \
+        faraday: ConformanceProbe.seam(test_case.key?("requestOptions")))
       OperationMapper.new(client.for_account("999"))
     rescue StandardError => e
       ErrorMapper.new(e)

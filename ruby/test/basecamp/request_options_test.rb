@@ -53,17 +53,17 @@ class RequestOptionsTest < Minitest::Test
   JSON_HEADERS = { "Content-Type" => "application/json" }.freeze
   PROJECT = { "id" => 1, "name" => "P" }.freeze
 
+  # The app's transport, installed through the client's Faraday seam.
+  SEAM = ->(conn) { conn.adapter RecordingAdapter }
+
   def setup
-    @previous_adapter = Faraday.default_adapter
-    Faraday.default_adapter = RecordingAdapter
     RecordingAdapter.seen = []
     @config = Basecamp::Config.new(base_url: TestHelpers::BASE_URL, max_retries: 3, base_delay: 0.001, max_jitter: 0.0)
-    @http = Basecamp::Http.new(config: @config, token_provider: test_token_provider)
+    @http = Basecamp::Http.new(config: @config, token_provider: test_token_provider, faraday: SEAM)
   end
 
-  def teardown
-    Faraday.default_adapter = @previous_adapter
-    super
+  def account_client
+    Basecamp::Client.new(config: @config, token_provider: test_token_provider, faraday: SEAM).for_account("1")
   end
 
   def options(**kwargs)
@@ -122,7 +122,7 @@ class RequestOptionsTest < Minitest::Test
 
   def test_the_get_refresh_replay_carries_the_options
     provider = RefreshingProvider.new
-    http = Basecamp::Http.new(config: @config, token_provider: provider)
+    http = Basecamp::Http.new(config: @config, token_provider: provider, faraday: SEAM)
     stub_request(:get, url("/a.json")).to_return({ status: 401 }, { status: 200, body: "{}", headers: JSON_HEADERS })
     opts = options
 
@@ -134,7 +134,7 @@ class RequestOptionsTest < Minitest::Test
 
   def test_the_mutation_refresh_replay_carries_the_options
     provider = RefreshingProvider.new
-    http = Basecamp::Http.new(config: @config, token_provider: provider)
+    http = Basecamp::Http.new(config: @config, token_provider: provider, faraday: SEAM)
     stub_request(:post, url("/a.json")).to_return({ status: 401 }, { status: 201, body: "{}", headers: JSON_HEADERS })
     opts = options
 
@@ -205,7 +205,7 @@ class RequestOptionsTest < Minitest::Test
 
   def test_a_value_that_is_not_request_options_is_a_usage_error_before_any_request
     stub_request(:any, /3\.basecampapi\.com/)
-    account = Basecamp::Client.new(config: @config, token_provider: test_token_provider).for_account("1")
+    account = account_client
 
     error = assert_raises(Basecamp::UsageError) { account.projects.list(request_options: { headers: {} }) }
 
@@ -244,7 +244,7 @@ class RequestOptionsTest < Minitest::Test
   end
 
   def test_generated_operations_carry_the_options_through_every_page
-    account = Basecamp::Client.new(config: @config, token_provider: test_token_provider).for_account("1")
+    account = account_client
     stub_request(:get, url("/1/projects.json"))
       .to_return(status: 200, body: [ PROJECT ].to_json,
         headers: JSON_HEADERS.merge("Link" => '<https://3.basecampapi.com/1/projects.json?page=2>; rel="next"'))
@@ -259,7 +259,7 @@ class RequestOptionsTest < Minitest::Test
   end
 
   def test_wrapped_pages_raw_uploads_and_json_puts_carry_the_options
-    account = Basecamp::Client.new(config: @config, token_provider: test_token_provider).for_account("1")
+    account = account_client
     stub_request(:get, url("/1/reports/users/progress/5.json"))
       .to_return(status: 200, body: { "person" => {}, "events" => [ { "id" => 1 } ] }.to_json,
         headers: JSON_HEADERS.merge("Link" => '<https://3.basecampapi.com/1/reports/users/progress/5.json?page=2>; rel="next"'))
@@ -287,7 +287,7 @@ class RequestOptionsTest < Minitest::Test
   end
 
   def test_multipart_uploads_carry_the_options
-    account = Basecamp::Client.new(config: @config, token_provider: test_token_provider).for_account("1")
+    account = account_client
     stub_request(:put, url("/1/projects/7/logo.json")).to_return(status: 204)
     opts = options
 
@@ -295,5 +295,47 @@ class RequestOptionsTest < Minitest::Test
       request_options: opts)
 
     assert_every_request_carries(opts, 1)
+  end
+
+  # An app middleware installed through the seam reads the values on every
+  # retry attempt and every page, with the stock adapter left in place.
+  class CachePolicyMiddleware < Faraday::Middleware
+    class << self
+      attr_accessor :policies
+    end
+
+    def on_request(env)
+      options = env.request.context&.[](Basecamp::RequestOptions::CONTEXT_KEY)
+      self.class.policies << [ env.url.to_s, options&.values&.[](CACHE_POLICY), env.request_headers["Authorization"] ]
+    end
+  end
+
+  def test_a_middleware_installed_through_the_seam_reads_values_on_each_retry_and_page
+    CachePolicyMiddleware.policies = []
+    account = Basecamp::Client.new(config: @config, token_provider: test_token_provider,
+      faraday: ->(conn) { conn.use CachePolicyMiddleware }).for_account("1")
+    stub_request(:get, url("/1/projects.json"))
+      .to_return({ status: 503 },
+        { status: 200, body: [ PROJECT ].to_json,
+          headers: JSON_HEADERS.merge("Link" => '<https://3.basecampapi.com/1/projects.json?page=2>; rel="next"') })
+    stub_request(:get, url("/1/projects.json?page=2")).to_return(status: 200, body: [ PROJECT ].to_json, headers: JSON_HEADERS)
+    opts = Basecamp::RequestOptions.new(values: { CACHE_POLICY => :cache_then_network })
+
+    account.projects.list(request_options: opts).to_a
+    account.projects.list(max_items: 1).first
+
+    seen = CachePolicyMiddleware.policies
+    assert_equal 4, seen.size
+    assert_equal [ :cache_then_network ] * 3, seen.first(3).map { |_, policy, _| policy }
+    assert_equal url("/1/projects.json?page=2"), seen[2][0]
+    assert_nil seen[3][1]
+    seen.each { |_, _, auth| assert_equal "Bearer #{TestHelpers::ACCESS_TOKEN}", auth }
+    assert_equal [], RecordingAdapter.seen
+  end
+
+  def test_the_seam_must_be_callable
+    assert_raises(ArgumentError) do
+      Basecamp::Client.new(config: @config, token_provider: test_token_provider, faraday: :nope)
+    end
   end
 end
