@@ -8,11 +8,17 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class TimelineService(BaseService):
     def get_project_timeline(
-        self, *, project_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        project_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Get project timeline.
 
@@ -32,12 +38,18 @@ class TimelineService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetProjectTimeline",
+            request_options=request_options,
         )
 
 
 class AsyncTimelineService(AsyncBaseService):
     async def get_project_timeline(
-        self, *, project_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        project_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Get project timeline.
 
@@ -57,4 +69,5 @@ class AsyncTimelineService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetProjectTimeline",
+            request_options=request_options,
         )

@@ -8,10 +8,13 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class WebhooksService(BaseService):
-    def list(self, *, bucket_id: int, max_items: int | None = None) -> ListResult:
+    def list(
+        self, *, bucket_id: int, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List all webhooks for a project.
 
         Args:
@@ -25,10 +28,17 @@ class WebhooksService(BaseService):
             f"/buckets/{bucket_id}/webhooks.json",
             max_items=max_items,
             operation="ListWebhooks",
+            request_options=request_options,
         )
 
     def create(
-        self, *, bucket_id: int, payload_url: str, types: list[str], active: bool | None = None
+        self,
+        *,
+        bucket_id: int,
+        payload_url: str,
+        types: list[str],
+        active: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new webhook for a project.
 
@@ -44,9 +54,10 @@ class WebhooksService(BaseService):
             f"/buckets/{bucket_id}/webhooks.json",
             json_body=self._compact(payload_url=payload_url, types=types, active=active),
             operation="CreateWebhook",
+            request_options=request_options,
         )
 
-    def get(self, *, webhook_id: int) -> dict[str, Any]:
+    def get(self, *, webhook_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single webhook by id.
 
         Args:
@@ -57,6 +68,7 @@ class WebhooksService(BaseService):
             "GET",
             f"/webhooks/{webhook_id}",
             operation="GetWebhook",
+            request_options=request_options,
         )
 
     def update(
@@ -66,6 +78,7 @@ class WebhooksService(BaseService):
         payload_url: str | None = None,
         types: list[str] | None = None,
         active: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing webhook.
 
@@ -81,9 +94,10 @@ class WebhooksService(BaseService):
             f"/webhooks/{webhook_id}",
             json_body=self._compact(payload_url=payload_url, types=types, active=active),
             operation="UpdateWebhook",
+            request_options=request_options,
         )
 
-    def delete(self, *, webhook_id: int) -> None:
+    def delete(self, *, webhook_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a webhook.
 
         Args:
@@ -94,11 +108,14 @@ class WebhooksService(BaseService):
             "DELETE",
             f"/webhooks/{webhook_id}",
             operation="DeleteWebhook",
+            request_options=request_options,
         )
 
 
 class AsyncWebhooksService(AsyncBaseService):
-    async def list(self, *, bucket_id: int, max_items: int | None = None) -> ListResult:
+    async def list(
+        self, *, bucket_id: int, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List all webhooks for a project.
 
         Args:
@@ -112,10 +129,17 @@ class AsyncWebhooksService(AsyncBaseService):
             f"/buckets/{bucket_id}/webhooks.json",
             max_items=max_items,
             operation="ListWebhooks",
+            request_options=request_options,
         )
 
     async def create(
-        self, *, bucket_id: int, payload_url: str, types: list[str], active: bool | None = None
+        self,
+        *,
+        bucket_id: int,
+        payload_url: str,
+        types: list[str],
+        active: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new webhook for a project.
 
@@ -131,9 +155,10 @@ class AsyncWebhooksService(AsyncBaseService):
             f"/buckets/{bucket_id}/webhooks.json",
             json_body=self._compact(payload_url=payload_url, types=types, active=active),
             operation="CreateWebhook",
+            request_options=request_options,
         )
 
-    async def get(self, *, webhook_id: int) -> dict[str, Any]:
+    async def get(self, *, webhook_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single webhook by id.
 
         Args:
@@ -144,6 +169,7 @@ class AsyncWebhooksService(AsyncBaseService):
             "GET",
             f"/webhooks/{webhook_id}",
             operation="GetWebhook",
+            request_options=request_options,
         )
 
     async def update(
@@ -153,6 +179,7 @@ class AsyncWebhooksService(AsyncBaseService):
         payload_url: str | None = None,
         types: list[str] | None = None,
         active: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing webhook.
 
@@ -168,9 +195,10 @@ class AsyncWebhooksService(AsyncBaseService):
             f"/webhooks/{webhook_id}",
             json_body=self._compact(payload_url=payload_url, types=types, active=active),
             operation="UpdateWebhook",
+            request_options=request_options,
         )
 
-    async def delete(self, *, webhook_id: int) -> None:
+    async def delete(self, *, webhook_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a webhook.
 
         Args:
@@ -181,4 +209,5 @@ class AsyncWebhooksService(AsyncBaseService):
             "DELETE",
             f"/webhooks/{webhook_id}",
             operation="DeleteWebhook",
+            request_options=request_options,
         )

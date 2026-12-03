@@ -8,6 +8,7 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class GoogleDocumentsService(BaseService):
@@ -23,6 +24,7 @@ class GoogleDocumentsService(BaseService):
         status: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new Google document in a vault.
         An unrecognized `document_type` is rejected before validation with the
@@ -67,9 +69,12 @@ class GoogleDocumentsService(BaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateGoogleDocument",
+            request_options=request_options,
         )
 
-    def get_google_document(self, *, google_document_id: int) -> dict[str, Any]:
+    def get_google_document(
+        self, *, google_document_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a single Google document by id.
 
         Args:
@@ -85,6 +90,7 @@ class GoogleDocumentsService(BaseService):
             "GET",
             f"/google_documents/{google_document_id}",
             operation="GetGoogleDocument",
+            request_options=request_options,
         )
 
     def update_google_document(
@@ -97,6 +103,7 @@ class GoogleDocumentsService(BaseService):
         description: str | None = None,
         status: str | None = None,
         subscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a Google document with a new complete representation.
         BC3 builds a brand-new GoogleDocument from the permitted params and swaps
@@ -142,6 +149,7 @@ class GoogleDocumentsService(BaseService):
                 subscriptions=subscriptions,
             ),
             operation="UpdateGoogleDocument",
+            request_options=request_options,
         )
 
 
@@ -158,6 +166,7 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
         status: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new Google document in a vault.
         An unrecognized `document_type` is rejected before validation with the
@@ -202,9 +211,12 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateGoogleDocument",
+            request_options=request_options,
         )
 
-    async def get_google_document(self, *, google_document_id: int) -> dict[str, Any]:
+    async def get_google_document(
+        self, *, google_document_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a single Google document by id.
 
         Args:
@@ -220,6 +232,7 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
             "GET",
             f"/google_documents/{google_document_id}",
             operation="GetGoogleDocument",
+            request_options=request_options,
         )
 
     async def update_google_document(
@@ -232,6 +245,7 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
         description: str | None = None,
         status: str | None = None,
         subscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a Google document with a new complete representation.
         BC3 builds a brand-new GoogleDocument from the permitted params and swaps
@@ -277,4 +291,5 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
                 subscriptions=subscriptions,
             ),
             operation="UpdateGoogleDocument",
+            request_options=request_options,
         )

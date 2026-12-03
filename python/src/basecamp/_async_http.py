@@ -7,6 +7,7 @@ import time
 import httpx
 
 from basecamp import _security
+from basecamp import request_options as _request_options
 from basecamp._version import API_VERSION, VERSION
 from basecamp.config import saturating_backoff
 from basecamp.errors import (
@@ -19,6 +20,7 @@ from basecamp.errors import (
     error_from_response,
 )
 from basecamp.hooks import BasecampHooks, RequestInfo, RequestResult, safe_hook
+from basecamp.request_options import RequestOptions
 
 
 class AsyncHttpClient:
@@ -34,6 +36,7 @@ class AsyncHttpClient:
         *,
         user_agent: str | None = None,
         metadata: dict | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
     ):
         self._config = config
         self._auth = auth
@@ -43,15 +46,26 @@ class AsyncHttpClient:
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(config.timeout, connect=10.0),
             follow_redirects=False,
+            transport=transport,
         )
 
     @property
     def base_url(self) -> str:
         return self._config.base_url
 
-    async def get(self, url: str, *, params: dict | None = None, operation: str | None = None) -> httpx.Response:
+    async def get(
+        self,
+        url: str,
+        *,
+        params: dict | None = None,
+        operation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> httpx.Response:
         url = self._build_url(url)
-        return await self._request_with_retry("GET", url, params=params, operation=operation)
+        request_options = _request_options.effective(request_options)
+        return await self._request_with_retry(
+            "GET", url, params=params, operation=operation, request_options=request_options
+        )
 
     async def get_absolute(self, url: str, *, params: dict | None = None) -> httpx.Response:
         if not _security.is_localhost(url):
@@ -62,17 +76,40 @@ class AsyncHttpClient:
         allow_cross_origin = url == _security.LAUNCHPAD_AUTHORIZATION_URL
         return await self._request_with_retry("GET", url, params=params, allow_cross_origin=allow_cross_origin)
 
-    async def post(self, url: str, *, json_body: dict | None = None, operation: str | None = None) -> httpx.Response:
+    async def post(
+        self,
+        url: str,
+        *,
+        json_body: dict | None = None,
+        operation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> httpx.Response:
         url = self._build_url(url)
-        return await self._mutation("POST", url, json_body=json_body, operation=operation)
+        request_options = _request_options.effective(request_options)
+        return await self._mutation(
+            "POST", url, json_body=json_body, operation=operation, request_options=request_options
+        )
 
-    async def put(self, url: str, *, json_body: dict | None = None, operation: str | None = None) -> httpx.Response:
+    async def put(
+        self,
+        url: str,
+        *,
+        json_body: dict | None = None,
+        operation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> httpx.Response:
         url = self._build_url(url)
-        return await self._mutation("PUT", url, json_body=json_body, operation=operation)
+        request_options = _request_options.effective(request_options)
+        return await self._mutation(
+            "PUT", url, json_body=json_body, operation=operation, request_options=request_options
+        )
 
-    async def delete(self, url: str, *, operation: str | None = None) -> httpx.Response:
+    async def delete(
+        self, url: str, *, operation: str | None = None, request_options: RequestOptions | None = None
+    ) -> httpx.Response:
         url = self._build_url(url)
-        return await self._mutation("DELETE", url, operation=operation)
+        request_options = _request_options.effective(request_options)
+        return await self._mutation("DELETE", url, operation=operation, request_options=request_options)
 
     async def post_raw(
         self,
@@ -82,8 +119,10 @@ class AsyncHttpClient:
         content_type: str,
         params: dict | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         url = self._build_url(url)
+        request_options = _request_options.effective(request_options)
         if operation and self._is_retryable_operation(operation):
             return await self._request_with_retry(
                 "POST",
@@ -92,6 +131,7 @@ class AsyncHttpClient:
                 content=content,
                 content_type=content_type,
                 operation=operation,
+                request_options=request_options,
             )
         return await self._single_request(
             "POST",
@@ -99,6 +139,7 @@ class AsyncHttpClient:
             params=params,
             content=content,
             content_type=content_type,
+            request_options=request_options,
         )
 
     async def request_multipart(
@@ -112,14 +153,18 @@ class AsyncHttpClient:
         content_type: str,
         params: dict | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         url = self._build_url(url)
+        request_options = _request_options.effective(request_options)
         safe_filename = filename.replace("\r", "").replace("\n", "")
         safe_content_type = content_type.replace("\r", "").replace("\n", "")
         files = {field: (safe_filename, content, safe_content_type)}
         if operation and self._is_retryable_operation(operation):
-            return await self._request_with_retry(method, url, params=params, files=files, operation=operation)
-        return await self._single_request(method, url, params=params, files=files)
+            return await self._request_with_retry(
+                method, url, params=params, files=files, operation=operation, request_options=request_options
+            )
+        return await self._single_request(method, url, params=params, files=files, request_options=request_options)
 
     async def get_download(self, url: str) -> httpx.Response:
         """Authenticated hop-1 GET for the download flow (SPEC section 14).
@@ -143,11 +188,19 @@ class AsyncHttpClient:
     # -- internal --
 
     async def _mutation(
-        self, method: str, url: str, *, json_body: dict | None = None, operation: str | None = None
+        self,
+        method: str,
+        url: str,
+        *,
+        json_body: dict | None = None,
+        operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         if operation and self._is_retryable_operation(operation):
-            return await self._request_with_retry(method, url, json_body=json_body, operation=operation)
-        return await self._single_request(method, url, json_body=json_body)
+            return await self._request_with_retry(
+                method, url, json_body=json_body, operation=operation, request_options=request_options
+            )
+        return await self._single_request(method, url, json_body=json_body, request_options=request_options)
 
     async def _request_with_retry(
         self,
@@ -164,6 +217,7 @@ class AsyncHttpClient:
         retry_on: frozenset[int] | None = None,
         accept: str | None = "application/json",
         download: bool = False,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         # max_retries is a TOTAL attempt count (config validation guarantees it
         # is >= 0). 0 is accepted as a compatibility exception and means a single
@@ -200,6 +254,7 @@ class AsyncHttpClient:
                     accept=accept,
                     refresh_replay=False,
                     download=download,
+                    request_options=request_options,
                 )
             except AuthError as e:
                 # SPEC §4: the refresh replay is a request on the wire, so it
@@ -281,6 +336,7 @@ class AsyncHttpClient:
         accept: str | None = "application/json",
         refresh_replay: bool = True,
         download: bool = False,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         if not allow_cross_origin and not (
             _security.is_localhost(url) or _security.same_origin(url, self._config.base_url)
@@ -302,7 +358,7 @@ class AsyncHttpClient:
                 headers["Content-Type"] = content_type
             await self._auth.authenticate(headers)
 
-            response = await self._client.request(
+            request = self._client.build_request(
                 method,
                 url,
                 headers=headers,
@@ -311,6 +367,13 @@ class AsyncHttpClient:
                 content=content,
                 files=files,
             )
+            # SPEC section 13: the caller's headers and configure hook go on
+            # last, after the SDK's own header decisions (auth included), on
+            # every attempt, replay and page; the transport finds the options
+            # in request.extensions. None (the empty default) touches nothing.
+            if request_options is not None:
+                _request_options.apply(request, request_options)
+            response = await self._client.send(request)
 
             if response.status_code >= 400:
                 error = self._handle_error(response)
@@ -335,6 +398,7 @@ class AsyncHttpClient:
                             accept=accept,
                             refresh_replay=refresh_replay,
                             download=download,
+                            request_options=request_options,
                         )
                 raise error
 

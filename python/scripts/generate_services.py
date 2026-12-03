@@ -848,7 +848,7 @@ def operation_kwarg(op: dict) -> str:
     request (GET/list/pagination included). OperationInfo.operation is the
     snake_case display name and is NOT a metadata key, so it must not be used for
     lookups."""
-    return f', operation="{op["operation_id"]}"'
+    return f', operation="{op["operation_id"]}", request_options=request_options'
 
 
 def is_paginated_list(op: dict) -> bool:
@@ -867,6 +867,12 @@ def is_unpaginated_array(op: dict) -> bool:
 
 def is_wrapped_paginated(op: dict) -> bool:
     return op["has_pagination"] and op["pagination_key"] is not None
+
+
+# SPEC section 13: every operation takes per-call request options, last and
+# keyword-only. Kept out of build_params so it adds no Args entry to every
+# docstring; the type's own docstring and the README document it once.
+REQUEST_OPTIONS_PARAM = "request_options: RequestOptions | None = None"
 
 
 def return_type(op: dict) -> str:
@@ -985,6 +991,7 @@ def generate_service_file(service: dict) -> str:
         "from basecamp.generated.services._async_base import AsyncBaseService",
         "from basecamp._pagination import ListResult",
         "from basecamp.hooks import OperationInfo",
+        "from basecamp.request_options import RequestOptions",
         "",
         "",
         f"class {sync_class}(BaseService):",
@@ -994,8 +1001,8 @@ def generate_service_file(service: dict) -> str:
         lines.append("")
         params = build_params(op)
         ret = return_type(op)
-        sig_fragments = [p["sig"] for p in params]
-        sig_params = ", ".join(["self"] + ([f"*, {', '.join(sig_fragments)}"] if params else []))
+        sig_fragments = [p["sig"] for p in params] + [REQUEST_OPTIONS_PARAM]
+        sig_params = ", ".join(["self", f"*, {', '.join(sig_fragments)}"])
         lines.append(f"    def {op['method_name']}({sig_params}) -> {ret}:")
         lines.extend(method_docstring(op, params))
         body = generate_method_body(op, name, is_async=False)
@@ -1009,8 +1016,8 @@ def generate_service_file(service: dict) -> str:
         lines.append("")
         params = build_params(op)
         ret = return_type(op)
-        sig_fragments = [p["sig"] for p in params]
-        sig_params = ", ".join(["self"] + ([f"*, {', '.join(sig_fragments)}"] if params else []))
+        sig_fragments = [p["sig"] for p in params] + [REQUEST_OPTIONS_PARAM]
+        sig_params = ", ".join(["self", f"*, {', '.join(sig_fragments)}"])
         lines.append(f"    async def {op['method_name']}({sig_params}) -> {ret}:")
         lines.extend(method_docstring(op, params))
         body = generate_method_body(op, name, is_async=True)

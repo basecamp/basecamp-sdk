@@ -8,6 +8,7 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class ClientApprovalsService(BaseService):
@@ -19,6 +20,7 @@ class ClientApprovalsService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all client approvals in a project.
 
@@ -38,9 +40,10 @@ class ClientApprovalsService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListClientApprovals",
+            request_options=request_options,
         )
 
-    def get(self, *, approval_id: int) -> dict[str, Any]:
+    def get(self, *, approval_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single client approval by id.
 
         Args:
@@ -51,6 +54,7 @@ class ClientApprovalsService(BaseService):
             "GET",
             f"/client/approvals/{approval_id}",
             operation="GetClientApproval",
+            request_options=request_options,
         )
 
 
@@ -63,6 +67,7 @@ class AsyncClientApprovalsService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all client approvals in a project.
 
@@ -82,9 +87,10 @@ class AsyncClientApprovalsService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListClientApprovals",
+            request_options=request_options,
         )
 
-    async def get(self, *, approval_id: int) -> dict[str, Any]:
+    async def get(self, *, approval_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single client approval by id.
 
         Args:
@@ -95,4 +101,5 @@ class AsyncClientApprovalsService(AsyncBaseService):
             "GET",
             f"/client/approvals/{approval_id}",
             operation="GetClientApproval",
+            request_options=request_options,
         )

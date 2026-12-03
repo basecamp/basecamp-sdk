@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class CardTablesService(BaseService):
-    def get(self, *, card_table_id: int) -> dict[str, Any]:
+    def get(self, *, card_table_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a card table by ID.
 
         Args:
@@ -22,11 +23,12 @@ class CardTablesService(BaseService):
             "GET",
             f"/card_tables/{card_table_id}",
             operation="GetCardTable",
+            request_options=request_options,
         )
 
 
 class AsyncCardTablesService(AsyncBaseService):
-    async def get(self, *, card_table_id: int) -> dict[str, Any]:
+    async def get(self, *, card_table_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a card table by ID.
 
         Args:
@@ -37,4 +39,5 @@ class AsyncCardTablesService(AsyncBaseService):
             "GET",
             f"/card_tables/{card_table_id}",
             operation="GetCardTable",
+            request_options=request_options,
         )
