@@ -9,10 +9,11 @@ module Basecamp
 
       # Get the state of a move or copy started by MoveRecording or CopyRecording.
       # @param filing_id [Integer] filing id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_filing(filing_id:)
+      def get_filing(filing_id:, request_options: nil)
         with_operation(service: "recordings", operation: "get_filing", is_mutation: false, resource_id: filing_id) do
-          http_get("/filings/#{filing_id}", operation: "GetFiling").json(operation: "GetFiling")
+          http_get("/filings/#{filing_id}", operation: "GetFiling", request_options: request_options).json(operation: "GetFiling")
         end
       end
 
@@ -24,20 +25,22 @@ module Basecamp
       # @param direction [String, nil] asc|desc
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list(type:, bucket: nil, status: nil, sort: nil, direction: nil, page: nil, max_items: nil)
+      def list(type:, bucket: nil, status: nil, sort: nil, direction: nil, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "recordings", operation: "list", is_mutation: false) do
           params = compact_query_params(type: type, bucket: bucket, status: status, sort: sort, direction: direction, page: page)
-          paginate("/projects/recordings.json", params: params, operation: "ListRecordings", max_items: max_items)
+          paginate("/projects/recordings.json", params: params, operation: "ListRecordings", max_items: max_items, request_options: request_options)
         end
       end
 
       # Get any recording by its id, without knowing its type.
       # @param recording_id [Integer] recording id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(recording_id:)
+      def get(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "get", is_mutation: false, resource_id: recording_id) do
-          http_get("/recordings/#{recording_id}", operation: "GetRecording").json(operation: "GetRecording")
+          http_get("/recordings/#{recording_id}", operation: "GetRecording", request_options: request_options).json(operation: "GetRecording")
         end
       end
 
@@ -51,10 +54,11 @@ module Basecamp
       #   filing_destination_id when a request for a tool gives both.
       # @param parent_id [Integer, nil] When copying into a vault, a folder inside it to put the copy in.
       # @param include_comments [Boolean, nil] Copy the recording's comments too. Defaults to false.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def copy(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil, include_comments: nil)
+      def copy(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil, include_comments: nil, request_options: nil)
         with_operation(service: "recordings", operation: "copy", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/copies.json", body: compact_params(filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id, include_comments: include_comments)).json(operation: "CopyRecording")
+          http_post("/recordings/#{recording_id}/copies.json", body: compact_params(filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id, include_comments: include_comments), request_options: request_options).json(operation: "CopyRecording")
         end
       end
 
@@ -64,10 +68,11 @@ module Basecamp
       #   and changes only its position.
       # @param position [Integer, nil] 1-indexed position within the destination vault. Defaults to 1 (first); a
       #   position past the end places it last.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def move_to_vault(recording_id:, parent_id:, position: nil)
+      def move_to_vault(recording_id:, parent_id:, position: nil, request_options: nil)
         with_operation(service: "recordings", operation: "move_to_vault", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/filing.json", body: compact_params(parent_id: parent_id, position: position))
+          http_post("/recordings/#{recording_id}/filing.json", body: compact_params(parent_id: parent_id, position: position), request_options: request_options)
           nil
         end
       end
@@ -84,58 +89,64 @@ module Basecamp
       # @param destination_project_id [Integer, nil] The project to move a dock tool to. Applies to tools only, and wins over
       #   filing_destination_id when a request for a tool gives both.
       # @param parent_id [Integer, nil] When moving into a vault, a folder inside it to put the recording in.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def move(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil)
+      def move(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil, request_options: nil)
         with_operation(service: "recordings", operation: "move", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/moves.json", body: compact_params(filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id)).json(operation: "MoveRecording")
+          http_post("/recordings/#{recording_id}/moves.json", body: compact_params(filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id), request_options: request_options).json(operation: "MoveRecording")
         end
       end
 
       # Put a recording's card in the spotlight area on its project or template home page.
       # @param recording_id [Integer] recording id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def spotlight(recording_id:)
+      def spotlight(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "spotlight", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/spotlight.json").json(operation: "SpotlightRecording")
+          http_post("/recordings/#{recording_id}/spotlight.json", request_options: request_options).json(operation: "SpotlightRecording")
         end
       end
 
       # Remove a recording from the spotlight area.
       # @param recording_id [Integer] recording id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def unspotlight(recording_id:)
+      def unspotlight(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "unspotlight", is_mutation: true, resource_id: recording_id) do
-          http_delete("/recordings/#{recording_id}/spotlight.json")
+          http_delete("/recordings/#{recording_id}/spotlight.json", request_options: request_options)
           nil
         end
       end
 
       # Unarchive a recording (restore to active status)
       # @param recording_id [Integer] recording id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def unarchive(recording_id:)
+      def unarchive(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "unarchive", is_mutation: true, resource_id: recording_id) do
-          http_put("/recordings/#{recording_id}/status/active.json")
+          http_put("/recordings/#{recording_id}/status/active.json", request_options: request_options)
           nil
         end
       end
 
       # Archive a recording; bc3 answers 403 for types it never lets be archived, timesheet entries among them
       # @param recording_id [Integer] recording id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def archive(recording_id:)
+      def archive(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "archive", is_mutation: true, resource_id: recording_id) do
-          http_put("/recordings/#{recording_id}/status/archived.json")
+          http_put("/recordings/#{recording_id}/status/archived.json", request_options: request_options)
           nil
         end
       end
 
       # Trash a recording; bc3 answers 403 for types it never lets be trashed, timesheet entries among them (DestroyTimesheetEntry removes those, permanently)
       # @param recording_id [Integer] recording id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def trash(recording_id:)
+      def trash(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "trash", is_mutation: true, resource_id: recording_id) do
-          http_put("/recordings/#{recording_id}/status/trashed.json")
+          http_put("/recordings/#{recording_id}/status/trashed.json", request_options: request_options)
           nil
         end
       end

@@ -176,32 +176,36 @@ module Basecamp
     # Performs a GET request scoped to this account.
     # @param path [String] URL path (without account prefix)
     # @param params [Hash] query parameters
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def get(path, params: {}, operation: nil)
-      @parent.http.get(account_path(path), params: params, operation: operation)
+    def get(path, params: {}, operation: nil, request_options: nil)
+      @parent.http.get(account_path(path), params: params, operation: operation, request_options: request_options)
     end
 
     # Performs a POST request scoped to this account.
     # @param path [String] URL path (without account prefix)
     # @param body [Hash, nil] request body
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def post(path, body: nil)
-      @parent.http.post(account_path(path), body: body)
+    def post(path, body: nil, request_options: nil)
+      @parent.http.post(account_path(path), body: body, request_options: request_options)
     end
 
     # Performs a PUT request scoped to this account.
     # @param path [String] URL path (without account prefix)
     # @param body [Hash, nil] request body
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def put(path, body: nil)
-      @parent.http.put(account_path(path), body: body)
+    def put(path, body: nil, request_options: nil)
+      @parent.http.put(account_path(path), body: body, request_options: request_options)
     end
 
     # Performs a DELETE request scoped to this account.
     # @param path [String] URL path (without account prefix)
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def delete(path)
-      @parent.http.delete(account_path(path))
+    def delete(path, request_options: nil)
+      @parent.http.delete(account_path(path), request_options: request_options)
     end
 
     # Performs a POST request with raw binary data scoped to this account.
@@ -209,9 +213,11 @@ module Basecamp
     # @param path [String] URL path (without account prefix)
     # @param body [String, IO] raw binary data
     # @param content_type [String] MIME content type
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def post_raw(path, body:, content_type:)
-      @parent.http.post_raw(account_path(path), body: body, content_type: content_type)
+    def post_raw(path, body:, content_type:, request_options: nil)
+      @parent.http.post_raw(account_path(path), body: body, content_type: content_type, \
+        request_options: request_options)
     end
 
     # Performs a PUT request with raw binary data scoped to this account.
@@ -219,9 +225,11 @@ module Basecamp
     # @param path [String] URL path (without account prefix)
     # @param body [String, IO] raw binary data
     # @param content_type [String] MIME content type
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def put_raw(path, body:, content_type:)
-      @parent.http.put_raw(account_path(path), body: body, content_type: content_type)
+    def put_raw(path, body:, content_type:, request_options: nil)
+      @parent.http.put_raw(account_path(path), body: body, content_type: content_type, \
+        request_options: request_options)
     end
 
     # Fetches all pages of a paginated resource.
@@ -230,9 +238,11 @@ module Basecamp
     # @param max_items [Integer, nil] cap on items yielded across pages;
     #   nil or non-positive means no cap
     # @yield [Hash] each item from the response
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [ListEnumerator] metadata-carrying lazy enumerator
-    def paginate(path, params: {}, operation: nil, max_items: nil, &)
-      @parent.http.paginate(account_path(path), params: params, operation: operation, max_items: max_items, &)
+    def paginate(path, params: {}, operation: nil, max_items: nil, request_options: nil, &)
+      @parent.http.paginate(account_path(path), params: params, operation: operation, max_items: max_items, \
+        request_options: request_options, &)
     end
 
     # Fetches all pages of a paginated resource, extracting items from a key.
@@ -244,9 +254,9 @@ module Basecamp
     #   nil or non-positive means no cap
     # @yield [Hash] each item from the response
     # @return [ListEnumerator] metadata-carrying lazy enumerator
-    def paginate_key(path, key:, params: {}, operation: nil, max_items: nil, &)
+    def paginate_key(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil, &)
       @parent.http.paginate_key(account_path(path), key: key, params: params, operation: operation, \
-        max_items: max_items, &)
+        max_items: max_items, request_options: request_options, &)
     end
 
     # Fetches a wrapped paginated resource, returning wrapper fields + lazy paginated items.
@@ -256,9 +266,9 @@ module Basecamp
     # @param max_items [Integer, nil] cap on items yielded across pages;
     #   nil or non-positive means no cap
     # @return [Hash] wrapper fields merged with key => ListEnumerator of all items
-    def paginate_wrapped(path, key:, params: {}, operation: nil, max_items: nil)
+    def paginate_wrapped(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil)
       @parent.http.paginate_wrapped(account_path(path), key: key, params: params, operation: operation, \
-        max_items: max_items)
+        max_items: max_items, request_options: request_options)
     end
 
     # Downloads file content from any API-routable download URL.

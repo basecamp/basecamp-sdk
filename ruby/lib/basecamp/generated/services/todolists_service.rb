@@ -9,10 +9,11 @@ module Basecamp
 
       # Get a single todolist or todolist group by id
       # @param id [Integer] id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(id:)
+      def get(id:, request_options: nil)
         with_operation(service: "todolists", operation: "get", is_mutation: false, resource_id: id) do
-          http_get("/todolists/#{id}", operation: "GetTodolistOrGroup").json(operation: "GetTodolistOrGroup")
+          http_get("/todolists/#{id}", operation: "GetTodolistOrGroup", request_options: request_options).json(operation: "GetTodolistOrGroup")
         end
       end
 
@@ -20,20 +21,22 @@ module Basecamp
       # @param id [Integer] id ID
       # @param name [String] Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve
       # @param description [String, nil] Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def replace(id:, name:, description: nil)
+      def replace(id:, name:, description: nil, request_options: nil)
         with_operation(service: "todolists", operation: "replace", is_mutation: true, resource_id: id) do
-          http_put("/todolists/#{id}", body: compact_params(name: name, description: description)).json(operation: "UpdateTodolistOrGroup")
+          http_put("/todolists/#{id}", body: compact_params(name: name, description: description), request_options: request_options).json(operation: "UpdateTodolistOrGroup")
         end
       end
 
       # Reposition a to-do list within its to-do set.
       # @param todolist_id [Integer] todolist id ID
       # @param position [Integer] position
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def reposition(todolist_id:, position:)
+      def reposition(todolist_id:, position:, request_options: nil)
         with_operation(service: "todolists", operation: "reposition", is_mutation: true, resource_id: todolist_id) do
-          http_put("/todosets/todolists/#{todolist_id}/position.json", body: compact_params(position: position))
+          http_put("/todosets/todolists/#{todolist_id}/position.json", body: compact_params(position: position), request_options: request_options)
           nil
         end
       end
@@ -43,11 +46,12 @@ module Basecamp
       # @param status [String, nil] active|archived|trashed
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list(todoset_id:, status: nil, page: nil, max_items: nil)
+      def list(todoset_id:, status: nil, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "todolists", operation: "list", is_mutation: false, resource_id: todoset_id) do
           params = compact_query_params(status: status, page: page)
-          paginate("/todosets/#{todoset_id}/todolists.json", params: params, operation: "ListTodolists", max_items: max_items)
+          paginate("/todosets/#{todoset_id}/todolists.json", params: params, operation: "ListTodolists", max_items: max_items, request_options: request_options)
         end
       end
 
@@ -56,10 +60,11 @@ module Basecamp
       # @param name [String] name
       # @param description [String, nil] description
       # @param visible_to_clients [Boolean, nil] visible to clients
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create(todoset_id:, name:, description: nil, visible_to_clients: nil)
+      def create(todoset_id:, name:, description: nil, visible_to_clients: nil, request_options: nil)
         with_operation(service: "todolists", operation: "create", is_mutation: true, resource_id: todoset_id) do
-          http_post("/todosets/#{todoset_id}/todolists.json", body: compact_params(name: name, description: description, visible_to_clients: visible_to_clients)).json(operation: "CreateTodolist")
+          http_post("/todosets/#{todoset_id}/todolists.json", body: compact_params(name: name, description: description, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "CreateTodolist")
         end
       end
     end

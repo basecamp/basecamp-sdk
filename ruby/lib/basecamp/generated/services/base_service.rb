@@ -215,13 +215,15 @@ module Basecamp
       # @param content_type [String] MIME type
       # @param field [String] form field name
       # @param params [Hash] query parameters; nil values are omitted
-      def http_put_multipart(path, io:, filename:, content_type:, field: "file", params: {})
+      # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
+      def http_put_multipart(path, io:, filename:, content_type:, field: "file", params: {}, request_options: nil)
         boundary = "BasecampSDK#{SecureRandom.hex(16)}"
         body = build_multipart_body(boundary: boundary, field: field, io: io, \
           filename: filename, content_type: content_type)
         query = URI.encode_www_form(params.compact)
         path = "#{path}?#{query}" unless query.empty?
-        http_put_raw(path, body: body, content_type: "multipart/form-data; boundary=#{boundary}")
+        http_put_raw(path, body: body, content_type: "multipart/form-data; boundary=#{boundary}", \
+          request_options: request_options)
         nil
       end
 

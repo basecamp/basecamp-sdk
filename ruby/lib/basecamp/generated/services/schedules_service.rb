@@ -9,10 +9,11 @@ module Basecamp
 
       # Get a single schedule entry by id.
       # @param entry_id [Integer] entry id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_entry(entry_id:)
+      def get_entry(entry_id:, request_options: nil)
         with_operation(service: "schedules", operation: "get_entry", is_mutation: false, resource_id: entry_id) do
-          http_get("/schedule_entries/#{entry_id}", operation: "GetScheduleEntry").json(operation: "GetScheduleEntry")
+          http_get("/schedule_entries/#{entry_id}", operation: "GetScheduleEntry", request_options: request_options).json(operation: "GetScheduleEntry")
         end
       end
 
@@ -59,39 +60,43 @@ module Basecamp
       #   Omitting this member preserves the current highlight; sending false
       #   removes it. Preserved on omission because until basecamp/bc3#12502 the
       #   field was writable but never returned, so no caller could resend it.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def replace_entry(entry_id:, starts_at:, ends_at:, summary: nil, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil)
+      def replace_entry(entry_id:, starts_at:, ends_at:, summary: nil, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil, request_options: nil)
         with_operation(service: "schedules", operation: "replace_entry", is_mutation: true, resource_id: entry_id) do
-          http_put("/schedule_entries/#{entry_id}", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted)).json(operation: "ReplaceScheduleEntry")
+          http_put("/schedule_entries/#{entry_id}", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted), request_options: request_options).json(operation: "ReplaceScheduleEntry")
         end
       end
 
       # Get a specific occurrence of a recurring schedule entry
       # @param entry_id [Integer] entry id ID
       # @param date [String] date ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_entry_occurrence(entry_id:, date:)
+      def get_entry_occurrence(entry_id:, date:, request_options: nil)
         with_operation(service: "schedules", operation: "get_entry_occurrence", is_mutation: false, resource_id: entry_id) do
-          http_get("/schedule_entries/#{entry_id}/occurrences/#{path_segment(date)}", operation: "GetScheduleEntryOccurrence").json(operation: "GetScheduleEntryOccurrence")
+          http_get("/schedule_entries/#{entry_id}/occurrences/#{path_segment(date)}", operation: "GetScheduleEntryOccurrence", request_options: request_options).json(operation: "GetScheduleEntryOccurrence")
         end
       end
 
       # Get a schedule
       # @param schedule_id [Integer] schedule id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(schedule_id:)
+      def get(schedule_id:, request_options: nil)
         with_operation(service: "schedules", operation: "get", is_mutation: false, resource_id: schedule_id) do
-          http_get("/schedules/#{schedule_id}", operation: "GetSchedule").json(operation: "GetSchedule")
+          http_get("/schedules/#{schedule_id}", operation: "GetSchedule", request_options: request_options).json(operation: "GetSchedule")
         end
       end
 
       # Update schedule settings
       # @param schedule_id [Integer] schedule id ID
       # @param include_due_assignments [Boolean] include due assignments
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def update_settings(schedule_id:, include_due_assignments:)
+      def update_settings(schedule_id:, include_due_assignments:, request_options: nil)
         with_operation(service: "schedules", operation: "update_settings", is_mutation: true, resource_id: schedule_id) do
-          http_put("/schedules/#{schedule_id}", body: compact_params(include_due_assignments: include_due_assignments)).json(operation: "UpdateScheduleSettings")
+          http_put("/schedules/#{schedule_id}", body: compact_params(include_due_assignments: include_due_assignments), request_options: request_options).json(operation: "UpdateScheduleSettings")
         end
       end
 
@@ -100,11 +105,12 @@ module Basecamp
       # @param status [String, nil] active|archived|trashed
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list_entries(schedule_id:, status: nil, page: nil, max_items: nil)
+      def list_entries(schedule_id:, status: nil, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "schedules", operation: "list_entries", is_mutation: false, resource_id: schedule_id) do
           params = compact_query_params(status: status, page: page)
-          paginate("/schedules/#{schedule_id}/entries.json", params: params, operation: "ListScheduleEntries", max_items: max_items)
+          paginate("/schedules/#{schedule_id}/entries.json", params: params, operation: "ListScheduleEntries", max_items: max_items, request_options: request_options)
         end
       end
 
@@ -165,10 +171,11 @@ module Basecamp
       #   GetMyDrafts.
       # @param subscriptions [Array, nil] subscriptions
       # @param visible_to_clients [Boolean, nil] visible to clients
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_entry(schedule_id:, summary:, starts_at:, ends_at:, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil, status: nil, subscriptions: nil, visible_to_clients: nil)
+      def create_entry(schedule_id:, summary:, starts_at:, ends_at:, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil, status: nil, subscriptions: nil, visible_to_clients: nil, request_options: nil)
         with_operation(service: "schedules", operation: "create_entry", is_mutation: true, resource_id: schedule_id) do
-          http_post("/schedules/#{schedule_id}/entries.json", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients)).json(operation: "CreateScheduleEntry")
+          http_post("/schedules/#{schedule_id}/entries.json", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "CreateScheduleEntry")
         end
       end
     end

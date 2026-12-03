@@ -9,6 +9,7 @@
 require "bundler/setup"
 require "basecamp"
 require "webmock"
+require "faraday"
 require "json"
 require "set"
 require "fileutils"
@@ -409,6 +410,52 @@ class TestTracker
   end
 end
 
+# The probe for SPEC §13's request-options cases. The mock server sees only the
+# wire, and a request-options value never reaches it, so this stands in for an
+# app's own transport: a Faraday adapter that reads the runner's key out of the
+# options riding in the request context and reflects it into
+# X-Conformance-Probe, which a headerInjected assertion then observes at each
+# request index. It subclasses the Net::HTTP adapter so WebMock still answers
+# the request, and is installed (as the default adapter the SDK builds its
+# connection with) only while a case carrying requestOptions builds its client.
+module ConformanceProbe
+  # A key only the runner holds, as the SPEC asks a caller's key to be.
+  KEY = Object.new.freeze
+  HEADER = "X-Conformance-Probe"
+
+  # The operations whose mapper arms forward request_options. A case naming
+  # another fails loudly instead of running without its options.
+  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject].freeze
+
+  class Adapter < Faraday::Adapter::NetHttp
+    def call(env)
+      options = env.request.context&.[](Basecamp::RequestOptions::CONTEXT_KEY)
+      probe = options&.values&.[](KEY)
+      env.request_headers[HEADER] = probe if probe
+      super
+    end
+  end
+
+  # The fixture's requestOptions as the SDK's RequestOptions, or nil when the
+  # case has none. Built inside the case's rescue: a refused header is the
+  # usage error the case asserts.
+  def self.request_options(spec)
+    if spec
+      values = spec.key?("probe") ? { KEY => spec["probe"] } : {}
+      Basecamp::RequestOptions.new(values: values, headers: spec["headers"] || {})
+    end
+  end
+
+  # Builds a client with the probe adapter in place when +enabled+.
+  def self.installed(enabled)
+    previous = Faraday.default_adapter
+    Faraday.default_adapter = Adapter if enabled
+    yield
+  ensure
+    Faraday.default_adapter = previous
+  end
+end
+
 # Stub mapper that always raises a pre-caught error.
 # Used when client construction fails (e.g., HTTPS enforcement).
 class ErrorMapper
@@ -427,7 +474,12 @@ class OperationMapper
     @account = account_client
   end
 
-  def call(operation, path_params: {}, query_params: {}, body: nil, path: "", max_items: nil, page: nil)
+  def call(operation, path_params: {}, query_params: {}, body: nil, path: "", max_items: nil, page: nil,
+    request_options: nil)
+    if request_options && !ConformanceProbe::OPERATIONS.include?(operation)
+      raise "the Ruby runner does not forward requestOptions for #{operation}"
+    end
+
     case operation
     when "DownloadURL"
       raise "DownloadURL test case requires a non-empty path" if path.nil? || path.empty?
@@ -440,7 +492,9 @@ class OperationMapper
       # stays exercised when the fixture carries neither a maxItems cap nor a
       # pinned page.
       summarize_projects(
-        if max_items || page
+        if request_options
+          @account.projects.list(max_items: max_items, page: page, request_options: request_options)
+        elsif max_items || page
           @account.projects.list(max_items: max_items, page: page)
         else
           @account.projects.list
@@ -451,7 +505,7 @@ class OperationMapper
       # summary is what lets a fixture assert on the decoded hits.
       summarize_search(@account.search.search(q: SEARCH_QUERY))
     when "GetProject"
-      @account.projects.get(project_id: path_params["projectId"])
+      @account.projects.get(project_id: path_params["projectId"], request_options: request_options)
     when "ListRecentProjects"
       @account.projects.list_recent_projects
     when "RecordProjectVisit"
@@ -545,7 +599,7 @@ class OperationMapper
       ticket = @account.event_feed.create_stream_ticket
       { "ticket" => ticket["ticket"], "expires_in" => ticket["expires_in"], "url" => ticket["url"] }
     when "CreateProject"
-      @account.projects.create(name: body["name"])
+      @account.projects.create(name: body["name"], request_options: request_options)
     when "ListTodos"
       max_items ? \
         @account.todos.list(todolist_id: path_params["todolistId"], max_items: max_items) : \
@@ -637,7 +691,8 @@ class OperationMapper
       )
     when "TrashProject"
       @account.projects.trash(
-        project_id: path_params["projectId"]
+        project_id: path_params["projectId"],
+        request_options: request_options
       )
     when "GetProjectTimesheet"
       @account.timesheets.for_project(
@@ -1419,7 +1474,8 @@ class TestRunner
         body: @test["requestBody"],
         path: @test["path"] || "",
         max_items: (@test["configOverrides"] || {})["maxItems"],
-        page: (@test["configOverrides"] || {})["page"]
+        page: (@test["configOverrides"] || {})["page"],
+        request_options: ConformanceProbe.request_options(@test["requestOptions"])
       )
       # Consume-then-assert: pagination metadata (truncated in particular) is
       # final only after the lazy enumeration completes, and consumption is
@@ -2029,7 +2085,9 @@ class ConformanceRunner
     begin
       config = Basecamp::Config.new(**config_opts)
       token_provider = Basecamp::StaticTokenProvider.new("conformance-test-token")
-      client = Basecamp::Client.new(config: config, token_provider: token_provider)
+      client = ConformanceProbe.installed(test_case.key?("requestOptions")) do
+        Basecamp::Client.new(config: config, token_provider: token_provider)
+      end
       OperationMapper.new(client.for_account("999"))
     rescue StandardError => e
       ErrorMapper.new(e)
