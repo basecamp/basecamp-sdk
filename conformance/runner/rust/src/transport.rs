@@ -14,8 +14,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use async_trait::async_trait;
-use basecamp_sdk::Error;
 use basecamp_sdk::http::{Body, HeaderMap, HttpClient, Request, Response, StatusCode};
+use basecamp_sdk::{Error, RequestOptions};
 use bytes::Bytes;
 use serde_json::Value;
 
@@ -39,6 +39,15 @@ impl Recorded {
         self.urls.len()
     }
 }
+
+/// The runner's own request-options key (SPEC §13): the case's `requestOptions.probe`,
+/// carried unread by the SDK. Only [`ScriptedTransport::send_with_options`] reads it,
+/// standing in for an application's transport.
+#[derive(Debug, Clone)]
+pub struct Probe(pub String);
+
+/// The header the probe reflects its value into, for `headerInjected` to read.
+const PROBE_HEADER: &str = "x-conformance-probe";
 
 #[derive(Clone)]
 pub struct ScriptedTransport {
@@ -109,6 +118,20 @@ impl HttpClient for ScriptedTransport {
         // A header the fixture spells wrong is a fixture defect, not a network condition;
         // surfacing it as a usage error fails the case with the resolver's message.
         serve(mock).map_err(|error| Error::usage(format!("harness: fixture error: {error}")))
+    }
+
+    async fn send_with_options(
+        &self,
+        mut request: Request<Bytes>,
+        options: &RequestOptions,
+    ) -> Result<Response<Body>, Error> {
+        if let Some(Probe(probe)) = options.get::<Probe>() {
+            let value = probe.parse().map_err(|_| {
+                Error::usage(format!("harness: probe {probe:?} is not a header value"))
+            })?;
+            request.headers_mut().insert(PROBE_HEADER, value);
+        }
+        self.send(request).await
     }
 }
 
