@@ -9,7 +9,6 @@ import (
 	"math"
 	"math/rand"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -550,16 +549,15 @@ func (c *Client) GetAllWithLimit(ctx context.Context, path string, limit int) ([
 			break
 		}
 
-		// Check for next page
-		nextURL := parseNextLink(resp.Headers.Get("Link"))
+		// Check for next page: resolved against the current page URL (handles
+		// path-relative links) and validated same-origin with it, and so with
+		// the initial baseURL, to prevent SSRF / token leakage.
+		nextURL, err := nextPageURL(url, resp.Headers.Get("Link"))
+		if err != nil {
+			return nil, err
+		}
 		if nextURL == "" {
 			break
-		}
-		// Resolve relative URLs against the current page URL (handles path-relative links)
-		nextURL = resolveURL(url, nextURL)
-		// Validate same-origin against initial baseURL to prevent SSRF / token leakage
-		if !isSameOrigin(nextURL, baseURL) {
-			return nil, fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
 		}
 		url = nextURL
 	}
@@ -603,8 +601,7 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 	}
 
 	// Get next page URL from Link header
-	nextLink := parseNextLink(httpResp.Header.Get("Link"))
-	if nextLink == "" {
+	if parseNextLink(httpResp.Header.Get("Link")) == "" {
 		return nil, false, nil
 	}
 
@@ -614,21 +611,12 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 	if httpResp.Request == nil || httpResp.Request.URL == nil {
 		return nil, false, fmt.Errorf("cannot follow pagination: response has no request URL (required for same-origin validation)")
 	}
-	baseURL := httpResp.Request.URL.String()
 
-	// Resolve relative Link URLs against the current page
-	nextURL := resolveURL(baseURL, nextLink)
-
-	// Guard against resolution failures (shouldn't happen with valid baseURL, but be safe)
-	parsedURL, err := url.Parse(nextURL)
-	if err != nil || !parsedURL.IsAbs() {
-		return nil, false, fmt.Errorf("failed to resolve Link header URL %q against %q", nextLink, baseURL)
-	}
-
-	// Validate same-origin for the FIRST Link header before making any request.
-	// This prevents the first Link header from redirecting to a malicious origin.
-	if !isSameOrigin(baseURL, nextURL) {
-		return nil, false, fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
+	// Resolve the Link against the page it came from and validate same-origin
+	// before making any request (nextPageURL, shared with the page siblings).
+	nextURL, err := nextPageURL(httpResp.Request.URL.String(), httpResp.Header.Get("Link"))
+	if err != nil {
+		return nil, false, err
 	}
 
 	var allResults []json.RawMessage
@@ -665,16 +653,14 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 			break
 		}
 
-		// Get next page URL, resolved against current page
-		nextLink = parseNextLink(resp.Headers.Get("Link"))
-		if nextLink == "" {
-			break
+		// Get next page URL, resolved against the current page and validated
+		// same-origin with it (and so, by induction, with the first request).
+		nextURL, err = nextPageURL(currentPageURL, resp.Headers.Get("Link"))
+		if err != nil {
+			return nil, false, err
 		}
-		nextURL = resolveURL(currentPageURL, nextLink)
-
-		// Validate same-origin against original request
-		if !isSameOrigin(baseURL, nextURL) {
-			return nil, false, fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
+		if nextURL == "" {
+			break
 		}
 	}
 

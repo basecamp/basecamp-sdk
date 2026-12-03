@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -97,25 +98,9 @@ func (s *ClientCorrespondencesService) List(ctx context.Context, bucketID int64,
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListClientCorrespondencesParams
-	if opts != nil && (opts.Sort != "" || opts.Direction != "" || opts.Page > 0) {
-		params = &generated.ListClientCorrespondencesParams{
-			Sort:      omitzero(opts.Sort),
-			Direction: omitzero(opts.Direction),
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-	resp, err := s.client.parent.gen.ListClientCorrespondencesWithResponse(ctx, s.client.accountID, bucketID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, bucketID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -167,6 +152,61 @@ func (s *ClientCorrespondencesService) List(ctx context.Context, bucketID int64,
 	}
 
 	return &ClientCorrespondenceListResult{Correspondences: correspondences, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends List's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *ClientCorrespondencesService) ListPage(ctx context.Context, bucketID int64, opts *ClientCorrespondenceListOptions, continuation string) (result *Page[ClientCorrespondence], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "ClientCorrespondences", Operation: "List",
+		ResourceType: "client_correspondence", IsMutation: false,
+		ProjectID: bucketID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []ClientCorrespondence, error) {
+		resp, err := s.listFirst(ctx, bucketID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, clientCorrespondenceFromGenerated), nil
+	}, decodeList(clientCorrespondenceFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *ClientCorrespondencesService) listFirst(ctx context.Context, bucketID int64, opts *ClientCorrespondenceListOptions) (*generated.ListClientCorrespondencesResponse, error) {
+	var err error
+	var params *generated.ListClientCorrespondencesParams
+	if opts != nil && (opts.Sort != "" || opts.Direction != "" || opts.Page > 0) {
+		params = &generated.ListClientCorrespondencesParams{
+			Sort:      omitzero(opts.Sort),
+			Direction: omitzero(opts.Direction),
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+	resp, err := s.client.parent.gen.ListClientCorrespondencesWithResponse(ctx, s.client.accountID, bucketID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a client correspondence by ID.

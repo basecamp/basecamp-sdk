@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -153,30 +154,9 @@ func (s *MessagesService) List(ctx context.Context, boardID int64, opts *Message
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Build params for generated client
-	params := &generated.ListMessagesParams{}
-	if opts != nil {
-		if opts.Sort != "" {
-			params.Sort = &opts.Sort
-		}
-		if opts.Direction != "" {
-			params.Direction = &opts.Direction
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListMessagesWithResponse(ctx, s.client.accountID, boardID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, boardID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -228,6 +208,66 @@ func (s *MessagesService) List(ctx context.Context, boardID int64, opts *Message
 	}
 
 	return &MessageListResult{Messages: messages, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends List's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *MessagesService) ListPage(ctx context.Context, boardID int64, opts *MessageListOptions, continuation string) (result *Page[Message], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Messages", Operation: "List",
+		ResourceType: "message", IsMutation: false,
+		ResourceID: boardID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Message, error) {
+		resp, err := s.listFirst(ctx, boardID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, messageFromGenerated), nil
+	}, decodeList(messageFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *MessagesService) listFirst(ctx context.Context, boardID int64, opts *MessageListOptions) (*generated.ListMessagesResponse, error) {
+	var err error
+	// Build params for generated client
+	params := &generated.ListMessagesParams{}
+	if opts != nil {
+		if opts.Sort != "" {
+			params.Sort = &opts.Sort
+		}
+		if opts.Direction != "" {
+			params.Direction = &opts.Direction
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListMessagesWithResponse(ctx, s.client.accountID, boardID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a message by ID.

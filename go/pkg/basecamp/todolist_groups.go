@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -106,20 +107,9 @@ func (s *TodolistGroupsService) List(ctx context.Context, todolistID int64, opts
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListTodolistGroupsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListTodolistGroupsParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListTodolistGroupsWithResponse(ctx, s.client.accountID, todolistID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, todolistID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -171,6 +161,56 @@ func (s *TodolistGroupsService) List(ctx context.Context, todolistID int64, opts
 	}
 
 	return &TodolistGroupListResult{Groups: groups, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends List's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *TodolistGroupsService) ListPage(ctx context.Context, todolistID int64, opts *TodolistGroupListOptions, continuation string) (result *Page[TodolistGroup], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "TodolistGroups", Operation: "List",
+		ResourceType: "todolist_group", IsMutation: false,
+		ResourceID: todolistID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []TodolistGroup, error) {
+		resp, err := s.listFirst(ctx, todolistID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, todolistFromGenerated), nil
+	}, decodeList(todolistFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *TodolistGroupsService) listFirst(ctx context.Context, todolistID int64, opts *TodolistGroupListOptions) (*generated.ListTodolistGroupsResponse, error) {
+	var err error
+	var params *generated.ListTodolistGroupsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListTodolistGroupsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListTodolistGroupsWithResponse(ctx, s.client.accountID, todolistID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a todolist group by ID.

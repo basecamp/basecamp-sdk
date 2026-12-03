@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -89,11 +90,9 @@ func (s *MessageTypesService) List(ctx context.Context, bucketID int64, opts *Me
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	resp, err := s.client.parent.gen.ListMessageTypesWithResponse(ctx, s.client.accountID, bucketID)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, bucketID)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -145,6 +144,46 @@ func (s *MessageTypesService) List(ctx context.Context, bucketID int64, opts *Me
 	}
 
 	return &MessageTypeListResult{MessageTypes: types, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends List's
+// first request; with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *MessageTypesService) ListPage(ctx context.Context, bucketID int64, opts *MessageTypeListOptions, continuation string) (result *Page[MessageType], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "MessageTypes", Operation: "List",
+		ResourceType: "message_type", IsMutation: false,
+		ProjectID: bucketID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []MessageType, error) {
+		resp, err := s.listFirst(ctx, bucketID)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, messageTypeFromGenerated), nil
+	}, decodeList(messageTypeFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *MessageTypesService) listFirst(ctx context.Context, bucketID int64) (*generated.ListMessageTypesResponse, error) {
+	resp, err := s.client.parent.gen.ListMessageTypesWithResponse(ctx, s.client.accountID, bucketID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a message type by ID.

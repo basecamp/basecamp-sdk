@@ -1041,6 +1041,45 @@ return the whole list, and `Page` there only short-circuits auto-pagination.
 All six SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
+### Reading one page at a time
+
+Every auto-paginating list method has a `…Page` sibling that sends exactly one
+request and hands back a continuation instead of walking: `Projects().ListPage`,
+`Todos().ListPage`, `Timeline().ProgressPage`, and so on. It takes the walk's
+arguments plus a `continuation` string; an options struct's `Limit` is ignored,
+since a page read returns the whole page:
+
+```go
+// First page: an empty continuation sends List's first request.
+page, err := account.Projects().ListPage(ctx, nil, "")
+if err != nil {
+	return err
+}
+for _, p := range page.Items {
+	fmt.Println(p.Name)
+}
+
+// page.Next is a plain string: store it (a job queue, a cursor column) and
+// resume later, from this process or another one.
+if page.HasNext() {
+	next, err := account.Projects().ListPage(ctx, nil, page.Next)
+	if err != nil {
+		return err
+	}
+	if next.TotalCount != nil {
+		fmt.Println(len(next.Items), "of", *next.TotalCount)
+	}
+}
+```
+
+`Page[T]` carries `Items` (never nil), `Next` (empty on the last page) and
+`TotalCount` (nil when the server sent no `X-Total-Count`). With a continuation
+the other arguments are not consulted: the URL already encodes them. A
+continuation must be an absolute URL on the client's base-URL origin, or the call
+fails with a usage error before sending anything; a `Link` header pointing at
+another origin fails the read, as it fails the walk.
+`Timeline().PersonProgressPage` returns the person alongside a `*Page` of events.
+
 ## Error Handling
 
 The SDK provides structured errors with codes for programmatic handling:

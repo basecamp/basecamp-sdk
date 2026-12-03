@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -314,21 +315,9 @@ func (s *VaultsService) List(ctx context.Context, vaultID int64, opts *VaultList
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListVaultsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListVaultsParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListVaultsWithResponse(ctx, s.client.accountID, vaultID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, vaultID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -376,6 +365,57 @@ func (s *VaultsService) List(ctx context.Context, vaultID int64, opts *VaultList
 	}
 
 	return &VaultListResult{Vaults: vaults, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends List's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *VaultsService) ListPage(ctx context.Context, vaultID int64, opts *VaultListOptions, continuation string) (result *Page[Vault], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Vaults", Operation: "List",
+		ResourceType: "vault", IsMutation: false,
+		ResourceID: vaultID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Vault, error) {
+		resp, err := s.listFirst(ctx, vaultID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, vaultFromGenerated), nil
+	}, decodeList(vaultFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *VaultsService) listFirst(ctx context.Context, vaultID int64, opts *VaultListOptions) (*generated.ListVaultsResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListVaultsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListVaultsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListVaultsWithResponse(ctx, s.client.accountID, vaultID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Create creates a new subfolder (child vault) in a vault.
@@ -555,21 +595,9 @@ func (s *DocumentsService) List(ctx context.Context, vaultID int64, opts *Docume
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListDocumentsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListDocumentsParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListDocumentsWithResponse(ctx, s.client.accountID, vaultID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, vaultID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -617,6 +645,57 @@ func (s *DocumentsService) List(ctx context.Context, vaultID int64, opts *Docume
 	}
 
 	return &DocumentListResult{Documents: documents, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends List's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *DocumentsService) ListPage(ctx context.Context, vaultID int64, opts *DocumentListOptions, continuation string) (result *Page[Document], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Documents", Operation: "List",
+		ResourceType: "document", IsMutation: false,
+		ResourceID: vaultID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Document, error) {
+		resp, err := s.listFirst(ctx, vaultID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, documentFromGenerated), nil
+	}, decodeList(documentFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *DocumentsService) listFirst(ctx context.Context, vaultID int64, opts *DocumentListOptions) (*generated.ListDocumentsResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListDocumentsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListDocumentsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListDocumentsWithResponse(ctx, s.client.accountID, vaultID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Create creates a new document in a vault.
@@ -759,21 +838,9 @@ func (s *UploadsService) List(ctx context.Context, vaultID int64, opts *UploadLi
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListUploadsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListUploadsParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListUploadsWithResponse(ctx, s.client.accountID, vaultID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, vaultID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -821,6 +888,57 @@ func (s *UploadsService) List(ctx context.Context, vaultID int64, opts *UploadLi
 	}
 
 	return &UploadListResult{Uploads: uploads, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends List's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *UploadsService) ListPage(ctx context.Context, vaultID int64, opts *UploadListOptions, continuation string) (result *Page[Upload], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Uploads", Operation: "List",
+		ResourceType: "upload", IsMutation: false,
+		ResourceID: vaultID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Upload, error) {
+		resp, err := s.listFirst(ctx, vaultID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, uploadFromGenerated), nil
+	}, decodeList(uploadFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *UploadsService) listFirst(ctx context.Context, vaultID int64, opts *UploadListOptions) (*generated.ListUploadsResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListUploadsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListUploadsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListUploadsWithResponse(ctx, s.client.accountID, vaultID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Update updates an existing upload.
@@ -1159,12 +1277,9 @@ func (s *UploadsService) ListVersions(ctx context.Context, uploadID int64, opts 
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListUploadVersionsWithResponse(ctx, s.client.accountID, uploadID)
+	// First page: the same request ListVersionsPage sends.
+	resp, err := s.listVersionsFirst(ctx, uploadID)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -1212,6 +1327,47 @@ func (s *UploadsService) ListVersions(ctx context.Context, uploadID int64, opts 
 	}
 
 	return &UploadVersionListResult{Versions: versions, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListVersionsPage returns one page of what ListVersions walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends ListVersions's
+// first request; with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *UploadsService) ListVersionsPage(ctx context.Context, uploadID int64, opts *UploadVersionListOptions, continuation string) (result *Page[UploadVersion], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Uploads", Operation: "ListVersions",
+		ResourceType: "upload", IsMutation: false,
+		ResourceID: uploadID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []UploadVersion, error) {
+		resp, err := s.listVersionsFirst(ctx, uploadID)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, uploadVersionFromGenerated), nil
+	}, decodeList(uploadVersionFromGenerated))
+}
+
+// listVersionsFirst sends the first request ListVersions and ListVersionsPage share and
+// checks its status.
+func (s *UploadsService) listVersionsFirst(ctx context.Context, uploadID int64) (*generated.ListUploadVersionsResponse, error) {
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListUploadVersionsWithResponse(ctx, s.client.accountID, uploadID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // DownloadResult contains the result from downloading an upload.

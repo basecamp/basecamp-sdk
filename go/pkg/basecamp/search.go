@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -316,6 +317,88 @@ func (s *SearchService) Search(ctx context.Context, query string, opts *SearchOp
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
+	// First page: the same request SearchPage sends.
+	resp, err := s.searchFirst(ctx, query, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	// Capture total count from X-Total-Count header (first page only)
+	totalCount := parseTotalCount(resp.HTTPResponse)
+
+	// Parse first page
+	searchResults := []SearchResult{}
+	if resp.JSON200 != nil {
+		for _, gsr := range *resp.JSON200 {
+			searchResults = append(searchResults, searchResultFromGenerated(gsr))
+		}
+	}
+
+	// Handle single page fetch (--page flag)
+	if opts != nil && opts.Page > 0 {
+		keep, truncated := pageCap(len(searchResults), opts.Limit, resp.HTTPResponse)
+		return &SearchListResult{Results: searchResults[:keep], Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+	}
+
+	// Determine limit: 0 = all (default for search)
+	limit := 0
+	if opts != nil {
+		limit = opts.Limit
+	}
+
+	// Check if we already have enough items
+	if limit > 0 && len(searchResults) >= limit {
+		return &SearchListResult{Results: searchResults[:limit], Meta: ListMeta{TotalCount: totalCount, Truncated: isFirstPageTruncated(resp.HTTPResponse, len(searchResults), limit)}}, nil
+	}
+
+	// Follow pagination via Link headers (uses absolute URLs from API, no path construction)
+	rawMore, truncated, err := s.client.parent.followPagination(ctx, resp.HTTPResponse, len(searchResults), limit)
+	if err != nil {
+		return nil, err
+	}
+
+	// Parse additional pages
+	for _, raw := range rawMore {
+		var gsr generated.SearchResult
+		if err := json.Unmarshal(raw, &gsr); err != nil {
+			return nil, fmt.Errorf("failed to parse search result: %w", err)
+		}
+		searchResults = append(searchResults, searchResultFromGenerated(gsr))
+	}
+
+	return &SearchListResult{Results: searchResults, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// SearchPage returns one page of what Search walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends Search's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *SearchService) SearchPage(ctx context.Context, query string, opts *SearchOptions, continuation string) (result *Page[SearchResult], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Search", Operation: "Search",
+		ResourceType: "search", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []SearchResult, error) {
+		resp, err := s.searchFirst(ctx, query, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, searchResultFromGenerated), nil
+	}, decodeList(searchResultFromGenerated))
+}
+
+// searchFirst sends the first request Search and SearchPage share and
+// checks its status.
+func (s *SearchService) searchFirst(ctx context.Context, query string, opts *SearchOptions) (*generated.SearchResponse, error) {
+	var err error
 	if query == "" {
 		err = ErrUsage("search query is required")
 		return nil, err
@@ -376,51 +459,7 @@ func (s *SearchService) Search(ctx context.Context, query string, opts *SearchOp
 	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
-
-	// Capture total count from X-Total-Count header (first page only)
-	totalCount := parseTotalCount(resp.HTTPResponse)
-
-	// Parse first page
-	searchResults := []SearchResult{}
-	if resp.JSON200 != nil {
-		for _, gsr := range *resp.JSON200 {
-			searchResults = append(searchResults, searchResultFromGenerated(gsr))
-		}
-	}
-
-	// Handle single page fetch (--page flag)
-	if opts != nil && opts.Page > 0 {
-		keep, truncated := pageCap(len(searchResults), opts.Limit, resp.HTTPResponse)
-		return &SearchListResult{Results: searchResults[:keep], Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
-	}
-
-	// Determine limit: 0 = all (default for search)
-	limit := 0
-	if opts != nil {
-		limit = opts.Limit
-	}
-
-	// Check if we already have enough items
-	if limit > 0 && len(searchResults) >= limit {
-		return &SearchListResult{Results: searchResults[:limit], Meta: ListMeta{TotalCount: totalCount, Truncated: isFirstPageTruncated(resp.HTTPResponse, len(searchResults), limit)}}, nil
-	}
-
-	// Follow pagination via Link headers (uses absolute URLs from API, no path construction)
-	rawMore, truncated, err := s.client.parent.followPagination(ctx, resp.HTTPResponse, len(searchResults), limit)
-	if err != nil {
-		return nil, err
-	}
-
-	// Parse additional pages
-	for _, raw := range rawMore {
-		var gsr generated.SearchResult
-		if err := json.Unmarshal(raw, &gsr); err != nil {
-			return nil, fmt.Errorf("failed to parse search result: %w", err)
-		}
-		searchResults = append(searchResults, searchResultFromGenerated(gsr))
-	}
-
-	return &SearchListResult{Results: searchResults, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+	return resp, nil
 }
 
 // Metadata returns the available search filter options: the selectable

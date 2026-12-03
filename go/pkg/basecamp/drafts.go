@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -78,15 +79,9 @@ func (s *DraftsService) List(ctx context.Context, page int32) (result *DraftList
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListMyDraftsParams
-	if page > 0 {
-		params = &generated.ListMyDraftsParams{Page: &page}
-	}
-	resp, err := s.client.parent.gen.ListMyDraftsWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, page)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -113,6 +108,49 @@ func (s *DraftsService) List(ctx context.Context, page int32) (result *DraftList
 		drafts = append(drafts, draftFromGenerated(gd))
 	}
 	return &DraftListResult{Drafts: drafts, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends List's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *DraftsService) ListPage(ctx context.Context, page int32, continuation string) (result *Page[Draft], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Drafts", Operation: "List",
+		ResourceType: "draft", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Draft, error) {
+		resp, err := s.listFirst(ctx, page)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, draftFromGenerated), nil
+	}, decodeList(draftFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *DraftsService) listFirst(ctx context.Context, page int32) (*generated.ListMyDraftsResponse, error) {
+	var params *generated.ListMyDraftsParams
+	if page > 0 {
+		params = &generated.ListMyDraftsParams{Page: &page}
+	}
+	resp, err := s.client.parent.gen.ListMyDraftsWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 func draftFromGenerated(gd generated.Draft) Draft {

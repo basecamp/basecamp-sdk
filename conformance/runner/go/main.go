@@ -53,6 +53,13 @@ type TestCase struct {
 	Assertions      []Assertion            `json:"assertions"`
 	Tags            []string               `json:"tags"`
 	ConfigOverrides *ConfigOverrides       `json:"configOverrides"`
+	// Continuation is passed verbatim to the first call of a page sibling
+	// (SPEC §8 "Single-Page Reads"); absent means the first page.
+	Continuation *string `json:"continuation"`
+	// FollowNext is how many more times a page sibling is called after the
+	// first, each with the previous page's continuation, stopping early on
+	// the last page. Assertions read the last page.
+	FollowNext int `json:"followNext"`
 }
 
 // ConfigOverrides allows per-test client configuration (e.g., non-localhost baseUrl).
@@ -484,7 +491,7 @@ func runTest(tc TestCase) TestResult {
 		client := basecamp.NewClient(cfg, tp, opts...)
 		account := client.ForAccount(testAccountID)
 
-		opResult = executeOperation(context.Background(), account, tc)
+		opResult = executeOperation(context.Background(), account, tc, server.URL)
 	}()
 
 	// Implicit method invariant: the mock server answers any verb, so a
@@ -884,10 +891,94 @@ func summarizeSearch(results []basecamp.SearchResult) map[string]interface{} {
 	return summary
 }
 
+// followPages drives a page sibling the way the page-read cases ask (SPEC §8
+// "Single-Page Reads"): one call with the case's continuation, then up to
+// FollowNext more, each passed the previous page's continuation through its
+// string form, stopping early on the last page. read returns that page's
+// continuation ("" on the last page).
+func followPages(tc TestCase, read func(continuation string) (string, error)) error {
+	continuation := ""
+	if tc.Continuation != nil {
+		continuation = *tc.Continuation
+	}
+	next, err := read(continuation)
+	if err != nil {
+		return err
+	}
+	for i := 0; i < tc.FollowNext && next != ""; i++ {
+		if next, err = read(next); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pageMeta exposes a page's portable metadata for responseMeta assertions:
+// itemCount, hasNext, next (with the mock server's origin written as
+// "{origin}") and totalCount. Absent next and totalCount are a bare nil, never
+// a typed nil pointer inside the interface, so an "expected": null compares.
+func pageMeta[T any](page *basecamp.Page[T], origin string) map[string]interface{} {
+	var next interface{}
+	if page.Next != "" {
+		n := page.Next
+		if strings.HasPrefix(n, origin) {
+			n = "{origin}" + strings.TrimPrefix(n, origin)
+		}
+		next = n
+	}
+	var totalCount interface{}
+	if page.TotalCount != nil {
+		totalCount = *page.TotalCount
+	}
+	return map[string]interface{}{
+		"itemCount":  len(page.Items),
+		"hasNext":    page.HasNext(),
+		"next":       next,
+		"totalCount": totalCount,
+	}
+}
+
 // executeOperation dispatches to the appropriate SDK service method.
 // Returns the operation result with error and optional metadata.
-func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc TestCase) operationResult {
+func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc TestCase, origin string) operationResult {
 	switch tc.Operation {
+	case "ListProjectsPage":
+		var last *basecamp.Page[basecamp.Project]
+		err := followPages(tc, func(continuation string) (string, error) {
+			page, err := account.Projects().ListPage(ctx, nil, continuation)
+			if err != nil {
+				return "", err
+			}
+			last = page
+			return page.Next, nil
+		})
+		if err != nil {
+			return operationResult{err: err}
+		}
+		return operationResult{meta: pageMeta(last, origin)}
+
+	case "GetPersonProgressPage":
+		personID := getInt64Param(tc.PathParams, "personId")
+		var last *basecamp.PersonProgressPageResult
+		err := followPages(tc, func(continuation string) (string, error) {
+			result, err := account.Timeline().PersonProgressPage(ctx, personID, nil, continuation)
+			if err != nil {
+				return "", err
+			}
+			last = result
+			return result.Events.Next, nil
+		})
+		if err != nil {
+			return operationResult{err: err}
+		}
+		meta := pageMeta(last.Events, origin)
+		var personIDMeta interface{}
+		if last.Person != nil {
+			personIDMeta = last.Person.ID
+		}
+		meta["personId"] = personIDMeta
+		return operationResult{meta: meta}
+
 	case "ListProjects":
 		var opts *basecamp.ProjectListOptions
 		if tc.ConfigOverrides != nil && (tc.ConfigOverrides.MaxItems > 0 || tc.ConfigOverrides.Page > 0) {
@@ -2617,6 +2708,11 @@ func semanticErrorType(err error) (string, bool) {
 
 func compareValues(tc TestCase, label string, expected, actual interface{}) *TestResult {
 	switch exp := expected.(type) {
+	case nil:
+		// "expected": null asserts absence: the SDK value must be a bare nil.
+		if actual != nil {
+			return fail(tc, fmt.Sprintf("Expected %s = null, got %v", label, actual))
+		}
 	case json.Number:
 		// Compare as int64 first (preserves large integer precision), then float64.
 		if expInt, err := exp.Int64(); err == nil {

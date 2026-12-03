@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -696,31 +697,9 @@ func (s *SchedulesService) ListEntries(ctx context.Context, scheduleID int64, op
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Build params for generated client
-	var params *generated.ListScheduleEntriesParams
-	if opts != nil && (opts.Status != "" || opts.Page > 0) {
-		params = &generated.ListScheduleEntriesParams{
-			// omitzero, not &opts.Status: the guard above now also fires for a
-			// page-only call, and a non-nil pointer to "" is sent as an empty
-			// status= rather than omitted — which would displace the server's
-			// active-entries default. Same shape as every other wrapper here.
-			Status: omitzero(opts.Status),
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListScheduleEntriesWithResponse(ctx, s.client.accountID, scheduleID, params)
+	// First page: the same request ListEntriesPage sends.
+	resp, err := s.listEntriesFirst(ctx, scheduleID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -768,6 +747,67 @@ func (s *SchedulesService) ListEntries(ctx context.Context, scheduleID int64, op
 	}
 
 	return &ScheduleEntryListResult{Entries: entries, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListEntriesPage returns one page of what ListEntries walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends ListEntries's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *SchedulesService) ListEntriesPage(ctx context.Context, scheduleID int64, opts *ScheduleEntryListOptions, continuation string) (result *Page[ScheduleEntry], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Schedules", Operation: "ListEntries",
+		ResourceType: "schedule_entry", IsMutation: false,
+		ResourceID: scheduleID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []ScheduleEntry, error) {
+		resp, err := s.listEntriesFirst(ctx, scheduleID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, scheduleEntryFromGenerated), nil
+	}, decodeList(scheduleEntryFromGenerated))
+}
+
+// listEntriesFirst sends the first request ListEntries and ListEntriesPage share and
+// checks its status.
+func (s *SchedulesService) listEntriesFirst(ctx context.Context, scheduleID int64, opts *ScheduleEntryListOptions) (*generated.ListScheduleEntriesResponse, error) {
+	var err error
+	// Build params for generated client
+	var params *generated.ListScheduleEntriesParams
+	if opts != nil && (opts.Status != "" || opts.Page > 0) {
+		params = &generated.ListScheduleEntriesParams{
+			// omitzero, not &opts.Status: the guard above now also fires for a
+			// page-only call, and a non-nil pointer to "" is sent as an empty
+			// status= rather than omitted — which would displace the server's
+			// active-entries default. Same shape as every other wrapper here.
+			Status: omitzero(opts.Status),
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListScheduleEntriesWithResponse(ctx, s.client.accountID, scheduleID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // GetEntry returns a schedule entry by ID.

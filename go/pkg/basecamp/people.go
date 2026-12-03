@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -161,21 +162,9 @@ func (s *PeopleService) List(ctx context.Context, opts *PeopleListOptions) (resu
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListPeopleParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListPeopleParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListPeopleWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -223,6 +212,56 @@ func (s *PeopleService) List(ctx context.Context, opts *PeopleListOptions) (resu
 	}
 
 	return &PeopleListResult{People: people, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends List's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *PeopleService) ListPage(ctx context.Context, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "People", Operation: "List",
+		ResourceType: "person", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Person, error) {
+		resp, err := s.listFirst(ctx, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, personFromGenerated), nil
+	}, decodeList(personFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *PeopleService) listFirst(ctx context.Context, opts *PeopleListOptions) (*generated.ListPeopleResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListPeopleParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListPeopleParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListPeopleWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a person by ID.
@@ -424,21 +463,9 @@ func (s *PeopleService) ListProjectPeople(ctx context.Context, projectID int64, 
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListProjectPeopleParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListProjectPeopleParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListProjectPeopleWithResponse(ctx, s.client.accountID, projectID, params)
+	// First page: the same request ListProjectPeoplePage sends.
+	resp, err := s.listProjectPeopleFirst(ctx, projectID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -488,6 +515,57 @@ func (s *PeopleService) ListProjectPeople(ctx context.Context, projectID int64, 
 	return &PeopleListResult{People: people, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
+// ListProjectPeoplePage returns one page of what ListProjectPeople walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends ListProjectPeople's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *PeopleService) ListProjectPeoplePage(ctx context.Context, projectID int64, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "People", Operation: "ListProjectPeople",
+		ResourceType: "person", IsMutation: false,
+		ProjectID: projectID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Person, error) {
+		resp, err := s.listProjectPeopleFirst(ctx, projectID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, personFromGenerated), nil
+	}, decodeList(personFromGenerated))
+}
+
+// listProjectPeopleFirst sends the first request ListProjectPeople and ListProjectPeoplePage share and
+// checks its status.
+func (s *PeopleService) listProjectPeopleFirst(ctx context.Context, projectID int64, opts *PeopleListOptions) (*generated.ListProjectPeopleResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListProjectPeopleParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListProjectPeopleParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListProjectPeopleWithResponse(ctx, s.client.accountID, projectID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
 // Pingable returns all account users who can be pinged.
 //
 // Pagination options:
@@ -512,12 +590,9 @@ func (s *PeopleService) Pingable(ctx context.Context, opts *PeopleListOptions) (
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListPingablePeopleWithResponse(ctx, s.client.accountID)
+	// First page: the same request PingablePage sends.
+	resp, err := s.pingableFirst(ctx)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -565,6 +640,46 @@ func (s *PeopleService) Pingable(ctx context.Context, opts *PeopleListOptions) (
 	}
 
 	return &PeopleListResult{People: people, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// PingablePage returns one page of what Pingable walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends Pingable's
+// first request; with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *PeopleService) PingablePage(ctx context.Context, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "People", Operation: "Pingable",
+		ResourceType: "person", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Person, error) {
+		resp, err := s.pingableFirst(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, personFromGenerated), nil
+	}, decodeList(personFromGenerated))
+}
+
+// pingableFirst sends the first request Pingable and PingablePage share and
+// checks its status.
+func (s *PeopleService) pingableFirst(ctx context.Context) (*generated.ListPingablePeopleResponse, error) {
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListPingablePeopleWithResponse(ctx, s.client.accountID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // UpdateProjectAccess grants or revokes project access for people.

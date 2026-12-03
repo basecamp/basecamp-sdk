@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -163,27 +164,9 @@ func (s *TimesheetService) ProjectReport(ctx context.Context, projectID int64, o
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.GetProjectTimesheetParams
-	if opts != nil {
-		params = &generated.GetProjectTimesheetParams{
-			From:     omitzero(opts.From),
-			To:       omitzero(opts.To),
-			PersonId: omitzero(opts.PersonID),
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	resp, err := s.client.parent.gen.GetProjectTimesheetWithResponse(ctx, s.client.accountID, projectID, params)
+	// First page: the same request ProjectReportPage sends.
+	resp, err := s.projectReportFirst(ctx, projectID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -233,6 +216,63 @@ func (s *TimesheetService) ProjectReport(ctx context.Context, projectID int64, o
 	return &TimesheetListResult{Entries: entries, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
+// ProjectReportPage returns one page of what ProjectReport walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends ProjectReport's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *TimesheetService) ProjectReportPage(ctx context.Context, projectID int64, opts *TimesheetReportOptions, continuation string) (result *Page[TimesheetEntry], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Timesheet", Operation: "ProjectReport",
+		ResourceType: "timesheet_entry", IsMutation: false,
+		ProjectID: projectID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []TimesheetEntry, error) {
+		resp, err := s.projectReportFirst(ctx, projectID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, timesheetEntryFromGenerated), nil
+	}, decodeList(timesheetEntryFromGenerated))
+}
+
+// projectReportFirst sends the first request ProjectReport and ProjectReportPage share and
+// checks its status.
+func (s *TimesheetService) projectReportFirst(ctx context.Context, projectID int64, opts *TimesheetReportOptions) (*generated.GetProjectTimesheetResponse, error) {
+	var err error
+	var params *generated.GetProjectTimesheetParams
+	if opts != nil {
+		params = &generated.GetProjectTimesheetParams{
+			From:     omitzero(opts.From),
+			To:       omitzero(opts.To),
+			PersonId: omitzero(opts.PersonID),
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	resp, err := s.client.parent.gen.GetProjectTimesheetWithResponse(ctx, s.client.accountID, projectID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
 // RecordingReport returns the timesheet report for a specific recording.
 // recordingID is the recording ID (e.g., a todo).
 //
@@ -257,27 +297,9 @@ func (s *TimesheetService) RecordingReport(ctx context.Context, recordingID int6
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.GetRecordingTimesheetParams
-	if opts != nil {
-		params = &generated.GetRecordingTimesheetParams{
-			From:     omitzero(opts.From),
-			To:       omitzero(opts.To),
-			PersonId: omitzero(opts.PersonID),
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	resp, err := s.client.parent.gen.GetRecordingTimesheetWithResponse(ctx, s.client.accountID, recordingID, params)
+	// First page: the same request RecordingReportPage sends.
+	resp, err := s.recordingReportFirst(ctx, recordingID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -325,6 +347,63 @@ func (s *TimesheetService) RecordingReport(ctx context.Context, recordingID int6
 	}
 
 	return &TimesheetListResult{Entries: entries, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// RecordingReportPage returns one page of what RecordingReport walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads"). With an empty continuation it sends RecordingReport's
+// first request (a positive page starts there); with a continuation from a
+// previous Page.Next it GETs that URL verbatim, and the other arguments are not
+// consulted. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
+func (s *TimesheetService) RecordingReportPage(ctx context.Context, recordingID int64, opts *TimesheetReportOptions, continuation string) (result *Page[TimesheetEntry], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Timesheet", Operation: "RecordingReport",
+		ResourceType: "timesheet_entry", IsMutation: false,
+		ResourceID: recordingID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []TimesheetEntry, error) {
+		resp, err := s.recordingReportFirst(ctx, recordingID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, timesheetEntryFromGenerated), nil
+	}, decodeList(timesheetEntryFromGenerated))
+}
+
+// recordingReportFirst sends the first request RecordingReport and RecordingReportPage share and
+// checks its status.
+func (s *TimesheetService) recordingReportFirst(ctx context.Context, recordingID int64, opts *TimesheetReportOptions) (*generated.GetRecordingTimesheetResponse, error) {
+	var err error
+	var params *generated.GetRecordingTimesheetParams
+	if opts != nil {
+		params = &generated.GetRecordingTimesheetParams{
+			From:     omitzero(opts.From),
+			To:       omitzero(opts.To),
+			PersonId: omitzero(opts.PersonID),
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	resp, err := s.client.parent.gen.GetRecordingTimesheetWithResponse(ctx, s.client.accountID, recordingID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a single timesheet entry.
