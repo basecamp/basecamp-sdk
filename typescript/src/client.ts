@@ -285,12 +285,14 @@ export interface BasecampClientOptions {
   /** Maximum pages to follow during auto-pagination (defaults to 10,000) */
   maxPages?: number;
   /**
-   * The transport every API request is handed to: each attempt of each call,
-   * and each page a walk follows. Receives a fully built `Request` (auth,
-   * User-Agent, caller headers and `configure` already applied); read the
-   * call's per-call options with `requestOptionsFor(request)`. Defaults to
-   * `globalThis.fetch`, resolved per request. File downloads (`downloadURL`)
-   * do not use it yet.
+   * The transport every service-method request to the API origin is handed
+   * to: each attempt of each call, each page a walk follows, and multipart
+   * uploads. Receives a fully built `Request` (auth, User-Agent, caller
+   * headers and `configure` already applied); read the call's per-call
+   * options with `requestOptionsFor(request)`. Defaults to
+   * `globalThis.fetch`, resolved per request. Not used (yet) by
+   * `downloadURL`, the standalone `fetchAllPages`/`paginateAll` helpers, or
+   * the Launchpad and OAuth calls, which go to other origins.
    */
   fetch?: (request: Request) => Promise<Response>;
 }
@@ -1166,8 +1168,16 @@ function createRetryingFetch(
 
       // Caller headers, then configure, after the SDK's last word on this
       // attempt (including the refreshed Authorization above); then the
-      // transport, with the attempt bound to the call's options.
-      return transport(applyRequestOptions(attemptRequest, requestOptions));
+      // transport, with the attempt bound to the call's options. A throw from
+      // the caller's configure is attempt preparation, like the auth refresh:
+      // terminal, never classified as a transport failure and retried.
+      let prepared: Request;
+      try {
+        prepared = applyRequestOptions(attemptRequest, requestOptions);
+      } catch (error) {
+        throw new TerminalRetryError(error);
+      }
+      return transport(prepared);
     };
 
     const emit: RetryEmit = {

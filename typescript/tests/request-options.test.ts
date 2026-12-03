@@ -269,6 +269,83 @@ describe("per-call request options (SPEC §13)", () => {
     await expect(c.projects.get(1, { signal: controller.signal })).rejects.toThrow("cancelled by caller");
   });
 
+  it("reach every page of a wrapped walk, with configure run on each page", async () => {
+    const t = scripted([
+      json(
+        { person: { id: 7, name: "P" }, events: [{ id: 1 }] },
+        { headers: { Link: `<${BASE}/reports/users/progress/7.json?page=2>; rel="next"` } },
+      ),
+      json({ person: { id: 7, name: "P" }, events: [{ id: 2 }] }),
+    ]);
+    let configured = 0;
+    const options: RequestOptions = {
+      headers: { "X-Request-Tag": "wrapped" },
+      configure: (request) => { configured++; request.headers.set("X-Page-Seen", "1"); },
+    };
+
+    const result = await client(t.fetch).reports.personProgress(7, undefined, options);
+
+    expect(result.events.map((e) => e.id)).toEqual([1, 2]);
+    expect(t.seen).toHaveLength(2);
+    expect(configured).toBe(2);
+    for (const s of t.seen) {
+      expect(s.options).toBe(options);
+      expect(s.headers["x-request-tag"]).toBe("wrapped");
+      expect(s.headers["x-page-seen"]).toBe("1");
+    }
+  });
+
+  it("reach the transport on a network-error retry", async () => {
+    const t = scripted([
+      () => { throw new TypeError("fetch failed"); },
+      json(project(1)),
+    ]);
+    const options: RequestOptions = { headers: { "X-Request-Tag": "net" }, values: { [CACHE_POLICY]: "n" } };
+
+    await client(t.fetch).projects.get(1, options);
+
+    expect(t.seen).toHaveLength(2);
+    for (const s of t.seen) {
+      expect(s.options).toBe(options);
+      expect(s.headers["x-request-tag"]).toBe("net");
+    }
+  });
+
+  it("configure sees the refreshed token on a retry (TypeScript has no 401 replay)", async () => {
+    const t = scripted([new Response(null, { status: 503, headers: { "Retry-After": "1" } }), json(project(1))]);
+    let n = 0;
+    const c = createBasecampClient({
+      accountId: "999", baseUrl: BASE, fetch: t.fetch,
+      accessToken: async () => `tok${++n}`,
+    });
+    const auths: Array<string | null> = [];
+
+    await c.projects.get(1, { configure: (request) => { auths.push(request.headers.get("Authorization")); } });
+
+    expect(auths).toEqual(["Bearer tok1", "Bearer tok2"]);
+  });
+
+  it("a throwing configure fails the call once, unretried, with its own error", async () => {
+    const t = scripted([json(project(1)), json(project(1))]);
+    const boom = new Error("configure failed");
+    let calls = 0;
+
+    const err = await client(t.fetch)
+      .projects.get(1, { configure: () => { calls++; throw boom; } })
+      .catch((e) => e);
+
+    expect(err).toBe(boom);
+    expect(calls).toBe(1);
+    expect(t.seen).toHaveLength(0);
+  });
+
+  it("refuses a header value HTTP cannot carry with a usage error before any request", async () => {
+    const t = scripted([json(project(1))]);
+    const err = await client(t.fetch).projects.get(1, { headers: { "X-Tag": "snow ☃" } }).catch((e) => e);
+    expect((err as BasecampError).code).toBe("usage");
+    expect(t.seen).toHaveLength(0);
+  });
+
   it("options never persist past the call", async () => {
     const t = scripted([json(project(1)), json(project(1))]);
     const c = client(t.fetch);
