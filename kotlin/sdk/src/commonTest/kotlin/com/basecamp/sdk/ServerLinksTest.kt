@@ -21,6 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 /**
  * SPEC.md §24 Server-Provided Links: the validator on its own, the generated
@@ -431,7 +432,7 @@ class ServerLinksTest {
     @Test
     fun starPostAndDeleteStarAndUnstar() = runTest {
         val h = harness()
-        val link = Project(id = 5, status = "active", createdAt = "t", updatedAt = "t", name = "P", url = "u", appUrl = "a", starUrl = "$api/999/buckets/5/stars.json").starLink!!
+        val link = Project(id = 5, status = ProjectStatus.ACTIVE, createdAt = Instant.parse("2026-01-01T00:00:00Z"), updatedAt = Instant.parse("2026-01-01T00:00:00Z"), name = "P", url = "u", appUrl = "a", starUrl = "$api/999/buckets/5/stars.json").starLink!!
         h.account.projects.starBucketByLink(link)
         h.account.projects.unstarBucketByLink(link)
         assertEquals(listOf(HttpMethod.Post, HttpMethod.Delete), h.seen.map { it.method })
