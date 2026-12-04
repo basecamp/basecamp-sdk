@@ -2,6 +2,7 @@ package com.basecamp.sdk
 
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.URLBuilder
 import io.ktor.util.AttributeKey
 import io.ktor.util.Attributes
@@ -92,12 +93,27 @@ class RequestOptions private constructor(
      * no-cache` replacing any caller Cache-Control, so no cache beneath can
      * hand the composite a stale body to write back.
      */
-    internal fun forMergeRead(): RequestOptions = RequestOptions(
+    internal fun forMergeRead(): RequestOptions = validate().let { RequestOptions(
         headers.filterKeys { !it.equals(HttpHeaders.CacheControl, ignoreCase = true) } +
             (HttpHeaders.CacheControl to "no-cache"),
         configure,
         values + (CachePolicy.Key to Value(CachePolicy.Key, CachePolicy.NetworkOnly)),
-    )
+    ) }
+
+    /**
+     * These options as a request with [method] sees them: a cache policy is a
+     * GET's (SPEC §13), so on any other method a non-default policy is
+     * replaced with [CachePolicy.Default], for an app executor and in the
+     * default stack's request attributes alike.
+     */
+    internal fun forMethod(method: HttpMethod): RequestOptions {
+        val policy = this[CachePolicy.Key]
+        return if (method != HttpMethod.Get && policy != null && policy != CachePolicy.Default) {
+            with(CachePolicy.Key, CachePolicy.Default)
+        } else {
+            this
+        }
+    }
 
     /** Names keys and header names only: values and header values never print. */
     override fun toString(): String =
@@ -160,9 +176,10 @@ class RequestOptions private constructor(
      */
     internal fun applyTo(builder: HttpRequestBuilder) {
         if (isEmpty) return
+        val sent = forMethod(builder.method)
         for ((name, value) in headers) builder.headers[name] = value
-        builder.attributes.put(Key, this)
-        for (v in values.values) v.putInto(builder.attributes)
+        builder.attributes.put(Key, sent)
+        for (v in sent.values.values) v.putInto(builder.attributes)
         configure?.let { block ->
             val before = originOf(builder.url)
             val method = builder.method
@@ -178,24 +195,6 @@ class RequestOptions private constructor(
                 throw BasecampException.Usage("Request options configure may not change the request's method")
             }
         }
-    }
-
-    /**
-     * Keeps this call's caller data off a redirect hop bound for an origin
-     * other than [apiBaseUrl]'s (SPEC §13 "Never across an origin"): the
-     * caller's headers are removed, and when [configure] is set the hop is
-     * refused outright, since what `configure` changed on the request is not
-     * known by name and could be a credential.
-     */
-    internal fun stripHeadersOffOrigin(builder: HttpRequestBuilder, apiBaseUrl: String) {
-        if (headers.isEmpty() && configure == null) return
-        if (originOf(builder.url) == originOf(URLBuilder(apiBaseUrl))) return
-        if (configure != null) {
-            throw BasecampException.Usage(
-                "A redirect off the API origin is not followed for a call whose request options set configure"
-            )
-        }
-        for (name in headers.keys) builder.headers.remove(name)
     }
 
     companion object {

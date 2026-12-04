@@ -268,7 +268,7 @@ class BasecampClient internal constructor(
         val apiBaseUrl = config.baseUrl
         install(createClientPlugin("BasecampRequestOptionsOrigin") {
             on(Send) { request ->
-                BasecampHttpClient.stripCredentialsOffOrigin(request, apiBaseUrl)
+                BasecampHttpClient.stripCredentialsOffOrigin(request)
                 val call = proceed(request)
                 BasecampHttpClient.refuseUnfollowedRedirect(request, call.response, apiBaseUrl)
                 call
@@ -348,7 +348,9 @@ class BasecampClient internal constructor(
      * executor, runs [read] once under [CachePolicy.CacheOnly] (the executor
      * sees the policy in the options and `Cache-Control: only-if-cached`) and
      * emits what it returns ([ObservedSource.Cache]); then runs it under
-     * [CachePolicy.Default] and emits that ([ObservedSource.Network]). A cache
+     * [CachePolicy.NetworkOnly] (`Cache-Control: no-cache`: to the origin,
+     * the answer stored for the next cache pass) and emits that
+     * ([ObservedSource.Network]). A cache
      * pass that fails (a cache miss, anything else) emits nothing; a network
      * pass that fails ends the flow with its error, after any cache emission.
      *

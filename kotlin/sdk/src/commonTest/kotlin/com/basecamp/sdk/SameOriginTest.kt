@@ -236,6 +236,73 @@ class SameOriginTest {
         client.close()
     }
 
+    @Test fun aRedirectWhoseLocationDoesNotParseIsAnApiErrorNotARetriedNetworkError() = runTest {
+        var sends = 0
+        val client = testBasecampClient {
+            accessToken("secret-token"); baseUrl = "https://3.basecampapi.com"
+            engine = MockEngine { _ ->
+                sends++
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://3.basecampapi.com:notaport/x?sig=S1GNED"))
+            }
+        }
+        val e = assertFailsWith<BasecampException.Api> {
+            client.forAccount("12345").projects.get(1L, requestOptions = RequestOptions(configure = { headers["X-K"] = "v" }))
+        }
+        assertEquals(302, e.httpStatus)
+        assertEquals(1, sends, "not retried")
+        assertFalse("S1GNED" in e.message!!, e.message)
+        client.close()
+    }
+
+    @Test fun aRedirectToTheSameHostInAnotherCaseKeepsTheCredential() = runTest {
+        val seen = mutableListOf<Headers>()
+        val client = testBasecampClient {
+            auth(AuthStrategy { it.headers[HttpHeaders.Cookie] = "session=s3cret" }); baseUrl = "https://3.basecampapi.com"
+            engine = MockEngine { req ->
+                seen += req.headers
+                if (req.url.encodedPath.endsWith("projects/1.json")) {
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://3.BASECAMPAPI.com/12345/moved.json"))
+                } else {
+                    respondOk("[]")
+                }
+            }
+            enableRetry = false
+        }
+        client.forAccount("12345").httpClient.requestWithRetry(HttpMethod.Get, "https://3.basecampapi.com/12345/projects/1.json")
+        assertEquals(listOf("session=s3cret", "session=s3cret"), seen.map { it[HttpHeaders.Cookie] })
+        client.close()
+    }
+
+    @Test fun theFirstHopKeepsTheCallersHeadersOnTheLocalhostCarveOut() = runTest {
+        val seen = mutableListOf<Headers>()
+        val client = testBasecampClient {
+            accessToken("t"); baseUrl = "http://localhost:3000"
+            engine = MockEngine { req -> seen += req.headers; respondOk("[]") }
+            enableRetry = false
+        }
+        client.forAccount("12345").httpClient.requestWithRetry(
+            HttpMethod.Get, "http://localhost:3001/12345/projects.json",
+            requestOptions = RequestOptions.Default.withHeader("X-Request-Tag", "tag"),
+        )
+        assertEquals("tag", seen.single()["X-Request-Tag"])
+        client.close()
+    }
+
+    @Test fun aNonGetCarriesNoCachePolicyInTheStacksAttributes() = runTest {
+        var policy: CachePolicy? = null
+        val client = testBasecampClient {
+            accessToken("t"); baseUrl = "https://3.basecampapi.com"
+            engine = MockEngine { req -> policy = req.attributes.getOrNull(CachePolicy.Key); respondOk("") }
+            enableRetry = false
+        }
+        client.forAccount("12345").httpClient.requestWithRetry(
+            HttpMethod.Post, "https://3.basecampapi.com/12345/x.json", body = "{}",
+            requestOptions = RequestOptions.Default.with(CachePolicy.Key, CachePolicy.CacheOnly),
+        )
+        assertEquals(CachePolicy.Default, policy)
+        client.close()
+    }
+
     /** A same-origin redirect keeps the credential: only leaving the origin strips it. */
     @Test fun sameOriginRedirectKeepsTheCredential() = runTest {
         val seen = mutableListOf<Headers>()

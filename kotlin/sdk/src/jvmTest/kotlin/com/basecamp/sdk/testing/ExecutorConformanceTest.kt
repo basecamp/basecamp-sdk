@@ -176,6 +176,48 @@ class ExecutorConformanceTest {
     }
 
     @Test
+    fun anExecutorThatSwallowsCancellationIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                try {
+                    inner.execute(request)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    ExecutorResponse(499)
+                }
+            }
+        }
+        assertEquals(setOf("cancellation"), failed(report), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatDropsTheResponsesHeadersAndBodyIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request -> ExecutorResponse(inner.execute(request).status) }
+        }
+        assertTrue("sends-as-given" in failed(report), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatDropsTheResponseHeadersIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request -> inner.execute(request).let { ExecutorResponse(it.status, Headers.Empty, it.body) } }
+        }
+        assertTrue("sends-as-given" in failed(report), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatDropsTheResponseBodyIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request -> inner.execute(request).let { ExecutorResponse(it.status, it.headers) } }
+        }
+        assertTrue("sends-as-given" in failed(report), report.toString())
+    }
+
+    @Test
     fun anExecutorThatThrowsOnAnErrorStatusIsCaught() {
         val report = run { baseUrl ->
             val inner = default(baseUrl)

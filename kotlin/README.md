@@ -693,8 +693,8 @@ val projects = client.forAccount("12345").projects.list(
 ```
 
 Your headers go only to the API origin. On a redirect to another origin, the client the SDK builds drops
-them along with `Authorization`, and with `configure` set it doesn't follow that redirect at all (a `Usage`
-error), since it can't tell what your hook added; if you pass your own `HttpClient`, its redirect policy decides, and Ktor's
+them along with `Authorization`, and with `configure` set it doesn't follow that redirect at all (an `Api` error
+carrying the 3xx status and naming only the Location's origin), since it can't tell what your hook added; if you pass your own `HttpClient`, its redirect policy decides, and Ktor's
 default `HttpRedirect` drops only `Authorization`.
 
 The download helpers don't take request options yet. The hand-written composites (the merge-safe

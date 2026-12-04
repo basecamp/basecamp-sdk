@@ -427,15 +427,7 @@ internal class BasecampHttpClient(
             }
         }.build()
         val idempotent = method in IDEMPOTENT_METHODS || opConfig?.idempotent == true
-        // The cache policy is a GET's (SPEC §13): on any other method the
-        // executor sees default, so a write called with cacheOnly is sent,
-        // not refused as a miss.
-        val policy = requestOptions[CachePolicy.Key]
-        val executorOptions = if (method != HttpMethod.Get && policy != null && policy != CachePolicy.Default) {
-            requestOptions.with(CachePolicy.Key, CachePolicy.Default)
-        } else {
-            requestOptions
-        }
+        val executorOptions = requestOptions.forMethod(method)
         return ExecutorRequest(
             operation = info,
             method = method,
@@ -681,13 +673,16 @@ internal class BasecampHttpClient(
             val status = response.status.value
             if (status !in 300..399 || status == 304) return
             val location = response.headers[HttpHeaders.Location] ?: return
+            // A Location that does not parse is not followed: api_error here,
+            // not the transport's parse failure (retried as a network error).
             val origin = locationOrigin(response.request.url, location)
+                ?: throw redirectNotFollowed(status, null, "its Location does not parse")
             val hops = request.attributes.getOrNull(HOP_COUNT) ?: 1
             if (hops >= MAX_REDIRECT_HOPS) {
                 throw redirectNotFollowed(status, origin, "more than $MAX_REDIRECT_HOPS redirects")
             }
             val configure = request.attributes.getOrNull(RequestOptions.Key)?.configure
-            if (configure != null && origin != null && !isSameOrigin(URLBuilder(response.request.url).takeFrom(location).buildString(), apiBaseUrl)) {
+            if (configure != null && !isSameOrigin(URLBuilder(response.request.url).takeFrom(location).buildString(), apiBaseUrl)) {
                 throw redirectNotFollowed(status, origin, "a call whose request options set configure is not redirected off the API origin")
             }
         }
@@ -699,9 +694,12 @@ internal class BasecampHttpClient(
          * [AuthStrategy] set are removed (Ktor's HttpRedirect drops only
          * Authorization), and the caller's request-option headers with them.
          */
-        internal fun stripCredentialsOffOrigin(request: HttpRequestBuilder, apiBaseUrl: String) {
+        internal fun stripCredentialsOffOrigin(request: HttpRequestBuilder) {
             request.attributes.put(HOP_COUNT, (request.attributes.getOrNull(HOP_COUNT) ?: 0) + 1)
-            val origin = request.url.buildString().let { url -> Url(url).let { "${it.protocol.name}://${it.host}:${it.port}" } }
+            // Origins compare case-insensitively (RFC 3986 §6.2.2.1).
+            val origin = Url(request.url.buildString()).let {
+                "${it.protocol.name.lowercase()}://${it.host.lowercase()}:${it.port}"
+            }
             val first = request.attributes.getOrNull(FIRST_HOP_ORIGIN)
             if (first == null) {
                 request.attributes.put(FIRST_HOP_ORIGIN, origin)
@@ -709,8 +707,10 @@ internal class BasecampHttpClient(
                 request.headers.remove(HttpHeaders.Authorization)
                 request.headers.remove(HttpHeaders.Cookie)
                 request.attributes.getOrNull(AUTH_HEADER_NAMES)?.forEach { request.headers.remove(it) }
+                // The caller's headers too. A hop off the origin under configure
+                // never gets here: refuseUnfollowedRedirect raised on the 3xx.
+                request.attributes.getOrNull(RequestOptions.Key)?.headers?.keys?.forEach { request.headers.remove(it) }
             }
-            request.attributes.getOrNull(RequestOptions.Key)?.stripHeadersOffOrigin(request, apiBaseUrl)
         }
 
         /** Headers a materialized request cannot carry without a body. */

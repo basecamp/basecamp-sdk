@@ -467,6 +467,67 @@ class ExecutorTest {
         assertEquals("report.pdf", result.filename)
     }
 
+    @Test
+    fun aDownloadAnsweredAtHopOneBuildsNoBareClient() = runTest {
+        val ex = Recording { _, _ ->
+            ExecutorResponse(200, headersOf(HttpHeaders.ContentType, "application/pdf"), "file-content".encodeToByteArray())
+        }
+        val c = client(ex)
+        c.forAccount("12345").downloadURL("https://3.basecampapi.com/12345/attachments/abc/download/report.pdf")
+        assertFalse(c.downloadClientBuilt, "hop 1 answered 200: no hop 2, so no bare client")
+    }
+
+    @Test
+    fun aMergeReadValidatesTheCallersHeadersBeforeStrippingCacheControl() = runTest {
+        val ex = Recording { _, _ -> status(200, todo) }
+        val options = RequestOptions.Default.withHeader("Cache-Control", "no-store\r\nX-Injected: 1")
+        assertFailsWith<BasecampException.Usage> {
+            client(ex).forAccount("12345").todos.update(100, UpdateTodoBody(content = "y"), options)
+        }
+        assertEquals(0, ex.requests.size, "refused before the GET, not after it at the PUT")
+    }
+
+    @Test
+    fun aNextLinkOnTheOriginTheExecutorRedirectedToIsRefused() = runTest {
+        val ex = Recording { _, n ->
+            ExecutorResponse(
+                200,
+                Headers.build {
+                    appendAll(json)
+                    append("Link", "<https://elsewhere.example/12345/buckets/1/todolists/2/todos.json?page=" + (n + 1) + ">; rel=\"next\"")
+                },
+                "[$todo]".encodeToByteArray(),
+                "https://elsewhere.example/12345/buckets/1/todolists/2/todos.json",
+            )
+        }
+        val items = mutableListOf<JsonElement>()
+        val e = assertFailsWith<BasecampException.Api> {
+            Walker(client(ex).forAccount("12345")).walk(RequestOptions.Default).collect { items.add(it) }
+        }
+        assertTrue("different origin" in e.message!!, e.message)
+        assertTrue("https://elsewhere.example" in e.message!! && "page=" !in e.message!!, e.message)
+        assertEquals(1, items.size, "the first page's items were emitted before the refusal")
+        assertEquals(1, ex.requests.size, "the next link on the redirected origin is never followed")
+    }
+
+    @Test
+    fun aRelativeNextLinkResolvesAgainstTheExecutorsUrlOnTheApiOrigin() = runTest {
+        val ex = Recording { r, n ->
+            ExecutorResponse(
+                200,
+                Headers.build {
+                    appendAll(json)
+                    if (n == 1) append("Link", "<todos.json?page=2>; rel=\"next\"")
+                },
+                "[$todo]".encodeToByteArray(),
+                if (n == 1) "$base/12345/buckets/1/todolists/9/todos.json" else r.url,
+            )
+        }
+        val items = Walker(client(ex).forAccount("12345")).walk(RequestOptions.Default).toList()
+        assertEquals(2, items.size)
+        assertEquals(2, ex.requests.size)
+    }
+
     // -- Observe over a fake caching executor --
 
     /** A fake app cache: answers a CacheOnly read from [cached], or misses. */

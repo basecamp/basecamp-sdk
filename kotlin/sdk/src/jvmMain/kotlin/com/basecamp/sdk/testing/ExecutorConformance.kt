@@ -31,6 +31,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * A conformance suite for a [RequestExecutor] (SPEC.md §13 "Request
@@ -55,10 +56,12 @@ import java.util.concurrent.atomic.AtomicLong
  * - **sends-as-given**: the method, URL (query included), headers and body
  *   reach the server as the request names them, User-Agent, Accept and
  *   Content-Type each exactly once; Accept and Content-Type unchanged, while
- *   User-Agent may be the executor's own (append the SDK's token to it).
+ *   User-Agent may be the executor's own (append the SDK's token to it);
+ *   the response's status, headers and body come back as the server sent them.
  * - **statuses-pass-through**: 304, 401, 403, 404, 422, 429 (with
  *   Retry-After), 500 and 503 come back as responses, with their status,
- *   headers and body, never as thrown errors.
+ *   headers and body, never as thrown errors; a client on the executor maps
+ *   each (a 304 to api_error, a 429 with its Retry-After of 1).
  * - **non-idempotent-once**: a non-idempotent POST answered 503 is sent once.
  * - **cache-miss**: an `only-if-cached` read with nothing cached either throws
  *   [ExecutorException.CacheMiss] or returns the 504, and is not retried.
@@ -66,7 +69,8 @@ import java.util.concurrent.atomic.AtomicLong
  *   the executor declares [RequestExecutor.supportsUploadProgress], the last
  *   progress report's sent count equals its length.
  * - **cancellation**: cancelling the caller while the server stalls ends
- *   [RequestExecutor.execute] with cancellation, promptly.
+ *   [RequestExecutor.execute] with cancellation, promptly: execute itself
+ *   ends by throwing it, never by returning or swallowing it.
  * - **revalidation**: a resource answered 200 with an ETag and 304 to that
  *   validator reads twice through a client on the executor, both with the
  *   body: an executor that sends validators resolves the 304 itself.
@@ -99,6 +103,7 @@ object ExecutorConformance {
     private const val CASE_TIMEOUT_MILLIS = 15_000L
     private const val STREAM_BYTES = 1024 * 1024
     private const val ANSWER_HEADER = "X-Conformance-Answer"
+    private const val SENDS_REPLY = """{"received":"as-given"}"""
     private val REVALIDATED_PATH = Regex("/1/projects/7(\\.json)?")
     private const val REVALIDATED_ETAG = "\"v1\""
     private const val REVALIDATED_PROJECT = """{"id":7,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
@@ -250,6 +255,12 @@ object ExecutorConformance {
             val count = seen.count(name)
             expect(count == 1) { "$name arrived $count times; the request's headers are the complete set, set not appended" }
         }
+        expect(response.body.decodeToString() == SENDS_REPLY) {
+            "the response body did not come back as the server sent it: got ${response.body.size} bytes"
+        }
+        expect(response.headers["X-Conformance-Reply"] == "as-given") {
+            "the response headers did not come back as the server sent them"
+        }
         expect(seen.body.contentEquals(payload)) { "body: expected ${payload.size} bytes as given, got ${seen.body.size}" }
         expect(server.count("/sends") == 1) { "sent ${server.count("/sends")} times" }
         return "POST with query, headers and body arrived as given"
@@ -275,6 +286,7 @@ object ExecutorConformance {
             }
         }
         val mapped = listOf(
+            304 to BasecampException.CODE_API,
             401 to BasecampException.CODE_AUTH,
             403 to BasecampException.CODE_FORBIDDEN,
             404 to BasecampException.CODE_NOT_FOUND,
@@ -286,6 +298,10 @@ object ExecutorConformance {
             val (thrown, _) = readThroughClient(executor, server, RequestOptions.Default.withHeader(ANSWER_HEADER, "$code"))
             expect(thrown is BasecampException && thrown.code == expected) {
                 "a client on the executor mapped a $code to ${describe(thrown)}, not $expected"
+            }
+            if (code == 429) {
+                val after = (thrown as? BasecampException.RateLimit)?.retryAfterSeconds
+                expect(after == 1) { "a client on the executor read the 429's Retry-After as $after, not 1" }
             }
         }
         return "304, 401, 403, 404, 422, 429, 500 and 503 returned with status, headers and body, and mapped by a client"
@@ -417,7 +433,21 @@ object ExecutorConformance {
     }
 
     private suspend fun cancellation(executor: RequestExecutor, server: Loopback): String = coroutineScope {
-        val call = async { executor.execute(request(server, HttpMethod.Get, "/stall")) }
+        // How execute itself ended: a Deferred cancelled before it started its
+        // body reads as cancelled whatever the executor does, so the outcome
+        // is recorded inside the call.
+        val outcome = AtomicReference<String>("still running")
+        val call = async {
+            try {
+                executor.execute(request(server, HttpMethod.Get, "/stall"))
+                outcome.set("returned a response")
+            } catch (e: CancellationException) {
+                outcome.set("cancelled")
+                throw e
+            } catch (e: Throwable) {
+                outcome.set("threw ${e::class.simpleName}")
+            }
+        }
         try {
             withTimeout(5_000) { server.stallReached.await() }
         } catch (e: TimeoutCancellationException) {
@@ -433,7 +463,9 @@ object ExecutorConformance {
             server.releaseStall()
             throw Failure("execute did not end within 5s of cancellation")
         }
-        expect(call.isCancelled) { "execute returned or failed instead of ending with cancellation" }
+        expect(outcome.get() == "cancelled") {
+            "execute ${outcome.get()} instead of ending with the cancellation"
+        }
         "ended with cancellation"
     }
 
@@ -498,7 +530,7 @@ object ExecutorConformance {
                     onlyIfCached -> reply(exchange, 504, "nothing cached")
                     answer != null -> {
                         if (answer == 429) exchange.responseHeaders.add("Retry-After", "1")
-                        reply(exchange, answer, """{"error":"status $answer"}""")
+                        reply(exchange, answer, if (answer == 304) "" else """{"error":"status $answer"}""")
                     }
                     path.startsWith("/status/") -> {
                         val code = path.removePrefix("/status/").toInt()
@@ -513,6 +545,10 @@ object ExecutorConformance {
                         } else {
                             reply(exchange, 200, REVALIDATED_PROJECT)
                         }
+                    }
+                    path == "/sends" -> {
+                        exchange.responseHeaders.add("X-Conformance-Reply", "as-given")
+                        reply(exchange, 200, SENDS_REPLY)
                     }
                     path == "/unavailable" -> reply(exchange, 503, "unavailable")
                     path == "/stall" -> {
