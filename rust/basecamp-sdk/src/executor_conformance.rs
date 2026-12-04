@@ -400,7 +400,7 @@ async fn cache_miss(
                 Err(ExecutorError::CacheMiss) => {}
                 Ok(answer) if answer.status == StatusCode::GATEWAY_TIMEOUT => {}
                 Ok(answer) => {
-                    failures.push(format!("a cache-only miss came back as {}", answer.status))
+                    failures.push(format!("a cache-only miss came back as {}", answer.status));
                 }
                 Err(error) => failures.push(format!(
                     "a cache-only miss came back as {error}, not CacheMiss"
@@ -551,7 +551,7 @@ async fn cancellation(
         };
         match cancelled {
             Ok(()) if server.received(path).is_empty() => {
-                failures.push(format!("{label}: the request never reached the server"))
+                failures.push(format!("{label}: the request never reached the server"));
             }
             Ok(()) => {
                 // Dropping the call must abandon the request: the server sees its
@@ -699,8 +699,7 @@ impl Server {
     fn closed_early(&self, path: &str) -> bool {
         self.state
             .lock()
-            .map(|state| state.closed_early.iter().any(|closed| closed == path))
-            .unwrap_or_default()
+            .is_ok_and(|state| state.closed_early.iter().any(|closed| closed == path))
     }
 }
 
@@ -785,12 +784,14 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
         .unwrap_or("Status");
     let mut out = format!("HTTP/1.1 {} {reason}\r\n", reply.status);
     for (name, value) in &reply.headers {
-        out.push_str(&format!("{name}: {value}\r\n"));
+        out.push_str(name);
+        out.push_str(": ");
+        out.push_str(value);
+        out.push_str("\r\n");
     }
-    out.push_str(&format!(
-        "Content-Length: {}\r\nConnection: close\r\n\r\n",
-        reply.body.len()
-    ));
+    out.push_str("Content-Length: ");
+    out.push_str(&reply.body.len().to_string());
+    out.push_str("\r\nConnection: close\r\n\r\n");
     socket.write_all(out.as_bytes()).await?;
     socket.write_all(&reply.body).await?;
     socket.shutdown().await
