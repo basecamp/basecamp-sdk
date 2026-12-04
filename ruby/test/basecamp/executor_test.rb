@@ -815,6 +815,72 @@ class ExecutorTest < Minitest::Test
     assert_equal "defghij", body.read_all, "a resend seeks back to the starting position, not to 0"
   end
 
+  # A pipe, socket or $stdin answers #pos with Errno::ESPIPE: it is sent from
+  # where it stands, chunked, on both stacks.
+  def pipe_of(bytes)
+    reader, writer = IO.pipe
+    writer.write(bytes)
+    writer.close
+    reader
+  end
+
+  def test_a_pipe_is_sent_on_the_default_stack
+    with_server do |server|
+      loopback_http(server).post_raw("/upload/pipe", body: pipe_of("abc"), content_type: "application/octet-stream")
+
+      assert_equal "abc", server.requests_for("/upload/pipe").first[:body]
+    end
+  end
+
+  def test_a_pipe_is_handed_to_an_app_executor
+    sent = nil
+    executor = FakeExecutor.new do |request|
+      io = request.body.open
+      sent = io.read
+      reply(200, '{"attachable_sgid":"x"}')
+    end
+    account_on(executor).attachments.create(data: pipe_of("abc"), content_type: "application/octet-stream",
+      name: "p.bin")
+
+    assert_equal "abc", sent
+  end
+
+  def test_a_pipe_that_cannot_seek_back_refuses_a_resend_as_usage
+    body = Basecamp::RequestBody.coerce(pipe_of("abc"))
+
+    assert_nil body.length
+    assert_equal "abc", body.read_all
+    error = assert_raises(Basecamp::UsageError) { body.read_all }
+    assert_match(/cannot be resent/, error.message)
+  end
+
+  def test_upload_data_that_is_not_bytes_or_an_io_is_usage_on_the_default_stack
+    stub = stub_request(:post, %r{/attachments\.json})
+    error = assert_raises(Basecamp::UsageError) do
+      create_client.for_account(ACCOUNT_ID).attachments.create(data: 42, content_type: "application/octet-stream",
+        name: "n.bin")
+    end
+
+    assert_match(/upload data must be/, error.message)
+    assert_not_requested stub
+  end
+
+  def test_upload_download_passes_request_options_to_the_metadata_read
+    executor = FakeExecutor.new do |request|
+      if request.operation_id == "GetUpload"
+        reply(200, { id: 1, filename: "f.txt", download_url: "#{BASE_URL}/#{ACCOUNT_ID}/blobs/a/download/f.txt" }.to_json)
+      else
+        reply(200, "bytes", { "Content-Type" => "text/plain" })
+      end
+    end
+    options = Basecamp::RequestOptions.new(headers: { "X-Download" => "yes" })
+    account_on(executor).uploads.download(upload_id: 1, request_options: options)
+
+    read = executor.requests.find { |request| request.operation_id == "GetUpload" }
+    assert_same options, read.request_options
+    assert_equal "yes", read.header("X-Download")
+  end
+
   # --- operation hooks fire once per call -----------------------------------
 
   class OperationCounter

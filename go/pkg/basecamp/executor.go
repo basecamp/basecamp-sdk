@@ -406,12 +406,16 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 		er.Idempotent = idempotent
 	}
 	er.RetryPolicy = c.clientRetryPolicy(er.OperationID, er.Idempotent, download)
-	if opts, ok := RequestOptionsFromContext(ctx); ok {
-		er.RequestOptions = opts
+	// A download takes no request options (SPEC §13), so its hop 1 is
+	// handed none.
+	if !download {
+		if opts, ok := RequestOptionsFromContext(ctx); ok {
+			er.RequestOptions = opts
+		}
+		// The policy has no effect off a GET (SPEC §13): a write is handed
+		// Default, and an undeclared value is Default.
+		er.RequestOptions.CachePolicy = cachePolicyOf(req)
 	}
-	// The policy has no effect off a GET (SPEC §13): a write is handed
-	// Default, and an undeclared value is Default.
-	er.RequestOptions.CachePolicy = cachePolicyOf(req)
 	if requestHasBody(req) {
 		if rb := requestBodyOf(req.Body); rb != nil {
 			er.Body = rb
@@ -571,11 +575,9 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 	maxAttempts := policy.MaxAttempts
 	retryOn := policy.RetryOn
 
-	// The call's options ride the request; a wrapper may hand it on under a
-	// context of its own.
-	if _, ok := ctx.Value(requestOptionsKey{}).(RequestOptions); !ok {
-		ctx = context.WithValue(ctx, requestOptionsKey{}, req.RequestOptions)
-	}
+	// The call's options are the request's, as a wrapper may have changed
+	// them, whatever the context it hands the request on under carries.
+	ctx = context.WithValue(ctx, requestOptionsKey{}, req.RequestOptions)
 	doer := &etagDoer{client: c, next: c.httpClient}
 	// Download hop 1 is recognised from the request itself, so a wrapper
 	// that hands it on under a context of its own is still served right: it
@@ -630,6 +632,12 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			drainAndClose(resp)
 			attempt--
 			continue
+		case c.cache != nil && cachePolicyOf(hr) == CachePolicyCacheOnly && generated.IsCacheMissResponse(hr, resp):
+			// The store's own miss, nothing sent, said as the typed miss:
+			// the caller's mapping reads the SDK's request, whose
+			// Cache-Control may be the caller's rather than only-if-cached.
+			drainAndClose(resp)
+			return nil, ErrCacheMiss
 		case generated.IsCacheMissResponse(hr, resp) || !containsStatus(retryOn, resp.StatusCode) || !req.Idempotent:
 			return resp, nil
 		default:

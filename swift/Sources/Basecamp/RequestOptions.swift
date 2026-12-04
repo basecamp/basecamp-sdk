@@ -92,6 +92,17 @@ public struct RequestOptions: Sendable {
 
     // MARK: - SDK internals
 
+    /// True when a call may share the client's caches (`CampfireIndex`):
+    /// no value but a default cache policy (an app's identity rides in
+    /// values), no `configure`, and no caller `Cache-Control`. Any of those
+    /// can change what a read sees, so its answer is not everyone's.
+    package var sharesClientCaches: Bool {
+        configure == nil
+            && !headers.keys.contains { $0.caseInsensitiveCompare("Cache-Control") == .orderedSame }
+            && values.keys.allSatisfy { $0 == ObjectIdentifier(CachePolicy.Key.self) }
+            && (self[CachePolicy.Key.self] ?? .default) == .default
+    }
+
     /// Headers the SDK sets itself; a caller header naming one is refused.
     static let ownedHeaders: Set<String> = ["authorization", "user-agent", "accept", "content-type"]
 

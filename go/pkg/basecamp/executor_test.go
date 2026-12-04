@@ -1723,3 +1723,136 @@ func TestDefaultExecutor_HandBuiltRequestGetsItsOperationsCeiling(t *testing.T) 
 		t.Fatalf("hand-built DeleteMyAvatar: %d requests, want its ceiling of 2", hits.Load())
 	}
 }
+
+// countingAPI answers every request with body and counts what reached it.
+func countingAPI(t *testing.T, body string) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &hits
+}
+
+// A page read under an executor checks its next link against the API origin,
+// as the walks do: a final URL on another origin does not vouch for a link
+// on that origin.
+func TestExecutor_PageReadsCheckTheNextLinkAgainstTheAPIOrigin(t *testing.T) {
+	reads := map[string]struct {
+		body string
+		read func(*AccountClient) error
+	}{
+		"ListPage": {`[{"id":1,"name":"p"}]`, func(a *AccountClient) error {
+			_, err := a.Projects().ListPage(context.Background(), nil, "")
+			return err
+		}},
+		"PersonProgressPage": {`{"person":{"id":1,"name":"x"},"events":[]}`, func(a *AccountClient) error {
+			_, err := a.Timeline().PersonProgressPage(context.Background(), 1, nil, "")
+			return err
+		}},
+	}
+	for name, rc := range reads {
+		for _, link := range []string{"next.json?page=2", "https://mirror.example.com/1/next.json?page=2"} {
+			t.Run(name+"/"+link, func(t *testing.T) {
+				f := &fakeExecutor{respond: pages(rc.body, []string{"https://mirror.example.com/1/first.json"}, []string{link})} //nolint:bodyclose // the SDK under test closes each answer
+				_, a := executorAccount(t, f, nil)
+				err := rc.read(a)
+				if err == nil || !strings.Contains(err.Error(), "different origin") {
+					t.Fatalf("page read returned %v, want the cross-origin Link refused", err)
+				}
+			})
+		}
+	}
+}
+
+// A cache-only miss on the default executor is cache_miss, not a retryable
+// 504, even when the caller's own Cache-Control replaced only-if-cached.
+func TestDefaultExecutor_CacheOnlyMissUnderCallerCacheControlIsCacheMiss(t *testing.T) {
+	srv, hits := countingAPI(t, `{"id":1,"name":"p"}`)
+	cfg := &Config{BaseURL: srv.URL}
+	e := NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())))
+	c := NewClient(cfg, &StaticTokenProvider{Token: "t"}, WithExecutor(e))
+	ctx := WithRequestOptions(context.Background(), RequestOptions{
+		CachePolicy: CachePolicyCacheOnly,
+		Header:      http.Header{"Cache-Control": {"max-age=60"}},
+	})
+	_, err := c.ForAccount("1").Projects().Get(ctx, 1)
+	if e := asError(t, err); e.Code != CodeCacheMiss || e.Retryable {
+		t.Fatalf("want a non-retryable cache_miss, got %+v", e)
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("%d requests reached the API, want 0", n)
+	}
+}
+
+// The request's options are what the default executor obeys: a wrapper that
+// changes them is obeyed even when the call's context carries the caller's.
+func TestDefaultExecutor_ObeysTheRequestsOptionsOverTheContexts(t *testing.T) {
+	srv, hits := countingAPI(t, `{"id":1,"name":"p"}`)
+	cfg := &Config{BaseURL: srv.URL}
+	inner := NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())))
+	wrapper := ExecutorFunc(func(ctx context.Context, req *ExecutorRequest) (*http.Response, error) {
+		req.RequestOptions.CachePolicy = CachePolicyNetworkOnly
+		req.Header.Del("Cache-Control")
+		return inner.Execute(ctx, req)
+	})
+	c := NewClient(cfg, &StaticTokenProvider{Token: "t"}, WithExecutor(wrapper))
+	ctx := WithRequestOptions(context.Background(), RequestOptions{CachePolicy: CachePolicyCacheOnly})
+	if _, err := c.ForAccount("1").Projects().Get(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if n := hits.Load(); n != 1 {
+		t.Fatalf("%d requests reached the API, want 1", n)
+	}
+}
+
+// Request options don't reach a download (SPEC §13): a cache-only context
+// still sends hop 1 on an executor with a cache.
+func TestDefaultExecutor_DownloadIgnoresTheCachePolicy(t *testing.T) {
+	srv, hits := countingAPI(t, "file")
+	cfg := &Config{BaseURL: srv.URL}
+	e := NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())))
+	var seen RequestOptions
+	spy := ExecutorFunc(func(ctx context.Context, req *ExecutorRequest) (*http.Response, error) {
+		seen = req.RequestOptions
+		return e.Execute(ctx, req)
+	})
+	c := NewClient(cfg, &StaticTokenProvider{Token: "t"}, WithExecutor(spy))
+	ctx := WithRequestOptions(context.Background(), RequestOptions{CachePolicy: CachePolicyCacheOnly})
+	_, _ = c.ForAccount("1").DownloadURL(ctx, srv.URL+"/1/blobs/x/download/a.txt")
+	if n := hits.Load(); n != 1 {
+		t.Fatalf("%d requests reached the API, want hop 1 sent", n)
+	}
+	if seen.CachePolicy != CachePolicyDefault || seen.Header != nil {
+		t.Fatalf("download hop 1 carried request options %+v", seen)
+	}
+}
+
+// WithMaxJitter(0) means no jitter, not a panic on the first retry.
+func TestDefaultExecutor_ZeroMaxJitterRetries(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if hits.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":1,"name":"p"}`)
+	}))
+	defer srv.Close()
+	cfg := &Config{BaseURL: srv.URL}
+	opts := []ClientOption{WithMaxJitter(0), WithBaseDelay(time.Millisecond)}
+	clients := map[string]*Client{
+		"client":   NewClient(cfg, &StaticTokenProvider{Token: "t"}, opts...),
+		"executor": NewClient(cfg, &StaticTokenProvider{Token: "t"}, WithExecutor(NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, opts...))),
+	}
+	for name, c := range clients {
+		hits.Store(0)
+		if _, err := c.ForAccount("1").Projects().Get(context.Background(), 1); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+}

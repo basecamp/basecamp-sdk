@@ -127,10 +127,11 @@ module Basecamp
       # Fetches upload metadata, then delegates to the AccountClient download
       # primitive so the auth'd-hop + 302-follow flow lives in one place.
       # @param upload_id [Integer] upload id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options for the metadata read
       # @return [Basecamp::DownloadResult]
-      def download(upload_id:)
+      def download(upload_id:, request_options: nil)
         with_operation(service: "uploads", operation: "download", is_mutation: false, resource_id: upload_id) do
-          upload = get(upload_id: upload_id)
+          upload = get(upload_id: upload_id, request_options: request_options)
           url = upload["download_url"]
           raise UsageError.new("upload #{upload_id} has no download_url") if url.nil? || url.empty?
 

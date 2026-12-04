@@ -94,7 +94,10 @@ describe("per-call request options (SPEC §13)", () => {
     expect(result.map((p) => p.id)).toEqual([1]);
     expect(t.seen).toHaveLength(2);
     for (const s of t.seen) {
-      expect(s.options).toBe(options);
+      // The call's one frozen snapshot, the same on every request it makes.
+      expect(s.options).toEqual(options);
+      expect(s.options).toBe(t.seen[0]!.options);
+      expect(Object.isFrozen(s.options)).toBe(true);
       expect(s.options?.values?.[CACHE_POLICY]).toBe("network-only");
       expect(s.headers["x-request-tag"]).toBe("t1");
       expect(s.headers["x-configured"]).toBe("yes");
@@ -119,7 +122,10 @@ describe("per-call request options (SPEC §13)", () => {
     expect(result.map((p) => p.id)).toEqual([1, 2]);
     expect(t.seen.map((s) => new URL(s.request.url).search)).toEqual(["", "?page=2"]);
     for (const s of t.seen) {
-      expect(s.options).toBe(options);
+      // The call's one frozen snapshot, the same on every request it makes.
+      expect(s.options).toEqual(options);
+      expect(s.options).toBe(t.seen[0]!.options);
+      expect(Object.isFrozen(s.options)).toBe(true);
       expect(s.headers["x-request-tag"]).toBe("walk");
       expect(s.headers["authorization"]).toBe("Bearer tok");
     }
@@ -142,7 +148,9 @@ describe("per-call request options (SPEC §13)", () => {
 
     expect(t.seen).toHaveLength(4);
     for (const s of t.seen) {
-      expect(s.options).toBe(options);
+      // The call's one frozen snapshot, the same on every request it makes.
+      expect(s.options).toEqual(options);
+      expect(Object.isFrozen(s.options)).toBe(true);
       expect(s.headers["idempotency-key"]).toBe("k");
     }
     expect(t.seen[1]!.headers["content-type"]).toBe("application/json");
@@ -230,7 +238,8 @@ describe("per-call request options (SPEC §13)", () => {
     await client(t.fetch).projects.get(1, options);
 
     expect(t.seen[0]!.headers["x-replaced"]).toBe("1");
-    expect(t.seen[0]!.options).toBe(options);
+    expect(t.seen[0]!.options).toEqual(options);
+    expect(Object.isFrozen(t.seen[0]!.options)).toBe(true);
   });
 
   it("configure may change an owned header; the refusal applies only to caller headers", async () => {
@@ -290,7 +299,10 @@ describe("per-call request options (SPEC §13)", () => {
     expect(t.seen).toHaveLength(2);
     expect(configured).toBe(2);
     for (const s of t.seen) {
-      expect(s.options).toBe(options);
+      // The call's one frozen snapshot, the same on every request it makes.
+      expect(s.options).toEqual(options);
+      expect(s.options).toBe(t.seen[0]!.options);
+      expect(Object.isFrozen(s.options)).toBe(true);
       expect(s.headers["x-request-tag"]).toBe("wrapped");
       expect(s.headers["x-page-seen"]).toBe("1");
     }
@@ -307,7 +319,10 @@ describe("per-call request options (SPEC §13)", () => {
 
     expect(t.seen).toHaveLength(2);
     for (const s of t.seen) {
-      expect(s.options).toBe(options);
+      // The call's one frozen snapshot, the same on every request it makes.
+      expect(s.options).toEqual(options);
+      expect(s.options).toBe(t.seen[0]!.options);
+      expect(Object.isFrozen(s.options)).toBe(true);
       expect(s.headers["x-request-tag"]).toBe("net");
     }
   });

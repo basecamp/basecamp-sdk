@@ -327,9 +327,7 @@ package final class HTTPClient: Sendable {
             }
         }
         Self.applyCachePolicy(method: method, requestOptions: requestOptions, to: &request)
-        for (name, value) in additionalHeaders {
-            request.setValue(value, forHTTPHeaderField: name)
-        }
+        Self.setHeaders(additionalHeaders, on: &request)
 
         // ETag cache: add If-None-Match for GET requests. Only a request the
         // SDK itself put a validator on may have its 304 answered from the
@@ -573,9 +571,7 @@ package final class HTTPClient: Sendable {
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         Self.applyCachePolicy(method: "GET", requestOptions: requestOptions, to: &request)
-        for (name, value) in additionalHeaders {
-            request.setValue(value, forHTTPHeaderField: name)
-        }
+        Self.setHeaders(additionalHeaders, on: &request)
         let validated = storeKey.flatMap { cache?.entry(for: $0) }
         if let validated { request.setValue(validated.etag, forHTTPHeaderField: "If-None-Match") }
 
@@ -645,7 +641,7 @@ package final class HTTPClient: Sendable {
     ) -> ETagCache.Entry {
         cache.revalidate(
             url: key, snapshot: entry, etag: response.value(forHTTPHeaderField: "ETag"),
-            headerNames: storedHeaderNames,
+            headerNames: storedHeaderNames, responseURL: response.url,
             notModifiedValue: { response.value(forHTTPHeaderField: $0) })
     }
 
@@ -746,12 +742,14 @@ package final class HTTPClient: Sendable {
         request.timeoutInterval = config.timeoutInterval
 
         // Attempt 1's auth runs here, outside the loop, matching performRequest:
-        // a failing strategy surfaces raw, before any request hook fires.
-        try await authStrategy.authenticate(&request)
+        // a failing strategy surfaces raw, before any request hook fires. The
+        // origin is checked first, as performRequest checks it: a wrapped
+        // DefaultExecutor can be handed a URL on another client's origin.
+        try assertSameOrigin(url, display: Self.urlOriginForDisplay(url))
+        _ = try await Self.authenticateRecording(authStrategy, &request)
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
-        for (name, value) in additionalHeaders {
-            request.setValue(value, forHTTPHeaderField: name)
-        }
+        Self.setHeaders(additionalHeaders, on: &request)
+        let onlyIfCached = BasecampError.carriesOnlyIfCached(additionalHeaders)
 
         let maxAttempts = max(config.enableRetry ? retryPolicy.maxAttempts : 1, 1)
 
@@ -791,7 +789,12 @@ package final class HTTPClient: Sendable {
                 }
 
                 let statusCode = httpResponse.statusCode
-                if retryPolicy.retryOn.contains(statusCode), attempt < maxAttempts {
+                if statusCode == 504, onlyIfCached {
+                    // The origin's answer to only-if-cached (SPEC §6 step 10),
+                    // as on any other request: a cache miss, never retried.
+                    directive = .fail(BasecampError.cacheMiss(
+                        message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504))
+                } else if retryPolicy.retryOn.contains(statusCode), attempt < maxAttempts {
                     let retryAfter = BasecampError.parseRetryAfter(
                         httpResponse.value(forHTTPHeaderField: "Retry-After"))
                     let delaySeconds = calculateDelay(
@@ -919,16 +922,25 @@ package final class HTTPClient: Sendable {
 
     // MARK: - Private
 
-    /// Attach-point backstop: refuse to attach credentials to a foreign origin.
-    /// Localhost is carved out for dev/test.
-    private func assertSameOrigin(_ url: String) throws {
-        if isLocalhost(url) || isSameOrigin(url, config.baseURL) {
-            return
+    /// Attach-point backstop: refuse to attach credentials to a foreign
+    /// origin, or to send them over plain HTTP (SPEC §9). Localhost is carved
+    /// out for dev/test. `BasecampClient` refuses an HTTP base URL when it is
+    /// built; a `DefaultExecutor` is refused here, before its strategy runs.
+    /// `display` replaces the URL in the message where it may carry a
+    /// signed credential (a download's hop 1).
+    private func assertSameOrigin(_ url: String, display: String? = nil) throws {
+        if isLocalhost(url) { return }
+        guard isSameOrigin(url, config.baseURL) else {
+            throw BasecampError.usage(
+                message: "Refusing to send credentials to a different origin than the configured base URL: \(display ?? BasecampError.truncate(url))",
+                hint: nil
+            )
         }
-        throw BasecampError.usage(
-            message: "Refusing to send credentials to a different origin than the configured base URL: \(BasecampError.truncate(url))",
-            hint: nil
-        )
+        guard URL(string: url)?.scheme?.lowercased() == "https" else {
+            throw BasecampError.usage(
+                message: "Refusing to send credentials over plain HTTP: \(display ?? BasecampError.truncate(url))",
+                hint: "Use an https base URL; only localhost may use http.")
+        }
     }
 
     private func calculateDelay(
@@ -1018,6 +1030,17 @@ extension HTTPClient {
             request = mutable as URLRequest
         }
         return names
+    }
+
+    /// Sets an executor request's headers, as given, except a header the auth
+    /// strategy set on this request: the strategy's credential wins on every
+    /// attempt, as the re-authentication before a retry would make it win
+    /// there anyway (SPEC §13: the default executor owns auth).
+    static func setHeaders(_ headers: [String: String], on request: inout URLRequest) {
+        let strategyOwned = Set(recordedAuthHeaderNames(in: request))
+        for (name, value) in headers where !strategyOwned.contains(name.lowercased()) {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
     }
 
     /// The header names recorded by `authenticateRecording`, sorted.
@@ -1182,7 +1205,10 @@ extension HTTPClient {
 
         let response: ExecutorResponse
         do {
-            response = try await executor.execute(request)
+            // An app executor's responses are not counted toward observe's
+            // notModified, even when it wraps a DefaultExecutor whose store
+            // answers a 304: the log is not handed down into execute.
+            response = try await Revalidation.$current.withValue(nil) { try await executor.execute(request) }
         } catch {
             let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
             safeInvokeHooks { $0.onRequestEnd(info, result: RequestResult(statusCode: 0, durationMs: durationMs)) }

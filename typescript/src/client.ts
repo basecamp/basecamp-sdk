@@ -12,7 +12,7 @@ import metadata from "./generated/metadata.js";
 import { PATH_TO_OPERATION } from "./generated/path-mapping.js";
 import type { BasecampHooks, OperationInfo, RequestResult } from "./hooks.js";
 import { BasecampError, noteCacheDirective } from "./errors.js";
-import { isLocalhost, requireSameOrigin } from "./security.js";
+import { assertCredentialBaseUrl, assertRequestTimeoutMs, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
@@ -38,7 +38,10 @@ import {
   ownCallerHeaderNames,
   deferUntilOptions,
   operationFor,
+  refuseConfigureUnderExecutor,
   requestOptionsFor,
+  snapshotRequestOptions,
+  withCachePolicyValue,
   type RequestOptions,
 } from "./request-options.js";
 import { registerLinkContext } from "./links.js";
@@ -122,12 +125,8 @@ import { AuthorizationService } from "./services/authorization.js";
 // Re-export types for consumer convenience
 export type { paths };
 
-/**
- * Largest delay `AbortSignal.timeout` schedules faithfully: Node's timers are
- * backed by a signed 32-bit int, and anything above this is clamped to 1ms with
- * a TimeoutOverflowWarning rather than honored.
- */
-const MAX_TIMEOUT_MS = 2_147_483_647;
+/** The snapshot an executor gets for a call made without options. */
+const EMPTY_OPTIONS: RequestOptions = snapshotRequestOptions({})!;
 
 /**
  * The schema with its link members as plain strings. openapi-fetch maps every
@@ -450,24 +449,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     throw new BasecampError("usage", "Either 'auth' or 'accessToken' is required");
   }
 
-  // AbortSignal.timeout accepts only a non-negative integer that fits a signed
-  // 32-bit timer. Outside that range Node either throws a bare RangeError
-  // (fractional, negative, or > 2^32-1) or — worse — silently clamps to 1ms with
-  // a TimeoutOverflowWarning (2^31 .. 2^32-1), which would abort every request
-  // almost immediately. Both would surface per request, far from the call that
-  // misconfigured it, and both are behavior changes from the old setTimeout,
-  // which coerced such values to 0. Fail fast at construction instead, like the
-  // other config checks.
-  if (
-    !Number.isInteger(requestTimeoutMs) ||
-    requestTimeoutMs < 0 ||
-    requestTimeoutMs > MAX_TIMEOUT_MS
-  ) {
-    throw new BasecampError(
-      "usage",
-      `'requestTimeoutMs' must be an integer between 0 and ${MAX_TIMEOUT_MS}, got ${requestTimeoutMs}`
-    );
-  }
+  // A timeout AbortSignal.timeout cannot carry fails here, not per request.
+  assertRequestTimeoutMs(requestTimeoutMs);
 
   // The cap the standalone helpers validate is the same cap the config carries,
   // and this is the wider door: `maxPages` here is handed to every service and
@@ -504,17 +487,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     customFetch ?? createDefaultTransport(undefined, undefined, credentialHeaders);
 
   // Validate configuration (skip HTTPS check for localhost in dev/test)
-  if (baseUrl) {
-    try {
-      const parsed = new URL(baseUrl);
-      if (parsed.protocol !== "https:" && !isLocalhost(parsed.hostname)) {
-        throw new BasecampError("usage", `Base URL must use HTTPS: ${baseUrl}`);
-      }
-    } catch (err) {
-      if (err instanceof BasecampError) throw err;
-      throw new BasecampError("usage", `Invalid base URL: ${baseUrl}`);
-    }
-  }
+  if (baseUrl) assertCredentialBaseUrl(baseUrl);
 
   // One lifecycle, shared between the retrying fetch and the lifecycle
   // middleware: the fetch owns every attempt's start and each abandoned
@@ -530,7 +503,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   const client = createClient<paths>({
     baseUrl,
     fetch: executor
-      ? (request: Request) => executeOnce(executor, request, lifecycle, "begin")
+      ? (request: Request) => executeOnce(executor, request, lifecycle, "begin", enableRetry)
       : createRetryingFetch(lifecycle, authStrategy, enableRetry, transport, etagStore),
   });
   if (executor) markExecutorClient(client);
@@ -588,7 +561,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       const request = new Request(url, { headers, signal: requestOptions?.signal });
       if (requestOptions) bindRequestOptions(request, requestOptions);
       if (operation) bindOperation(request, operation);
-      return executeOnce(executor, request, lifecycle, "both");
+      return executeOnce(executor, request, lifecycle, "both", enableRetry);
     }
     await authStrategy.authenticate(headers);
     const send = async (built: Request) => {
@@ -616,7 +589,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       const request = new Request(url, { ...init, headers, signal: requestOptions?.signal });
       if (requestOptions) bindRequestOptions(request, requestOptions);
       if (operation) bindOperation(request, operation);
-      return executeOnce(executor, request, lifecycle, "none");
+      return executeOnce(executor, request, lifecycle, "none", enableRetry);
     }
     await authStrategy.authenticate(headers);
     const controller = new AbortController();
@@ -653,7 +626,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // Defined before service factories so UploadsService can inject it.
   const downloadURLFn = createDownloadURL({
     authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry,
-    ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none") } : {}),
+    ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none", enableRetry) } : {}),
   });
   Object.defineProperty(enhancedClient, "supportsUploadProgress", {
     value: executor ? executor.supportsUploadProgress === true : true,
@@ -826,13 +799,10 @@ async function executeOnce(
   request: Request,
   lifecycle: RequestLifecycle,
   hooks: "begin" | "both" | "none",
+  enableRetry: boolean,
 ): Promise<Response> {
   const options = requestOptionsFor(request);
-  if (options?.configure) {
-    throw new BasecampError("usage", "Request option configure is not supported on a client built with an executor", {
-      hint: "configure edits the default executor's native request; carry what your executor needs in values or headers.",
-    });
-  }
+  refuseConfigureUnderExecutor(options);
   const prepared = applyRequestOptions(request, options);
   const method = prepared.method.toUpperCase();
   const url = prepared.url;
@@ -840,6 +810,7 @@ async function executeOnce(
   headers.delete("Authorization");
   const operation = operationFor(request) ?? operationFromUrl(method, url);
   const idempotent = isIdempotent(method, operation.operation);
+  const policy = retryPolicyFor(operation.operation, idempotent);
   const executorRequest: ExecutorRequest = {
     operation,
     method,
@@ -847,13 +818,16 @@ async function executeOnce(
     headers,
     body: await executorBody(prepared, headers),
     idempotent,
-    retryPolicy: retryPolicyFor(operation.operation, idempotent),
+    // The policy the default stack would run under this client's settings:
+    // with retry disabled, a single attempt.
+    retryPolicy: enableRetry ? policy : { ...policy, maxAttempts: 1 },
     // The cache policy applies to GETs only: a mutation is always sent.
     // An unrecognised value under the key is normalized too.
+    // The call's frozen snapshot, never the caller's object (SPEC §13).
     requestOptions: method !== "GET" && options?.values !== undefined && CACHE_POLICY in options.values
       && options.values[CACHE_POLICY] !== "default"
-      ? { ...options, values: { ...options.values, [CACHE_POLICY]: "default" } }
-      : options ?? {},
+      ? withCachePolicyValue(options, CACHE_POLICY, "default")
+      : options ?? EMPTY_OPTIONS,
     signal: options?.signal,
   };
 
@@ -1214,15 +1188,21 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
   // not the store's to answer, even if an entry was stored meanwhile.
   const settle = async (key: string, entry: CacheEntry | undefined, response: Response, url: string): Promise<Response> => {
     if (response.status === 304 && entry) {
-      // A 304 that changed the ETag, Link or X-Total-Count is stored back, so
+      // A 304 that changed the ETag, Link, X-Total-Count or final URL is stored back, so
       // a later 304 restores the latest continuation, not the first 200's;
       // only over the entry revalidated, by identity (every store is a new
       // object), so a 200 or 304 stored since keeps its place.
       const etag = response.headers.get("ETag") || entry.etag;
       const link = response.headers.get("Link") ?? entry.link;
       const totalCount = response.headers.get("X-Total-Count") ?? entry.totalCount;
-      if (cache.get(key) === entry && (etag !== entry.etag || link !== entry.link || totalCount !== entry.totalCount)) {
-        cache.set(key, { ...entry, etag, link, totalCount });
+      // Its final URL goes with its Link: a stored relative Link resolves
+      // against the URL that answered with it.
+      const finalUrl = response.url || entry.url;
+      if (
+        cache.get(key) === entry &&
+        (etag !== entry.etag || link !== entry.link || totalCount !== entry.totalCount || finalUrl !== entry.url)
+      ) {
+        cache.set(key, { ...entry, etag, link, totalCount, url: finalUrl });
       }
       return stored(entry, response);
     }

@@ -1,5 +1,5 @@
 import { CardsService as GeneratedCardsService } from "../generated/services/cards.js";
-import type { RequestOptions } from "../request-options.js";
+import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type { Card } from "../generated/services/cards.js";
 
 /**
@@ -91,6 +91,8 @@ export class CardsService extends GeneratedCardsService {
    * ```
    */
   async update(cardId: number, req: UpdateCardRequest, requestOptions?: RequestOptions): Promise<Card> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     const body: {
       title?: string;
       content?: string;

@@ -23,7 +23,7 @@ import type { Person } from "../generated/services/people.js";
 import type { PeopleService } from "../generated/services/people.js";
 import type { RawClient } from "./base.js";
 import { withMentions } from "./mentions.js";
-import type { RequestOptions } from "../request-options.js";
+import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 
 /**
  * The generated read the mention composites need, as the client exposes it.
@@ -127,6 +127,8 @@ export class CommentsService extends GeneratedCommentsService {
     personIds: readonly number[],
     requestOptions?: RequestOptions,
   ): Promise<string> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     if (personIds.length === 0) return content;
 
     const people: Person[] = [];
@@ -176,6 +178,8 @@ export class CommentsService extends GeneratedCommentsService {
     personIds: readonly number[] = [],
     requestOptions?: RequestOptions,
   ): Promise<Comment> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     // The TYPE, not just the truthiness, and of the value that actually goes
     // out. `!content` is false for `{}` and for `[]`, so a caller in plain
     // JavaScript could pass an object, have it sail past the guard, and reach

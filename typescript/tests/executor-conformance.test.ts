@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { http, passthrough } from "msw";
 import { server } from "./setup.js";
-import { defaultExecutor, type RequestExecutor } from "../src/index.js";
+import { BasecampError, defaultExecutor, type RequestExecutor } from "../src/index.js";
 import { runExecutorConformance, EXECUTOR_CONFORMANCE_CASES, type ExecutorConformanceCaseName } from "../src/executor-conformance/index.js";
 
 beforeEach(() => {
@@ -114,10 +114,28 @@ describe("runExecutorConformance", () => {
       const first = await base(r);
       return first.status >= 500 ? base(r) : first;
     }],
+    ["non-idempotent-once", async (r) => {
+      // Answers the client's GET with a 200 the server never sent, in one execute.
+      const response = await base(r);
+      if (r.method !== "GET" || response.status !== 503) return response;
+      return new Response(JSON.stringify({ id: 1, name: "P", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }],
     ["cache-miss", async (r) => {
       const response = await base(r);
       if (response.status === 504) throw new Error("gateway timeout");
       return response;
+    }],
+    ["cache-miss", async (r) => {
+      // Sends the client's only-if-cached read twice.
+      if (r.operation.service !== "Projects") return base(r);
+      await base(r);
+      return base(r);
+    }],
+    ["cache-miss", async (r) => {
+      // Reports the client's miss as a retryable one, inviting a resend of a cache-only read.
+      if (r.operation.service !== "Projects") return base(r);
+      await base(r);
+      throw new BasecampError("cache_miss", "not cached", { retryable: true });
     }],
     ["cache-miss", (r) => {
       // Drops the only-if-cached directive and the policy: the server answers as for any read.

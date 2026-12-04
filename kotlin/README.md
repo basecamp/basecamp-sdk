@@ -883,7 +883,10 @@ val http = HttpClient(OkHttp) {
 val executor = RequestExecutor { request ->
     val response = http.request(request.url) {
         method = request.method
-        request.headers.forEach { name, values -> headers.appendAll(name, values) }
+        // Ktor sets Content-Type from the body below and refuses it as a header.
+        request.headers.forEach { name, values ->
+            if (!name.equals(HttpHeaders.ContentType, ignoreCase = true)) headers.appendAll(name, values)
+        }
         request.body?.let { b ->
             setBody(object : OutgoingContent.WriteChannelContent() {
                 override val contentType = ContentType.parse(b.contentType)

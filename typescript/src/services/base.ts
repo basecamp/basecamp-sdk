@@ -39,7 +39,8 @@ import {
   applyRequestOptions,
   bindOperation,
   requestCallInit,
-  validateRequestOptions,
+  refuseConfigureUnderExecutor,
+  snapshotRequestOptions,
   type RequestCallInit,
   type RequestOptions,
 } from "../request-options.js";
@@ -816,7 +817,8 @@ export abstract class BaseService {
     query?: Record<string, string | number | boolean | undefined>,
     requestOptions?: RequestOptions,
   ): Promise<void> {
-    validateRequestOptions(requestOptions);
+    requestOptions = snapshotRequestOptions(requestOptions);
+    if (usesExecutor(this.client)) refuseConfigureUnderExecutor(requestOptions);
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(query ?? {})) {
       if (value !== undefined) search.append(key, String(value));
@@ -1009,7 +1011,7 @@ export abstract class BaseService {
     fn: (init?: RequestCallInit) => Promise<FetchResponse<T>>,
     requestOptions?: RequestOptions,
   ): Promise<T> {
-    validateRequestOptions(requestOptions);
+    requestOptions = snapshotRequestOptions(requestOptions);
     const start = performance.now();
     let result: OperationResult = { durationMs: 0 };
 
@@ -1090,7 +1092,7 @@ export abstract class BaseService {
     paginationOpts?: PaginationOptions,
     requestOptions?: RequestOptions,
   ): Promise<ListResult<T>> {
-    validateRequestOptions(requestOptions);
+    requestOptions = snapshotRequestOptions(requestOptions);
     const start = performance.now();
     let result: OperationResult = { durationMs: 0 };
 
@@ -1179,7 +1181,7 @@ export abstract class BaseService {
     paginationOpts?: PaginationOptions,
     requestOptions?: RequestOptions,
   ): Promise<Omit<Record<string, unknown>, K> & Record<K, ListResult<TItem>>> {
-    validateRequestOptions(requestOptions);
+    requestOptions = snapshotRequestOptions(requestOptions);
     const start = performance.now();
     let result: OperationResult = { durationMs: 0 };
 

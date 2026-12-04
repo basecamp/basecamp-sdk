@@ -39,10 +39,6 @@ from basecamp.executor import (
 from basecamp.hooks import BasecampHooks, OperationInfo, RequestInfo, RequestResult, safe_hook
 from basecamp.request_options import RequestOptions, _is_async_callable
 
-#: Where a walk resolves its next link from: the URL the executor says the
-#: final response came from, when it followed a redirect.
-FINAL_URL_EXTENSION = "basecamp.final_url"
-
 _IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "PUT", "DELETE"})
 
 _DOWNLOAD_INFO = OperationInfo(service="Account", operation="DownloadURL", resource_type="download")
@@ -110,12 +106,6 @@ def retry_policy_for(
         base_delay_ms=int(base_delay * 1000) if base_delay is not None else _DEFAULT_BASE_DELAY_MS,
         backoff=str(retry.get("backoff", _DEFAULT_BACKOFF)),
     )
-
-
-def link_base(response: httpx.Response, url: str) -> str:
-    """The URL a walk resolves ``response``'s next link against."""
-    final = response.extensions.get(FINAL_URL_EXTENSION) if response.extensions else None
-    return final if isinstance(final, str) and final else url
 
 
 def check_sync_executor(executor: object) -> None:
@@ -303,9 +293,8 @@ class _ExecutorHttpBase:
         except Exception:  # noqa: BLE001 - an unparseable final URL is no URL to resolve against
             native_request = httpx.Request(request.method, request.url)
             final_url = None
-        extensions = {FINAL_URL_EXTENSION: final_url} if final_url else {}
         try:
-            return httpx.Response(status, headers=headers, content=body, request=native_request, extensions=extensions)
+            return httpx.Response(status, headers=headers, content=body, request=native_request)
         except Exception as e:  # noqa: BLE001 - anything httpx still refuses is the same malformed reply
             raise _malformed(f"httpx refused it ({type(e).__name__})") from e
 
@@ -610,5 +599,4 @@ __all__ = [
     "build_api_url",
     "check_async_executor",
     "check_sync_executor",
-    "link_base",
 ]

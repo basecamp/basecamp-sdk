@@ -499,17 +499,19 @@ impl AccountClient {
         continuation: Option<&str>,
     ) -> Result<(T, PageCursor), Error> {
         let operation = self.continue_at(operation, continuation)?;
+        // Every request a page read sends is on the configured origin: the first page is
+        // built from `base_url`, and a continuation is refused off it above.
+        let requested = self.base_url().clone();
         self.run(operation, |response| {
-            // SPEC §8 step 5: `next` resolves against the URL that answered and must share
-            // the request URL's origin. `response.url` is both: it is the URL the request was
-            // built for (the base-URL path or the validated continuation), and the
-            // [`HttpClient`](crate::http::HttpClient) contract forbids following a redirect,
-            // so no other URL can have answered.
+            // SPEC §8 Single-Page Reads step 5: `next` resolves against the URL that
+            // answered — under an app executor, the final URL it reports, which may be on
+            // another origin with no redirect behind it — and must share the origin of the
+            // URL the SDK requested, never that final URL's (SPEC §8, §13).
             let next = match next_link(&response) {
                 None => None,
                 Some(Err(_)) => return Err(unresolvable_next()),
                 Some(Ok(next)) => {
-                    require_same_origin_next(&next, &response.url)?;
+                    require_same_origin_next(&next, &requested)?;
                     Some(next.to_string())
                 }
             };

@@ -79,8 +79,10 @@ module Basecamp
 
         # Sent from where it stands: the bytes left past its position, and a
         # resend seeks back there rather than to the start.
-        start = data.respond_to?(:pos) ? data.pos : nil
-        size = data.respond_to?(:size) ? data.size : nil
+        # A pipe, socket or $stdin defines #pos but cannot seek: it is sent
+        # once, chunked, from where it stands.
+        start = seekable_position(data)
+        size = start && data.respond_to?(:size) ? data.size : nil
         length = if size.is_a?(Integer)
           start.is_a?(Integer) ? size - start : size
         end
@@ -88,8 +90,8 @@ module Basecamp
         body = stream(length: length&.negative? ? nil : length) do
           if opened && start.is_a?(Integer) && data.respond_to?(:seek)
             data.seek(start)
-          elsif opened && data.respond_to?(:rewind)
-            data.rewind
+          elsif opened
+            raise UsageError.new("upload data is an IO that cannot seek back, so it cannot be resent")
           end
           opened = true
           data
@@ -100,6 +102,15 @@ module Basecamp
         body
       end
     end
+
+    # The IO's position when it can seek, else nil.
+    # @api private
+    def self.seekable_position(data)
+      data.respond_to?(:pos) && data.respond_to?(:seek) ? data.pos : nil
+    rescue Errno::ESPIPE
+      nil
+    end
+    private_class_method :seekable_position
 
     # @api private
     def initialize(kind:, length:, content_type:, on_progress:, data: nil, path: nil, opener: nil)

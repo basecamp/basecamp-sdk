@@ -256,6 +256,18 @@ describe("request executor (SPEC §13)", () => {
       expect(t.seen).toHaveLength(0);
     });
 
+    it("configure on a download or a multipart upload is refused before any request hook", async () => {
+      const t = recorder([json(project(1))]);
+      const started: string[] = [];
+      const c = client(t.executor, { hooks: { onRequestStart: (info) => { started.push(info.url); } } });
+      const configure = (r: Request) => r;
+      const download = await failure(c.downloadURL(`${BASE}/buckets/1/uploads/2/download/f.png`, { configure }));
+      const upload = await failure(c.account.updateAccountLogo(new Blob([new Uint8Array([1])], { type: "image/png" }), "logo.png", { configure }));
+      expect([(download as BasecampError).code, (upload as BasecampError).code]).toEqual(["usage", "usage"]);
+      expect(started).toEqual([]);
+      expect(t.seen).toHaveLength(0);
+    });
+
     it("executor with fetch, or with enableCache, or not a function, is refused at construction", () => {
       const t = recorder([json(project(1))]);
       const usage = (fn: () => unknown) => {
@@ -566,11 +578,19 @@ describe("recordings.summarize: chat-line discovery carries the options on every
     for (const r of t.seen) expect(r.requestOptions.values?.[mark]).toBe("carried");
   });
 
-  it("a call with a signal or a cache policy discovers outside the shared cache; headers and values share it", async () => {
+  it("a call with a signal, a cache policy, values or a caller Cache-Control discovers outside the shared cache; other headers share it", async () => {
     const projectReads = (t: ReturnType<typeof discovery>) =>
       t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
 
-    for (const own of [{ signal: new AbortController().signal }, { values: { [CACHE_POLICY]: "network-only" } }] as RequestOptions[]) {
+    for (const own of [
+      { signal: new AbortController().signal },
+      { values: { [CACHE_POLICY]: "network-only" } },
+      // Values may route to another identity in an app executor, and a caller
+      // Cache-Control changes what a cache beneath may answer.
+      { values: { [mark]: 1 } },
+      { headers: { "Cache-Control": "no-cache" } },
+      { headers: { "cache-control": "max-age=0", "X-Tag": "t" } },
+    ] as RequestOptions[]) {
       const t = discovery({ project: false });
       const c = client(t.executor);
       await c.recordings.summarize(ref(9), own);
@@ -581,9 +601,35 @@ describe("recordings.summarize: chat-line discovery carries the options on every
 
     const t = discovery({ project: false });
     const c = client(t.executor);
-    await c.recordings.summarize(ref(9), { headers: { "X-Tag": "t" }, values: { [mark]: 1 } });
+    await c.recordings.summarize(ref(9), { headers: { "X-Tag": "t" } });
     await c.recordings.summarize(ref(10));
     expect(projectReads(t)).toBe(1);
+  });
+
+  it("reused options choose the index by what they carry now", async () => {
+    const t = discovery({ project: false });
+    const c = client(t.executor);
+    const headers: Record<string, string> = { "X-Tag": "t" };
+    const options: RequestOptions = { headers };
+    await c.recordings.summarize(ref(9), options);
+    // The app adds a Cache-Control to the same options and summarizes again.
+    headers["Cache-Control"] = "no-cache";
+    await c.recordings.summarize(ref(10), options);
+    const projectReads = t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
+    expect(projectReads).toBe(2);
+  });
+
+  it("a call that sets configure, which can change who is asking, discovers outside the shared cache", async () => {
+    const t = discovery({ project: false });
+    // The default stack, the only one configure runs on.
+    const c = createBasecampClient({
+      accountId: "999", baseUrl: BASE, accessToken: "tok", enableRetry: false,
+      fetch: (request) => t.executor(request as unknown as ExecutorRequest),
+    });
+    await c.recordings.summarize(ref(9), { configure: (request) => { request.headers.set("Authorization", "Bearer other"); } });
+    await c.recordings.summarize(ref(10));
+    const projectReads = t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
+    expect(projectReads).toBe(2);
   });
 });
 

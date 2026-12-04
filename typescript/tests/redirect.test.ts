@@ -14,6 +14,7 @@ import { server } from "./setup.js";
 import { createDefaultTransport, isBrowserRuntime, MAX_REDIRECTS, recordCredentialHeaders, setBodyReopener } from "../src/redirect.js";
 import { bindRequestOptions, validateRequestOptions, type RequestOptions } from "../src/request-options.js";
 import { retryPolicyFor } from "../src/executor.js";
+import { mergeReadOptions } from "../src/services/merge-safe.js";
 import { BasecampError, createBasecampClient, defaultExecutor, type AuthStrategy } from "../src/index.js";
 
 const API = "https://3.basecampapi.com/999";
@@ -198,6 +199,14 @@ describe("default transport in a browser", () => {
     const t = scripted([ok]);
     await transport(t.fetchImpl)(apiRequest("/projects.json", { configure: () => {} }));
     expect(t.sent[0]!.init?.redirect).toBe("error");
+  });
+
+  it("a merge-safe read's own Cache-Control is the SDK's, not a customization", async () => {
+    const t = scripted([ok, ok]);
+    await transport(t.fetchImpl)(sdkRequest(mergeReadOptions(undefined), { "Cache-Control": "no-cache" }));
+    // A caller's own Cache-Control, which the read replaces, is still the caller's.
+    await transport(t.fetchImpl)(sdkRequest(mergeReadOptions({ headers: { "Cache-Control": "max-age=0" } }), { "Cache-Control": "no-cache" }));
+    expect(t.sent.map((s) => s.init?.redirect)).toEqual([undefined, "error"]);
   });
 
   it("an uncustomized request follows the browser's own policy", async () => {

@@ -840,7 +840,15 @@ impl Shared {
             headers,
             body: plan.body.cloned(),
             idempotent: plan.idempotent,
-            retry_policy: crate::executor::retry_policy_for(plan.route, plan.idempotent),
+            retry_policy: {
+                // The policy this client would follow itself: the route's, capped by the
+                // client's `max_retries` as `attempts` caps it (SPEC §7, §13).
+                let policy = crate::executor::retry_policy_for(plan.route, plan.idempotent);
+                crate::route::RetryConfig {
+                    max_attempts: effective_attempts(self.config.max_retries, policy.max_attempts),
+                    ..policy
+                }
+            },
             request_options: plan
                 .options
                 .map(|options| (**options).clone())

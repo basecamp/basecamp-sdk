@@ -20,7 +20,7 @@ import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
 import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
 import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
-import { isSameOriginAllowingLocalhost } from "./security.js";
+import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost } from "./security.js";
 import {
   DEFAULT_RETRY_CONFIG,
   DOWNLOAD_RETRY_CONFIG,
@@ -386,6 +386,10 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
   const authStrategy: AuthStrategy = recordCredentialHeaders(auth ?? bearerAuth(accessToken!), credentialHeaders);
   const transport = options.fetch ?? createDefaultTransport(undefined, undefined, credentialHeaders);
   const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
+  // The configuration a client refuses is refused here too, before any send:
+  // this executor holds the credential.
+  assertCredentialBaseUrl(baseUrl);
+  assertRequestTimeoutMs(requestTimeoutMs);
 
   const execute = async (request: ExecutorRequest): Promise<Response> => {
     if (!isSameOriginAllowingLocalhost(request.url, baseUrl)) {

@@ -31,7 +31,7 @@
 
 import type { AuthStrategy } from "./auth-strategy.js";
 import { BasecampError } from "./errors.js";
-import { callerHeaderNames, requestOptionsFor, type RequestOptions } from "./request-options.js";
+import { ownCallerHeaderNames, requestOptionsFor, type RequestOptions } from "./request-options.js";
 
 /** Most hops the default transport follows outside a browser (fetch's own limit is 20). */
 export const MAX_REDIRECTS = 10;
@@ -102,13 +102,16 @@ export function isBrowserRuntime(g: RuntimeGlobals = globalThis as RuntimeGlobal
 }
 
 /**
- * Whether a request is customized: its call set caller headers or configure,
+ * Whether a request is customized: its call set caller headers (other than
+ * one the SDK set among them) or configure,
  * or it carries any header the SDK does not set itself, or one of the SDK's
  * that the auth strategy set (other than Authorization, which a browser drops
  * across origins itself).
  */
 function customizes(request: Request, options: RequestOptions | undefined, credentialHeaders: ReadonlySet<string>): boolean {
-  if (options && (options.configure !== undefined || callerHeaderNames(options).length > 0)) return true;
+  // A header the SDK set among the call's (a merge-safe read's Cache-Control)
+  // is the SDK's: it customizes nothing.
+  if (options && (options.configure !== undefined || ownCallerHeaderNames(options).length > 0)) return true;
   for (const [name] of request.headers) {
     if (!SDK_HEADERS.has(name)) return true;
   }

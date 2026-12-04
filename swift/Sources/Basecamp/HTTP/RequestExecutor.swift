@@ -90,9 +90,17 @@ public struct ExecutorRequest: Sendable {
         requestOptions: RequestOptions = .init(),
         retryPolicy: RetryConfig? = nil
     ) {
+        // With no policy, the one the default stack gives this operation:
+        // its behavior-model retry, or a download hop 1's own retry set and
+        // redirect handling for `DownloadURL` (SPEC §14).
+        let isDownload = operation.operation == "DownloadURL"
         self.init(
             operation: operation, method: method, url: url, headers: headers, body: body,
-            idempotent: idempotent, requestOptions: requestOptions, kind: .operation(retryConfig: retryPolicy))
+            idempotent: idempotent, requestOptions: requestOptions,
+            kind: isDownload ? .download : .operation(retryConfig: retryPolicy ?? Metadata.retryConfig(for: operation.operation)))
+        if isDownload, let retryPolicy {
+            self.retryPolicy = Self.retryPolicy(kind: .operation(retryConfig: retryPolicy), idempotent: idempotent)
+        }
     }
 
     package init(

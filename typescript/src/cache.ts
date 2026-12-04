@@ -13,7 +13,7 @@
  * `notModified` reports whether the store answered every request with a 304.
  */
 
-import type { RequestOptions } from "./request-options.js";
+import { snapshotRequestOptions, withCachePolicyValue, type RequestOptions } from "./request-options.js";
 
 /**
  * The request-options key the SDK reads (the only one in `values` it reads).
@@ -103,23 +103,33 @@ export function observe<T>(
   options: RequestOptions | undefined,
   hasCache: boolean,
 ): AsyncIterable<Observed<T>> {
+  // One frozen snapshot of the caller's options, taken now (SPEC §13): both
+  // passes read it, never the caller's object. Options it refuses fail the
+  // stream's first step, before anything is read.
+  let refused: unknown;
+  try {
+    options = snapshotRequestOptions(options);
+  } catch (error) {
+    refused = error;
+  }
   return {
     [Symbol.asyncIterator](): AsyncIterator<Observed<T>> {
       const controller = new AbortController();
       const signal = options?.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
       // Each pass gets a signal of its own, so the store's revalidation
       // tally is per pass.
-      const withPolicy = (policy: CachePolicy, passSignal: AbortSignal = signal): RequestOptions => ({
-        ...options,
-        values: { ...options?.values, [CACHE_POLICY]: policy },
-        signal: passSignal,
-      });
+      const withPolicy = (policy: CachePolicy, passSignal: AbortSignal = signal): RequestOptions =>
+        withCachePolicyValue(options ?? {}, CACHE_POLICY, policy, passSignal);
       let phase: "cache" | "network" | "done" = hasCache ? "cache" : "network";
       const done = (): IteratorResult<Observed<T>> => ({ done: true, value: undefined });
       let returned = false;
 
       return {
         async next(): Promise<IteratorResult<Observed<T>>> {
+          if (refused !== undefined && phase !== "done") {
+            phase = "done";
+            throw refused;
+          }
           if (phase === "cache") {
             phase = "network";
             try {

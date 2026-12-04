@@ -306,8 +306,12 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       return executor(r);
     };
     loopback.reset(reply(503, { error: "busy" }, { "Retry-After": "0" }));
-    await rejection(clientOn(counted, loopback).projects.get(1));
+    const getError = await rejection(clientOn(counted, loopback).projects.get(1));
     check(executes === 1, `a client on the executor made ${executes} executes for one idempotent GET answered 503`);
+    check(
+      getError instanceof BasecampError && getError.httpStatus === 503,
+      `a client on the executor should fail an idempotent GET the server kept answering 503 with its 503, but ${getError === undefined ? "it succeeded" : `it surfaced ${describe(getError)}`}`,
+    );
   },
 
   /** An only-if-cached request the executor cannot answer ends in CacheMissError or a 504, sent at most once. */
@@ -352,6 +356,9 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       error instanceof BasecampError && error.code === "cache_miss",
       `a client on the executor surfaced ${error instanceof BasecampError ? error.code : describe(error)} for a cache-only miss, expected cache_miss`,
     );
+    check(loopback.received.length <= 1, `a client's cache-only read reached the server ${loopback.received.length} times`);
+    // A miss is final: resending a cache-only read finds the same empty cache.
+    check(!(error instanceof BasecampError) || !error.retryable, "a client on the executor surfaced its cache-only miss as retryable");
   },
 
   /**

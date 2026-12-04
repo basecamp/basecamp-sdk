@@ -33,7 +33,7 @@
 import { Errors, truncateErrorMessage, type BasecampError } from "../errors.js";
 import { personIdNumber, scanPersonId } from "../person-id.js";
 import { CACHE_POLICY } from "../cache.js";
-import { markSdkSetHeaders, validateRequestOptions, type RequestOptions } from "../request-options.js";
+import { markSdkSetHeaders, snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 
 /**
  * The options for the read a merge-safe composite makes before its write
@@ -48,8 +48,9 @@ import { markSdkSetHeaders, validateRequestOptions, type RequestOptions } from "
 export function mergeReadOptions(options: RequestOptions | undefined): RequestOptions {
   // The caller's options as given are refused before the read goes out: the
   // copy below drops their Cache-Control names, so validating only the copy
-  // would send the read and refuse the write.
-  validateRequestOptions(options);
+  // would send the read and refuse the write. The read is built from the
+  // call's snapshot, never from the caller's object.
+  options = snapshotRequestOptions(options);
   const headers: Record<string, string> = {};
   let callerCacheControl = false;
   for (const [name, value] of Object.entries(options?.headers ?? {})) {

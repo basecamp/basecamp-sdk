@@ -1439,7 +1439,7 @@ module Basecamp
       assert_credential_origin!(url, false)
       # Coerced once, so the replay after a refreshed 401 reopens the same body
       # (an IO seeks back to where it stood) rather than coercing a spent one.
-      body = RequestBody.coerce(body) if !body.is_a?(String) && (body.is_a?(RequestBody) || body.respond_to?(:read))
+      body = RequestBody.coerce(body) unless body.is_a?(String)
       info = RequestInfo.new(method: method.to_s.upcase, url: url, attempt: attempt)
       pair.start(info)
 

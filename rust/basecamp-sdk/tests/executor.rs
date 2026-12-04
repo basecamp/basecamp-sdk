@@ -874,6 +874,137 @@ async fn a_link_on_the_redirected_origin_is_refused_as_8_refuses_it_with_no_seco
 }
 
 #[tokio::test]
+async fn a_page_sibling_carries_the_clients_request_options_to_every_page_it_reads() {
+    #[derive(Clone, Debug, PartialEq)]
+    struct Policy(&'static str);
+    let executor = AppExecutor::new(vec![
+        first_page_at(
+            "https://3.basecampapi.com/999/projects.json",
+            "https://3.basecampapi.com/999/projects.json?page=2",
+        ),
+        Outcome::Owned(200, vec![], format!("[{PROJECT}]")),
+    ]);
+    let account = account_on(executor.clone()).with_request_options(
+        RequestOptions::new()
+            .header("X-Request-Tag", "page")
+            .header("Cache-Control", "only-if-cached")
+            .value(Policy("cache-only")),
+    );
+    let first = account
+        .projects()
+        .list_page(&Default::default(), None)
+        .await
+        .unwrap();
+    let next = first.next.clone().expect("a continuation");
+    account
+        .projects()
+        .list_page(&Default::default(), Some(&next))
+        .await
+        .unwrap();
+    assert_eq!(executor.calls(), 2);
+    for index in 0..2 {
+        let seen = executor.seen(index);
+        assert_eq!(seen.headers["x-request-tag"], "page", "request {index}");
+        assert_eq!(
+            seen.headers["cache-control"], "only-if-cached",
+            "request {index}"
+        );
+        assert_eq!(
+            seen.request_options.get::<Policy>(),
+            Some(&Policy("cache-only")),
+            "request {index}"
+        );
+    }
+    assert_eq!(
+        executor.seen(1).url.as_str(),
+        "https://3.basecampapi.com/999/projects.json?page=2"
+    );
+}
+
+/// SPEC §8 (after "Cross-origin pagination Link headers are rejected") and Single-Page
+/// Reads step 5: a next link resolves against the URL that answered, but its origin is
+/// checked against the URL the SDK requested, never a final URL an executor reports.
+#[tokio::test]
+async fn a_page_read_checks_its_next_link_against_the_api_origin_not_the_executors_final_url() {
+    // Page 1 answered from a foreign final URL, linking back to the API origin: the
+    // continuation is that link, and following it reads page 2.
+    let executor = AppExecutor::new(vec![
+        first_page_at(
+            "https://mirror.example.com/999/first.json",
+            "https://3.basecampapi.com/999/projects.json?page=2",
+        ),
+        Outcome::Owned(200, vec![], format!("[{PROJECT}]")),
+    ]);
+    let account = account_on(executor.clone());
+    let first = account
+        .projects()
+        .list_page(&Default::default(), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        first.next.as_deref(),
+        Some("https://3.basecampapi.com/999/projects.json?page=2")
+    );
+    account
+        .projects()
+        .list_page(&Default::default(), first.next.as_deref())
+        .await
+        .unwrap();
+    assert_eq!(executor.calls(), 2);
+    assert_eq!(
+        executor.seen(1).url.as_str(),
+        "https://3.basecampapi.com/999/projects.json?page=2"
+    );
+
+    // A link on the final URL's foreign origin, relative or absolute, is refused as the
+    // walk refuses it.
+    for link in [
+        "next.json?page=2",
+        "https://mirror.example.com/999/next.json?page=2",
+    ] {
+        let executor = AppExecutor::new(vec![first_page_at(
+            "https://mirror.example.com/999/first.json",
+            link,
+        )]);
+        let error = account_on(executor.clone())
+            .projects()
+            .list_page(&Default::default(), None)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage, "{link}");
+        assert_eq!(
+            error.to_string(),
+            cross_origin_link_error("https://mirror.example.com/999/next.json"),
+            "{link}"
+        );
+        assert_eq!(executor.calls(), 1, "{link}");
+    }
+}
+
+/// SPEC §13 `retryPolicy`: the policy handed to the executor is the one the client would
+/// follow itself, so it carries the client's `max_retries` cap, as the download hop does.
+#[tokio::test]
+async fn the_retry_policy_carries_the_clients_max_retries_cap() {
+    for (cap, want) in [(1, 1), (2, 2), (10, 3)] {
+        let executor = AppExecutor::new(vec![Outcome::Status(200, vec![], PROJECT)]);
+        Client::builder(config().with_max_retries(cap))
+            .executor(executor.clone())
+            .build()
+            .unwrap()
+            .for_account("999")
+            .projects()
+            .get(1)
+            .await
+            .unwrap();
+        assert_eq!(
+            executor.seen(0).retry_policy().max_attempts,
+            want,
+            "max_retries {cap}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_composite_carries_the_options_to_every_constituent_execute() {
     const TODO: &str = include_str!("../../../spec/fixtures/todos/get.json");
     #[derive(Clone)]
@@ -1702,6 +1833,59 @@ mod conformance {
         };
         let report = executor_conformance::run(commented).await;
         assert!(report.case("sends-as-given").unwrap().passed(), "{report}");
+    }
+
+    #[tokio::test]
+    async fn the_suite_reads_an_escaped_parenthesis_in_a_comment_as_text() {
+        // An escaped ")" does not close the comment, so its comma is still text.
+        let escaped_close = FoldsUserAgent {
+            inner: default_executor(),
+            value: r"App/1.0 (a \) , b)",
+        };
+        let report = executor_conformance::run(escaped_close).await;
+        assert!(report.case("sends-as-given").unwrap().passed(), "{report}");
+        // An escaped "(" opens nothing, so the comma after the comment joins a list.
+        let escaped_open = FoldsUserAgent {
+            inner: default_executor(),
+            value: r"App/1.0 (a \() , Other/2.0",
+        };
+        let report = executor_conformance::run(escaped_open).await;
+        let case = report.case("sends-as-given").unwrap();
+        assert!(
+            case.failures
+                .iter()
+                .any(|failure| failure.contains("joined list")),
+            "{report}"
+        );
+    }
+
+    /// Sends an empty User-Agent in place of the SDK's.
+    struct BlanksUserAgent(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for BlanksUserAgent {
+        async fn execute(
+            &self,
+            mut request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            request.headers.insert(
+                basecamp_sdk::http::header::USER_AGENT,
+                HeaderValue::from_static(""),
+            );
+            self.0.execute(request).await
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_empty_user_agent() {
+        let report = executor_conformance::run(BlanksUserAgent(default_executor())).await;
+        let case = report.case("sends-as-given").unwrap();
+        assert!(
+            case.failures
+                .iter()
+                .any(|failure| failure.contains("User-Agent arrived empty")),
+            "{report}"
+        );
     }
 
     /// Replaces the SDK's User-Agent with the app's own, appending the SDK's token, as

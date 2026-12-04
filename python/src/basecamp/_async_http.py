@@ -226,10 +226,10 @@ class AsyncHttpClient:
             )
         try:
             # ``idempotent`` is the request's word on whether a resend is safe:
-            # a request marked otherwise is sent once, whatever its method.
-            if request.idempotent and (
-                method == "GET" or (operation and not download and self._is_retryable_operation(operation))
-            ):
+            # a request marked otherwise is sent once, whatever its method, and
+            # one marked so takes its policy (or the client default) whatever
+            # its method or operation.
+            if request.idempotent:
                 return await self._request_with_retry(
                     method,
                     request.url,

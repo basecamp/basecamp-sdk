@@ -27,7 +27,7 @@ import { BasecampError, Errors, isBasecampError, truncateErrorMessage } from "..
 import type { BasecampErrorOptions, ErrorCode } from "../errors.js";
 import { RecordingsService as GeneratedRecordingsService } from "../generated/services/recordings.js";
 import type { RawClient } from "./base.js";
-import type { RequestOptions } from "../request-options.js";
+import { ownCallerHeaderNames, snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import { policyOf } from "../cache.js";
 import type { components } from "../generated/schema.js";
 import type { Person } from "../generated/services/people.js";
@@ -1370,6 +1370,9 @@ export class RecordingsService extends GeneratedRecordingsService {
    *   Campfire without the client's shared discovery cache, so they stay its own.
    */
   async summarize(ref: RecordingRef, requestOptions?: RequestOptions): Promise<RecordingSummary> {
+    // One snapshot of the call's options, taken now and used throughout: the
+    // index choice and every read see the headers the call began with.
+    requestOptions = snapshotRequestOptions(requestOptions);
     // `isSafeInteger`, not `isInteger`, and for two different reasons — one per
     // id, both worth stating because a reader checking only the first would
     // think the second was along for the ride.
@@ -1726,8 +1729,16 @@ export class RecordingsService extends GeneratedRecordingsService {
     // an index of its own. The shared one single-flights loads across callers,
     // so one caller's signal could abort another's wait, and a cache-only pass
     // (observe's) would publish what the executor's cache held as the client's
-    // fresh snapshot. Headers and values alone share the cache.
-    const own = requestOptions?.signal !== undefined || policyOf(requestOptions) !== "default";
+    // fresh snapshot. The shared index holds one credential's view (as Go's,
+    // bound to its Client's): a configure can replace the credential, values
+    // can route an app executor to another identity, and a caller
+    // Cache-Control changes what a cache beneath may answer. Other headers
+    // (Authorization is the SDK's) share the cache.
+    const values = requestOptions?.values;
+    const own = requestOptions?.signal !== undefined || policyOf(requestOptions) !== "default" ||
+      requestOptions?.configure !== undefined ||
+      (values !== undefined && Reflect.ownKeys(values).length > 0) ||
+      ownCallerHeaderNames(requestOptions).some((name) => name.toLowerCase() === "cache-control");
     const index = own ? new CampfireIndex(this.#now) : this.#campfires;
     const search = new ChatLineSearch(reads, lineId, requestOptions);
     const incomplete = (reason: string): CampfireDiscoveryIncompleteError =>

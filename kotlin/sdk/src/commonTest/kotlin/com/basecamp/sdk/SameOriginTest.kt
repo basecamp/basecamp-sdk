@@ -231,7 +231,8 @@ class SameOriginTest {
         })
         val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
         assertEquals(302, e.httpStatus)
-        assertEquals(10, sends)
+        // Ten redirects are followed; the eleventh response is refused.
+        assertEquals(11, sends)
         assertFalse("S1GNED" in e.message!! || "loop" in e.message!!, e.message)
         client.close()
     }

@@ -10,6 +10,7 @@ import com.basecamp.sdk.OperationInfo
 import com.basecamp.sdk.RequestBody
 import com.basecamp.sdk.RequestExecutor
 import com.basecamp.sdk.RequestOptions
+import com.basecamp.sdk.RetryPolicy
 import com.basecamp.sdk.generated.projects
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -217,6 +218,9 @@ object ExecutorConformance {
         body = body,
         idempotent = idempotent,
         requestOptions = options,
+        // As the SDK builds one: a request that is not idempotent is sent
+        // once, so an executor honouring the policy as given sends it once.
+        retryPolicy = if (idempotent) RetryPolicy.OPERATION_DEFAULT else RetryPolicy.NONE,
     )
 
     private suspend fun sendsAsGiven(executor: RequestExecutor, server: Loopback): String {

@@ -24,7 +24,7 @@ replace it.
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Protocol, runtime_checkable
@@ -224,8 +224,17 @@ class RequestBody:
         """The async twin of :meth:`chunks`; a stream may yield sync or async."""
         total = self.length
         sent = 0
-        if self._kind == _STREAM:
-            stream = self._call_open()
+        if self._kind != _STREAM:
+            for chunk in self._raw_chunks():
+                sent += len(chunk)
+                yield chunk
+                self._report(sent, total)
+            if sent == 0:
+                self._report(0, total)
+            return
+        # The stream is the SDK's: it opened it, so it closes it, sent or abandoned.
+        stream = self._call_open()
+        try:
             if hasattr(stream, "__aiter__"):
                 async for chunk in stream:
                     chunk = _checked_chunk(chunk)
@@ -234,20 +243,17 @@ class RequestBody:
                     sent += len(chunk)
                     yield chunk
                     self._report(sent, total)
-                if sent == 0:
-                    self._report(0, total)
-                return
-            source: Iterable[bytes] = _checked_iter(stream)
-        else:
-            source = self._raw_chunks()
-        for chunk in source:
-            if not chunk:
-                continue
-            sent += len(chunk)
-            yield chunk
-            self._report(sent, total)
-        if sent == 0:
-            self._report(0, total)
+            else:
+                for chunk in _checked_iter(stream):
+                    if not chunk:
+                        continue
+                    sent += len(chunk)
+                    yield chunk
+                    self._report(sent, total)
+            if sent == 0:
+                self._report(0, total)
+        finally:
+            await _aclose(stream)
 
     def read(self) -> bytes:
         """The whole body in memory (no progress reported)."""
@@ -270,13 +276,31 @@ class RequestBody:
                 while chunk := f.read(CHUNK_SIZE):
                     yield chunk
         else:
+            # The stream is the SDK's: it opened it, so it closes it, sent or abandoned.
             stream = self._call_open()
-            if hasattr(stream, "__aiter__") and not hasattr(stream, "__iter__"):
-                raise UsageError("RequestBody stream yields asynchronously; use it with AsyncClient")
-            yield from _checked_iter(stream)
+            try:
+                if hasattr(stream, "__aiter__") and not hasattr(stream, "__iter__"):
+                    raise UsageError("RequestBody stream yields asynchronously; use it with AsyncClient")
+                yield from _checked_iter(stream)
+            finally:
+                _close(stream)
 
     def __repr__(self) -> str:
         return f"RequestBody(kind={self._kind!r}, content_type={self._content_type!r}, length={self.length!r})"
+
+
+def _close(stream: Any) -> None:
+    close = getattr(stream, "close", None)
+    if callable(close):
+        close()
+
+
+async def _aclose(stream: Any) -> None:
+    aclose = getattr(stream, "aclose", None)
+    if callable(aclose):
+        await aclose()
+    else:
+        _close(stream)
 
 
 def _checked_chunk(chunk: object) -> bytes:

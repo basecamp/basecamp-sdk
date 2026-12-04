@@ -20,7 +20,10 @@ import type { OperationInfo } from "./hooks.js";
 
 /**
  * Options attached to one SDK call and carried to the transport on every
- * request that call makes. Options never persist past the call.
+ * request that call makes. The call takes a frozen snapshot of them at its
+ * entry (values shallow-copied, each value by reference) and uses only that:
+ * changing the object afterwards affects only calls started afterwards.
+ * Options never persist past the call.
  */
 export interface RequestOptions {
   /**
@@ -70,8 +73,10 @@ const bound = new WeakMap<Request, RequestOptions>();
 
 /**
  * The options of the SDK call that produced `request`, for use inside the
- * `fetch` passed to `createBasecampClient`. Undefined for a request made
- * without options (or one the SDK did not make).
+ * `fetch` passed to `createBasecampClient`: the call's frozen snapshot,
+ * taken when the call began (equal to the options passed then, not the same
+ * object). Undefined for a request made without options (or one the SDK did
+ * not make).
  *
  * @example
  * ```ts
@@ -90,6 +95,70 @@ export function requestOptionsFor(request: Request): RequestOptions | undefined 
   return bound.get(request);
 }
 
+/**
+ * Refuses `configure` on a client built with an executor, as usage: it edits
+ * the default executor's native request, which an app executor has none of.
+ * Called before anything is sent or any request hook fires.
+ */
+export function refuseConfigureUnderExecutor(options: RequestOptions | undefined): void {
+  if (options?.configure) {
+    throw new BasecampError("usage", "Request option configure is not supported on a client built with an executor", {
+      hint: "configure edits the default executor's native request; carry what your executor needs in values or headers.",
+    });
+  }
+}
+
+/** The per-call snapshots {@link snapshotRequestOptions} made. */
+const snapshots = new WeakSet<RequestOptions>();
+
+/**
+ * Validates a call's options and returns the one frozen per-call snapshot the
+ * call uses from its entry on (SPEC §13): its headers as validated, its
+ * values (a shallow copy; each value kept by reference, never read), its
+ * configure and its signal. Every request the call makes, every page of a
+ * walk, the default stack, an app executor and a transport's
+ * {@link requestOptionsFor} see this snapshot and never the caller's object,
+ * so a caller who mutates or reuses that object changes only the calls it
+ * starts afterwards. A snapshot passed in is returned as it is.
+ */
+export function snapshotRequestOptions(options: RequestOptions | undefined): RequestOptions | undefined {
+  if (!options || snapshots.has(options)) return options;
+  const headers = validatedSnapshot(options);
+  const values = options.values === undefined ? undefined : Object.freeze({ ...options.values });
+  const { configure, signal } = options;
+  const call: RequestOptions = Object.freeze({
+    ...(headers ? { headers } : {}),
+    ...(values ? { values } : {}),
+    ...(configure ? { configure } : {}),
+    ...(signal ? { signal } : {}),
+  });
+  snapshots.add(call);
+  if (headers) callSnapshots.set(call, headers);
+  const sdk = sdkSetHeaders.get(options);
+  if (sdk) sdkSetHeaders.set(call, sdk);
+  return call;
+}
+
+/**
+ * A call's snapshot with its cache policy replaced: a new frozen snapshot
+ * carrying everything else the call's did (headers as validated, the SDK's
+ * own headers marked as such).
+ */
+export function withCachePolicyValue(options: RequestOptions, key: symbol | string, policy: unknown, signal?: AbortSignal): RequestOptions {
+  const base = snapshotRequestOptions(options)!;
+  const call: RequestOptions = Object.freeze({
+    ...base,
+    values: Object.freeze({ ...base.values, [key]: policy }),
+    ...(signal ? { signal } : {}),
+  });
+  snapshots.add(call);
+  const headers = callSnapshots.get(base);
+  if (headers) callSnapshots.set(call, headers);
+  const sdk = sdkSetHeaders.get(base);
+  if (sdk) sdkSetHeaders.set(call, sdk);
+  return call;
+}
+
 const OWNED_HEADERS = new Set(["authorization", "user-agent", "accept", "content-type"]);
 // RFC 9110 §5.6.2 token.
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
@@ -102,21 +171,22 @@ const TRANSPORT_HEADERS = new Set([
   "host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "expect", "te", "trailer",
 ]);
 
-// The headers each options object was last validated with, copied and frozen,
-// so a caller who mutates options.headers mid-call (between retries, or
-// between a walk's pages) cannot send what validation never saw.
-const validatedHeaders = new WeakMap<RequestOptions, Readonly<Record<string, string>>>();
+// Each per-call copy's caller headers, as validated and frozen. Only the
+// copies snapshotRequestOptions makes are keys, never a caller's object, so
+// no call can read another call's headers.
+const callSnapshots = new WeakMap<RequestOptions, Readonly<Record<string, string>>>();
 
 /**
  * Refuses, with a `usage` error, caller headers the SDK owns or that the HTTP
  * stack cannot send safely. Called once per call, before any request.
  */
 export function validateRequestOptions(options: RequestOptions | undefined): void {
-  if (!options) return;
-  if (!options.headers) {
-    validatedHeaders.delete(options);
-    return;
-  }
+  if (options) validatedSnapshot(options);
+}
+
+/** Validates `options`' caller headers and returns a frozen copy of them. */
+function validatedSnapshot(options: RequestOptions): Readonly<Record<string, string>> | undefined {
+  if (!options.headers) return undefined;
   const seen = new Set<string>();
   const snapshot: Record<string, string> = {};
   for (const [name, value] of Object.entries(options.headers)) {
@@ -156,21 +226,16 @@ export function validateRequestOptions(options: RequestOptions | undefined): voi
     }
     snapshot[name] = value;
   }
-  validatedHeaders.set(options, Object.freeze(snapshot));
+  return Object.freeze(snapshot);
 }
 
 /**
- * The caller headers this call sends: the copy taken when they were
- * validated, never the live object. Options that reach here unvalidated are
- * validated now.
+ * The caller headers this call sends: a per-call copy's snapshot, never the
+ * live object. Options that are not a call's copy are validated now, and
+ * what they hold now is what is returned.
  */
 function callerHeaders(options: RequestOptions): Readonly<Record<string, string>> | undefined {
-  // The snapshot first: a caller who drops options.headers after validation
-  // still sent what validation saw.
-  const validated = validatedHeaders.get(options);
-  if (validated || !options.headers) return validated;
-  validateRequestOptions(options);
-  return validatedHeaders.get(options);
+  return callSnapshots.get(options) ?? validatedSnapshot(options);
 }
 
 /**
@@ -238,6 +303,9 @@ export function requestCallInit(
   operation?: OperationInfo,
 ): RequestCallInit | undefined {
   if (!options && !operation) return undefined;
+  // Only a snapshot is ever bound: a caller's object reaching here is
+  // snapshotted (and validated) now, once, for every request the call makes.
+  options = snapshotRequestOptions(options);
   const binder: Middleware = {
     onRequest({ request }) {
       if (options) bound.set(request, options);
@@ -270,7 +338,7 @@ export function operationFor(request: Request): OperationInfo | undefined {
 
 /** Binds `request` to `options` without applying anything. */
 export function bindRequestOptions(request: Request, options: RequestOptions): void {
-  bound.set(request, options);
+  bound.set(request, snapshotRequestOptions(options)!);
 }
 
 /**
@@ -306,7 +374,7 @@ export function applyRequestOptions(request: Request, options: RequestOptions | 
 export function applyConfigure(request: Request, options: RequestOptions | undefined): Request {
   if (!options) return request;
   const final = options.configure ? runConfigure(request, options.configure) : request;
-  bound.set(final, options);
+  bound.set(final, snapshotRequestOptions(options)!);
   return final;
 }
 
