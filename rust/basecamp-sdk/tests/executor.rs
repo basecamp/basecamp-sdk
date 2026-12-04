@@ -874,6 +874,114 @@ async fn a_link_on_the_redirected_origin_is_refused_as_8_refuses_it_with_no_seco
 }
 
 #[tokio::test]
+async fn a_page_sibling_carries_the_clients_request_options_to_every_page_it_reads() {
+    #[derive(Clone, Debug, PartialEq)]
+    struct Policy(&'static str);
+    let executor = AppExecutor::new(vec![
+        first_page_at(
+            "https://3.basecampapi.com/999/projects.json",
+            "https://3.basecampapi.com/999/projects.json?page=2",
+        ),
+        Outcome::Owned(200, vec![], format!("[{PROJECT}]")),
+    ]);
+    let account = account_on(executor.clone()).with_request_options(
+        RequestOptions::new()
+            .header("X-Request-Tag", "page")
+            .header("Cache-Control", "only-if-cached")
+            .value(Policy("cache-only")),
+    );
+    let first = account
+        .projects()
+        .list_page(&Default::default(), None)
+        .await
+        .unwrap();
+    let next = first.next.clone().expect("a continuation");
+    account
+        .projects()
+        .list_page(&Default::default(), Some(&next))
+        .await
+        .unwrap();
+    assert_eq!(executor.calls(), 2);
+    for index in 0..2 {
+        let seen = executor.seen(index);
+        assert_eq!(seen.headers["x-request-tag"], "page", "request {index}");
+        assert_eq!(
+            seen.headers["cache-control"], "only-if-cached",
+            "request {index}"
+        );
+        assert_eq!(
+            seen.request_options.get::<Policy>(),
+            Some(&Policy("cache-only")),
+            "request {index}"
+        );
+    }
+    assert_eq!(
+        executor.seen(1).url.as_str(),
+        "https://3.basecampapi.com/999/projects.json?page=2"
+    );
+}
+
+/// SPEC §8 (after "Cross-origin pagination Link headers are rejected") and Single-Page
+/// Reads step 5: a next link resolves against the URL that answered, but its origin is
+/// checked against the URL the SDK requested, never a final URL an executor reports.
+#[tokio::test]
+async fn a_page_read_checks_its_next_link_against_the_api_origin_not_the_executors_final_url() {
+    // Page 1 answered from a foreign final URL, linking back to the API origin: the
+    // continuation is that link, and following it reads page 2.
+    let executor = AppExecutor::new(vec![
+        first_page_at(
+            "https://mirror.example.com/999/first.json",
+            "https://3.basecampapi.com/999/projects.json?page=2",
+        ),
+        Outcome::Owned(200, vec![], format!("[{PROJECT}]")),
+    ]);
+    let account = account_on(executor.clone());
+    let first = account
+        .projects()
+        .list_page(&Default::default(), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        first.next.as_deref(),
+        Some("https://3.basecampapi.com/999/projects.json?page=2")
+    );
+    account
+        .projects()
+        .list_page(&Default::default(), first.next.as_deref())
+        .await
+        .unwrap();
+    assert_eq!(executor.calls(), 2);
+    assert_eq!(
+        executor.seen(1).url.as_str(),
+        "https://3.basecampapi.com/999/projects.json?page=2"
+    );
+
+    // A link on the final URL's foreign origin, relative or absolute, is refused as the
+    // walk refuses it.
+    for link in [
+        "next.json?page=2",
+        "https://mirror.example.com/999/next.json?page=2",
+    ] {
+        let executor = AppExecutor::new(vec![first_page_at(
+            "https://mirror.example.com/999/first.json",
+            link,
+        )]);
+        let error = account_on(executor.clone())
+            .projects()
+            .list_page(&Default::default(), None)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage, "{link}");
+        assert_eq!(
+            error.to_string(),
+            cross_origin_link_error("https://mirror.example.com/999/next.json"),
+            "{link}"
+        );
+        assert_eq!(executor.calls(), 1, "{link}");
+    }
+}
+
+#[tokio::test]
 async fn a_composite_carries_the_options_to_every_constituent_execute() {
     const TODO: &str = include_str!("../../../spec/fixtures/todos/get.json");
     #[derive(Clone)]
