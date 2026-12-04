@@ -12,13 +12,13 @@ public struct UpcomingAssignable: Codable, Sendable {
     public let id: Int
     public let parent: UpcomingAssignableParent
     public let repeating: Bool
-    public let status: String
+    public let status: RecordingStatus
     public let type: String
     public let url: String
     public let visibleToClients: Bool
     public var completion: UpcomingAssignableCompletion?
-    public var dueOn: String?
-    public var startsOn: String?
+    public var dueOn: CalendarDate?
+    public var startsOn: CalendarDate?
 
     public init(
         appUrl: String,
@@ -31,13 +31,13 @@ public struct UpcomingAssignable: Codable, Sendable {
         id: Int,
         parent: UpcomingAssignableParent,
         repeating: Bool,
-        status: String,
+        status: RecordingStatus,
         type: String,
         url: String,
         visibleToClients: Bool,
         completion: UpcomingAssignableCompletion? = nil,
-        dueOn: String? = nil,
-        startsOn: String? = nil
+        dueOn: CalendarDate? = nil,
+        startsOn: CalendarDate? = nil
     ) {
         self.appUrl = appUrl
         self.assignees = assignees

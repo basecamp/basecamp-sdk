@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class Filing(
     val id: Long,
-    val status: String,
+    val status: FilingStatus,
     val type: String,
     @SerialName("source_recording_id") val sourceRecordingId: Long,
     val url: String,

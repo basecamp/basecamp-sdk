@@ -1660,7 +1660,8 @@ check-projected-examples:
 # optional -> `T? = null`, required -> `T`, required-and-nullable -> `T?` with no
 # default, and no zero-value sentinel defaults (`= emptyList()`, `= 0`, `= false`,
 # `= ""`). Pins the Kotlin scalar fix (#424) and optional-array fix (#433).
-# Object/$ref/enum properties are deliberately out of scope — hence the name.
+# Instant, CalendarDate and open-enum value classes are in scope too (a value
+# class can't sentinel absence either); object/$ref properties stay out.
 kt-check-optional-arrays-and-scalars:
 	@./scripts/check-kotlin-optional-arrays-and-scalars.sh
 

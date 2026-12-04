@@ -1,9 +1,12 @@
+@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)
+
 package com.basecamp.sdk.generated.models
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
 
 /**
  * ClientApprovalResponse entity from the Basecamp API.
@@ -13,10 +16,10 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class ClientApprovalResponse(
     val id: Long? = null,
-    val status: String? = null,
+    val status: RecordingStatus? = null,
     @SerialName("visible_to_clients") val visibleToClients: Boolean? = null,
-    @SerialName("created_at") val createdAt: String? = null,
-    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("created_at") val createdAt: Instant? = null,
+    @SerialName("updated_at") val updatedAt: Instant? = null,
     val title: String? = null,
     @SerialName("inherits_status") val inheritsStatus: Boolean? = null,
     val type: String? = null,

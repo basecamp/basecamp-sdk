@@ -25,9 +25,9 @@ final class GeneratedServiceTests: XCTestCase {
         let project = try await account.projects.get(projectId: 42)
         XCTAssertEqual(project.id, 42)
         XCTAssertEqual(project.name, "My Project")
-        XCTAssertEqual(project.status, "active")
-        XCTAssertEqual(project.startDate, "2024-01-01")
-        XCTAssertEqual(project.endDate, "2024-03-31")
+        XCTAssertEqual(project.status.rawValue, "active")
+        XCTAssertEqual(project.startDate?.description, "2024-01-01")
+        XCTAssertEqual(project.endDate?.description, "2024-03-31")
         XCTAssertEqual(project.starUrl, "https://3.basecampapi.com/1/buckets/42/stars.json")
         // starred implies bookmarked, never the reverse: pinned but unstarred is the discriminating case.
         XCTAssertEqual(project.bookmarked, true)
@@ -226,7 +226,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         let recording = try await account.recordings.spotlight(recordingId: 456)
         XCTAssertEqual(recording.id, 456)
-        XCTAssertEqual(recording.type, "Message")
+        XCTAssertEqual(recording.type.rawValue, "Message")
 
         let request = transport.lastRequest!.request
         XCTAssertEqual(request.httpMethod, "POST")
@@ -289,7 +289,7 @@ final class GeneratedServiceTests: XCTestCase {
         let result = try await account.projects.list()
         XCTAssertEqual(result.count, 2)
         XCTAssertEqual(result[0].id, 1)
-        XCTAssertEqual(result[0].startDate, "2024-01-01")
+        XCTAssertEqual(result[0].startDate?.description, "2024-01-01")
         XCTAssertEqual(result[1].name, "Project B")
         XCTAssertEqual(result.meta.totalCount, 2)
     }
@@ -1346,7 +1346,8 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(bubbleUps[0].id, 2)
         XCTAssertEqual(bubbleUps[0].title, "We won Leto!")
         XCTAssertEqual(bubbleUps[0].type, "Message")
-        XCTAssertEqual(bubbleUps[1].bubbleUpAt, "2026-08-01T00:00:00Z")
+        XCTAssertEqual(bubbleUps[1].bubbleUpAt, WireInstant.parse("2026-08-01T00:00:00Z"))
+        XCTAssertEqual(bubbleUps[1].bubbleUpAt?.timeIntervalSince1970, 1_785_542_400)
 
         let sentURL = transport.lastRequest!.request.url!.absoluteString
         XCTAssertTrue(sentURL.hasSuffix("/my/readings/bubble_ups.json"), "Got \(sentURL)")

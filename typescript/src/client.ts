@@ -8,6 +8,7 @@
 
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./generated/schema.js";
+import type { WirePaths } from "./wire-paths.js";
 import metadata from "./generated/metadata.js";
 import { PATH_TO_OPERATION } from "./generated/path-mapping.js";
 import type { BasecampHooks, OperationInfo, RequestResult } from "./hooks.js";
@@ -134,13 +135,17 @@ const EMPTY_OPTIONS: RequestOptions = snapshotRequestOptions({})!;
  * response through its `Readable` type, which turns a branded string into an
  * object of the string's methods, so a raw read of `bookmark_url` would not
  * be a string. The raw client is typed over this view instead; the service
- * methods keep the branded models (SPEC section 24 "Link Values").
+ * methods keep the branded models (SPEC section 24 "Link Values"). Any other
+ * string, an open enum's `(string & {})` included, is left as it is rather
+ * than recursed into as an object (SPEC section 10 "Open Enums").
  */
 export type UnbrandedLinks<T> = T extends Link<LinkKind>
   ? string
-  : T extends object
-    ? { [K in keyof T]: UnbrandedLinks<T[K]> }
-    : T;
+  : T extends string
+    ? T
+    : T extends object
+      ? { [K in keyof T]: UnbrandedLinks<T[K]> }
+      : T;
 
 /**
  * Raw client type from openapi-fetch.
@@ -148,7 +153,7 @@ export type UnbrandedLinks<T> = T extends Link<LinkKind>
  * members read as plain strings here; pass one to a `ByLink` method through
  * its kind's constructor (`bookmarkLink(url)`, ...).
  */
-export type RawClient = ReturnType<typeof createClient<UnbrandedLinks<paths>>>;
+export type RawClient = ReturnType<typeof createClient<UnbrandedLinks<WirePaths>>>;
 
 /**
  * Enhanced Basecamp client with hooks support and service accessors.
@@ -525,7 +530,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // onRequest middleware and before every onError/onResponse. Installed
   // unconditionally — with retry disabled it degenerates to a single attempt —
   // so hook emission is single-sourced regardless of config.
-  const client = createClient<paths>({
+  const client = createClient<WirePaths>({
     baseUrl,
     fetch: executor
       ? (request: Request) => executeOnce(executor, request, lifecycle, "begin", enableRetry)

@@ -48,7 +48,7 @@ class EmbedsServiceTest {
 
         val embed = client.forAccount("195539477").embeds.create(CreateEmbedBody(url = youtubeUrl))
 
-        assertEquals("pending", embed.status)
+        assertEquals("pending", embed.status.value)
         assertEquals(slashedSgid, embed.sgid)
         assertNull(embed.contentType)
         client.close()
@@ -60,7 +60,7 @@ class EmbedsServiceTest {
 
         val embed = client.forAccount("195539477").embeds.create(CreateEmbedBody(url = youtubeUrl))
 
-        assertEquals("active", embed.status)
+        assertEquals("active", embed.status.value)
         assertEquals("embed/youtube-video", embed.contentType)
         assertNull(embed.imageUrl)
         assertEquals("", embed.content)
@@ -117,7 +117,7 @@ class EmbedsServiceTest {
 
         val embed = client.forAccount("195539477").embeds.get(slashedSgid)
 
-        assertEquals("active", embed.status)
+        assertEquals("active", embed.status.value)
         client.close()
     }
 

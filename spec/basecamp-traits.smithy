@@ -350,3 +350,36 @@ structure idempotency {
     @documentation("Whether idempotency keys are supported")
     supported: Boolean
 }
+
+// ============================================================================
+// Wire formats and open enums - read by the custom OpenAPI mapper in
+// spec/smithy-bare-arrays (WireFormatSchemaMapper), not by specificationExtension
+// ============================================================================
+
+/// The format a string carries on the wire, for the strings Smithy has no shape
+/// for. The mapper projects it onto the OpenAPI schema of every member that
+/// targets the string:
+///
+/// "date"              -> `format: date` (RFC 3339 full-date, `2026-12-03`).
+/// "date-time"         -> `format: date-time` (RFC 3339 date-time; BC3 sends
+///                        milliseconds and a `Z` or numeric offset).
+/// "date-or-date-time" -> no `format`, and `x-basecamp-date-or-date-time: true`.
+///                        BC3 renders `starts_at_date_or_time` for a schedule
+///                        entry: a bare date for an all-day entry, a timestamp
+///                        otherwise. Neither format describes that, and a
+///                        `oneOf` of the two cannot either: JSON Schema treats
+///                        `format` as an annotation by default, so a date string
+///                        satisfies both branches and fails `oneOf`. A plain
+///                        string is what every generator can read; the extension
+///                        tells ours to keep the value verbatim behind a type that
+///                        can say which form it holds (SPEC.md §10).
+///
+/// Smithy's own `timestamp` shape is not used for "date-time": it has no
+/// date-only twin and no either-or form, and one trait read in one place keeps
+/// the three formats from being projected three different ways.
+@trait(selector: "string")
+enum wireFormat {
+    DATE = "date"
+    DATE_TIME = "date-time"
+    DATE_OR_DATE_TIME = "date-or-date-time"
+}

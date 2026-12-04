@@ -139,7 +139,7 @@ class PeopleService(BaseService):
         bio: str | None = None,
         location: str | None = None,
         time_zone_name: str | None = None,
-        first_week_day: dict | None = None,
+        first_week_day: str | None = None,
         time_format: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> None:
@@ -613,7 +613,7 @@ class AsyncPeopleService(AsyncBaseService):
         bio: str | None = None,
         location: str | None = None,
         time_zone_name: str | None = None,
-        first_week_day: dict | None = None,
+        first_week_day: str | None = None,
         time_format: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> None:

@@ -62,31 +62,31 @@ type CampfireUploadListOptions struct {
 
 // Campfire represents a Basecamp Campfire (real-time chat room).
 type Campfire struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	Topic            string    `json:"topic,omitempty"`
-	Position         int       `json:"position,omitempty"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url,omitempty"`
-	SubscriptionURL  string    `json:"subscription_url,omitempty"`
-	LinesURL         string    `json:"lines_url"`
-	FilesURL         string    `json:"files_url,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	BoostsCount      int       `json:"boosts_count,omitempty"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	Topic            string          `json:"topic,omitempty"`
+	Position         int             `json:"position,omitempty"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url,omitempty"`
+	SubscriptionURL  string          `json:"subscription_url,omitempty"`
+	LinesURL         string          `json:"lines_url"`
+	FilesURL         string          `json:"files_url,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	BoostsCount      int             `json:"boosts_count,omitempty"`
 }
 
 // CampfireLine represents a message in a Campfire chat.
 type CampfireLine struct {
 	ID               int64                    `json:"id"`
-	Status           string                   `json:"status"`
+	Status           RecordingStatus          `json:"status"`
 	VisibleToClients bool                     `json:"visible_to_clients"`
 	CreatedAt        time.Time                `json:"created_at"`
 	UpdatedAt        time.Time                `json:"updated_at"`

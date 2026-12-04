@@ -36,10 +36,12 @@ class GoogleDocumentsService(BaseService):
             bucket_id: The bucket id.
             vault_id: The vault id.
             url: The url.
-            document_type: One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-                unrecognized value is rejected up front with a field-keyed 422 ({"errors":
-                {"document_type": ["is not a valid document type"]}}) rather than reaching
-                validation.
+            document_type: One of "doc", "sheet", "slide", "other". Values from bc3
+                app/models/google_document.rb (`enum :document_type`). On the way in an unrecognized
+                value is rejected up front with a field-keyed 422 ({"errors": {"document_type": ["is
+                not a valid document type"]}}) rather than reaching validation. Open: Basecamp can
+                add a value. A value this SDK does not list still decodes, keeps its exact string,
+                and is sent back unchanged.
             title: The title.
             description: The description.
             status: active|drafted — defaults to drafted
@@ -122,10 +124,12 @@ class GoogleDocumentsService(BaseService):
         Args:
             google_document_id: The google document id.
             url: The url.
-            document_type: One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-                unrecognized value is rejected up front with a field-keyed 422 ({"errors":
-                {"document_type": ["is not a valid document type"]}}) rather than reaching
-                validation.
+            document_type: One of "doc", "sheet", "slide", "other". Values from bc3
+                app/models/google_document.rb (`enum :document_type`). On the way in an unrecognized
+                value is rejected up front with a field-keyed 422 ({"errors": {"document_type": ["is
+                not a valid document type"]}}) rather than reaching validation. Open: Basecamp can
+                add a value. A value this SDK does not list still decodes, keeps its exact string,
+                and is sent back unchanged.
             title: The title.
             description: The description.
             status: active|drafted
@@ -178,10 +182,12 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
             bucket_id: The bucket id.
             vault_id: The vault id.
             url: The url.
-            document_type: One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-                unrecognized value is rejected up front with a field-keyed 422 ({"errors":
-                {"document_type": ["is not a valid document type"]}}) rather than reaching
-                validation.
+            document_type: One of "doc", "sheet", "slide", "other". Values from bc3
+                app/models/google_document.rb (`enum :document_type`). On the way in an unrecognized
+                value is rejected up front with a field-keyed 422 ({"errors": {"document_type": ["is
+                not a valid document type"]}}) rather than reaching validation. Open: Basecamp can
+                add a value. A value this SDK does not list still decodes, keeps its exact string,
+                and is sent back unchanged.
             title: The title.
             description: The description.
             status: active|drafted — defaults to drafted
@@ -264,10 +270,12 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
         Args:
             google_document_id: The google document id.
             url: The url.
-            document_type: One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-                unrecognized value is rejected up front with a field-keyed 422 ({"errors":
-                {"document_type": ["is not a valid document type"]}}) rather than reaching
-                validation.
+            document_type: One of "doc", "sheet", "slide", "other". Values from bc3
+                app/models/google_document.rb (`enum :document_type`). On the way in an unrecognized
+                value is rejected up front with a field-keyed 422 ({"errors": {"document_type": ["is
+                not a valid document type"]}}) rather than reaching validation. Open: Basecamp can
+                add a value. A value this SDK does not list still decodes, keeps its exact string,
+                and is sent back unchanged.
             title: The title.
             description: The description.
             status: active|drafted

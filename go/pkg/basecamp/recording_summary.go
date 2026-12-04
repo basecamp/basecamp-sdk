@@ -54,8 +54,8 @@ type RecordingRef struct {
 // RecordingSummary is the projection Summarize returns. Fields a type does
 // not have are zero: a Comment has no Assignees, a Vault no Content.
 type RecordingSummary struct {
-	ID     int64  `json:"id"`
-	Status string `json:"status"`
+	ID     int64           `json:"id"`
+	Status RecordingStatus `json:"status"`
 	// Type is the recording type as BC3 spells it ("Comment", "Kanban::Card").
 	Type   string `json:"type"`
 	Title  string `json:"title"`
@@ -599,7 +599,7 @@ func (s *RecordingsService) readSummary(ctx context.Context, ref RecordingRef, k
 	return nil, &RecordingRoutingError{Ref: ref, Err: ErrUnknownRecordingType}
 }
 
-func summarize(id int64, status, typ, title, appURL string, parent *Parent, bucket *Bucket, creator *Person, assignees []Person, content string, updatedAt time.Time) *RecordingSummary {
+func summarize(id int64, status RecordingStatus, typ, title, appURL string, parent *Parent, bucket *Bucket, creator *Person, assignees []Person, content string, updatedAt time.Time) *RecordingSummary {
 	return &RecordingSummary{
 		ID:                 id,
 		Status:             status,

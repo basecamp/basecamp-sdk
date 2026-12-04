@@ -73,9 +73,14 @@ func (s *LineupService) CreateMarker(ctx context.Context, req *CreateMarkerReque
 		return nil, err
 	}
 
+	date, err := requestDate("marker date", req.Date)
+	if err != nil {
+		return nil, err
+	}
+
 	body := generated.CreateLineupMarkerJSONRequestBody{
 		Name: req.Name,
-		Date: req.Date,
+		Date: date,
 	}
 
 	resp, err := s.client.parent.gen.CreateLineupMarkerWithResponse(ctx, s.client.accountID, body)
@@ -120,8 +125,8 @@ func (s *LineupService) UpdateMarker(ctx context.Context, markerID int64, req *U
 	if req.Name != "" {
 		body.Name = &req.Name
 	}
-	if req.Date != "" {
-		body.Date = &req.Date
+	if body.Date, err = optionalRequestDate("marker date", req.Date); err != nil {
+		return nil, err
 	}
 
 	resp, err := s.client.parent.gen.UpdateLineupMarkerWithResponse(ctx, s.client.accountID, markerID, body)
@@ -202,7 +207,7 @@ func lineupMarkerFromGenerated(gm generated.LineupMarker) LineupMarker {
 	return LineupMarker{
 		ID:        gm.Id,
 		Name:      gm.Name,
-		Date:      gm.Date,
+		Date:      gm.Date.String(),
 		CreatedAt: gm.CreatedAt,
 		UpdatedAt: gm.UpdatedAt,
 	}

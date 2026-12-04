@@ -53,22 +53,22 @@ type QuestionReminderListOptions struct {
 
 // Questionnaire represents a Basecamp automatic check-in questionnaire.
 type Questionnaire struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	QuestionsURL     string    `json:"questions_url"`
-	QuestionsCount   int       `json:"questions_count"`
-	Name             string    `json:"name"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	QuestionsURL     string          `json:"questions_url"`
+	QuestionsCount   int             `json:"questions_count"`
+	Name             string          `json:"name"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
 }
 
 // QuestionSchedule represents the schedule configuration for a question.
@@ -102,7 +102,7 @@ type QuestionScheduleInput struct {
 // Question represents a Basecamp automatic check-in question.
 type Question struct {
 	ID               int64             `json:"id"`
-	Status           string            `json:"status"`
+	Status           RecordingStatus   `json:"status"`
 	VisibleToClients bool              `json:"visible_to_clients"`
 	CreatedAt        time.Time         `json:"created_at"`
 	UpdatedAt        time.Time         `json:"updated_at"`
@@ -124,23 +124,23 @@ type Question struct {
 
 // QuestionAnswer represents an answer to a Basecamp check-in question.
 type QuestionAnswer struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	BoostsCount      int       `json:"boosts_count,omitempty"`
-	BoostsURL        string    `json:"boosts_url,omitempty"`
-	SubscriptionURL  string    `json:"subscription_url"`
-	CommentsCount    int       `json:"comments_count"`
-	CommentsURL      string    `json:"comments_url"`
-	Content          string    `json:"content"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	BoostsCount      int             `json:"boosts_count,omitempty"`
+	BoostsURL        string          `json:"boosts_url,omitempty"`
+	SubscriptionURL  string          `json:"subscription_url"`
+	CommentsCount    int             `json:"comments_count"`
+	CommentsURL      string          `json:"comments_url"`
+	Content          string          `json:"content"`
 	// ContentAttachments holds structured metadata for the downloadable files
 	// embedded in the rich text Content. @required — the API always sends this
 	// array (empty when the content has no inline files). No omitempty, so on
@@ -1369,8 +1369,8 @@ func questionFromGenerated(gq generated.Question) Question {
 			// rather than manufacturing a pointer to zero.
 			Hour:      intPtrFrom(gq.Schedule.Hour),
 			Minute:    intPtrFrom(gq.Schedule.Minute),
-			StartDate: deref(gq.Schedule.StartDate),
-			EndDate:   deref(gq.Schedule.EndDate),
+			StartDate: dateString(gq.Schedule.StartDate),
+			EndDate:   dateString(gq.Schedule.EndDate),
 		}
 		q.Schedule.WeekInstance = intPtrFrom(gq.Schedule.WeekInstance)
 		q.Schedule.WeekInterval = intPtrFrom(gq.Schedule.WeekInterval)
@@ -1543,7 +1543,11 @@ func questionScheduleToGenerated(s *QuestionScheduleInput) (*generated.QuestionS
 		set = true
 	}
 	if s.StartDate != "" {
-		gs.StartDate = &s.StartDate
+		d, err := requestDate("question schedule start_date", s.StartDate)
+		if err != nil {
+			return nil, err
+		}
+		gs.StartDate = &d
 		set = true
 	}
 	if !set {

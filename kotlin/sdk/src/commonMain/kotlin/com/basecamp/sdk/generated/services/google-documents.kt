@@ -31,7 +31,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
         return request(info, requestOptions, {
             httpPost("/buckets/${bucketId}/vaults/${vaultId}/google_documents.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
-                put("document_type", kotlinx.serialization.json.JsonPrimitive(body.documentType))
+                put("document_type", kotlinx.serialization.json.JsonPrimitive(body.documentType.value))
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.status?.let { put("status", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -82,7 +82,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
         return request(info, requestOptions, {
             httpPut("/google_documents/${googleDocumentId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
-                put("document_type", kotlinx.serialization.json.JsonPrimitive(body.documentType))
+                put("document_type", kotlinx.serialization.json.JsonPrimitive(body.documentType.value))
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.status?.let { put("status", kotlinx.serialization.json.JsonPrimitive(it)) }

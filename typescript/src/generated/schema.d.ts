@@ -4604,9 +4604,12 @@ export interface components {
             name: string;
             owner_name?: string;
             active?: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             trial?: boolean;
+            /** Format: date */
             trial_ends_on?: string;
             frozen?: boolean;
             paused?: boolean;
@@ -4640,6 +4643,14 @@ export interface components {
             logo?: boolean;
             timesheet?: boolean;
         };
+        /**
+         * @description Who may join a project without an invitation. Values from bc3
+         *     app/models/project/admissible.rb (`enum :admissions`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        AdmissionsPolicy: "invite" | "employee" | "team" | (string & {});
         BadRequestErrorResponseContent: {
             error: string;
             message?: string;
@@ -4654,7 +4665,9 @@ export interface components {
         Bookmark: {
             /** Format: int64 */
             id: number;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             recording: components["schemas"]["Recording"];
         };
@@ -4666,6 +4679,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             content?: string;
+            /** Format: date-time */
             created_at: string;
             booster?: components["schemas"]["Person"];
             recording?: components["schemas"]["RecordingParent"];
@@ -4697,7 +4711,9 @@ export interface components {
              *     pink, brown.
              */
             color: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             url: string;
             app_url: string;
@@ -4718,9 +4734,11 @@ export interface components {
         Campfire: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -4740,9 +4758,11 @@ export interface components {
         CampfireLine: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -4771,9 +4791,11 @@ export interface components {
         Card: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -4787,10 +4809,12 @@ export interface components {
             content?: string;
             description?: string;
             description_attachments: components["schemas"]["RichTextAttachment"][];
+            /** Format: date */
             due_on?: string | null;
             completed?: boolean;
             completion?: components["schemas"]["RecordingCompletion"];
             /**
+             * Format: date-time
              * @deprecated
              * @description This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead
              */
@@ -4831,9 +4855,11 @@ export interface components {
         CardColumn: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -4859,10 +4885,12 @@ export interface components {
         CardColumnOnHold: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             inherits_status: boolean;
             title: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /** Format: int32 */
             cards_count: number;
@@ -4871,9 +4899,11 @@ export interface components {
         CardTable: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -4910,7 +4940,9 @@ export interface components {
         Chatbot: {
             /** Format: int64 */
             id: number;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             service_name: string;
             /** @description Only present when the requester is an account administrator; possession of this URL is enough to command the bot. */
@@ -4923,9 +4955,11 @@ export interface components {
         ClientApproval: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -4940,6 +4974,7 @@ export interface components {
             content?: string;
             content_attachments: components["schemas"]["RichTextAttachment"][];
             subject?: string;
+            /** Format: date */
             due_on?: string;
             /** Format: int32 */
             replies_count?: number;
@@ -4951,9 +4986,11 @@ export interface components {
         ClientApprovalResponse: {
             /** Format: int64 */
             id?: number;
-            status?: string;
+            status?: components["schemas"]["RecordingStatus"];
             visible_to_clients?: boolean;
+            /** Format: date-time */
             created_at?: string;
+            /** Format: date-time */
             updated_at?: string;
             title?: string;
             inherits_status?: boolean;
@@ -4974,9 +5011,11 @@ export interface components {
         ClientCorrespondence: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -5015,9 +5054,11 @@ export interface components {
         ClientReply: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -5042,9 +5083,11 @@ export interface components {
         CloudFile: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -5105,9 +5148,11 @@ export interface components {
         Comment: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -5183,6 +5228,7 @@ export interface components {
         CreateCardRequestContent: {
             title: string;
             content?: string;
+            /** Format: date */
             due_on?: string;
             /**
              * @description People to assign to the new card. BC3 keeps only the ids it finds among
@@ -5195,6 +5241,7 @@ export interface components {
         CreateCardResponseContent: components["schemas"]["Card"];
         CreateCardStepRequestContent: {
             title: string;
+            /** Format: date */
             due_on?: string;
             assignee_ids?: number[];
         };
@@ -5315,13 +5362,7 @@ export interface components {
         CreateGaugeNeedleResponseContent: components["schemas"]["GaugeNeedle"];
         CreateGoogleDocumentRequestContent: {
             url: string;
-            /**
-             * @description One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-             *     unrecognized value is rejected up front with a field-keyed 422
-             *     ({"errors": {"document_type": ["is not a valid document type"]}}) rather
-             *     than reaching validation.
-             */
-            document_type: string;
+            document_type: components["schemas"]["GoogleDocumentType"];
             title?: string;
             description?: string;
             /** @description active|drafted — defaults to drafted */
@@ -5353,6 +5394,7 @@ export interface components {
         CreateHillChartVersionResponseContent: components["schemas"]["HillChartVersion"];
         CreateLineupMarkerRequestContent: {
             name: string;
+            /** Format: date */
             date: string;
         };
         CreateLineupMarkerResponseContent: components["schemas"]["LineupMarker"];
@@ -5412,9 +5454,8 @@ export interface components {
              *     account; a second answers 422). BC3's enum also has `guide`, which marks
              *     a project as a sample nobody can edit afterwards, so it isn't offered.
              */
-            purpose?: string;
-            /** @description invite|employee|team */
-            admissions?: string;
+            purpose?: components["schemas"]["ProjectPurpose"];
+            admissions?: components["schemas"]["AdmissionsPolicy"];
             /**
              * @description Turn on the project's timesheet. Basecamp ignores this when the caller
              *     can't use timesheets (the account lacks them, or the caller is a client).
@@ -5533,6 +5574,7 @@ export interface components {
         };
         CreateSubtaskRequestContent: {
             title: string;
+            /** Format: date */
             due_on?: string;
             assignee_ids?: number[];
         };
@@ -5594,6 +5636,7 @@ export interface components {
         };
         CreateTemplatificationResponseContent: components["schemas"]["Templatification"];
         CreateTimesheetEntryRequestContent: {
+            /** Format: date */
             date: string;
             hours: string;
             description?: string;
@@ -5607,7 +5650,9 @@ export interface components {
             assignee_ids?: number[];
             completion_subscriber_ids?: number[];
             notify?: boolean;
+            /** Format: date */
             due_on?: string;
+            /** Format: date */
             starts_on?: string;
         };
         CreateTodoResponseContent: components["schemas"]["Todo"];
@@ -5627,7 +5672,9 @@ export interface components {
             assignee_ids?: number[];
             completion_subscriber_ids?: number[];
             notify?: boolean;
+            /** Format: date */
             due_on?: string;
+            /** Format: date */
             starts_on?: string;
         };
         CreateTodosetTodoResponseContent: components["schemas"]["Todo"];
@@ -5702,9 +5749,11 @@ export interface components {
         Document: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -5735,9 +5784,11 @@ export interface components {
         Door: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -5796,9 +5847,12 @@ export interface components {
             parent: components["schemas"]["DraftParent"] | null;
             /** @description Up to 300 characters of plain text; empty string when the draft has no body. */
             excerpt: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /**
+             * Format: date-time
              * @description Always present; `null` unless the draft is scheduled to publish later.
              *     Required-presence with nullable value, like `parent`.
              */
@@ -5830,7 +5884,7 @@ export interface components {
              * @description `pending` while Basecamp asks the provider about the URL, then `active`,
              *     or `not_found` when the provider has nothing to embed.
              */
-            status: string;
+            status: components["schemas"]["EmbedStatus"];
             /** @description An embed's signed global id, an opaque string. */
             sgid: string;
             /**
@@ -5851,6 +5905,14 @@ export interface components {
              */
             content?: string;
         };
+        /**
+         * @description Whether an embed's preview has been fetched. Values from bc3
+         *     app/models/embed.rb (`enum :status`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        EmbedStatus: "pending" | "active" | "not_found" | (string & {});
         EnableCardColumnOnHoldResponseContent: components["schemas"]["CardColumn"];
         EnableOutOfOfficeRequestContent: {
             out_of_office: components["schemas"]["OutOfOfficePayload"];
@@ -5864,6 +5926,7 @@ export interface components {
             recording_id: number;
             action: string;
             details?: components["schemas"]["EventDetails"];
+            /** Format: date-time */
             created_at: string;
             creator: components["schemas"]["Person"];
             performed_by?: components["schemas"]["Person"];
@@ -5897,9 +5960,11 @@ export interface components {
              * @description Recording (Upload/Document) or attachment id.
              */
             id?: number;
-            status?: string;
+            status?: components["schemas"]["RecordingStatus"];
             visible_to_clients?: boolean;
+            /** Format: date-time */
             created_at?: string;
+            /** Format: date-time */
             updated_at?: string;
             title?: string;
             inherits_status?: boolean;
@@ -5989,6 +6054,7 @@ export interface components {
              * @description The recording the event references.
              */
             recording_id: number;
+            /** Format: date-time */
             created_at: string;
             /**
              * @description Type-specific details, carried verbatim as a JSON document — present only
@@ -6077,8 +6143,7 @@ export interface components {
         Filing: {
             /** Format: int64 */
             id: number;
-            /** @description pending|processing|completed|failed */
-            status: string;
+            status: components["schemas"]["FilingStatus"];
             /** @description Move|Copy */
             type: string;
             /** Format: int64 */
@@ -6091,12 +6156,21 @@ export interface components {
             /** Format: int64 */
             id: number;
             /** @description The recordable type, such as `Kanban::Card`, `Todo` or `Message`. */
-            type: string;
+            type: components["schemas"]["RecordingType"];
             url: string;
             app_url: string;
         };
+        /**
+         * @description Progress of an asynchronous move, copy, template-library copy or
+         *     templatification: each answers with its Filing. Values from bc3
+         *     app/models/filing.rb (`enum :status`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        FilingStatus: "pending" | "processing" | "completed" | "failed" | (string & {});
         /** @enum {string} */
-        FirstWeekDay: "Sunday" | "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday";
+        FirstWeekDay: "Sunday" | "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday" | (string & {});
         /**
          * @description A folder as the list returns it: the base shape, without expanded projects.
          *
@@ -6110,7 +6184,9 @@ export interface components {
             name: string;
             /** @description Always the string `Stack` — the wire type kept its pre-rename name. */
             type: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /**
              * @description IDs of the projects filed into this folder. Same ids as `project_ids` on
@@ -6152,7 +6228,9 @@ export interface components {
             name: string;
             /** @description Always the string `Stack` — the wire type kept its pre-rename name. */
             type: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /**
              * @description IDs of the projects filed into this folder — the same set `projects`
@@ -6190,9 +6268,11 @@ export interface components {
         Forward: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -6215,9 +6295,11 @@ export interface components {
         ForwardReply: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -6237,9 +6319,11 @@ export interface components {
         Gauge: {
             /** Format: int64 */
             id: number;
-            status?: string;
+            status?: components["schemas"]["RecordingStatus"];
             visible_to_clients?: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title?: string;
             inherits_status?: boolean;
@@ -6274,9 +6358,11 @@ export interface components {
         GaugeNeedle: {
             /** Format: int64 */
             id: number;
-            status?: string;
+            status?: components["schemas"]["RecordingStatus"];
             visible_to_clients?: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title?: string;
             inherits_status?: boolean;
@@ -6494,9 +6580,11 @@ export interface components {
         GoogleDocument: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -6519,20 +6607,26 @@ export interface components {
             creator: components["schemas"]["Person"];
             description?: string;
             description_attachments: components["schemas"]["RichTextAttachment"][];
-            /**
-             * @description One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-             *     unrecognized value is rejected up front with a field-keyed 422
-             *     ({"errors": {"document_type": ["is not a valid document type"]}}) rather
-             *     than reaching validation.
-             */
-            document_type: string;
+            document_type: components["schemas"]["GoogleDocumentType"];
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
         };
+        /**
+         * @description One of "doc", "sheet", "slide", "other". Values from bc3
+         *     app/models/google_document.rb (`enum :document_type`). On the way in an
+         *     unrecognized value is rejected up front with a field-keyed 422
+         *     ({"errors": {"document_type": ["is not a valid document type"]}}) rather
+         *     than reaching validation.
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        GoogleDocumentType: "doc" | "sheet" | "slide" | "other" | (string & {});
         HillChart: {
             enabled: boolean;
             stale: boolean;
+            /** Format: date-time */
             updated_at?: string;
             app_update_url?: string;
             app_versions_url?: string;
@@ -6573,9 +6667,11 @@ export interface components {
         HillChartVersion: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -6624,9 +6720,11 @@ export interface components {
         Inbox: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -6655,6 +6753,7 @@ export interface components {
              *     `watched`, `pinged`, or `boosted`.
              */
             reason: string;
+            /** Format: date-time */
             addressed_at: string;
             event: components["schemas"]["FeedEvent"];
         };
@@ -6681,8 +6780,11 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+            /** Format: date */
             date: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
         };
         ListAnswersResponseContent: components["schemas"]["QuestionAnswer"][];
@@ -6741,9 +6843,11 @@ export interface components {
         Message: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -6769,9 +6873,11 @@ export interface components {
         MessageBoard: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -6793,7 +6899,9 @@ export interface components {
             id: number;
             name: string;
             icon: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
         };
         MoveCardColumnRequestContent: {
@@ -6873,7 +6981,9 @@ export interface components {
             id: number;
             app_url?: string;
             content?: string;
+            /** Format: date */
             starts_on?: string;
+            /** Format: date */
             due_on?: string;
             bucket?: components["schemas"]["MyAssignmentBucket"];
             completed?: boolean;
@@ -6928,9 +7038,15 @@ export interface components {
              */
             id: number | null;
             type: string;
-            /** @description Null until the note is first written. */
+            /**
+             * Format: date-time
+             * @description Null until the note is first written.
+             */
             created_at: string | null;
-            /** @description Null until the note is first written. */
+            /**
+             * Format: date-time
+             * @description Null until the note is first written.
+             */
             updated_at: string | null;
             content: string;
             content_attachments: components["schemas"]["RichTextAttachment"][];
@@ -6952,7 +7068,9 @@ export interface components {
         Notification: {
             /** Format: int64 */
             id: number;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /**
              * @description The notification category: `inbox`, `chats`, `pings`, `bubbles`,
@@ -6961,7 +7079,9 @@ export interface components {
             section?: string;
             /** Format: int32 */
             unread_count?: number;
+            /** Format: date-time */
             unread_at?: string;
+            /** Format: date-time */
             read_at?: string;
             readable_sgid?: string;
             readable_identifier?: string;
@@ -6980,6 +7100,7 @@ export interface components {
              */
             bubble_up_url?: import("./links.js").BubbleUpLink;
             /**
+             * Format: date-time
              * @description Scheduled resurfacing time when this item is queued as a scheduled
              *     Bubble Up (BC5 addition). Absent when there is no scheduled time.
              */
@@ -7002,18 +7123,27 @@ export interface components {
             person?: components["schemas"]["OutOfOfficePerson"];
             enabled?: boolean;
             ongoing?: boolean;
+            /** Format: date */
             start_date?: string;
+            /** Format: date */
             end_date?: string;
             /**
+             * Format: date
              * @description First working day after the out-of-office window ends.
              *     Omitted when out of office is not enabled.
              */
             back_on_date?: string;
         };
         OutOfOfficePayload: {
-            /** @description Start date in ISO 8601 format (YYYY-MM-DD) */
+            /**
+             * Format: date
+             * @description Start date in ISO 8601 format (YYYY-MM-DD)
+             */
             start_date: string;
-            /** @description End date in ISO 8601 format (YYYY-MM-DD) */
+            /**
+             * Format: date
+             * @description End date in ISO 8601 format (YYYY-MM-DD)
+             */
             end_date: string;
         };
         /**
@@ -7064,7 +7194,9 @@ export interface components {
             tagline?: string | null;
             /** Format: password */
             location?: string | null;
+            /** Format: date-time */
             created_at?: string;
+            /** Format: date-time */
             updated_at?: string;
             admin?: boolean;
             owner?: boolean;
@@ -7097,7 +7229,9 @@ export interface components {
              * @description The Ping's id, which is also its bucket's id.
              */
             id: number;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /**
              * @description The Ping's name for the caller: its given name when `named`, else the
@@ -7220,14 +7354,17 @@ export interface components {
         Project: {
             /** Format: int64 */
             id: number;
-            /** @description active|archived|trashed */
-            status: string;
+            status: components["schemas"]["ProjectStatus"];
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             name: string;
             description?: string;
-            purpose?: string;
+            purpose?: components["schemas"]["ProjectPurpose"];
+            /** Format: date */
             start_date?: string;
+            /** Format: date */
             end_date?: string;
             clients_enabled?: boolean;
             /**
@@ -7265,7 +7402,7 @@ export interface components {
         ProjectConstruction: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["ProjectConstructionStatus"];
             url?: string;
             project?: components["schemas"]["Project"];
         };
@@ -7273,6 +7410,7 @@ export interface components {
             name: string;
             description?: string;
             /**
+             * Format: date
              * @description Date the new project starts on. Template dates are relative to the start
              *     of the template's first week, and template weeks start on a Sunday, so
              *     the project's dates are anchored to the Sunday on or before this date.
@@ -7285,7 +7423,7 @@ export interface components {
              *     and applies it when the project is built, so a value outside the enum
              *     isn't refused up front: the construction fails.
              */
-            admissions?: string;
+            admissions?: components["schemas"]["AdmissionsPolicy"];
             /**
              * @description Turn on the new project's timesheet. Basecamp ignores this when the
              *     caller can't use timesheets (the account lacks them, or the caller is a
@@ -7293,6 +7431,14 @@ export interface components {
              */
             timesheet_enabled?: boolean;
         };
+        /**
+         * @description Progress of a project built from a template. Values from bc3
+         *     app/models/template/project_construction.rb (`enum :status`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        ProjectConstructionStatus: "pending" | "processing" | "completed" | "failed" | (string & {});
         /**
          * @description The account has reached its project limit. Raised by CreateProject and by
          *     UnarchiveProject, both of which add to the active project count.
@@ -7313,6 +7459,23 @@ export interface components {
             url: string;
         };
         /**
+         * @description What a project is for. Values from bc3 app/models/project/purpose.rb
+         *     (`enum_with_change_tracking :purpose`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        ProjectPurpose: "topic" | "team" | "company_hq" | "guide" | (string & {});
+        /**
+         * @description A project's (or template's) status: BC3's bucket status. Values from bc3
+         *     app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+         *     filter takes a narrower set (ProjectStatusFilter).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        ProjectStatus: "active" | "drafted" | "archived" | "trashed" | "playgrounded" | "deleted" | "importing" | (string & {});
+        /**
          * @description The project's wallpaper, included only in single-project responses when attached.
          *     Project lists and home responses omit it.
          */
@@ -7328,9 +7491,11 @@ export interface components {
         Question: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -7351,9 +7516,11 @@ export interface components {
         QuestionAnswer: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -7367,6 +7534,7 @@ export interface components {
             comments_url?: string;
             content: string;
             content_attachments: components["schemas"]["RichTextAttachment"][];
+            /** Format: date */
             group_on?: string;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
@@ -7377,16 +7545,20 @@ export interface components {
         };
         QuestionAnswerPayload: {
             content: string;
+            /** Format: date */
             group_on?: string;
         };
         QuestionAnswerUpdatePayload: {
             content: string;
+            /** Format: date */
             group_on?: string;
         };
         QuestionReminder: {
             /** Format: int64 */
             reminder_id?: number;
+            /** Format: date-time */
             remind_at?: string;
+            /** Format: date */
             group_on?: string;
             question?: components["schemas"]["Question"];
         };
@@ -7403,7 +7575,9 @@ export interface components {
             week_interval?: number;
             /** Format: int32 */
             month_interval?: number;
+            /** Format: date */
             start_date?: string;
+            /** Format: date */
             end_date?: string;
         };
         /**
@@ -7416,14 +7590,17 @@ export interface components {
             time_of_day?: string;
             /** Format: int32 */
             week_instance?: number;
+            /** Format: date */
             start_date?: string;
         };
         Questionnaire: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -7447,13 +7624,15 @@ export interface components {
         Recording: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
-            type: string;
+            type: components["schemas"]["RecordingType"];
             /**
              * @description API URL of the recording. Exception: in the `type=Door` (external-link)
              *     projection, `url` is the door's **external destination address** (e.g. the
@@ -7516,6 +7695,7 @@ export interface components {
             subject?: string;
             category?: components["schemas"]["RecordingCategory"];
             /**
+             * Format: date
              * @description Check-in grouping date (YYYY-MM-DD). Present on automatic check-in answer
              *     (`Question::Answer`) recordings — notably the `/checkins.json` aggregate
              *     feed, whose answer partial renders `group_on`.
@@ -7571,6 +7751,7 @@ export interface components {
         };
         /** @description Who completed a to-do, card or subtask, and when. */
         RecordingCompletion: {
+            /** Format: date-time */
             created_at: string;
             creator: components["schemas"]["Person"];
         };
@@ -7578,11 +7759,30 @@ export interface components {
             /** Format: int64 */
             id: number;
             title: string;
-            type: string;
+            type: components["schemas"]["RecordingType"];
             url: string;
             app_url: string;
             bucket?: components["schemas"]["RecordingBucket"];
         };
+        /**
+         * @description A recording's status. Values from bc3 app/models/recording/status.rb
+         *     (`enum_with_change_tracking :status`). Every recording type shares it; the
+         *     list filters take a narrower set.
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        RecordingStatus: "active" | "drafted" | "archived" | "trashed" | "deleted" | "copying" | (string & {});
+        /**
+         * @description A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+         *     Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+         *     `Recordable::TYPES` adds any configured `extra_types`, which is one more
+         *     reason the set is open.
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        RecordingType: "Attachment" | "AutolinkedImage" | "Chat::Transcript" | "Chat::Lines::Code" | "Chat::Lines::Integration" | "Chat::Lines::MembershipChange" | "Chat::Lines::Play" | "Chat::Lines::Reimaging" | "Chat::Lines::Renaming" | "Chat::Lines::RichText" | "Chat::Lines::Text" | "Chat::Lines::Upload" | "Client::Board" | "Client::Introduction" | "Client::Correspondence" | "Client::Forward" | "Client::Reply" | "Client::Approval" | "Client::Approval::Response" | "CloudFile" | "Comment" | "Dock" | "Document" | "Door" | "Embed" | "Gallery" | "Gauge" | "Gauge::Needle" | "GoogleDocument" | "Hill::Dot" | "Hill::Version" | "Inbox" | "Inbox::Forward" | "Inbox::Reply" | "Journal" | "Journal::Entry" | "Kanban::Boardset" | "Kanban::Board" | "Kanban::Card" | "Kanban::Column" | "Kanban::DoneColumn" | "Kanban::NotNowColumn" | "Kanban::OnHold" | "Kanban::Step" | "Kanban::Triage" | "Kanban::Wormhole" | "Message" | "Message::Board" | "Notebook::Note" | "Printout" | "Questionnaire" | "Question" | "Question::Answer" | "Relay" | "Schedule" | "Schedule::Entry" | "Schedule::Entry::Occurrence" | "Timeline" | "Timesheet" | "Timesheet::Entry" | "Todoset" | "Todolist" | "Todo" | "Upload" | "Vault" | (string & {});
         ReorderUpNextRequestContent: {
             /**
              * Format: int64
@@ -7666,7 +7866,9 @@ export interface components {
             assignee_ids?: number[];
             completion_subscriber_ids?: number[];
             notify?: boolean;
+            /** Format: date */
             due_on?: string;
+            /** Format: date */
             starts_on?: string;
         };
         ReplaceTodoResponseContent: components["schemas"]["Todo"];
@@ -7754,9 +7956,11 @@ export interface components {
         Schedule: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -7774,15 +7978,19 @@ export interface components {
             entries_url?: string;
         };
         ScheduleAttributes: {
+            /** Format: date */
             start_date?: string;
+            /** Format: date */
             end_date?: string;
         };
         ScheduleEntry: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -7811,7 +8019,7 @@ export interface components {
              *     the entry is timed, so an all-day entry reads back as `2016-06-01` and a
              *     timed one as a full timestamp. The sibling all_day field discriminates.
              *
-             *     ISO8601Timestamp is a plain string in this model, so both shapes decode;
+             *     ISO8601DateOrTimestamp carries no date format, so both shapes decode;
              *     treat the value as opaque and round-trip it verbatim rather than parsing
              *     it into a date type and re-rendering, which would rewrite an all-day
              *     entry's bounds.
@@ -7891,7 +8099,9 @@ export interface components {
             id?: number;
             status?: string;
             visible_to_clients?: boolean;
+            /** Format: date-time */
             created_at?: string;
+            /** Format: date-time */
             updated_at?: string;
             /**
              * @description See `id` — omitted by the file-attachment branch, emitted by every other
@@ -8196,9 +8406,11 @@ export interface components {
         Subtask: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -8208,10 +8420,12 @@ export interface components {
             bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
+            /** Format: date */
             due_on?: string;
             completed?: boolean;
             completion?: components["schemas"]["RecordingCompletion"];
             /**
+             * Format: date-time
              * @deprecated
              * @description This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead
              */
@@ -8230,8 +8444,10 @@ export interface components {
         Template: {
             /** Format: int64 */
             id: number;
-            status?: string;
+            status?: components["schemas"]["ProjectStatus"];
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             name: string;
             description?: string;
@@ -8259,8 +8475,7 @@ export interface components {
         TemplateLibraryCopy: {
             /** Format: int64 */
             id: number;
-            /** @description pending|processing|completed|failed */
-            status: string;
+            status: components["schemas"]["FilingStatus"];
             /** Format: int64 */
             source_recording_id: number;
             /** Format: int64 */
@@ -8281,8 +8496,7 @@ export interface components {
         Templatification: {
             /** Format: int64 */
             id: number;
-            /** @description pending|processing|completed|failed */
-            status: string;
+            status: components["schemas"]["FilingStatus"];
             /** Format: int64 */
             source_recording_id: number;
             url: string;
@@ -8334,9 +8548,15 @@ export interface components {
             status?: string;
             /** @description Whether the recording inherits its status from its parent. */
             inherits_status?: boolean;
-            /** @description When the upload recording was created. */
+            /**
+             * Format: date-time
+             * @description When the upload recording was created.
+             */
             created_at?: string;
-            /** @description When the upload recording was last updated. */
+            /**
+             * Format: date-time
+             * @description When the upload recording was last updated.
+             */
             updated_at?: string;
             /** @description API URL of the upload recording. */
             url?: string;
@@ -8396,6 +8616,7 @@ export interface components {
         TimelineEvent: {
             /** Format: int64 */
             id?: number;
+            /** Format: date-time */
             created_at?: string;
             /**
              * @description What kind of activity the event records. Open, non-exhaustive vocabulary —
@@ -8438,9 +8659,9 @@ export interface components {
          * @description Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
          *     and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed
          *     entries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as
-         *     ISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass
-         *     mapping them to types.FlexibleTime so date-only values decode; the other
-         *     SDKs type them as plain strings.
+         *     ISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both
+         *     forms decode, and Go and Rust read them as FlexibleTime, the other SDKs as
+         *     strings (SPEC.md §10, Date/Time Fields).
          */
         TimelineEventData: {
             /**
@@ -8449,15 +8670,29 @@ export interface components {
              *     required within this struct.
              */
             all_day: boolean;
+            /**
+             * @description A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+             *     full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+             *     verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+             *     Entries); §10, Date/Time Fields).
+             */
             starts_at: string | null;
+            /**
+             * @description A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+             *     full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+             *     verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+             *     Entries); §10, Date/Time Fields).
+             */
             ends_at: string | null;
         };
         TimesheetEntry: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -8468,6 +8703,7 @@ export interface components {
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
+            /** Format: date */
             date?: string;
             description?: string;
             hours?: string;
@@ -8476,10 +8712,11 @@ export interface components {
         Todo: {
             /** Format: int64 */
             id: number;
-            /** @description active|archived|trashed */
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -8501,7 +8738,9 @@ export interface components {
             completion?: components["schemas"]["RecordingCompletion"];
             content: string;
             description_attachments: components["schemas"]["RichTextAttachment"][];
+            /** Format: date */
             starts_on?: string | null;
+            /** Format: date */
             due_on?: string | null;
             assignees?: components["schemas"]["Person"][];
             completion_subscribers?: components["schemas"]["Person"][];
@@ -8537,7 +8776,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             title: string;
-            type: string;
+            type: components["schemas"]["RecordingType"];
             url: string;
             app_url: string;
         };
@@ -8566,10 +8805,11 @@ export interface components {
         Todolist: {
             /** Format: int64 */
             id: number;
-            /** @description active|archived|trashed */
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -8676,9 +8916,11 @@ export interface components {
         Todoset: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -8718,9 +8960,11 @@ export interface components {
         Tool: {
             /** Format: int64 */
             id: number;
-            status?: string;
+            status?: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -8775,12 +9019,13 @@ export interface components {
         UpcomingAssignable: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
             /** @description The item's own Basecamp API URL. */
             url: string;
             app_url: string;
             /**
+             * Format: date
              * @description The item's start date, `null` unless this is a to-do that has one:
              *     Kanban cards and steps both define `starts_on` as a literal nil to
              *     duck-type Todo, and the partial reads it unconditionally.
@@ -8795,6 +9040,7 @@ export interface components {
              */
             starts_on?: string | null;
             /**
+             * Format: date
              * @description The item's due date, `null` when it has none. Optional-and-nullable for
              *     the same reason as starts_on.
              */
@@ -8835,6 +9081,7 @@ export interface components {
         };
         /** @description When an assignable was completed and by whom. */
         UpcomingAssignableCompletion: {
+            /** Format: date-time */
             created_at: string;
             creator: components["schemas"]["UpcomingSchedulePerson"];
         };
@@ -8886,7 +9133,7 @@ export interface components {
         UpcomingScheduleEntry: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
             /**
              * @description The entry's own Basecamp API URL. Unlike the ScheduleEntry projection,
@@ -8981,6 +9228,7 @@ export interface components {
         UpdateCardRequestContent: {
             title?: string;
             content?: string;
+            /** Format: date */
             due_on?: string;
             assignee_ids?: number[];
             /**
@@ -8993,6 +9241,7 @@ export interface components {
         UpdateCardResponseContent: components["schemas"]["Card"];
         UpdateCardStepRequestContent: {
             title?: string;
+            /** Format: date */
             due_on?: string;
             assignee_ids?: number[];
         };
@@ -9052,13 +9301,7 @@ export interface components {
         UpdateGaugeNeedleResponseContent: components["schemas"]["GaugeNeedle"];
         UpdateGoogleDocumentRequestContent: {
             url: string;
-            /**
-             * @description One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-             *     unrecognized value is rejected up front with a field-keyed 422
-             *     ({"errors": {"document_type": ["is not a valid document type"]}}) rather
-             *     than reaching validation.
-             */
-            document_type: string;
+            document_type: components["schemas"]["GoogleDocumentType"];
             title?: string;
             description?: string;
             /** @description active|drafted */
@@ -9073,6 +9316,7 @@ export interface components {
         UpdateHillChartSettingsResponseContent: components["schemas"]["HillChart"];
         UpdateLineupMarkerRequestContent: {
             name?: string;
+            /** Format: date */
             date?: string;
         };
         UpdateLineupMarkerResponseContent: components["schemas"]["LineupMarker"];
@@ -9133,8 +9377,7 @@ export interface components {
         UpdateProjectRequestContent: {
             name: string;
             description?: string;
-            /** @description invite|employee|team */
-            admissions?: string;
+            admissions?: components["schemas"]["AdmissionsPolicy"];
             schedule_attributes?: components["schemas"]["ScheduleAttributes"];
             /**
              * @description How the project's wallpaper is laid out. Changes only the layout of a
@@ -9158,7 +9401,7 @@ export interface components {
              *     `guide`, which marks a project as a sample nobody can edit afterwards,
              *     so it isn't offered.
              */
-            purpose?: string;
+            purpose?: components["schemas"]["ProjectPurpose"];
             /**
              * @description Turn the project's timesheet on or off. Basecamp ignores this when the
              *     caller can't use timesheets (the account lacks them, or the caller is a
@@ -9198,6 +9441,7 @@ export interface components {
         UpdateSubscriptionResponseContent: components["schemas"]["Subscription"];
         UpdateSubtaskRequestContent: {
             title?: string;
+            /** Format: date */
             due_on?: string;
             assignee_ids?: number[];
         };
@@ -9208,6 +9452,7 @@ export interface components {
         };
         UpdateTemplateResponseContent: components["schemas"]["Template"];
         UpdateTimesheetEntryRequestContent: {
+            /** Format: date */
             date?: string;
             hours?: string;
             description?: string;
@@ -9252,9 +9497,11 @@ export interface components {
         Upload: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -9304,6 +9551,7 @@ export interface components {
             recording_id: number;
             action: string;
             details?: components["schemas"]["EventDetails"];
+            /** Format: date-time */
             created_at: string;
             creator: components["schemas"]["Person"];
             /** Format: int32 */
@@ -9346,9 +9594,11 @@ export interface components {
         Vault: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -9375,7 +9625,9 @@ export interface components {
             /** Format: int64 */
             id: number;
             active?: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             payload_url: string;
             types?: string[];
@@ -9402,6 +9654,7 @@ export interface components {
         WebhookDelivery: {
             /** Format: int64 */
             id?: number;
+            /** Format: date-time */
             created_at?: string;
             request?: components["schemas"]["WebhookDeliveryRequest"];
             response?: components["schemas"]["WebhookDeliveryResponse"];
@@ -9426,6 +9679,7 @@ export interface components {
             id?: number;
             kind?: string;
             details?: unknown;
+            /** Format: date-time */
             created_at?: string;
             recording?: components["schemas"]["Recording"];
             creator?: components["schemas"]["Person"];
@@ -9450,9 +9704,11 @@ export interface components {
         Wormhole: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;

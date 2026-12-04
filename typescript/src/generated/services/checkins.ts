@@ -11,6 +11,7 @@ import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import { isCalendarDate } from "../../calendar-date.js";
 
 // =============================================================================
 // Types
@@ -69,7 +70,8 @@ export interface ListQuestionsPageCheckinOptions extends Omit<ListQuestionsCheck
 export interface CreateQuestionCheckinRequest {
   /** Title */
   title: string;
-  /** Schedule */
+  /** The schedule a question is created or updated with. BC3 reads the time of
+day as a string ("5:00pm"); hour and minute appear only in responses. */
   schedule: components["schemas"]["QuestionScheduleInput"];
   /** Visible to clients */
   visibleToClients?: boolean;
@@ -81,7 +83,8 @@ export interface CreateQuestionCheckinRequest {
 export interface UpdateQuestionCheckinRequest {
   /** The question text. An update carries a title, a schedule or both. */
   title?: string;
-  /** Schedule */
+  /** The schedule a question is created or updated with. BC3 reads the time of
+day as a string ("5:00pm"); hour and minute appear only in responses. */
   schedule?: components["schemas"]["QuestionScheduleInput"];
 }
 
@@ -279,7 +282,7 @@ export class CheckinsService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    if (req.groupOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.groupOn)) {
+    if (req.groupOn && !isCalendarDate(req.groupOn)) {
       throw Errors.validation("Group on must be in YYYY-MM-DD format");
     }
     await this.request(
@@ -635,7 +638,7 @@ export class CheckinsService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    if (req.groupOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.groupOn)) {
+    if (req.groupOn && !isCalendarDate(req.groupOn)) {
       throw Errors.validation("Group on must be in YYYY-MM-DD format");
     }
     const response = await this.request<Answer>(

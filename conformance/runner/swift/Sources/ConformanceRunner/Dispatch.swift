@@ -296,7 +296,7 @@ private func summarizeCardTable(_ cardTable: CardTable) -> JSON {
 private func summarizeTemplateLibraryCopy(_ copy: TemplateLibraryCopy) -> JSON {
     var summary: [String: JSON] = [
         "id": .int(Int64(copy.id)),
-        "status": .string(copy.status),
+        "status": .string(copy.status.rawValue),
     ]
     if let destination = copy.destinationTodolist {
         summary["destination_todolist_id"] = .int(Int64(destination.id))
@@ -310,7 +310,7 @@ private func summarizeTemplateLibraryCopy(_ copy: TemplateLibraryCopy) -> JSON {
 private func summarizeTemplatification(_ templatification: Templatification) -> JSON {
     var summary: [String: JSON] = [
         "id": .int(Int64(templatification.id)),
-        "status": .string(templatification.status),
+        "status": .string(templatification.status.rawValue),
     ]
     if let destination = templatification.destinationTodolist {
         summary["destination_todolist_id"] = .int(Int64(destination.id))
@@ -728,7 +728,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                     startDate: rb.optString("start_date"))))
         return DispatchResult(resultJSON: .object([
             "id": .int(Int64(construction.id)),
-            "status": .string(construction.status),
+            "status": .string(construction.status.rawValue),
         ]))
 
     case "GetTemplateLibraryCopy":

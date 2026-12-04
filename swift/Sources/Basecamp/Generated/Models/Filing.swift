@@ -4,7 +4,7 @@ import Foundation
 public struct Filing: Codable, Sendable {
     public let id: Int
     public let sourceRecordingId: Int
-    public let status: String
+    public let status: FilingStatus
     public let type: String
     public let url: String
     public var destinationRecording: FilingDestinationRecording?
@@ -12,7 +12,7 @@ public struct Filing: Codable, Sendable {
     public init(
         id: Int,
         sourceRecordingId: Int,
-        status: String,
+        status: FilingStatus,
         type: String,
         url: String,
         destinationRecording: FilingDestinationRecording? = nil

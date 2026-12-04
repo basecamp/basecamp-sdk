@@ -98,6 +98,6 @@ class EverythingFilesDecodeTest {
         assertNull(files[2].width)
         // The attachment envelope identifies the doc/message the file lives in.
         assertNotNull(files[2].parent)
-        assertEquals("Message", files[2].parent?.type)
+        assertEquals("Message", files[2].parent?.type?.value)
     }
 }

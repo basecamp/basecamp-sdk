@@ -14,7 +14,46 @@ import (
 	"strings"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
+	"github.com/basecamp/basecamp-sdk/go/pkg/types"
 )
+
+// dateString renders a generated calendar date (format: date) for a wrapper's
+// string field. nil and the zero Date both render as "", never "0001-01-01":
+// the wrapper fields are omitempty strings, and an absent date must stay
+// absent when the wrapper is re-encoded.
+func dateString(d *types.Date) string {
+	if d == nil {
+		return ""
+	}
+	return d.String()
+}
+
+// requestDate parses a caller's YYYY-MM-DD for a request body whose generated
+// member is a types.Date. "" is refused too: ParseDate reads it as the zero
+// Date, which would marshal as null, so a required date can never silently
+// become "date": null. Anything refused is a usage error naming the field,
+// raised before a request is sent. The parsed Date re-renders the identical
+// string, since ParseDate accepts only the zero-padded layout.
+func requestDate(field, s string) (types.Date, error) {
+	d, err := types.ParseDate(s)
+	if err != nil || d.IsZero() {
+		return types.Date{}, ErrUsage(fmt.Sprintf("%s must be a date in YYYY-MM-DD format (got %q)", field, s))
+	}
+	return d, nil
+}
+
+// optionalRequestDate is requestDate for an optional member: "" leaves it nil
+// (omitted), anything else must parse.
+func optionalRequestDate(field, s string) (*types.Date, error) {
+	if s == "" {
+		return nil, nil
+	}
+	d, err := requestDate(field, s)
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
 
 // marshalBody encodes a map as JSON and returns an io.Reader suitable for the
 // generated client's *WithBodyWithResponse methods. It returns a *bytes.Reader

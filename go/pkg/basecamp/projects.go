@@ -13,16 +13,16 @@ import (
 
 // Project represents a Basecamp project.
 type Project struct {
-	ID             int64     `json:"id"`
-	Status         string    `json:"status"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
-	Name           string    `json:"name"`
-	Description    string    `json:"description"`
-	Purpose        string    `json:"purpose"`
-	StartDate      string    `json:"start_date,omitempty"`
-	EndDate        string    `json:"end_date,omitempty"`
-	ClientsEnabled bool      `json:"clients_enabled"`
+	ID             int64          `json:"id"`
+	Status         ProjectStatus  `json:"status"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+	Name           string         `json:"name"`
+	Description    string         `json:"description"`
+	Purpose        ProjectPurpose `json:"purpose"`
+	StartDate      string         `json:"start_date,omitempty"`
+	EndDate        string         `json:"end_date,omitempty"`
+	ClientsEnabled bool           `json:"clients_enabled"`
 	// TimesheetEnabled is true when the project's timesheet is turned on.
 	// Timesheet().ProjectReport answers 404 until it is.
 	TimesheetEnabled bool           `json:"timesheet_enabled"`
@@ -79,15 +79,6 @@ type Clientside struct {
 	AppURL string `json:"app_url"`
 }
 
-// ProjectStatus represents valid project statuses.
-type ProjectStatus string
-
-const (
-	ProjectStatusActive   ProjectStatus = "active"
-	ProjectStatusArchived ProjectStatus = "archived"
-	ProjectStatusTrashed  ProjectStatus = "trashed"
-)
-
 // ProjectListOptions specifies options for listing projects.
 type ProjectListOptions struct {
 	// Status filters by project status (active, archived, trashed).
@@ -127,9 +118,9 @@ type CreateProjectRequest struct {
 	// Purpose is what kind of project it is: "topic" (a regular project, the
 	// default when empty), "team", or "company_hq" (the account's Company HQ;
 	// an account has at most one, and a second answers 422).
-	Purpose string `json:"purpose,omitempty"`
+	Purpose ProjectPurpose `json:"purpose,omitempty"`
 	// Admissions specifies access policy (invite, employee, team).
-	Admissions string `json:"admissions,omitempty"`
+	Admissions AdmissionsPolicy `json:"admissions,omitempty"`
 	// TimesheetEnabled turns on the project's timesheet. nil omits it.
 	// Basecamp ignores it when the caller can't use timesheets.
 	TimesheetEnabled *bool `json:"timesheet_enabled,omitempty"`
@@ -144,7 +135,7 @@ type UpdateProjectRequest struct {
 	// Description is an optional project description.
 	Description string `json:"description,omitempty"`
 	// Admissions specifies access policy (invite, employee, team).
-	Admissions string `json:"admissions,omitempty"`
+	Admissions AdmissionsPolicy `json:"admissions,omitempty"`
 	// ScheduleAttributes sets project start and end dates.
 	ScheduleAttributes *ScheduleAttributes `json:"schedule_attributes,omitempty"`
 	// WallpaperMode lays out the attached wallpaper ("fill" or "tile").
@@ -159,7 +150,7 @@ type UpdateProjectRequest struct {
 	// Purpose changes what kind of project it is ("topic", "team" or
 	// "company_hq"). Changing a topic to anything else deletes the project's
 	// start and end dates. Empty leaves it unchanged.
-	Purpose string `json:"purpose,omitempty"`
+	Purpose ProjectPurpose `json:"purpose,omitempty"`
 	// TimesheetEnabled turns the project's timesheet on or off. nil leaves it
 	// unchanged. Basecamp ignores it when the caller can't use timesheets.
 	TimesheetEnabled *bool `json:"timesheet_enabled,omitempty"`
@@ -497,11 +488,11 @@ func (s *ProjectsService) Update(ctx context.Context, id int64, req *UpdateProje
 	body.TimesheetEnabled = req.TimesheetEnabled
 	if req.ScheduleAttributes != nil {
 		sa := generated.ScheduleAttributes{}
-		if req.ScheduleAttributes.StartDate != "" {
-			sa.StartDate = &req.ScheduleAttributes.StartDate
+		if sa.StartDate, err = optionalRequestDate("schedule start_date", req.ScheduleAttributes.StartDate); err != nil {
+			return nil, err
 		}
-		if req.ScheduleAttributes.EndDate != "" {
-			sa.EndDate = &req.ScheduleAttributes.EndDate
+		if sa.EndDate, err = optionalRequestDate("schedule end_date", req.ScheduleAttributes.EndDate); err != nil {
+			return nil, err
 		}
 		if sa.StartDate != nil || sa.EndDate != nil {
 			body.ScheduleAttributes = &sa
@@ -762,8 +753,8 @@ func projectFromGenerated(gp generated.Project) Project {
 		Name:             gp.Name,
 		Description:      deref(gp.Description),
 		Purpose:          deref(gp.Purpose),
-		StartDate:        deref(gp.StartDate),
-		EndDate:          deref(gp.EndDate),
+		StartDate:        dateString(gp.StartDate),
+		EndDate:          dateString(gp.EndDate),
 		ClientsEnabled:   deref(gp.ClientsEnabled),
 		TimesheetEnabled: deref(gp.TimesheetEnabled),
 		BookmarkURL:      deref(gp.BookmarkUrl),

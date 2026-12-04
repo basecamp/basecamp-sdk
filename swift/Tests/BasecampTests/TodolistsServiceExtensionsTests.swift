@@ -432,7 +432,7 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
             "https://3.basecampapi.com/999999999/buckets/1/todolists/groups/7/position.json",
             "the structural discriminator is group_position_url, never the type string")
         XCTAssertNil(group.groupsUrl, "a group's parent is a Todolist, so it has no groups_url")
-        XCTAssertEqual(group.parent.type, "Todolist")
+        XCTAssertEqual(group.parent.type.rawValue, "Todolist")
     }
 
     /// The group LIST decodes into an array of the same flat shape. The old

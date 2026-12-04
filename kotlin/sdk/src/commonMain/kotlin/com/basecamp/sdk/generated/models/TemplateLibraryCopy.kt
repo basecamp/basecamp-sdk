@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class TemplateLibraryCopy(
     val id: Long,
-    val status: String,
+    val status: FilingStatus,
     @SerialName("source_recording_id") val sourceRecordingId: Long,
     @SerialName("destination_parent_id") val destinationParentId: Long,
     val url: String,

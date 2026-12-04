@@ -316,7 +316,7 @@ final class CardsServiceExtensionsTests: XCTestCase {
             server.storedDueOn, "2024-02-01",
             "omitting due_on must leave the stored date untouched"
         )
-        XCTAssertEqual(card.dueOn, "2024-02-01")
+        XCTAssertEqual(card.dueOn?.description, "2024-02-01")
         XCTAssertEqual(
             server.methods, ["PUT"],
             "no preservation read is needed once the server treats absence as unchanged"
@@ -331,7 +331,7 @@ final class CardsServiceExtensionsTests: XCTestCase {
         let card = try await account.cards.update(cardId: 1069479350, dueOn: .on("2026-09-01"))
 
         XCTAssertEqual(server.storedDueOn, "2026-09-01")
-        XCTAssertEqual(card.dueOn, "2026-09-01")
+        XCTAssertEqual(card.dueOn?.description, "2026-09-01")
         XCTAssertEqual(server.methods, ["PUT"])
     }
 

@@ -104,7 +104,19 @@ func schemaIsNullable(_ schema: [String: Any]) -> Bool {
     return false
 }
 
-func schemaToSwiftType(_ schema: [String: Any]) -> String {
+/// `typedDates` decides what a `format: date-time` / `format: date` string
+/// becomes. On a schema a response can reach it is `true`: an instant is a
+/// Foundation `Date` and a calendar date a `CalendarDate` (SPEC §10, Date/Time
+/// Fields). `CalendarDate` decodes itself from the wire string; a `Date` member
+/// is decoded and encoded by its model's own `init(from:)`/`encode(to:)`
+/// (`emitExplicitCoding`), never by a coder's date strategy. On a schema only a request
+/// body reaches it is `false` and the member stays `String`: the caller writes
+/// the date as the wire spells it, and the `""` some write paths send to clear a
+/// date (`CardsService.update(dueOn: .clear)`, `TodoFields`) stays spellable,
+/// which a `CalendarDate?` member could not express. The date-or-instant form
+/// (`x-basecamp-date-or-date-time`, no `format`) is a `String` on both sides:
+/// it is kept verbatim (§5, Merge-Safe Write Surface (Schedule Entries)).
+func schemaToSwiftType(_ schema: [String: Any], typedDates: Bool = true) -> String {
     if let ref = schema["$ref"] as? String {
         return resolveRef(ref)
     }
@@ -124,7 +136,7 @@ func schemaToSwiftType(_ schema: [String: Any]) -> String {
         let nonNull = types.compactMap { $0 as? String }.first { $0 != "null" }
         var base = schema
         base["type"] = nonNull ?? "string"
-        return schemaToSwiftType(base)
+        return schemaToSwiftType(base, typedDates: typedDates)
     }
     // A Smithy document projects as an empty schema (no type, no $ref): carry
     // it verbatim as JSONValue rather than pretending it is a String, which
@@ -147,18 +159,32 @@ func schemaToSwiftType(_ schema: [String: Any]) -> String {
         return "Double"
     case "array":
         if let items = schema["items"] as? [String: Any] {
-            let itemType = schemaToSwiftType(items) + (schemaIsNullable(items) ? "?" : "")
+            let itemType = schemaToSwiftType(items, typedDates: typedDates) + (schemaIsNullable(items) ? "?" : "")
             return "[\(itemType)]"
         }
         return "[Any]"
+    case "string":
+        return stringSwiftType(schema, typedDates: typedDates)
     case "object":
         if let additionalProperties = schema["additionalProperties"] as? [String: Any] {
-            let valueType = schemaToSwiftType(additionalProperties) + (schemaIsNullable(additionalProperties) ? "?" : "")
+            let valueType = schemaToSwiftType(additionalProperties, typedDates: typedDates) + (schemaIsNullable(additionalProperties) ? "?" : "")
             return "[String: \(valueType)]"
         }
         return "[String: Any]"
     default:
         return "String"
+    }
+}
+
+/// The Swift type of a `type: string` schema: read from `format`, never from a
+/// member name's suffix (SPEC §10). A date-or-instant member carries no
+/// `format` and falls through to `String`.
+func stringSwiftType(_ schema: [String: Any], typedDates: Bool) -> String {
+    guard typedDates, schema["x-basecamp-date-or-date-time"] as? Bool != true else { return "String" }
+    switch schema["format"] as? String {
+    case "date-time": return "Date"
+    case "date": return "CalendarDate"
+    default: return "String"
     }
 }
 
