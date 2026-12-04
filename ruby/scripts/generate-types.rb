@@ -169,7 +169,7 @@ def open_enums(schemas)
 
     problem =
       if schema['x-basecamp-open-enum'] != true
-        'not marked x-basecamp-open-enum; every enum is open (SPEC.md §10, Open Enums)'
+        'not marked x-basecamp-open-enum; every enum is open (SPEC.md section 10, Open Enums)'
       elsif schema['type'] != 'string' || !schema['enum'].all?(String)
         'only string enums are supported'
       elsif RESERVED_TYPE_CONSTANTS.include?(name)
