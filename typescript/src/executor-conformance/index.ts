@@ -285,16 +285,20 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     }
   },
 
-  /** A request marked not idempotent reaches the server once, whatever comes back. */
+  /** A request marked not idempotent reaches the server once, whatever comes back, and its 503 comes back as a response. */
   async "non-idempotent-once"(executor, loopback) {
     loopback.reset(reply(503, { error: "busy" }, { "Retry-After": "0" }));
     let outcome = "returned";
+    let status: number | undefined;
     try {
-      await executor(request(loopback, { method: "POST", path: "/conformance/create", idempotent: false }));
+      status = (await executor(request(loopback, { method: "POST", path: "/conformance/create", idempotent: false }))).status;
     } catch (error) {
       outcome = `threw ${describe(error)}`;
     }
     check(loopback.received.length === 1, `a non-idempotent POST answered 503 reached the server ${loopback.received.length} times (${outcome})`);
+    // The server received the write: a throw would surface as a retryable
+    // network error, inviting a caller to send it again.
+    check(status === 503, `a non-idempotent POST the server answered 503 should come back as a 503 response, but ${outcome === "returned" ? `came back as ${status}` : outcome}`);
 
     let executes = 0;
     const counted: RequestExecutor = (r) => {

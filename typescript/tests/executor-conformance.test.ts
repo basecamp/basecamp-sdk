@@ -104,6 +104,13 @@ describe("runExecutorConformance", () => {
       return new Response(response.body, { status: response.status, headers });
     }],
     ["non-idempotent-once", async (r) => {
+      // Throws on a POST 503 the server received: the client would surface a
+      // retryable network error for a write that reached the server.
+      const response = await base(r);
+      if (r.method === "POST" && response.status === 503) throw new Error("HTTP 503");
+      return response;
+    }],
+    ["non-idempotent-once", async (r) => {
       const first = await base(r);
       return first.status >= 500 ? base(r) : first;
     }],

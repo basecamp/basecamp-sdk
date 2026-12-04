@@ -393,7 +393,10 @@ export function errorFromParsedBody(
   let fieldErrors: Record<string, string[]> | undefined;
   let confirmationPeople: TemplateLibraryConfirmationPerson[] | undefined;
 
-  if (typeof body === "object" && body !== null) {
+  // A 3xx's body is not an API error message, and may echo the Location it
+  // points at, whose query can be signed: its message is the fixed phrase.
+  const redirect = httpStatus >= 300 && httpStatus <= 399;
+  if (!redirect && typeof body === "object" && body !== null) {
     if ("error" in body && typeof body.error === "string") {
       // Truncate error messages to prevent information leakage and unbounded memory growth
       serverMessage = truncateErrorMessage(body.error);

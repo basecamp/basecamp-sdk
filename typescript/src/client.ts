@@ -35,7 +35,7 @@ import {
   applyRequestOptions,
   bindOperation,
   bindRequestOptions,
-  callerHeaderNames,
+  ownCallerHeaderNames,
   deferUntilOptions,
   operationFor,
   requestOptionsFor,
@@ -823,8 +823,10 @@ async function executeOnce(
     idempotent,
     retryPolicy: retryPolicyFor(operation.operation, idempotent),
     // The cache policy applies to GETs only: a mutation is always sent.
-    requestOptions: method !== "GET" && policyOf(options) !== "default"
-      ? { ...options, values: { ...options?.values, [CACHE_POLICY]: "default" } }
+    // An unrecognised value under the key is normalized too.
+    requestOptions: method !== "GET" && options?.values !== undefined && CACHE_POLICY in options.values
+      && options.values[CACHE_POLICY] !== "default"
+      ? { ...options, values: { ...options.values, [CACHE_POLICY]: "default" } }
       : options ?? {},
     signal: options?.signal,
   };
@@ -835,6 +837,18 @@ async function executeOnce(
     response = await executor(executorRequest);
     if (!(response instanceof Response)) {
       throw new TypeError("the request executor resolved to something other than a Response");
+    }
+    // A final status only (SPEC §13): a 1xx is an interim response the
+    // executor's HTTP stack should have consumed, and anything outside 100 to
+    // 599 is no HTTP status. Either is a defect in the executor, refused
+    // before §6 maps anything.
+    const status = response.status;
+    if (!Number.isInteger(status) || status < 200 || status > 599) {
+      throw new BasecampError(
+        "usage",
+        `The request executor returned status ${status}; an executor returns a final status, an integer from 200 to 599`,
+        { hint: "Return the final response: a 1xx is interim, and a number outside 100 to 599 is no HTTP status." },
+      );
     }
   } catch (error) {
     const mapped = mapExecutorError(error, options?.signal);
@@ -1192,7 +1206,7 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
    * included). Nothing local answers such a call, so cache-only is a miss.
    */
   const stepsAside = (options: RequestOptions | undefined): boolean =>
-    options?.configure !== undefined || callerHeaderNames(options).length > 0;
+    options?.configure !== undefined || ownCallerHeaderNames(options).length > 0;
 
   const middleware: Middleware = {
     async onRequest({ request }) {
@@ -1213,12 +1227,15 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
           aside.add(request);
           pending.delete(request);
           if (policyOf(options) !== "cache-only") return undefined;
+          options?.signal?.throwIfAborted();
           const response = miss();
           answered.add(response);
           return response;
         }
         // cache-only is answered from the store or is a miss, with no send.
         if (policyOf(options) === "cache-only") {
+          // Answered locally, so nothing else notices a cancellation the caller already made.
+          options?.signal?.throwIfAborted();
           const response = entry ? stored(entry) : miss();
           answered.add(response);
           return response;
@@ -1266,14 +1283,20 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
     async page(request, options, send) {
       if (request.method !== "GET") return send(request);
       if (stepsAside(options)) {
-        if (policyOf(options) === "cache-only") return miss();
+        if (policyOf(options) === "cache-only") {
+          options?.signal?.throwIfAborted();
+          return miss();
+        }
         const response = await send(request);
         noteRevalidation(options, false);
         return response;
       }
       const key = await keyFor(request);
       const entry = cache.get(key);
-      if (policyOf(options) === "cache-only") return entry ? stored(entry) : miss();
+      if (policyOf(options) === "cache-only") {
+        options?.signal?.throwIfAborted();
+        return entry ? stored(entry) : miss();
+      }
       if (entry) request.headers.set("If-None-Match", entry.etag);
       const response = await send(request);
       noteRevalidation(options, response.status === 304 && entry !== undefined);
