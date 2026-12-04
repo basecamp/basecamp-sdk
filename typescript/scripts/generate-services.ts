@@ -15,6 +15,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { pathToFileURL } from "url";
 import { generatedVerbs, operationsOf } from "./path-items.js";
+import { collapseOpenEnums } from "./open-enum-collapse.js";
 
 // =============================================================================
 // Types
@@ -2117,7 +2118,7 @@ function main() {
     process.exit(1);
   }
 
-  const spec: OpenAPISpec = JSON.parse(fs.readFileSync(resolvedOpenapiPath, "utf-8"));
+  const spec: OpenAPISpec = collapseOpenEnums(JSON.parse(fs.readFileSync(resolvedOpenapiPath, "utf-8")));
   setSchemas(spec.components.schemas);
 
   const services = groupOperations(spec);

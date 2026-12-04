@@ -12,6 +12,7 @@
 mod emit;
 mod model;
 mod naming;
+mod open_enum;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -59,7 +60,9 @@ fn run() -> Result<(), String> {
         }
     }
 
-    let openapi = read_json(&openapi_path.unwrap_or_else(|| root.join("openapi.json")))?;
+    let openapi = open_enum::collapse_open_enums(read_json(
+        &openapi_path.unwrap_or_else(|| root.join("openapi.json")),
+    )?)?;
     let behavior = read_json(&behavior_path.unwrap_or_else(|| root.join("behavior-model.json")))?;
     let names = read(&names_path.unwrap_or_else(|| root.join("rust/generator/names.toml")))?;
     let naming = Naming::parse(&names)?;

@@ -135,9 +135,15 @@ url-routes-check:
 # raw model files. `go run` uses the go.work module scripts/gen-catalog; the
 # module is stdlib-only, so it needs no network. See that command's package
 # doc for the join contract and the destructive-trait gap.
+#
+# The catalog states open enums as {type, enum, x-basecamp-open-enum}, so both
+# targets read openapi.json through scripts/collapse-open-enums (SPEC.md §10,
+# Open Enums); gen-catalog refuses the anyOf wire form.
 catalog:
 	@echo "==> Generating tool catalog..."
-	@go run ./scripts/gen-catalog/
+	@work=$$(mktemp -d) && trap 'rm -rf "$${work:?}"' EXIT && \
+		./scripts/collapse-open-enums openapi.json "$$work/openapi.json" && \
+		go run ./scripts/gen-catalog/ "$$work/openapi.json" behavior-model.json go/pkg/basecamp/catalog/catalog.json
 	@echo "Updated go/pkg/basecamp/catalog/catalog.json"
 
 # Check that catalog.json is up to date. Byte-for-byte, matching the
@@ -149,7 +155,9 @@ catalog-check:
 	@echo "==> Running catalog generator tests..."
 	@go test ./scripts/gen-catalog/
 	@echo "==> Checking tool catalog freshness..."
-	@go run ./scripts/gen-catalog/ openapi.json behavior-model.json go/pkg/basecamp/catalog/catalog.json.tmp
+	@work=$$(mktemp -d) && trap 'rm -rf "$${work:?}"' EXIT && \
+		./scripts/collapse-open-enums openapi.json "$$work/openapi.json" && \
+		go run ./scripts/gen-catalog/ "$$work/openapi.json" behavior-model.json go/pkg/basecamp/catalog/catalog.json.tmp
 	@diff -q go/pkg/basecamp/catalog/catalog.json go/pkg/basecamp/catalog/catalog.json.tmp > /dev/null 2>&1 || \
 		(rm -f go/pkg/basecamp/catalog/catalog.json.tmp && echo "ERROR: catalog.json is out of date. Run 'make catalog'" && exit 1)
 	@rm -f go/pkg/basecamp/catalog/catalog.json.tmp
@@ -1525,7 +1533,7 @@ tools:
 # Spec-shape lints
 #------------------------------------------------------------------------------
 
-.PHONY: check-gradle-serialization test-check-gradle-serialization check-required-tags test-check-required-tags check-bucket-flat-parity check-service-inventory-parity test-check-service-inventory-parity check-operation-assignment-parity test-check-operation-assignment-parity validate-api-gaps check-deprecation-parity kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-fixture-coverage check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal
+.PHONY: check-gradle-serialization test-check-gradle-serialization check-required-tags test-check-required-tags check-bucket-flat-parity check-service-inventory-parity test-check-service-inventory-parity check-operation-assignment-parity test-check-operation-assignment-parity validate-api-gaps check-deprecation-parity check-open-enum-readers openapi-consumers kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-fixture-coverage check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal
 
 # Prove an operation on a verb the SDKs do not generate can never vanish. Each
 # generator used to find operations by iterating its own five-verb list, so an
@@ -1627,6 +1635,24 @@ check-deprecation-parity: rb-build
 # Validate spec/api-gaps/ entry frontmatter, required body sections, and allowlist.
 validate-api-gaps:
 	@./scripts/validate-api-gaps.sh
+
+# Open enums (SPEC.md §10): openapi.json writes each as anyOf [known values,
+# string] so third-party generators admit a new value, and every generator
+# here reads it back through one collapse step. This holds each collapse to the
+# shared contract (openapi-consumers/open-enum-collapse.json) and every reader
+# of an `enum` key to a stated classification (open-enum-readers.json).
+check-open-enum-readers:
+	@ruby ./scripts/check-open-enum-readers.rb
+	@ruby ./scripts/test-check-open-enum-readers.rb
+	@./scripts/test-collapse-open-enums
+
+# Generate from openapi.json with mainstream third-party generators at pinned
+# versions (swift-openapi-generator, fabrikt, openapi-generator TypeScript and
+# Go) and compile the result; see openapi-consumers/README.md. Not part of
+# `check`: it downloads the tools and builds four toolchains' worth of code,
+# so CI runs it as its own jobs.
+openapi-consumers:
+	@./openapi-consumers/run all
 
 # Fixture-completeness guard: every spec/fixtures/manifest.yaml target validates
 # against its schema (required-field presence + type/nullability), every covered
@@ -1900,7 +1926,7 @@ check:
 	 if [ $$rc -ne 0 ]; then exit $$rc; fi; \
 	 echo "==> All checks passed"
 
-check-targets: check-gradle-serialization test-check-gradle-serialization test-promote-migrating lint-actions sync-spec-version-check smithy-check smithy-mapper-test behavior-model-check provenance-check sync-api-version-check doc-constants-check url-routes-check catalog-check bc3-route-parity test-bc3-route-parity go-check-drift go-check-wrapper-drift go-check-generated-drift check-grouped-client-coverage test-check-grouped-client-coverage auth-routable-check check-service-inventory-parity test-check-service-inventory-parity check-operation-assignment-parity test-check-operation-assignment-parity kt-check-drift swift-check-drift rs-check-drift go-check ts-check rb-check kt-check swift-check py-check rs-check check-required-tags test-check-required-tags check-bucket-flat-parity validate-api-gaps check-deprecation-parity check-fixture-coverage kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability conformance check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal
+check-targets: check-gradle-serialization test-check-gradle-serialization test-promote-migrating lint-actions sync-spec-version-check smithy-check smithy-mapper-test behavior-model-check provenance-check sync-api-version-check doc-constants-check url-routes-check catalog-check bc3-route-parity test-bc3-route-parity go-check-drift go-check-wrapper-drift go-check-generated-drift check-grouped-client-coverage test-check-grouped-client-coverage auth-routable-check check-service-inventory-parity test-check-service-inventory-parity check-operation-assignment-parity test-check-operation-assignment-parity kt-check-drift swift-check-drift rs-check-drift go-check ts-check rb-check kt-check swift-check py-check rs-check check-required-tags test-check-required-tags check-bucket-flat-parity validate-api-gaps check-deprecation-parity check-fixture-coverage kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability conformance check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal check-open-enum-readers
 	@:
 
 # Clean all build artifacts

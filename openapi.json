@@ -32717,12 +32717,19 @@
         }
       },
       "AdmissionsPolicy": {
-        "type": "string",
         "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
-        "enum": [
-          "invite",
-          "employee",
-          "team"
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "invite",
+              "employee",
+              "team"
+            ]
+          },
+          {
+            "type": "string"
+          }
         ],
         "x-basecamp-open-enum": true
       },
@@ -34312,7 +34319,7 @@
       },
       "CreateAttachmentInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "CreateAttachmentResponseContent": {
         "type": "object",
@@ -34354,7 +34361,7 @@
       "CreateCampfireUploadInputPayload": {
         "type": "string",
         "description": "Raw binary content of the file. Set the Content-Type header to match\nthe file's media type (e.g. \"image/png\", \"application/pdf\").",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "CreateCampfireUploadResponseContent": {
         "$ref": "#/components/schemas/CampfireLine"
@@ -35912,12 +35919,19 @@
         ]
       },
       "EmbedStatus": {
-        "type": "string",
         "description": "Whether an embed's preview has been fetched. Values from bc3\napp/models/embed.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
-        "enum": [
-          "pending",
-          "active",
-          "not_found"
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "pending",
+              "active",
+              "not_found"
+            ]
+          },
+          {
+            "type": "string"
+          }
         ],
         "x-basecamp-open-enum": true
       },
@@ -36382,26 +36396,40 @@
         ]
       },
       "FilingStatus": {
-        "type": "string",
         "description": "Progress of an asynchronous move, copy, template-library copy or\ntemplatification: each answers with its Filing. Values from bc3\napp/models/filing.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
-        "enum": [
-          "pending",
-          "processing",
-          "completed",
-          "failed"
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed"
+            ]
+          },
+          {
+            "type": "string"
+          }
         ],
         "x-basecamp-open-enum": true
       },
       "FirstWeekDay": {
-        "type": "string",
-        "enum": [
-          "Sunday",
-          "Monday",
-          "Tuesday",
-          "Wednesday",
-          "Thursday",
-          "Friday",
-          "Saturday"
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Sunday",
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday"
+            ]
+          },
+          {
+            "type": "string"
+          }
         ],
         "x-basecamp-open-enum": true
       },
@@ -37656,13 +37684,20 @@
         ]
       },
       "GoogleDocumentType": {
-        "type": "string",
         "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
-        "enum": [
-          "doc",
-          "sheet",
-          "slide",
-          "other"
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "doc",
+              "sheet",
+              "slide",
+              "other"
+            ]
+          },
+          {
+            "type": "string"
+          }
         ],
         "x-basecamp-open-enum": true
       },
@@ -39760,13 +39795,20 @@
         ]
       },
       "ProjectConstructionStatus": {
-        "type": "string",
         "description": "Progress of a project built from a template. Values from bc3\napp/models/template/project_construction.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
-        "enum": [
-          "pending",
-          "processing",
-          "completed",
-          "failed"
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed"
+            ]
+          },
+          {
+            "type": "string"
+          }
         ],
         "x-basecamp-open-enum": true
       },
@@ -39799,27 +39841,41 @@
         ]
       },
       "ProjectPurpose": {
-        "type": "string",
         "description": "What a project is for. Values from bc3 app/models/project/purpose.rb\n(`enum_with_change_tracking :purpose`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
-        "enum": [
-          "topic",
-          "team",
-          "company_hq",
-          "guide"
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "topic",
+              "team",
+              "company_hq",
+              "guide"
+            ]
+          },
+          {
+            "type": "string"
+          }
         ],
         "x-basecamp-open-enum": true
       },
       "ProjectStatus": {
-        "type": "string",
         "description": "A project's (or template's) status: BC3's bucket status. Values from bc3\napp/models/bucket/status.rb (`enum_with_change_tracking :status`). The list\nfilter takes a narrower set (ProjectStatusFilter).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
-        "enum": [
-          "active",
-          "drafted",
-          "archived",
-          "trashed",
-          "playgrounded",
-          "deleted",
-          "importing"
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "active",
+              "drafted",
+              "archived",
+              "trashed",
+              "playgrounded",
+              "deleted",
+              "importing"
+            ]
+          },
+          {
+            "type": "string"
+          }
         ],
         "x-basecamp-open-enum": true
       },
@@ -40545,87 +40601,101 @@
         ]
       },
       "RecordingStatus": {
-        "type": "string",
         "description": "A recording's status. Values from bc3 app/models/recording/status.rb\n(`enum_with_change_tracking :status`). Every recording type shares it; the\nlist filters take a narrower set.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
-        "enum": [
-          "active",
-          "drafted",
-          "archived",
-          "trashed",
-          "deleted",
-          "copying"
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "active",
+              "drafted",
+              "archived",
+              "trashed",
+              "deleted",
+              "copying"
+            ]
+          },
+          {
+            "type": "string"
+          }
         ],
         "x-basecamp-open-enum": true
       },
       "RecordingType": {
-        "type": "string",
         "description": "A recording's recordable type, as BC3 spells it (`recording.recordable_type`).\nValues from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);\n`Recordable::TYPES` adds any configured `extra_types`, which is one more\nreason the set is open.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
-        "enum": [
-          "Attachment",
-          "AutolinkedImage",
-          "Chat::Transcript",
-          "Chat::Lines::Code",
-          "Chat::Lines::Integration",
-          "Chat::Lines::MembershipChange",
-          "Chat::Lines::Play",
-          "Chat::Lines::Reimaging",
-          "Chat::Lines::Renaming",
-          "Chat::Lines::RichText",
-          "Chat::Lines::Text",
-          "Chat::Lines::Upload",
-          "Client::Board",
-          "Client::Introduction",
-          "Client::Correspondence",
-          "Client::Forward",
-          "Client::Reply",
-          "Client::Approval",
-          "Client::Approval::Response",
-          "CloudFile",
-          "Comment",
-          "Dock",
-          "Document",
-          "Door",
-          "Embed",
-          "Gallery",
-          "Gauge",
-          "Gauge::Needle",
-          "GoogleDocument",
-          "Hill::Dot",
-          "Hill::Version",
-          "Inbox",
-          "Inbox::Forward",
-          "Inbox::Reply",
-          "Journal",
-          "Journal::Entry",
-          "Kanban::Boardset",
-          "Kanban::Board",
-          "Kanban::Card",
-          "Kanban::Column",
-          "Kanban::DoneColumn",
-          "Kanban::NotNowColumn",
-          "Kanban::OnHold",
-          "Kanban::Step",
-          "Kanban::Triage",
-          "Kanban::Wormhole",
-          "Message",
-          "Message::Board",
-          "Notebook::Note",
-          "Printout",
-          "Questionnaire",
-          "Question",
-          "Question::Answer",
-          "Relay",
-          "Schedule",
-          "Schedule::Entry",
-          "Schedule::Entry::Occurrence",
-          "Timeline",
-          "Timesheet",
-          "Timesheet::Entry",
-          "Todoset",
-          "Todolist",
-          "Todo",
-          "Upload",
-          "Vault"
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Attachment",
+              "AutolinkedImage",
+              "Chat::Transcript",
+              "Chat::Lines::Code",
+              "Chat::Lines::Integration",
+              "Chat::Lines::MembershipChange",
+              "Chat::Lines::Play",
+              "Chat::Lines::Reimaging",
+              "Chat::Lines::Renaming",
+              "Chat::Lines::RichText",
+              "Chat::Lines::Text",
+              "Chat::Lines::Upload",
+              "Client::Board",
+              "Client::Introduction",
+              "Client::Correspondence",
+              "Client::Forward",
+              "Client::Reply",
+              "Client::Approval",
+              "Client::Approval::Response",
+              "CloudFile",
+              "Comment",
+              "Dock",
+              "Document",
+              "Door",
+              "Embed",
+              "Gallery",
+              "Gauge",
+              "Gauge::Needle",
+              "GoogleDocument",
+              "Hill::Dot",
+              "Hill::Version",
+              "Inbox",
+              "Inbox::Forward",
+              "Inbox::Reply",
+              "Journal",
+              "Journal::Entry",
+              "Kanban::Boardset",
+              "Kanban::Board",
+              "Kanban::Card",
+              "Kanban::Column",
+              "Kanban::DoneColumn",
+              "Kanban::NotNowColumn",
+              "Kanban::OnHold",
+              "Kanban::Step",
+              "Kanban::Triage",
+              "Kanban::Wormhole",
+              "Message",
+              "Message::Board",
+              "Notebook::Note",
+              "Printout",
+              "Questionnaire",
+              "Question",
+              "Question::Answer",
+              "Relay",
+              "Schedule",
+              "Schedule::Entry",
+              "Schedule::Entry::Occurrence",
+              "Timeline",
+              "Timesheet",
+              "Timesheet::Entry",
+              "Todoset",
+              "Todolist",
+              "Todo",
+              "Upload",
+              "Vault"
+            ]
+          },
+          {
+            "type": "string"
+          }
         ],
         "x-basecamp-open-enum": true
       },
@@ -43217,7 +43287,7 @@
       },
       "UpdateAccountLogoInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateAccountNameRequestContent": {
         "type": "object",
@@ -43591,7 +43661,7 @@
       },
       "UpdateMyAvatarInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateMyNoteRequestContent": {
         "type": "object",
@@ -43716,7 +43786,7 @@
       },
       "UpdateProjectLogoInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateProjectRequestContent": {
         "type": "object",
@@ -43759,7 +43829,7 @@
       },
       "UpdateProjectWallpaperInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateQuestionNotificationSettingsRequestContent": {
         "type": "object",

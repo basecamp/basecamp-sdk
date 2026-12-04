@@ -39,7 +39,7 @@ pub(crate) enum Shape {
     Struct(Vec<Field>),
     Alias(FieldType),
     Enum(Vec<String>),
-    /// A raw byte payload (`contentEncoding: byte`), sent as an octet-stream body.
+    /// A raw byte payload (`contentEncoding: binary`), sent as an octet-stream body.
     Bytes,
 }
 
@@ -432,7 +432,7 @@ fn build_schemas(
                 .collect::<Result<_, _>>()?;
             check_variants(&name, &values)?;
             Shape::Enum(values)
-        } else if schema["contentEncoding"].as_str() == Some("byte") {
+        } else if schema["contentEncoding"].as_str() == Some("binary") {
             Shape::Bytes
         } else {
             Shape::Alias(field_type(schema_name, schema, naming)?)

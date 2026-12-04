@@ -283,7 +283,7 @@ if __FILE__ == $PROGRAM_NAME
   end
 
   # UTF-8 regardless of process locale — see generate-metadata.rb
-  schemas = JSON.parse(File.read(openapi_path, encoding: 'UTF-8'))['components']['schemas'] || {}
+  schemas = WireFormats.collapse_open_enums(JSON.parse(File.read(openapi_path, encoding: 'UTF-8')))['components']['schemas'] || {}
   sorted = schemas.keys.sort
   # Validated before the first line is printed, so a refusal leaves no partial
   # types.rb on stdout.

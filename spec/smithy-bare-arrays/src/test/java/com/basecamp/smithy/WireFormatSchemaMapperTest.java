@@ -91,12 +91,23 @@ class WireFormatSchemaMapperTest {
         assertFalse(property("name").getExtension(WireFormatSchemaMapper.OPEN_ENUM_EXTENSION).isPresent());
     }
 
-    /** The enum becomes its own definition; the member is a $ref to it, as in openapi.json. */
+    /**
+     * The enum becomes its own definition; the member is a $ref to it, as in openapi.json.
+     * The definition is anyOf [the known values, any string]: a bare enum is closed in
+     * JSON Schema, and generators outside this repo refuse a value outside it.
+     */
     @Test
-    void enumKeepsItsValuesAndIsMarkedOpen() {
+    void enumIsWrittenOpenWithItsKnownValuesInTheFirstBranch() {
         String ref = property("status").getRef().orElseThrow();
         Schema status = document.getDefinition(ref).orElseThrow();
-        assertEquals(java.util.List.of("active", "Kanban::Card"), java.util.List.copyOf(status.getEnumValues().orElseThrow()));
+        assertTrue(status.getEnumValues().map(java.util.Collection::isEmpty).orElse(true), "a top-level enum would close the set");
+        assertFalse(status.getType().isPresent(), () -> "type: " + status.toNode());
+        java.util.List<Schema> branches = status.getAnyOf();
+        assertEquals(2, branches.size());
+        assertEquals("string", branches.get(0).getType().orElse(null));
+        assertEquals(java.util.List.of("active", "Kanban::Card"), java.util.List.copyOf(branches.get(0).getEnumValues().orElseThrow()));
+        assertEquals("string", branches.get(1).getType().orElse(null));
+        assertTrue(branches.get(1).getEnumValues().map(java.util.Collection::isEmpty).orElse(true));
         assertEquals(Node.from(true), status.getExtension(WireFormatSchemaMapper.OPEN_ENUM_EXTENSION).orElse(null));
     }
 

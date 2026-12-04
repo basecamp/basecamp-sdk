@@ -53,7 +53,9 @@ final class TypedValuesTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let data = try Data(contentsOf: repoRoot.appendingPathComponent("openapi.json"))
-        let spec = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        // Through the generator's collapse: openapi.json writes each open enum as
+        // anyOf [known values, string].
+        let spec = try collapseOpenEnums(XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any]))
         let components = try XCTUnwrap(spec["components"] as? [String: Any])
         return try XCTUnwrap(components["schemas"] as? [String: Any])
     }

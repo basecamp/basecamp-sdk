@@ -28,7 +28,9 @@ import (
 )
 
 // openEnumSchemas reads every x-basecamp-open-enum component schema from
-// openapi.json: name -> values.
+// openapi.json: name -> values. openapi.json writes each as
+// anyOf [{type, enum: known}, {type}] so generators outside this repo admit a
+// new value; the known values are the first branch's.
 func openEnumSchemas(t *testing.T) map[string][]string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "openapi.json"))
@@ -38,8 +40,11 @@ func openEnumSchemas(t *testing.T) map[string][]string {
 	var doc struct {
 		Components struct {
 			Schemas map[string]struct {
-				Enum     []string `json:"enum"`
-				OpenEnum bool     `json:"x-basecamp-open-enum"`
+				AnyOf []struct {
+					Type string   `json:"type"`
+					Enum []string `json:"enum"`
+				} `json:"anyOf"`
+				OpenEnum bool `json:"x-basecamp-open-enum"`
 			} `json:"schemas"`
 		} `json:"components"`
 	}
@@ -49,7 +54,10 @@ func openEnumSchemas(t *testing.T) map[string][]string {
 	out := map[string][]string{}
 	for name, s := range doc.Components.Schemas {
 		if s.OpenEnum {
-			out[name] = s.Enum
+			if len(s.AnyOf) != 2 || s.AnyOf[1].Type != "string" || len(s.AnyOf[1].Enum) != 0 {
+				t.Fatalf("%s: open enum is not anyOf [known values, any string]", name)
+			}
+			out[name] = s.AnyOf[0].Enum
 		}
 	}
 	if len(out) == 0 {
