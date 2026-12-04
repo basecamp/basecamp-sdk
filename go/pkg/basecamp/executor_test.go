@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1371,5 +1372,83 @@ func TestDownloadCancellationIsTheBareSentinel(t *testing.T) {
 				t.Fatalf("got %v, want the bare context.Canceled", err)
 			}
 		})
+	}
+}
+
+// SPEC §13 "A final status, 200 to 599": a status outside it is the
+// executor's defect, refused as usage naming the status before §6 maps it;
+// the hooks still pair.
+func TestExecutor_StatusOutsideTheFinalRangeIsUsage(t *testing.T) {
+	for _, status := range []int{100, 103, 199, 200, 599, 600} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			f := &fakeExecutor{respond: always(status, `{"id":7,"name":"p"}`)} //nolint:bodyclose // the SDK under test closes each answer
+			h := &execRecordingHooks{}
+			_, a := executorAccount(t, f, nil, WithHooks(h))
+			_, err := a.Projects().Get(context.Background(), 7)
+			refused := status < 200 || status > 599
+			var e *Error
+			switch {
+			case refused && (!errors.As(err, &e) || e.Code != CodeUsage || !strings.Contains(e.Message, strconv.Itoa(status))):
+				t.Fatalf("status %d: got %v, want a usage error naming it", status, err)
+			case !refused && errors.As(err, &e) && e.Code == CodeUsage:
+				t.Fatalf("status %d refused: %v", status, err)
+			case status == 200 && err != nil:
+				t.Fatalf("status 200: %v", err)
+			}
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if h.reqStart != 1 || h.reqEnd != 1 || h.opStart != 1 || h.opEnd != 1 {
+				t.Fatalf("hooks: request %d/%d, operation %d/%d, want 1/1 each", h.reqStart, h.reqEnd, h.opStart, h.opEnd)
+			}
+		})
+	}
+}
+
+// passingExecutor wraps another executor and records the statuses it saw.
+type passingExecutor struct {
+	inner    Executor
+	mu       sync.Mutex
+	statuses []int
+}
+
+func (p *passingExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*http.Response, error) {
+	resp, err := p.inner.Execute(ctx, req)
+	if resp != nil {
+		p.mu.Lock()
+		p.statuses = append(p.statuses, resp.StatusCode)
+		p.mu.Unlock()
+	}
+	return resp, err
+}
+
+// Download hop 1 never follows a redirect, even through an app executor that
+// wraps the default one: the SDK's hop 2 fetches the Location, without
+// credentials.
+func TestDefaultExecutor_WrappedNeverFollowsDownloadHop1(t *testing.T) {
+	var signedAuth atomic.Value
+	signedAuth.Store("unset")
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/signed/a.txt" {
+			signedAuth.Store(r.Header.Get("Authorization"))
+			_, _ = io.WriteString(w, "file")
+			return
+		}
+		http.Redirect(w, r, srv.URL+"/signed/a.txt?sig=x", http.StatusFound)
+	}))
+	defer srv.Close()
+	cfg := &Config{BaseURL: srv.URL}
+	wrapper := &passingExecutor{inner: NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"})}
+	c := NewClient(cfg, nil, WithExecutor(wrapper))
+	res, err := c.ForAccount("1").DownloadURL(context.Background(), srv.URL+"/1/blobs/x/download/a.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if len(wrapper.statuses) != 1 || wrapper.statuses[0] != http.StatusFound {
+		t.Fatalf("hop 1 answered the wrapper %v, want [302]", wrapper.statuses)
+	}
+	if v := signedAuth.Load(); v != "" {
+		t.Fatalf("the signed URL was fetched with Authorization %q", v)
 	}
 }

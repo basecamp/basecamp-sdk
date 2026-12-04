@@ -152,6 +152,13 @@ func (c *Cache) Invalidate(key string) error {
 	return nil
 }
 
+// remove deletes a key's entry, if it has one.
+func (c *Cache) remove(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_ = os.Remove(c.entryFile(key)) // #nosec G703 -- cache dir is caller-configured
+}
+
 func (c *Cache) entryFile(key string) string {
 	return filepath.Join(c.dir, "responses", key+".entry")
 }

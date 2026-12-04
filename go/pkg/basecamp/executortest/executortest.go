@@ -632,7 +632,16 @@ func (s *suite) cancellation() {
 	run := func(label string, call func(ctx context.Context) error) {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
-		go func() { done <- call(ctx) }()
+		go func() {
+			// A panic here would end the caller's test binary: Check's own
+			// recover sees only its goroutine. Report it as the call's error.
+			defer func() {
+				if p := recover(); p != nil {
+					done <- fmt.Errorf("panicked: %v", p)
+				}
+			}()
+			done <- call(ctx)
+		}()
 		select {
 		case <-received:
 		case err := <-done:
