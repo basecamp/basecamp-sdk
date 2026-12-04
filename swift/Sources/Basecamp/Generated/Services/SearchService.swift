@@ -55,6 +55,57 @@ public struct SearchSearchOptions: Sendable {
     }
 }
 
+public struct SearchPageSearchOptions: Sendable {
+    /// Recording types to include. Use `key` values from the metadata endpoint's `recording_search_types`. Available since Basecamp 5.
+    public var typeNames: [String]?
+    /// Project IDs to filter by. Available since Basecamp 5.
+    public var bucketIds: [Int]?
+    /// Creator person IDs to filter by. Available since Basecamp 5.
+    public var creatorIds: [Int]?
+    /// Filter attachments by type. Use `key` values from the metadata endpoint's `file_search_types`.
+    public var fileType: String?
+    /// Set to true to exclude chat results.
+    public var excludeChat: Bool?
+    /// last_7_days|last_30_days|last_90_days|last_12_months|forever
+    public var since: String?
+    /// best_match|recency
+    public var sort: String?
+    /// Deprecated: prefer type_names[].
+    public var type: String?
+    /// Deprecated: prefer bucket_ids[].
+    public var bucketId: Int?
+    /// Deprecated: prefer creator_ids[].
+    public var creatorId: Int?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(
+        typeNames: [String]? = nil,
+        bucketIds: [Int]? = nil,
+        creatorIds: [Int]? = nil,
+        fileType: String? = nil,
+        excludeChat: Bool? = nil,
+        since: String? = nil,
+        sort: String? = nil,
+        type: String? = nil,
+        bucketId: Int? = nil,
+        creatorId: Int? = nil,
+        page: Int? = nil
+    ) {
+        self.typeNames = typeNames
+        self.bucketIds = bucketIds
+        self.creatorIds = creatorIds
+        self.fileType = fileType
+        self.excludeChat = excludeChat
+        self.since = since
+        self.sort = sort
+        self.type = type
+        self.bucketId = bucketId
+        self.creatorId = creatorId
+        self.page = page
+    }
+}
+
 
 /// The `SearchService` surface as a protocol, for injecting a test double.
 ///
@@ -66,11 +117,33 @@ public struct SearchSearchOptions: Sendable {
 public protocol SearchServiceProtocol: Sendable {
     func metadata() async throws -> SearchMetadata
     func search(q: String, options: SearchSearchOptions?) async throws -> ListResult<SearchResult>
+    func searchPage(q: String?, options: SearchPageSearchOptions?, continuation: String?) async throws -> Page<SearchResult>
 }
 
 extension SearchServiceProtocol {
     public func search(q: String) async throws -> ListResult<SearchResult> {
         return try await search(q: q, options: nil)
+    }
+    public func searchPage() async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: nil, continuation: nil)
+    }
+    public func searchPage(q: String?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: q, options: nil, continuation: nil)
+    }
+    public func searchPage(options: SearchPageSearchOptions?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: options, continuation: nil)
+    }
+    public func searchPage(q: String?, options: SearchPageSearchOptions?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: q, options: options, continuation: nil)
+    }
+    public func searchPage(continuation: String?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: nil, continuation: continuation)
+    }
+    public func searchPage(q: String?, continuation: String?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: q, options: nil, continuation: continuation)
+    }
+    public func searchPage(options: SearchPageSearchOptions?, continuation: String?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: options, continuation: continuation)
     }
 }
 
@@ -80,6 +153,9 @@ extension SearchServiceProtocol where Self: BasecampFake {
     }
     public func search(q: String, options: SearchSearchOptions?) async throws -> ListResult<SearchResult> {
         throw NotFakedError(service: "SearchService", method: "search")
+    }
+    public func searchPage(q: String?, options: SearchPageSearchOptions?, continuation: String?) async throws -> Page<SearchResult> {
+        throw NotFakedError(service: "SearchService", method: "searchPage")
     }
 }
 
@@ -132,7 +208,7 @@ public final class SearchService: BaseService, @unchecked Sendable {
         if let creatorId = options?.creatorId {
             queryItems.append(URLQueryItem(name: "creator_id", value: String(creatorId)))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -140,6 +216,70 @@ public final class SearchService: BaseService, @unchecked Sendable {
             path: "/search.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "Search")
+        )
+    }
+
+    /// Reads one page of `search` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    /// `q` may be nil when a continuation is given: it carries the
+    /// query. Nil with no continuation throws a usage error before any request.
+    public func searchPage(q: String? = nil, options: SearchPageSearchOptions? = nil, continuation: String? = nil) async throws -> Page<SearchResult> {
+        var queryItems: [URLQueryItem] = []
+        if let q {
+            queryItems.append(URLQueryItem(name: "q", value: q))
+        } else if continuation?.isEmpty ?? true {
+            throw BasecampError.usage(message: "q is required unless a continuation is given", hint: nil)
+        }
+        if let typeNames = options?.typeNames {
+            for item in typeNames {
+                queryItems.append(URLQueryItem(name: "type_names[]", value: item))
+            }
+        }
+        if let bucketIds = options?.bucketIds {
+            for item in bucketIds {
+                queryItems.append(URLQueryItem(name: "bucket_ids[]", value: String(item)))
+            }
+        }
+        if let creatorIds = options?.creatorIds {
+            for item in creatorIds {
+                queryItems.append(URLQueryItem(name: "creator_ids[]", value: String(item)))
+            }
+        }
+        if let fileType = options?.fileType {
+            queryItems.append(URLQueryItem(name: "file_type", value: fileType))
+        }
+        if let excludeChat = options?.excludeChat {
+            queryItems.append(URLQueryItem(name: "exclude_chat", value: String(excludeChat)))
+        }
+        if let since = options?.since {
+            queryItems.append(URLQueryItem(name: "since", value: since))
+        }
+        if let sort = options?.sort {
+            queryItems.append(URLQueryItem(name: "sort", value: sort))
+        }
+        if let type = options?.type {
+            queryItems.append(URLQueryItem(name: "type", value: type))
+        }
+        if let bucketId = options?.bucketId {
+            queryItems.append(URLQueryItem(name: "bucket_id", value: String(bucketId)))
+        }
+        if let creatorId = options?.creatorId {
+            queryItems.append(URLQueryItem(name: "creator_id", value: String(creatorId)))
+        }
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Search", operation: "Search", resourceType: "resource", isMutation: false),
+            path: "/search.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "Search")
         )
     }

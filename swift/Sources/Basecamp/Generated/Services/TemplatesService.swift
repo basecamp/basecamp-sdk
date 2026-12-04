@@ -15,6 +15,18 @@ public struct ListTemplateOptions: Sendable {
     }
 }
 
+public struct ListPageTemplateOptions: Sendable {
+    /// active|archived|trashed
+    public var status: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(status: String? = nil, page: Int? = nil) {
+        self.status = status
+        self.page = page
+    }
+}
+
 
 /// The `TemplatesService` surface as a protocol, for injecting a test double.
 ///
@@ -38,12 +50,22 @@ public protocol TemplatesServiceProtocol: Sendable {
     func getLibraryTodolists() async throws -> TemplateLibraryTodolists
     func getTemplatification(bucketId: Int, recordingId: Int, templatificationId: Int) async throws -> Templatification
     func list(options: ListTemplateOptions?) async throws -> ListResult<Template>
+    func listPage(options: ListPageTemplateOptions?, continuation: String?) async throws -> Page<Template>
     func update(templateId: Int, req: UpdateTemplateRequest) async throws -> Template
 }
 
 extension TemplatesServiceProtocol {
     public func list() async throws -> ListResult<Template> {
         return try await list(options: nil)
+    }
+    public func listPage() async throws -> Page<Template> {
+        return try await listPage(options: nil, continuation: nil)
+    }
+    public func listPage(options: ListPageTemplateOptions?) async throws -> Page<Template> {
+        return try await listPage(options: options, continuation: nil)
+    }
+    public func listPage(continuation: String?) async throws -> Page<Template> {
+        return try await listPage(options: nil, continuation: continuation)
     }
 }
 
@@ -89,6 +111,9 @@ extension TemplatesServiceProtocol where Self: BasecampFake {
     }
     public func list(options: ListTemplateOptions?) async throws -> ListResult<Template> {
         throw NotFakedError(service: "TemplatesService", method: "list")
+    }
+    public func listPage(options: ListPageTemplateOptions?, continuation: String?) async throws -> Page<Template> {
+        throw NotFakedError(service: "TemplatesService", method: "listPage")
     }
     public func update(templateId: Int, req: UpdateTemplateRequest) async throws -> Template {
         throw NotFakedError(service: "TemplatesService", method: "update")
@@ -224,7 +249,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         if let status = options?.status {
             queryItems.append(URLQueryItem(name: "status", value: status))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -232,6 +257,30 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
             path: "/templates.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListTemplates")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(options: ListPageTemplateOptions? = nil, continuation: String? = nil) async throws -> Page<Template> {
+        var queryItems: [URLQueryItem] = []
+        if let status = options?.status {
+            queryItems.append(URLQueryItem(name: "status", value: status))
+        }
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Templates", operation: "ListTemplates", resourceType: "template", isMutation: false),
+            path: "/templates.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListTemplates")
         )
     }

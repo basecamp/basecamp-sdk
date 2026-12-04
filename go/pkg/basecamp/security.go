@@ -3,6 +3,7 @@ package basecamp
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -93,7 +94,9 @@ func resolveURL(base, target string) string {
 }
 
 // normalizeHost returns the host with default ports stripped
-// (port 443 for https, port 80 for http).
+// (port 443 for https, port 80 for http). A port is joined with
+// net.JoinHostPort, which brackets an IPv6 host, so "[::1]:8080" never reads
+// as the host "::1:8080" on the default port.
 func normalizeHost(u *url.URL) string {
 	host := u.Hostname()
 	port := u.Port()
@@ -105,7 +108,7 @@ func normalizeHost(u *url.URL) string {
 		(strings.EqualFold(u.Scheme, "http") && port == "80") {
 		return host
 	}
-	return host + ":" + port
+	return net.JoinHostPort(host, port)
 }
 
 // isLocalhost checks if a URL points to localhost (for test environments).

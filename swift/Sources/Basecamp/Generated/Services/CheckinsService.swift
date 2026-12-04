@@ -12,6 +12,15 @@ public struct ByPersonCheckinOptions: Sendable {
     }
 }
 
+public struct ByPersonPageCheckinOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 public struct RemindersCheckinOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     public var page: Int?
@@ -23,6 +32,15 @@ public struct RemindersCheckinOptions: Sendable {
     }
 }
 
+public struct RemindersPageCheckinOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 public struct ListAnswersCheckinOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     public var page: Int?
@@ -31,6 +49,15 @@ public struct ListAnswersCheckinOptions: Sendable {
     public init(page: Int? = nil, maxItems: Int? = nil) {
         self.page = page
         self.maxItems = maxItems
+    }
+}
+
+public struct ListAnswersPageCheckinOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
     }
 }
 
@@ -53,6 +80,15 @@ public struct ListQuestionsCheckinOptions: Sendable {
     }
 }
 
+public struct ListQuestionsPageCheckinOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 
 /// The `CheckinsService` surface as a protocol, for injecting a test double.
 ///
@@ -66,12 +102,17 @@ public protocol CheckinsServiceProtocol: Sendable {
     func createQuestion(questionnaireId: Int, req: CreateQuestionRequest) async throws -> Question
     func getAnswer(answerId: Int) async throws -> Answer
     func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions?) async throws -> ListResult<Answer>
+    func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions?, continuation: String?) async throws -> Page<Answer>
     func getQuestion(questionId: Int) async throws -> Question
     func reminders(options: RemindersCheckinOptions?) async throws -> ListResult<QuestionReminder>
+    func remindersPage(options: RemindersPageCheckinOptions?, continuation: String?) async throws -> Page<QuestionReminder>
     func getQuestionnaire(questionnaireId: Int) async throws -> Questionnaire
     func listAnswers(questionId: Int, options: ListAnswersCheckinOptions?) async throws -> ListResult<Answer>
+    func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions?, continuation: String?) async throws -> Page<Answer>
     func answerers(questionId: Int, options: AnswerersCheckinOptions?) async throws -> ListResult<Person>
+    func answerersPage(questionId: Int, continuation: String?) async throws -> Page<Person>
     func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions?) async throws -> ListResult<Question>
+    func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions?, continuation: String?) async throws -> Page<Question>
     func pause(questionId: Int) async throws -> PauseQuestionResponseContent
     func resume(questionId: Int) async throws -> ResumeQuestionResponseContent
     func updateAnswer(answerId: Int, req: QuestionAnswerUpdatePayload) async throws
@@ -83,17 +124,56 @@ extension CheckinsServiceProtocol {
     public func byPerson(questionId: Int, personId: Int) async throws -> ListResult<Answer> {
         return try await byPerson(questionId: questionId, personId: personId, options: nil)
     }
+    public func byPersonPage(questionId: Int, personId: Int) async throws -> Page<Answer> {
+        return try await byPersonPage(questionId: questionId, personId: personId, options: nil, continuation: nil)
+    }
+    public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions?) async throws -> Page<Answer> {
+        return try await byPersonPage(questionId: questionId, personId: personId, options: options, continuation: nil)
+    }
+    public func byPersonPage(questionId: Int, personId: Int, continuation: String?) async throws -> Page<Answer> {
+        return try await byPersonPage(questionId: questionId, personId: personId, options: nil, continuation: continuation)
+    }
     public func reminders() async throws -> ListResult<QuestionReminder> {
         return try await reminders(options: nil)
+    }
+    public func remindersPage() async throws -> Page<QuestionReminder> {
+        return try await remindersPage(options: nil, continuation: nil)
+    }
+    public func remindersPage(options: RemindersPageCheckinOptions?) async throws -> Page<QuestionReminder> {
+        return try await remindersPage(options: options, continuation: nil)
+    }
+    public func remindersPage(continuation: String?) async throws -> Page<QuestionReminder> {
+        return try await remindersPage(options: nil, continuation: continuation)
     }
     public func listAnswers(questionId: Int) async throws -> ListResult<Answer> {
         return try await listAnswers(questionId: questionId, options: nil)
     }
+    public func listAnswersPage(questionId: Int) async throws -> Page<Answer> {
+        return try await listAnswersPage(questionId: questionId, options: nil, continuation: nil)
+    }
+    public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions?) async throws -> Page<Answer> {
+        return try await listAnswersPage(questionId: questionId, options: options, continuation: nil)
+    }
+    public func listAnswersPage(questionId: Int, continuation: String?) async throws -> Page<Answer> {
+        return try await listAnswersPage(questionId: questionId, options: nil, continuation: continuation)
+    }
     public func answerers(questionId: Int) async throws -> ListResult<Person> {
         return try await answerers(questionId: questionId, options: nil)
     }
+    public func answerersPage(questionId: Int) async throws -> Page<Person> {
+        return try await answerersPage(questionId: questionId, continuation: nil)
+    }
     public func listQuestions(questionnaireId: Int) async throws -> ListResult<Question> {
         return try await listQuestions(questionnaireId: questionnaireId, options: nil)
+    }
+    public func listQuestionsPage(questionnaireId: Int) async throws -> Page<Question> {
+        return try await listQuestionsPage(questionnaireId: questionnaireId, options: nil, continuation: nil)
+    }
+    public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions?) async throws -> Page<Question> {
+        return try await listQuestionsPage(questionnaireId: questionnaireId, options: options, continuation: nil)
+    }
+    public func listQuestionsPage(questionnaireId: Int, continuation: String?) async throws -> Page<Question> {
+        return try await listQuestionsPage(questionnaireId: questionnaireId, options: nil, continuation: continuation)
     }
 }
 
@@ -110,11 +190,17 @@ extension CheckinsServiceProtocol where Self: BasecampFake {
     public func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions?) async throws -> ListResult<Answer> {
         throw NotFakedError(service: "CheckinsService", method: "byPerson")
     }
+    public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions?, continuation: String?) async throws -> Page<Answer> {
+        throw NotFakedError(service: "CheckinsService", method: "byPersonPage")
+    }
     public func getQuestion(questionId: Int) async throws -> Question {
         throw NotFakedError(service: "CheckinsService", method: "getQuestion")
     }
     public func reminders(options: RemindersCheckinOptions?) async throws -> ListResult<QuestionReminder> {
         throw NotFakedError(service: "CheckinsService", method: "reminders")
+    }
+    public func remindersPage(options: RemindersPageCheckinOptions?, continuation: String?) async throws -> Page<QuestionReminder> {
+        throw NotFakedError(service: "CheckinsService", method: "remindersPage")
     }
     public func getQuestionnaire(questionnaireId: Int) async throws -> Questionnaire {
         throw NotFakedError(service: "CheckinsService", method: "getQuestionnaire")
@@ -122,11 +208,20 @@ extension CheckinsServiceProtocol where Self: BasecampFake {
     public func listAnswers(questionId: Int, options: ListAnswersCheckinOptions?) async throws -> ListResult<Answer> {
         throw NotFakedError(service: "CheckinsService", method: "listAnswers")
     }
+    public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions?, continuation: String?) async throws -> Page<Answer> {
+        throw NotFakedError(service: "CheckinsService", method: "listAnswersPage")
+    }
     public func answerers(questionId: Int, options: AnswerersCheckinOptions?) async throws -> ListResult<Person> {
         throw NotFakedError(service: "CheckinsService", method: "answerers")
     }
+    public func answerersPage(questionId: Int, continuation: String?) async throws -> Page<Person> {
+        throw NotFakedError(service: "CheckinsService", method: "answerersPage")
+    }
     public func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions?) async throws -> ListResult<Question> {
         throw NotFakedError(service: "CheckinsService", method: "listQuestions")
+    }
+    public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions?, continuation: String?) async throws -> Page<Question> {
+        throw NotFakedError(service: "CheckinsService", method: "listQuestionsPage")
     }
     public func pause(questionId: Int) async throws -> PauseQuestionResponseContent {
         throw NotFakedError(service: "CheckinsService", method: "pause")
@@ -177,7 +272,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
 
     public func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions? = nil) async throws -> ListResult<Answer> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -185,6 +280,27 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/questions/\(questionId)/answers/by/\(personId)",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "GetAnswersByPerson")
+        )
+    }
+
+    /// Reads one page of `byPerson` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<Answer> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Checkins", operation: "GetAnswersByPerson", resourceType: "answers_by_person", isMutation: false, resourceId: personId),
+            path: "/questions/\(questionId)/answers/by/\(personId)",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "GetAnswersByPerson")
         )
     }
@@ -200,7 +316,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
 
     public func reminders(options: RemindersCheckinOptions? = nil) async throws -> ListResult<QuestionReminder> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -208,6 +324,27 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/my/question_reminders.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "GetQuestionReminders")
+        )
+    }
+
+    /// Reads one page of `reminders` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func remindersPage(options: RemindersPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<QuestionReminder> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Checkins", operation: "GetQuestionReminders", resourceType: "question_reminder", isMutation: false),
+            path: "/my/question_reminders.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "GetQuestionReminders")
         )
     }
@@ -223,7 +360,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
 
     public func listAnswers(questionId: Int, options: ListAnswersCheckinOptions? = nil) async throws -> ListResult<Answer> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -231,6 +368,27 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/questions/\(questionId)/answers.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListAnswers")
+        )
+    }
+
+    /// Reads one page of `listAnswers` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<Answer> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Checkins", operation: "ListAnswers", resourceType: "answer", isMutation: false, resourceId: questionId),
+            path: "/questions/\(questionId)/answers.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListAnswers")
         )
     }
@@ -244,9 +402,25 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reads one page of `answerers` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func answerersPage(questionId: Int, continuation: String? = nil) async throws -> Page<Person> {
+        return try await requestPage(
+            OperationInfo(service: "Checkins", operation: "ListQuestionAnswerers", resourceType: "question_answerer", isMutation: false, resourceId: questionId),
+            path: "/questions/\(questionId)/answers/by.json",
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListQuestionAnswerers")
+        )
+    }
+
     public func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions? = nil) async throws -> ListResult<Question> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -254,6 +428,27 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/questionnaires/\(questionnaireId)/questions.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListQuestions")
+        )
+    }
+
+    /// Reads one page of `listQuestions` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<Question> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Checkins", operation: "ListQuestions", resourceType: "question", isMutation: false, resourceId: questionnaireId),
+            path: "/questionnaires/\(questionnaireId)/questions.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListQuestions")
         )
     }

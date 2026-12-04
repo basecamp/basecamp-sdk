@@ -227,6 +227,15 @@ public enum PublicAPIConsumer {
         func personProgress(personId: Int, options: PersonProgressReportOptions?) async throws -> PersonProgressResult {
             PersonProgressResult(events: ListResult([], meta: ListMeta()), person: Person(id: 1, name: "Victor Cooper"))
         }
+
+        /// A page sibling is a requirement too, and its wrapped result is as
+        /// constructible as the walk's.
+        func personProgressPage(
+            personId: Int, options: PersonProgressPageReportOptions?, continuation: String?
+        ) async throws -> PersonProgressPageResult {
+            PersonProgressPageResult(
+                events: Page([], next: nil, totalCount: nil), person: Person(id: 1, name: "Victor Cooper"))
+        }
     }
 
     public static func fakeReports() -> any ReportsServiceProtocol { FakeReports() }
@@ -237,6 +246,9 @@ public enum PublicAPIConsumer {
         do {
             _ = try await projects.list()
             _ = try await projects.list(options: ListProjectOptions(maxItems: 1))
+            // A page sibling's conveniences, as a caller writes them on the class.
+            let first = try await projects.listPage()
+            _ = try await projects.listPage(continuation: first.next)
             return nil
         } catch {
             return error as? NotFakedError

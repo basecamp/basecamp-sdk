@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -191,6 +191,37 @@ class SchedulesService(BaseService):
             f"/schedules/{schedule_id}/entries.json",
             params=self._compact(status=status, page=page),
             max_items=max_items,
+            operation="ListScheduleEntries",
+        )
+
+    def list_entries_page(
+        self, *, schedule_id: int, status: str | None = None, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List entries on a schedule.
+
+        Single-page read of ``list_entries``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            schedule_id: The schedule id.
+            status: active|archived|trashed
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="schedules", operation="list_entries", is_mutation=False, resource_id=schedule_id),
+            f"/schedules/{schedule_id}/entries.json",
+            params=self._compact(status=status, page=page),
+            continuation=continuation,
             operation="ListScheduleEntries",
         )
 
@@ -460,6 +491,37 @@ class AsyncSchedulesService(AsyncBaseService):
             f"/schedules/{schedule_id}/entries.json",
             params=self._compact(status=status, page=page),
             max_items=max_items,
+            operation="ListScheduleEntries",
+        )
+
+    async def list_entries_page(
+        self, *, schedule_id: int, status: str | None = None, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List entries on a schedule.
+
+        Single-page read of ``list_entries``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            schedule_id: The schedule id.
+            status: active|archived|trashed
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="schedules", operation="list_entries", is_mutation=False, resource_id=schedule_id),
+            f"/schedules/{schedule_id}/entries.json",
+            params=self._compact(status=status, page=page),
+            continuation=continuation,
             operation="ListScheduleEntries",
         )
 

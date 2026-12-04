@@ -22,12 +22,16 @@ public protocol MessageTypesServiceProtocol: Sendable {
     func delete(bucketId: Int, typeId: Int) async throws
     func get(bucketId: Int, typeId: Int) async throws -> MessageType
     func list(bucketId: Int, options: ListMessageTypeOptions?) async throws -> ListResult<MessageType>
+    func listPage(bucketId: Int, continuation: String?) async throws -> Page<MessageType>
     func update(bucketId: Int, typeId: Int, req: UpdateMessageTypeRequest) async throws -> MessageType
 }
 
 extension MessageTypesServiceProtocol {
     public func list(bucketId: Int) async throws -> ListResult<MessageType> {
         return try await list(bucketId: bucketId, options: nil)
+    }
+    public func listPage(bucketId: Int) async throws -> Page<MessageType> {
+        return try await listPage(bucketId: bucketId, continuation: nil)
     }
 }
 
@@ -43,6 +47,9 @@ extension MessageTypesServiceProtocol where Self: BasecampFake {
     }
     public func list(bucketId: Int, options: ListMessageTypeOptions?) async throws -> ListResult<MessageType> {
         throw NotFakedError(service: "MessageTypesService", method: "list")
+    }
+    public func listPage(bucketId: Int, continuation: String?) async throws -> Page<MessageType> {
+        throw NotFakedError(service: "MessageTypesService", method: "listPage")
     }
     public func update(bucketId: Int, typeId: Int, req: UpdateMessageTypeRequest) async throws -> MessageType {
         throw NotFakedError(service: "MessageTypesService", method: "update")
@@ -83,6 +90,22 @@ public final class MessageTypesService: BaseService, @unchecked Sendable {
             OperationInfo(service: "MessageTypes", operation: "ListMessageTypes", resourceType: "message_type", isMutation: false, projectId: bucketId),
             path: "/buckets/\(bucketId)/categories.json",
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems) },
+            retryConfig: Metadata.retryConfig(for: "ListMessageTypes")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(bucketId: Int, continuation: String? = nil) async throws -> Page<MessageType> {
+        return try await requestPage(
+            OperationInfo(service: "MessageTypes", operation: "ListMessageTypes", resourceType: "message_type", isMutation: false, projectId: bucketId),
+            path: "/buckets/\(bucketId)/categories.json",
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListMessageTypes")
         )
     }

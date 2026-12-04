@@ -20,6 +20,15 @@ public struct ListUploadOptions: Sendable {
     }
 }
 
+public struct ListPageUploadOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 
 /// The `UploadsService` surface as a protocol, for injecting a test double.
 ///
@@ -33,7 +42,9 @@ public protocol UploadsServiceProtocol: Sendable {
     func createVersion(uploadId: Int, req: CreateUploadVersionRequest) async throws -> Upload
     func get(uploadId: Int) async throws -> Upload
     func listVersions(uploadId: Int, options: ListVersionsUploadOptions?) async throws -> ListResult<UploadVersion>
+    func listVersionsPage(uploadId: Int, continuation: String?) async throws -> Page<UploadVersion>
     func list(vaultId: Int, options: ListUploadOptions?) async throws -> ListResult<Upload>
+    func listPage(vaultId: Int, options: ListPageUploadOptions?, continuation: String?) async throws -> Page<Upload>
     func update(uploadId: Int, req: UpdateUploadRequest) async throws -> Upload
 }
 
@@ -41,8 +52,20 @@ extension UploadsServiceProtocol {
     public func listVersions(uploadId: Int) async throws -> ListResult<UploadVersion> {
         return try await listVersions(uploadId: uploadId, options: nil)
     }
+    public func listVersionsPage(uploadId: Int) async throws -> Page<UploadVersion> {
+        return try await listVersionsPage(uploadId: uploadId, continuation: nil)
+    }
     public func list(vaultId: Int) async throws -> ListResult<Upload> {
         return try await list(vaultId: vaultId, options: nil)
+    }
+    public func listPage(vaultId: Int) async throws -> Page<Upload> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: nil)
+    }
+    public func listPage(vaultId: Int, options: ListPageUploadOptions?) async throws -> Page<Upload> {
+        return try await listPage(vaultId: vaultId, options: options, continuation: nil)
+    }
+    public func listPage(vaultId: Int, continuation: String?) async throws -> Page<Upload> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: continuation)
     }
 }
 
@@ -59,8 +82,14 @@ extension UploadsServiceProtocol where Self: BasecampFake {
     public func listVersions(uploadId: Int, options: ListVersionsUploadOptions?) async throws -> ListResult<UploadVersion> {
         throw NotFakedError(service: "UploadsService", method: "listVersions")
     }
+    public func listVersionsPage(uploadId: Int, continuation: String?) async throws -> Page<UploadVersion> {
+        throw NotFakedError(service: "UploadsService", method: "listVersionsPage")
+    }
     public func list(vaultId: Int, options: ListUploadOptions?) async throws -> ListResult<Upload> {
         throw NotFakedError(service: "UploadsService", method: "list")
+    }
+    public func listPage(vaultId: Int, options: ListPageUploadOptions?, continuation: String?) async throws -> Page<Upload> {
+        throw NotFakedError(service: "UploadsService", method: "listPage")
     }
     public func update(uploadId: Int, req: UpdateUploadRequest) async throws -> Upload {
         throw NotFakedError(service: "UploadsService", method: "update")
@@ -106,9 +135,25 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reads one page of `listVersions` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listVersionsPage(uploadId: Int, continuation: String? = nil) async throws -> Page<UploadVersion> {
+        return try await requestPage(
+            OperationInfo(service: "Uploads", operation: "ListUploadVersions", resourceType: "upload_version", isMutation: false, resourceId: uploadId),
+            path: "/uploads/\(uploadId)/versions.json",
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListUploadVersions")
+        )
+    }
+
     public func list(vaultId: Int, options: ListUploadOptions? = nil) async throws -> ListResult<Upload> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -116,6 +161,27 @@ public final class UploadsService: BaseService, @unchecked Sendable {
             path: "/vaults/\(vaultId)/uploads.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListUploads")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(vaultId: Int, options: ListPageUploadOptions? = nil, continuation: String? = nil) async throws -> Page<Upload> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Uploads", operation: "ListUploads", resourceType: "upload", isMutation: false, resourceId: vaultId),
+            path: "/vaults/\(vaultId)/uploads.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListUploads")
         )
     }

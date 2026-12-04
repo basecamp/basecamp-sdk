@@ -12,6 +12,15 @@ public struct ListVaultOptions: Sendable {
     }
 }
 
+public struct ListPageVaultOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 
 /// The `VaultsService` surface as a protocol, for injecting a test double.
 ///
@@ -24,12 +33,22 @@ public protocol VaultsServiceProtocol: Sendable {
     func create(vaultId: Int, req: CreateVaultRequest) async throws -> Vault
     func get(vaultId: Int) async throws -> Vault
     func list(vaultId: Int, options: ListVaultOptions?) async throws -> ListResult<Vault>
+    func listPage(vaultId: Int, options: ListPageVaultOptions?, continuation: String?) async throws -> Page<Vault>
     func update(vaultId: Int, req: UpdateVaultRequest) async throws -> Vault
 }
 
 extension VaultsServiceProtocol {
     public func list(vaultId: Int) async throws -> ListResult<Vault> {
         return try await list(vaultId: vaultId, options: nil)
+    }
+    public func listPage(vaultId: Int) async throws -> Page<Vault> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: nil)
+    }
+    public func listPage(vaultId: Int, options: ListPageVaultOptions?) async throws -> Page<Vault> {
+        return try await listPage(vaultId: vaultId, options: options, continuation: nil)
+    }
+    public func listPage(vaultId: Int, continuation: String?) async throws -> Page<Vault> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: continuation)
     }
 }
 
@@ -42,6 +61,9 @@ extension VaultsServiceProtocol where Self: BasecampFake {
     }
     public func list(vaultId: Int, options: ListVaultOptions?) async throws -> ListResult<Vault> {
         throw NotFakedError(service: "VaultsService", method: "list")
+    }
+    public func listPage(vaultId: Int, options: ListPageVaultOptions?, continuation: String?) async throws -> Page<Vault> {
+        throw NotFakedError(service: "VaultsService", method: "listPage")
     }
     public func update(vaultId: Int, req: UpdateVaultRequest) async throws -> Vault {
         throw NotFakedError(service: "VaultsService", method: "update")
@@ -70,7 +92,7 @@ public final class VaultsService: BaseService, @unchecked Sendable {
 
     public func list(vaultId: Int, options: ListVaultOptions? = nil) async throws -> ListResult<Vault> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -78,6 +100,27 @@ public final class VaultsService: BaseService, @unchecked Sendable {
             path: "/vaults/\(vaultId)/vaults.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListVaults")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(vaultId: Int, options: ListPageVaultOptions? = nil, continuation: String? = nil) async throws -> Page<Vault> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Vaults", operation: "ListVaults", resourceType: "vault", isMutation: false, resourceId: vaultId),
+            path: "/vaults/\(vaultId)/vaults.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListVaults")
         )
     }

@@ -56,7 +56,8 @@ class ServiceApiCoverageTest {
                 checked++
             }
         }
-        // 303 operations plus the PaginationOptions compatibility overloads.
-        assertTrue(checked >= 303, "checked only $checked members")
+        // 303 operations, their 63 page siblings, and the PaginationOptions
+        // compatibility overloads.
+        assertTrue(checked >= 366, "checked only $checked members")
     }
 }

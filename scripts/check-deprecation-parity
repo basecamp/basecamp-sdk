@@ -136,7 +136,7 @@ SW_SVC=swift/Sources/Basecamp/Generated/Services/SearchService.swift
 assert_contains "$SW_SVC" "/// Deprecated: prefer type_names[]." "Swift: search 'type' option marker"
 assert_contains "$SW_SVC" "/// Deprecated: prefer bucket_ids[]." "Swift: search 'bucketId' option marker"
 assert_contains "$SW_SVC" "/// Deprecated: prefer creator_ids[]." "Swift: search 'creatorId' option marker"
-assert_count "$SW_SVC" "/// Deprecated:" 3 "Swift: exactly three option markers (controls clean)"
+assert_count "$SW_SVC" "/// Deprecated:" 6 "Swift: exactly six option markers, three on the walk's options and three on its page sibling's (controls clean)"
 assert_contains swift/Sources/Basecamp/Generated/Models/ClientSide.swift "/// Deprecated: This shape is deprecated since 2024-01: Use Client Visibility feature instead" "Swift: ClientSide struct marker"
 assert_contains swift/Sources/Basecamp/Generated/Models/Project.swift "/// Deprecated: This shape is deprecated since 2024-01: Use Client Visibility feature instead" "Swift: clientside property marker"
 # Documentation only — no availability attribute anywhere in generated Swift.
@@ -155,7 +155,7 @@ KT_TYPES=kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/services/Ty
 assert_contains "$KT_TYPES" '@Deprecated("prefer type_names[].")' "Kotlin: search 'type' option marker"
 assert_contains "$KT_TYPES" '@Deprecated("prefer bucket_ids[].")' "Kotlin: search 'bucketId' option marker"
 assert_contains "$KT_TYPES" '@Deprecated("prefer creator_ids[].")' "Kotlin: search 'creatorId' option marker"
-assert_count "$KT_TYPES" "@Deprecated\(" 3 "Kotlin: exactly three option markers (controls clean)"
+assert_count "$KT_TYPES" "@Deprecated\(" 6 "Kotlin: exactly six option markers, SearchOptions and SearchPageOptions (controls clean)"
 assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/models/ClientSide.kt '@Deprecated("This shape is deprecated since 2024-01: Use Client Visibility feature instead")' "Kotlin: ClientSide class marker"
 assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/models/Project.kt '@Deprecated("This shape is deprecated since 2024-01: Use Client Visibility feature instead")' "Kotlin: clientside property marker"
 KT_ALIAS=kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/models/CardStep.kt
@@ -215,7 +215,7 @@ assert_count "$RB_TYPES" "^ +#   @deprecated This shape is deprecated since 2026
 # ---- Python (documentation only: docstrings / source comment) ----------------
 PY_SVC=python/src/basecamp/generated/services/search.py
 # Present on both the sync and async search methods.
-assert_count "$PY_SVC" "^ +- type: prefer type_names\[\]\." 2 "Python: search docstring (sync + async)"
+assert_count "$PY_SVC" "^ +- type: prefer type_names\[\]\." 4 "Python: search and search_page docstrings (sync + async)"
 assert_contains python/src/basecamp/generated/types.py '"""Deprecated: This shape is deprecated since 2024-01: Use Client Visibility feature instead"""' "Python: ClientSide TypedDict docstring"
 assert_contains python/src/basecamp/generated/types.py "# deprecated (source-only): This shape is deprecated since 2024-01: Use Client Visibility feature instead" "Python: clientside source-only comment"
 assert_contains python/src/basecamp/generated/types.py "# Deprecated: renamed to Subtask, the same Kanban::Step record." "Python: CardStep alias source comment"

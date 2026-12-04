@@ -38,6 +38,25 @@ interface CheckinsApi {
         reminders(GetQuestionRemindersOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
+     * Get pending check-in reminders for the current user — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [reminders] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    suspend fun remindersPage(options: GetQuestionRemindersPageOptions? = null, continuation: String? = null): Page<JsonElement> =
+        throw NotImplementedError("CheckinsApi.remindersPage is not faked: override it in your fake")
+
+    /**
      * Get a single answer by id
      * @param answerId The answer ID
      */
@@ -79,6 +98,26 @@ interface CheckinsApi {
      */
     suspend fun listQuestions(questionnaireId: Long, options: PaginationOptions? = null): ListResult<Question> =
         listQuestions(questionnaireId, ListQuestionsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * List all questions in a questionnaire — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listQuestions] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param questionnaireId The questionnaire ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    suspend fun listQuestionsPage(questionnaireId: Long, options: ListQuestionsPageOptions? = null, continuation: String? = null): Page<Question> =
+        throw NotImplementedError("CheckinsApi.listQuestionsPage is not faked: override it in your fake")
 
     /**
      * Create a new question in a questionnaire
@@ -125,6 +164,26 @@ interface CheckinsApi {
         listAnswers(questionId, ListAnswersOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
+     * List all answers for a question — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listAnswers] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param questionId The question ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    suspend fun listAnswersPage(questionId: Long, options: ListAnswersPageOptions? = null, continuation: String? = null): Page<Answer> =
+        throw NotImplementedError("CheckinsApi.listAnswersPage is not faked: override it in your fake")
+
+    /**
      * Create a new answer for a question
      * @param questionId The question ID
      * @param body Request body
@@ -139,6 +198,24 @@ interface CheckinsApi {
      */
     suspend fun answerers(questionId: Long, options: PaginationOptions? = null): ListResult<Person> =
         throw NotImplementedError("CheckinsApi.answerers is not faked: override it in your fake")
+
+    /**
+     * List all people who have answered a question (answerers) — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [answerers] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param questionId The question ID
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    suspend fun answerersPage(questionId: Long, continuation: String? = null): Page<Person> =
+        throw NotImplementedError("CheckinsApi.answerersPage is not faked: override it in your fake")
 
     /**
      * Get all answers from a specific person for a question
@@ -161,6 +238,27 @@ interface CheckinsApi {
      */
     suspend fun byPerson(questionId: Long, personId: Long, options: PaginationOptions? = null): ListResult<Answer> =
         byPerson(questionId, personId, GetAnswersByPersonOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Get all answers from a specific person for a question — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [byPerson] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param questionId The question ID
+     * @param personId The person ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    suspend fun byPersonPage(questionId: Long, personId: Long, options: GetAnswersByPersonPageOptions? = null, continuation: String? = null): Page<Answer> =
+        throw NotImplementedError("CheckinsApi.byPersonPage is not faked: override it in your fake")
 
     /**
      * Update notification settings for a check-in question
@@ -206,7 +304,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/my/question_reminders.json" + qs, operationName = info.operation)
@@ -227,6 +325,41 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
      */
     override suspend fun reminders(options: PaginationOptions?): ListResult<JsonElement> =
         reminders(GetQuestionRemindersOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Get pending check-in reminders for the current user — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [reminders] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    override suspend fun remindersPage(options: GetQuestionRemindersPageOptions?, continuation: String?): Page<JsonElement> {
+        val info = OperationInfo(
+            service = "Checkins",
+            operation = "GetQuestionReminders",
+            resourceType = "question_reminder",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page?.takeIf { it > 0 },
+        )
+        return requestPage(info, continuation, "/my/question_reminders.json", {
+            httpGet("/my/question_reminders.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<JsonElement>>(body)
+        }
+    }
 
     /**
      * Get a single answer by id
@@ -305,7 +438,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             resourceId = questionnaireId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/questionnaires/${questionnaireId}/questions.json" + qs, operationName = info.operation)
@@ -326,6 +459,42 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
      */
     override suspend fun listQuestions(questionnaireId: Long, options: PaginationOptions?): ListResult<Question> =
         listQuestions(questionnaireId, ListQuestionsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * List all questions in a questionnaire — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listQuestions] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param questionnaireId The questionnaire ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    override suspend fun listQuestionsPage(questionnaireId: Long, options: ListQuestionsPageOptions?, continuation: String?): Page<Question> {
+        val info = OperationInfo(
+            service = "Checkins",
+            operation = "ListQuestions",
+            resourceType = "question",
+            isMutation = false,
+            projectId = null,
+            resourceId = questionnaireId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page?.takeIf { it > 0 },
+        )
+        return requestPage(info, continuation, "/questionnaires/${questionnaireId}/questions.json", {
+            httpGet("/questionnaires/${questionnaireId}/questions.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Question>>(body)
+        }
+    }
 
     /**
      * Create a new question in a questionnaire
@@ -411,7 +580,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             resourceId = questionId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/questions/${questionId}/answers.json" + qs, operationName = info.operation)
@@ -432,6 +601,42 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
      */
     override suspend fun listAnswers(questionId: Long, options: PaginationOptions?): ListResult<Answer> =
         listAnswers(questionId, ListAnswersOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * List all answers for a question — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listAnswers] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param questionId The question ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    override suspend fun listAnswersPage(questionId: Long, options: ListAnswersPageOptions?, continuation: String?): Page<Answer> {
+        val info = OperationInfo(
+            service = "Checkins",
+            operation = "ListAnswers",
+            resourceType = "answer",
+            isMutation = false,
+            projectId = null,
+            resourceId = questionId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page?.takeIf { it > 0 },
+        )
+        return requestPage(info, continuation, "/questions/${questionId}/answers.json", {
+            httpGet("/questions/${questionId}/answers.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Answer>>(body)
+        }
+    }
 
     /**
      * Create a new answer for a question
@@ -479,6 +684,37 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
     }
 
     /**
+     * List all people who have answered a question (answerers) — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [answerers] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param questionId The question ID
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    override suspend fun answerersPage(questionId: Long, continuation: String?): Page<Person> {
+        val info = OperationInfo(
+            service = "Checkins",
+            operation = "ListQuestionAnswerers",
+            resourceType = "question_answerer",
+            isMutation = false,
+            projectId = null,
+            resourceId = questionId,
+        )
+        return requestPage(info, continuation, "/questions/${questionId}/answers/by.json", {
+            httpGet("/questions/${questionId}/answers/by.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Person>>(body)
+        }
+    }
+
+    /**
      * Get all answers from a specific person for a question
      * @param questionId The question ID
      * @param personId The person ID
@@ -494,7 +730,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             resourceId = personId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/questions/${questionId}/answers/by/${personId}" + qs, operationName = info.operation)
@@ -515,6 +751,43 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
      */
     override suspend fun byPerson(questionId: Long, personId: Long, options: PaginationOptions?): ListResult<Answer> =
         byPerson(questionId, personId, GetAnswersByPersonOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Get all answers from a specific person for a question — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [byPerson] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param questionId The question ID
+     * @param personId The person ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    override suspend fun byPersonPage(questionId: Long, personId: Long, options: GetAnswersByPersonPageOptions?, continuation: String?): Page<Answer> {
+        val info = OperationInfo(
+            service = "Checkins",
+            operation = "GetAnswersByPerson",
+            resourceType = "answers_by_person",
+            isMutation = false,
+            projectId = null,
+            resourceId = personId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page?.takeIf { it > 0 },
+        )
+        return requestPage(info, continuation, "/questions/${questionId}/answers/by/${personId}", {
+            httpGet("/questions/${questionId}/answers/by/${personId}" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Answer>>(body)
+        }
+    }
 
     /**
      * Update notification settings for a check-in question

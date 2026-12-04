@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -62,6 +62,51 @@ class RecordingsService(BaseService):
             "/projects/recordings.json",
             params=self._compact(type=type, bucket=bucket, status=status, sort=sort, direction=direction, page=page),
             max_items=max_items,
+            operation="ListRecordings",
+        )
+
+    def list_page(
+        self,
+        *,
+        type: str | None = None,
+        bucket: str | None = None,
+        status: str | None = None,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """List recordings of a given type across projects.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            type:
+                Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
+                Required unless a continuation is given: it carries the query.
+            bucket: The bucket.
+            status: active|archived|trashed
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        self._require_unless_continuation(continuation, type=type)
+        return self._request_page(
+            OperationInfo(service="recordings", operation="list", is_mutation=False),
+            "/projects/recordings.json",
+            params=self._compact(type=type, bucket=bucket, status=status, sort=sort, direction=direction, page=page),
+            continuation=continuation,
             operation="ListRecordings",
         )
 
@@ -377,6 +422,51 @@ class AsyncRecordingsService(AsyncBaseService):
             "/projects/recordings.json",
             params=self._compact(type=type, bucket=bucket, status=status, sort=sort, direction=direction, page=page),
             max_items=max_items,
+            operation="ListRecordings",
+        )
+
+    async def list_page(
+        self,
+        *,
+        type: str | None = None,
+        bucket: str | None = None,
+        status: str | None = None,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """List recordings of a given type across projects.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            type:
+                Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
+                Required unless a continuation is given: it carries the query.
+            bucket: The bucket.
+            status: active|archived|trashed
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        self._require_unless_continuation(continuation, type=type)
+        return await self._request_page(
+            OperationInfo(service="recordings", operation="list", is_mutation=False),
+            "/projects/recordings.json",
+            params=self._compact(type=type, bucket=bucket, status=status, sort=sort, direction=direction, page=page),
+            continuation=continuation,
             operation="ListRecordings",
         )
 

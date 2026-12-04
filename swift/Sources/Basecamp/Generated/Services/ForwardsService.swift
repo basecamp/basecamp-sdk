@@ -12,6 +12,15 @@ public struct ListRepliesForwardOptions: Sendable {
     }
 }
 
+public struct ListRepliesPageForwardOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 public struct ListForwardOptions: Sendable {
     /// created_at|updated_at
     public var sort: String?
@@ -34,6 +43,21 @@ public struct ListForwardOptions: Sendable {
     }
 }
 
+public struct ListPageForwardOptions: Sendable {
+    /// created_at|updated_at
+    public var sort: String?
+    /// asc|desc
+    public var direction: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(sort: String? = nil, direction: String? = nil, page: Int? = nil) {
+        self.sort = sort
+        self.direction = direction
+        self.page = page
+    }
+}
+
 
 /// The `ForwardsService` surface as a protocol, for injecting a test double.
 ///
@@ -47,15 +71,35 @@ public protocol ForwardsServiceProtocol: Sendable {
     func getReply(forwardId: Int, replyId: Int) async throws -> ForwardReply
     func getInbox(inboxId: Int) async throws -> Inbox
     func listReplies(forwardId: Int, options: ListRepliesForwardOptions?) async throws -> ListResult<ForwardReply>
+    func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions?, continuation: String?) async throws -> Page<ForwardReply>
     func list(inboxId: Int, options: ListForwardOptions?) async throws -> ListResult<Forward>
+    func listPage(inboxId: Int, options: ListPageForwardOptions?, continuation: String?) async throws -> Page<Forward>
 }
 
 extension ForwardsServiceProtocol {
     public func listReplies(forwardId: Int) async throws -> ListResult<ForwardReply> {
         return try await listReplies(forwardId: forwardId, options: nil)
     }
+    public func listRepliesPage(forwardId: Int) async throws -> Page<ForwardReply> {
+        return try await listRepliesPage(forwardId: forwardId, options: nil, continuation: nil)
+    }
+    public func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions?) async throws -> Page<ForwardReply> {
+        return try await listRepliesPage(forwardId: forwardId, options: options, continuation: nil)
+    }
+    public func listRepliesPage(forwardId: Int, continuation: String?) async throws -> Page<ForwardReply> {
+        return try await listRepliesPage(forwardId: forwardId, options: nil, continuation: continuation)
+    }
     public func list(inboxId: Int) async throws -> ListResult<Forward> {
         return try await list(inboxId: inboxId, options: nil)
+    }
+    public func listPage(inboxId: Int) async throws -> Page<Forward> {
+        return try await listPage(inboxId: inboxId, options: nil, continuation: nil)
+    }
+    public func listPage(inboxId: Int, options: ListPageForwardOptions?) async throws -> Page<Forward> {
+        return try await listPage(inboxId: inboxId, options: options, continuation: nil)
+    }
+    public func listPage(inboxId: Int, continuation: String?) async throws -> Page<Forward> {
+        return try await listPage(inboxId: inboxId, options: nil, continuation: continuation)
     }
 }
 
@@ -72,8 +116,14 @@ extension ForwardsServiceProtocol where Self: BasecampFake {
     public func listReplies(forwardId: Int, options: ListRepliesForwardOptions?) async throws -> ListResult<ForwardReply> {
         throw NotFakedError(service: "ForwardsService", method: "listReplies")
     }
+    public func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions?, continuation: String?) async throws -> Page<ForwardReply> {
+        throw NotFakedError(service: "ForwardsService", method: "listRepliesPage")
+    }
     public func list(inboxId: Int, options: ListForwardOptions?) async throws -> ListResult<Forward> {
         throw NotFakedError(service: "ForwardsService", method: "list")
+    }
+    public func listPage(inboxId: Int, options: ListPageForwardOptions?, continuation: String?) async throws -> Page<Forward> {
+        throw NotFakedError(service: "ForwardsService", method: "listPage")
     }
 }
 
@@ -107,7 +157,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
 
     public func listReplies(forwardId: Int, options: ListRepliesForwardOptions? = nil) async throws -> ListResult<ForwardReply> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -115,6 +165,27 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
             path: "/inbox_forwards/\(forwardId)/replies.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListForwardReplies")
+        )
+    }
+
+    /// Reads one page of `listReplies` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions? = nil, continuation: String? = nil) async throws -> Page<ForwardReply> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Forwards", operation: "ListForwardReplies", resourceType: "forward_reply", isMutation: false, resourceId: forwardId),
+            path: "/inbox_forwards/\(forwardId)/replies.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListForwardReplies")
         )
     }
@@ -127,7 +198,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         if let direction = options?.direction {
             queryItems.append(URLQueryItem(name: "direction", value: direction))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -135,6 +206,33 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
             path: "/inboxes/\(inboxId)/inbox_forwards.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListForwards")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(inboxId: Int, options: ListPageForwardOptions? = nil, continuation: String? = nil) async throws -> Page<Forward> {
+        var queryItems: [URLQueryItem] = []
+        if let sort = options?.sort {
+            queryItems.append(URLQueryItem(name: "sort", value: sort))
+        }
+        if let direction = options?.direction {
+            queryItems.append(URLQueryItem(name: "direction", value: direction))
+        }
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Forwards", operation: "ListForwards", resourceType: "forward", isMutation: false, resourceId: inboxId),
+            path: "/inboxes/\(inboxId)/inbox_forwards.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListForwards")
         )
     }

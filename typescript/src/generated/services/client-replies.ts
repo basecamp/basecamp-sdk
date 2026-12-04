@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 
 // =============================================================================
 // Types
@@ -23,6 +24,12 @@ export interface ListClientReplyOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageClientReplyOptions extends Omit<ListClientReplyOptions, "maxItems">, PageReadOptions {}
 
 
 // =============================================================================
@@ -63,10 +70,56 @@ export class ClientRepliesService extends BaseService {
         this.client.GET("/buckets/{bucketId}/client/recordings/{recordingId}/replies.json", {
           params: {
             path: { bucketId, recordingId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List all client replies for a recording (correspondence or approval) — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param bucketId - The bucket ID
+   * @param recordingId - The recording ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.clientReplies.listPage(123, 123);
+   * if (first.next) {
+   *   const second = await client.clientReplies.listPage(123, 123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(bucketId: number, recordingId: number, options?: ListPageClientReplyOptions): Promise<Page<ClientReply>> {
+    return this.requestPage(
+      {
+        service: "ClientReplies",
+        operation: "ListClientReplies",
+        resourceType: "client_replie",
+        isMutation: false,
+        projectId: bucketId,
+        resourceId: recordingId,
+      },
+      () =>
+        this.client.GET("/buckets/{bucketId}/client/recordings/{recordingId}/replies.json", {
+          params: {
+            path: { bucketId, recordingId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/buckets/{bucketId}/client/recordings/{recordingId}/replies.json", params: { bucketId, recordingId } }
     );
   }
 

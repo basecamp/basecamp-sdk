@@ -37,6 +37,10 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
     for (i, op) in sortedOps.enumerated() {
         if i > 0 { lines.append("") }
         lines.append(contentsOf: emitMethod(op, serviceName: service.name, schemas: schemas))
+        if hasPageSibling(op) {
+            lines.append("")
+            lines.append(contentsOf: emitMethod(op, serviceName: service.name, schemas: schemas, pageSibling: true))
+        }
     }
 
     lines.append("}")
@@ -53,13 +57,14 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
 // MARK: - Service Protocol
 
 /// Emits `<Name>ServiceProtocol`: one requirement per generated wire method,
-/// the same signature minus default arguments, which a protocol requirement
-/// cannot carry.
+/// page siblings included, the same signature minus default arguments, which
+/// a protocol requirement cannot carry.
 ///
 /// Two protocol extensions follow it:
 ///
 ///   * Defaulted-argument conveniences (`list(todolistId:)` for
-///     `list(todolistId:options:)`), so a caller holding the protocol type
+///     `list(todolistId:options:)`, `listPage(todolistId:continuation:)` for
+///     `listPage(todolistId:options:continuation:)`), so a caller holding the protocol type
 ///     writes the same call it writes against the class.
 ///   * A body for every requirement that throws `NotFakedError`, constrained to
 ///     `Self: BasecampFake`. A fake opts in by conforming to the marker and
@@ -78,27 +83,13 @@ private func emitServiceProtocol(
     var fakes: [String] = []
 
     for op in sortedOps {
-        let (paramString, hasOptions, _, _) = buildSignature(op, resourceName: resourceName, serviceName: service.name)
-        let returnType = buildReturnType(op, serviceName: service.name, schemas: schemas)
-        let returnClause = returnType == "Void" ? "" : " -> \(returnType)"
-        let required = paramString.replacingOccurrences(of: "? = nil", with: "?")
-        let signature = "func \(op.methodName)(\(required)) async throws\(returnClause)"
-
-        requirements.append("    \(signature)")
-
-        fakes.append("    public \(signature) {")
-        fakes.append("        throw NotFakedError(service: \"\(service.className)\", method: \"\(op.methodName)\")")
-        fakes.append("    }")
-
-        if hasOptions {
-            // `options` is always the last parameter and the only defaulted one.
-            let params = buildSignatureParts(op, resourceName: resourceName, serviceName: service.name).params
-            let leading = Array(params.dropLast())
-            let decl = leading.map(\.decl).joined(separator: ", ")
-            let args = (leading.map { "\($0.label): \($0.label)" } + ["options: nil"]).joined(separator: ", ")
-            conveniences.append("    public func \(op.methodName)(\(decl)) async throws\(returnClause) {")
-            conveniences.append("        \(returnType == "Void" ? "" : "return ")try await \(op.methodName)(\(args))")
-            conveniences.append("    }")
+        appendProtocolMembers(
+            op, pageSibling: false, service: service, resourceName: resourceName, schemas: schemas,
+            requirements: &requirements, conveniences: &conveniences, fakes: &fakes)
+        if hasPageSibling(op) {
+            appendProtocolMembers(
+                op, pageSibling: true, service: service, resourceName: resourceName, schemas: schemas,
+                requirements: &requirements, conveniences: &conveniences, fakes: &fakes)
         }
     }
 
@@ -126,6 +117,55 @@ private func emitServiceProtocol(
     return lines
 }
 
+/// One method's requirement, its `BasecampFake` body, and its conveniences: a
+/// walking method, or with `pageSibling` its page sibling (SPEC section 8,
+/// "Single-Page Reads"), so a fake can answer a page read too.
+///
+/// A convenience omits defaulted parameters and passes `nil` for them, one per
+/// proper subset of the defaulted ones, so every call the class accepts by
+/// leaving defaults out is also a call on the protocol type. A walk has one
+/// defaulted parameter (`options`) and so one convenience; a page sibling has
+/// `continuation` and may have `options` and walk-required query parameters,
+/// so `listPage(continuation:)` works on `any …Protocol` as it does on the class.
+private func appendProtocolMembers(
+    _ op: ParsedOperation, pageSibling: Bool, service: ServiceDefinition, resourceName: String,
+    schemas: [String: Any], requirements: inout [String], conveniences: inout [String], fakes: inout [String]
+) {
+    let params = buildSignatureParts(
+        op, resourceName: resourceName, serviceName: service.name, pageSibling: pageSibling).params
+    let methodName = pageSibling ? pageSiblingName(op) : op.methodName
+    let returnType = pageSibling
+        ? buildPageReturnType(op, serviceName: service.name, schemas: schemas)
+        : buildReturnType(op, serviceName: service.name, schemas: schemas)
+    let returnClause = returnType == "Void" ? "" : " -> \(returnType)"
+    let defaultSuffix = " = nil"
+    let required = params.map { param -> String in
+        param.decl.hasSuffix(defaultSuffix) ? String(param.decl.dropLast(defaultSuffix.count)) : param.decl
+    }
+    let signature = "func \(methodName)(\(required.joined(separator: ", "))) async throws\(returnClause)"
+
+    requirements.append("    \(signature)")
+
+    fakes.append("    public \(signature) {")
+    fakes.append("        throw NotFakedError(service: \"\(service.className)\", method: \"\(methodName)\")")
+    fakes.append("    }")
+
+    let defaulted = params.indices.filter { params[$0].decl.hasSuffix(defaultSuffix) }
+    guard !defaulted.isEmpty else { return }
+    // Bit i of `kept` keeps defaulted[i]; all bits set is the requirement itself.
+    // Counting up from 0, which omits them all, puts the fewest-argument form first.
+    for kept in 0..<((1 << defaulted.count) - 1) {
+        let omitted = Set(defaulted.indices.filter { kept & (1 << $0) == 0 }.map { defaulted[$0] })
+        let decl = params.indices.filter { !omitted.contains($0) }.map { required[$0] }.joined(separator: ", ")
+        let args = params.indices.map { i in
+            "\(params[i].label): \(omitted.contains(i) ? "nil" : params[i].label)"
+        }.joined(separator: ", ")
+        conveniences.append("    public func \(methodName)(\(decl)) async throws\(returnClause) {")
+        conveniences.append("        \(returnType == "Void" ? "" : "return ")try await \(methodName)(\(args))")
+        conveniences.append("    }")
+    }
+}
+
 // MARK: - Options Structs
 
 private func emitOptionsStructs(_ service: ServiceDefinition) -> [String] {
@@ -139,91 +179,139 @@ private func emitOptionsStructs(_ service: ServiceDefinition) -> [String] {
         let needsOptions = !optionalQueryParams.isEmpty || (op.hasPagination && op.returnsArray) || isWrappedPaginated
         guard needsOptions else { continue }
 
-        let structName = "\(capitalize(op.methodName))\(capitalize(singularize(service.name)))Options"
+        let structName = optionsStructName(op.methodName, serviceName: service.name)
         guard !generated.contains(structName) else { continue }
         generated.insert(structName)
 
-        lines.append("public struct \(structName): Sendable {")
+        let includeMaxItems = (op.hasPagination && op.returnsArray) || isWrappedPaginated
+        lines += emitOptionsStruct(structName, optionalQueryParams: optionalQueryParams, includeMaxItems: includeMaxItems)
 
-        for param in optionalQueryParams {
-            let camelName = toCamelCase(param.name)
-            // Documentation-only deprecation: `@available(*, deprecated)` would
-            // warn on the generator's own init/service reads and Swift has no
-            // per-line suppression, so this is a `///` doc comment (surfaced in
-            // Xcode QuickHelp), not an availability attribute. See #406.
-            // Surface the OpenAPI parameter description as a doc comment so
-            // Xcode QuickHelp shows it — the options struct is the only place a
-            // caller meets these parameters.
-            // A deprecated parameter's description IS its deprecation notice
-            // upstream, so emitting both would duplicate the marker (and trip
-            // scripts/check-deprecation-parity). Let deprecationDocLines own it.
-            if let description = param.description, !description.isEmpty, !param.deprecated {
-                // Descriptions wrap across lines in the spec; a raw newline
-                // would end the doc comment mid-sentence and leave the rest as
-                // code, so collapse to a single line.
-                let oneLine = description
-                    .split(whereSeparator: \.isNewline)
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
-                    .joined(separator: " ")
-                lines.append("    /// \(oneLine)")
+        // The page sibling takes the same filters minus the item cap (SPEC
+        // section 8: a page read takes no cap), so it gets its own struct, and
+        // none at all when the cap was the walk's only option.
+        if hasPageSibling(op), !optionalQueryParams.isEmpty {
+            let pageStructName = optionsStructName(pageSiblingName(op), serviceName: service.name)
+            if !generated.contains(pageStructName) {
+                generated.insert(pageStructName)
+                lines += emitOptionsStruct(pageStructName, optionalQueryParams: optionalQueryParams, includeMaxItems: false)
             }
-            if param.deprecated {
-                lines += deprecationDocLines(reason: param.deprecationReason ?? "deprecated", indent: "    ")
-            }
-            lines.append("    public var \(camelName): \(param.swiftType)?")
         }
-
-        // Add maxItems for paginated operations
-        if (op.hasPagination && op.returnsArray) || isWrappedPaginated {
-            lines.append("    public var maxItems: Int?")
-        }
-
-        // Memberwise init
-        var initParams: [String] = []
-        for param in optionalQueryParams {
-            let camelName = toCamelCase(param.name)
-            initParams.append("\(camelName): \(param.swiftType)? = nil")
-        }
-        if (op.hasPagination && op.returnsArray) || isWrappedPaginated {
-            initParams.append("maxItems: Int? = nil")
-        }
-
-        lines.append("")
-        if initParams.count <= 3 {
-            lines.append("    public init(\(initParams.joined(separator: ", "))) {")
-        } else {
-            lines.append("    public init(")
-            for (i, param) in initParams.enumerated() {
-                let comma = i < initParams.count - 1 ? "," : ""
-                lines.append("        \(param)\(comma)")
-            }
-            lines.append("    ) {")
-        }
-
-        for param in optionalQueryParams {
-            let camelName = toCamelCase(param.name)
-            lines.append("        self.\(camelName) = \(camelName)")
-        }
-        if (op.hasPagination && op.returnsArray) || isWrappedPaginated {
-            lines.append("        self.maxItems = maxItems")
-        }
-        lines.append("    }")
-        lines.append("}")
-        lines.append("")
     }
+
+    return lines
+}
+
+/// The options struct name for a method of a service: `ListProjectOptions`,
+/// `ListPageProjectOptions`.
+func optionsStructName(_ methodName: String, serviceName: String) -> String {
+    "\(capitalize(methodName))\(capitalize(singularize(serviceName)))Options"
+}
+
+private func emitOptionsStruct(
+    _ structName: String, optionalQueryParams: [QueryParam], includeMaxItems: Bool
+) -> [String] {
+    var lines: [String] = []
+    lines.append("public struct \(structName): Sendable {")
+
+    for param in optionalQueryParams {
+        let camelName = toCamelCase(param.name)
+        // Documentation-only deprecation: `@available(*, deprecated)` would
+        // warn on the generator's own init/service reads and Swift has no
+        // per-line suppression, so this is a `///` doc comment (surfaced in
+        // Xcode QuickHelp), not an availability attribute. See #406.
+        // Surface the OpenAPI parameter description as a doc comment so
+        // Xcode QuickHelp shows it — the options struct is the only place a
+        // caller meets these parameters.
+        // A deprecated parameter's description IS its deprecation notice
+        // upstream, so emitting both would duplicate the marker (and trip
+        // scripts/check-deprecation-parity). Let deprecationDocLines own it.
+        if let description = param.description, !description.isEmpty, !param.deprecated {
+            // Descriptions wrap across lines in the spec; a raw newline
+            // would end the doc comment mid-sentence and leave the rest as
+            // code, so collapse to a single line.
+            let oneLine = description
+                .split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .joined(separator: " ")
+            lines.append("    /// \(oneLine)")
+        }
+        if param.deprecated {
+            lines += deprecationDocLines(reason: param.deprecationReason ?? "deprecated", indent: "    ")
+        }
+        lines.append("    public var \(camelName): \(param.swiftType)?")
+    }
+
+    // Add maxItems for paginated operations
+    if includeMaxItems {
+        lines.append("    public var maxItems: Int?")
+    }
+
+    // Memberwise init
+    var initParams: [String] = []
+    for param in optionalQueryParams {
+        let camelName = toCamelCase(param.name)
+        initParams.append("\(camelName): \(param.swiftType)? = nil")
+    }
+    if includeMaxItems {
+        initParams.append("maxItems: Int? = nil")
+    }
+
+    lines.append("")
+    if initParams.count <= 3 {
+        lines.append("    public init(\(initParams.joined(separator: ", "))) {")
+    } else {
+        lines.append("    public init(")
+        for (i, param) in initParams.enumerated() {
+            let comma = i < initParams.count - 1 ? "," : ""
+            lines.append("        \(param)\(comma)")
+        }
+        lines.append("    ) {")
+    }
+
+    for param in optionalQueryParams {
+        let camelName = toCamelCase(param.name)
+        lines.append("        self.\(camelName) = \(camelName)")
+    }
+    if includeMaxItems {
+        lines.append("        self.maxItems = maxItems")
+    }
+    lines.append("    }")
+    lines.append("}")
+    lines.append("")
 
     return lines
 }
 
 // MARK: - Method Emission
 
-private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [String: Any]) -> [String] {
+private func emitMethod(
+    _ op: ParsedOperation, serviceName: String, schemas: [String: Any], pageSibling: Bool = false
+) -> [String] {
     var lines: [String] = []
     let resourceName = singularize(serviceName)
 
     // Build method signature
-    let (paramString, hasOptions, hasRequest, _) = buildSignature(op, resourceName: resourceName, serviceName: serviceName)
-    let returnType = buildReturnType(op, serviceName: serviceName, schemas: schemas)
+    let (paramString, hasOptions, hasRequest, _) = buildSignature(
+        op, resourceName: resourceName, serviceName: serviceName, pageSibling: pageSibling)
+    let returnType = pageSibling
+        ? buildPageReturnType(op, serviceName: serviceName, schemas: schemas)
+        : buildReturnType(op, serviceName: serviceName, schemas: schemas)
+    let methodName = pageSibling ? pageSiblingName(op) : op.methodName
+
+    if pageSibling {
+        lines.append("    /// Reads one page of `\(op.methodName)` in exactly one request (SPEC section 8,")
+        lines.append("    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the")
+        lines.append("    /// page after it. A non-empty `continuation` wins: this call's filters and")
+        lines.append("    /// `page` are ignored and the continuation's own query is sent. A nil or")
+        lines.append("    /// empty `continuation` reads the first page. One not on the configured base")
+        lines.append("    /// URL's origin, or whose path is not the one this call's path parameters")
+        lines.append("    /// build, throws a usage error before any request.")
+        let required = op.queryParams.filter { $0.required }.map { "`\(toCamelCase($0.name))`" }
+        if !required.isEmpty {
+            lines.append("    /// \(required.joined(separator: ", ")) may be nil when a continuation is given: it carries the")
+            lines.append("    /// query. Nil with no continuation throws a usage error before any request.")
+        }
+    }
 
     // Required query params are emitted directly in the signature (optional ones
     // live on the options struct and carry their own /// marker). A deprecated
@@ -240,9 +328,9 @@ private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [St
 
     // Method signature
     if returnType == "Void" {
-        lines.append("    public func \(op.methodName)(\(paramString)) async throws {")
+        lines.append("    public func \(methodName)(\(paramString)) async throws {")
     } else {
-        lines.append("    public func \(op.methodName)(\(paramString)) async throws -> \(returnType) {")
+        lines.append("    public func \(methodName)(\(paramString)) async throws -> \(returnType) {")
     }
 
     let isPaginated = op.hasPagination && op.returnsArray
@@ -266,11 +354,26 @@ private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [St
     if hasQueryItems {
         lines.append("        var queryItems: [URLQueryItem] = []")
         for q in requiredQueryParams {
-            lines += queryItemAppendLines(q, accessor: toCamelCase(q.name), indent: "        ")
+            let camelName = toCamelCase(q.name)
+            if pageSibling {
+                lines.append("        if let \(camelName) {")
+                lines += queryItemAppendLines(q, accessor: camelName, indent: "            ")
+                lines.append("        } else if continuation?.isEmpty ?? true {")
+                lines.append("            throw BasecampError.usage(message: \"\(camelName) is required unless a continuation is given\", hint: nil)")
+                lines.append("        }")
+            } else {
+                lines += queryItemAppendLines(q, accessor: camelName, indent: "        ")
+            }
         }
         for q in optionalQueryParams {
             let camelName = toCamelCase(q.name)
-            lines.append("        if let \(camelName) = options?.\(camelName) {")
+            // A paginated read (walk or page sibling) sends `page` only when it
+            // pins one: 0 and negative mean no pin and are not sent (SPEC
+            // section 8), so the walk's first request matches the sibling's.
+            let pinsPage = (pageSibling || op.hasPagination) && q.name == "page"
+            lines.append(pinsPage
+                ? "        if let \(camelName) = options?.\(camelName), \(camelName) > 0 {"
+                : "        if let \(camelName) = options?.\(camelName) {")
             lines += queryItemAppendLines(q, accessor: camelName, indent: "            ")
             lines.append("        }")
         }
@@ -298,7 +401,36 @@ private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [St
 
     let opInfoStr = opInfoParts.joined(separator: ", ")
 
-    if isWrappedPaginated {
+    if pageSibling && isWrappedPaginated {
+        // requestPageWrapped call: the walk's wrapped shape below, one page.
+        let resultClassName = buildWrappedPageResultClassName(op, serviceName: serviceName)
+        let entityName = getEntityTypeName(op.responseSchemaRef ?? "", schemas: schemas, paginationKey: op.paginationKey) ?? "Any"
+        lines += wrapperStructLines(op, schemas: schemas)
+        lines.append("        return try await requestPageWrapped(")
+        lines.append("            OperationInfo(\(opInfoStr)),")
+        lines.append("            path: \"\(swiftPath)\",")
+        lines.append("            itemsKey: \"\(op.paginationKey!)\",")
+        if hasQueryItems {
+            lines.append("            queryItems: queryItems.isEmpty ? nil : queryItems,")
+        }
+        lines.append("            continuation: continuation,")
+        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\")")
+        lines.append("        ) { (wrapperData: Data, items: Page<\(entityName)>) -> \(resultClassName) in")
+        lines.append("            let wrapper = try Self.decoder.decode(Wrapper.self, from: wrapperData)")
+        lines.append("            return \(resultClassName)(\(wrapperConstructorArgs(op, schemas: schemas).joined(separator: ", ")))")
+        lines.append("        }")
+    } else if pageSibling {
+        // requestPage call: the walk's first request, one page, no cap.
+        lines.append("        return try await requestPage(")
+        lines.append("            OperationInfo(\(opInfoStr)),")
+        lines.append("            path: \"\(swiftPath)\",")
+        if hasQueryItems {
+            lines.append("            queryItems: queryItems.isEmpty ? nil : queryItems,")
+        }
+        lines.append("            continuation: continuation,")
+        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\")")
+        lines.append("        )")
+    } else if isWrappedPaginated {
         // requestPaginatedWrapped call — the items array is decoded per page by
         // the primitive, and the wrapper's remaining members by the trailing
         // closure, which the primitive runs inside its own decode isolation. A
@@ -310,17 +442,7 @@ private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [St
         let resultClassName = buildWrappedResultClassName(op, serviceName: serviceName)
         let entityName = getEntityTypeName(op.responseSchemaRef ?? "", schemas: schemas, paginationKey: op.paginationKey) ?? "Any"
 
-        lines.append("        struct Wrapper: Decodable {")
-        if let responseRef = op.responseSchemaRef,
-           let schema = schemas[responseRef] as? [String: Any],
-           let properties = schema["properties"] as? [String: Any] {
-            for propName in properties.keys.sorted() {
-                if propName == op.paginationKey { continue }
-                let propType = resolveWrapperPropertyType(propName, schema: schema, schemas: schemas)
-                lines.append("            let \(toCamelCase(propName)): \(propType)")
-            }
-        }
-        lines.append("        }")
+        lines += wrapperStructLines(op, schemas: schemas)
 
         lines.append("        return try await requestPaginatedWrapped(")
         lines.append("            OperationInfo(\(opInfoStr)),")
@@ -336,21 +458,7 @@ private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [St
         lines.append("        ) { (wrapperData: Data, items: ListResult<\(entityName)>) -> \(resultClassName) in")
         lines.append("            let wrapper = try Self.decoder.decode(Wrapper.self, from: wrapperData)")
 
-        // Build result struct
-        var constructorArgs: [String] = []
-        if let responseRef = op.responseSchemaRef,
-           let schema = schemas[responseRef] as? [String: Any],
-           let properties = schema["properties"] as? [String: Any] {
-            for propName in properties.keys.sorted() {
-                let camelName = toCamelCase(propName)
-                if propName == op.paginationKey {
-                    constructorArgs.append("\(camelName): items")
-                } else {
-                    constructorArgs.append("\(camelName): wrapper.\(camelName)")
-                }
-            }
-        }
-        lines.append("            return \(resultClassName)(\(constructorArgs.joined(separator: ", ")))")
+        lines.append("            return \(resultClassName)(\(wrapperConstructorArgs(op, schemas: schemas).joined(separator: ", ")))")
         lines.append("        }")
     } else if isPaginated {
         // requestPaginated call
@@ -425,6 +533,43 @@ private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [St
     return lines
 }
 
+/// The local `Wrapper` a wrapped list method decodes the non-paginated members
+/// of its response into. Declared in the method body rather than inside the
+/// closure: local types are a function-body construct in Swift.
+private func wrapperStructLines(_ op: ParsedOperation, schemas: [String: Any]) -> [String] {
+    var lines = ["        struct Wrapper: Decodable {"]
+    if let responseRef = op.responseSchemaRef,
+       let schema = schemas[responseRef] as? [String: Any],
+       let properties = schema["properties"] as? [String: Any] {
+        for propName in properties.keys.sorted() {
+            if propName == op.paginationKey { continue }
+            let propType = resolveWrapperPropertyType(propName, schema: schema, schemas: schemas)
+            lines.append("            let \(toCamelCase(propName)): \(propType)")
+        }
+    }
+    lines.append("        }")
+    return lines
+}
+
+/// The result struct's memberwise arguments: the paginated member from
+/// `items`, every other member from the decoded `wrapper`.
+private func wrapperConstructorArgs(_ op: ParsedOperation, schemas: [String: Any]) -> [String] {
+    var constructorArgs: [String] = []
+    if let responseRef = op.responseSchemaRef,
+       let schema = schemas[responseRef] as? [String: Any],
+       let properties = schema["properties"] as? [String: Any] {
+        for propName in properties.keys.sorted() {
+            let camelName = toCamelCase(propName)
+            if propName == op.paginationKey {
+                constructorArgs.append("\(camelName): items")
+            } else {
+                constructorArgs.append("\(camelName): wrapper.\(camelName)")
+            }
+        }
+    }
+    return constructorArgs
+}
+
 /// Generates inline multipart/form-data body construction code.
 /// Sanitizes filename and contentType to prevent CRLF header injection.
 private func multipartBodyLines(fieldName: String) -> [String] {
@@ -447,23 +592,25 @@ private func multipartBodyLines(fieldName: String) -> [String] {
 // MARK: - Signature Building
 
 private func buildSignature(
-    _ op: ParsedOperation, resourceName: String, serviceName: String
+    _ op: ParsedOperation, resourceName: String, serviceName: String, pageSibling: Bool = false
 ) -> (paramString: String, hasOptions: Bool, hasRequest: Bool, optionsName: String) {
-    let parts = buildSignatureParts(op, resourceName: resourceName, serviceName: serviceName)
+    let parts = buildSignatureParts(op, resourceName: resourceName, serviceName: serviceName, pageSibling: pageSibling)
     return (parts.params.map(\.decl).joined(separator: ", "), parts.hasOptions, parts.hasRequest, parts.optionsName)
 }
 
 /// The signature's parameters one by one, each as its label and its declaration
-/// (with `= nil` on the defaulted `options`), so a caller never re-parses the
-/// joined string.
+/// (with `= nil` on each defaulted one: `options`, and in a page sibling also
+/// `continuation` and the walk-required query parameters), so a caller never
+/// re-parses the joined string.
 private func buildSignatureParts(
-    _ op: ParsedOperation, resourceName: String, serviceName: String
+    _ op: ParsedOperation, resourceName: String, serviceName: String, pageSibling: Bool = false
 ) -> (params: [(label: String, decl: String)], hasOptions: Bool, hasRequest: Bool, optionsName: String) {
     var params: [(label: String, decl: String)] = []
     var hasOptions = false
     var hasRequest = false
 
-    let optionsName = "\(capitalize(op.methodName))\(capitalize(singularize(serviceName)))Options"
+    let optionsName = optionsStructName(
+        pageSibling ? pageSiblingName(op) : op.methodName, serviceName: serviceName)
     let requestTypeName = requestTypeNameForSchema(op.bodySchemaRef)
 
     // Path params
@@ -494,13 +641,24 @@ private func buildSignatureParts(
     let requiredQueryParams = op.queryParams.filter { $0.required }
     for q in requiredQueryParams {
         let camelName = toCamelCase(q.name)
-        params.append((camelName, "\(camelName): \(q.swiftType)"))
+        // In a page sibling a walk-required query parameter is optional: a
+        // continuation carries the query (SPEC section 8, steps 1 and 2d).
+        params.append(pageSibling
+            ? (camelName, "\(camelName): \(q.swiftType)? = nil")
+            : (camelName, "\(camelName): \(q.swiftType)"))
     }
 
     // Optional query params / pagination → options struct
     let optionalQueryParams = op.queryParams.filter { !$0.required }
     let isWrappedPaginated = op.hasPagination && op.paginationKey != nil && !op.returnsArray
-    if !optionalQueryParams.isEmpty || (op.hasPagination && op.returnsArray) || isWrappedPaginated {
+    if pageSibling {
+        // The walk's filters without its item cap, then the continuation.
+        if !optionalQueryParams.isEmpty {
+            params.append(("options", "options: \(optionsName)? = nil"))
+            hasOptions = true
+        }
+        params.append(("continuation", "continuation: String? = nil"))
+    } else if !optionalQueryParams.isEmpty || (op.hasPagination && op.returnsArray) || isWrappedPaginated {
         params.append(("options", "options: \(optionsName)? = nil"))
         hasOptions = true
     }
@@ -593,34 +751,53 @@ private func emitWrappedResultStructs(_ service: ServiceDefinition, schemas: [St
         let className = buildWrappedResultClassName(op, serviceName: service.name)
         let entityName = getEntityTypeName(responseRef, schemas: schemas, paginationKey: op.paginationKey) ?? "Any"
 
-        lines.append("public struct \(className): Sendable {")
-        for propName in properties.keys.sorted() {
-            let camelName = toCamelCase(propName)
-            if propName == op.paginationKey {
-                lines.append("    public let \(camelName): ListResult<\(entityName)>")
-            } else {
-                let propType = resolveWrapperPropertyType(propName, schema: schema, schemas: schemas)
-                lines.append("    public let \(camelName): \(propType)")
-            }
-        }
-        // Public, so a test double outside the module can return one.
-        let initParams = properties.keys.sorted().map { propName -> String in
-            let type = propName == op.paginationKey
-                ? "ListResult<\(entityName)>"
-                : resolveWrapperPropertyType(propName, schema: schema, schemas: schemas)
-            return "\(toCamelCase(propName)): \(type)"
-        }
-        lines.append("")
-        lines.append("    public init(\(initParams.joined(separator: ", "))) {")
-        for propName in properties.keys.sorted() {
-            let camelName = toCamelCase(propName)
-            lines.append("        self.\(camelName) = \(camelName)")
-        }
-        lines.append("    }")
-        lines.append("}")
-        lines.append("")
+        lines += wrappedResultStruct(
+            className, op: op, schema: schema, properties: properties, schemas: schemas,
+            itemsType: "ListResult<\(entityName)>")
+
+        // The page sibling's result: the same wrapper, its paginated member one
+        // Page of this response's items instead of the walk's ListResult.
+        lines.append("/// One page of `\(className)`'s paginated member, with the wrapper")
+        lines.append("/// fields from the same response (SPEC section 8, Single-Page Reads).")
+        lines += wrappedResultStruct(
+            buildWrappedPageResultClassName(op, serviceName: service.name),
+            op: op, schema: schema, properties: properties, schemas: schemas,
+            itemsType: "Page<\(entityName)>")
     }
 
+    return lines
+}
+
+private func wrappedResultStruct(
+    _ className: String, op: ParsedOperation, schema: [String: Any], properties: [String: Any],
+    schemas: [String: Any], itemsType: String
+) -> [String] {
+    var lines = ["public struct \(className): Sendable {"]
+    for propName in properties.keys.sorted() {
+        let camelName = toCamelCase(propName)
+        if propName == op.paginationKey {
+            lines.append("    public let \(camelName): \(itemsType)")
+        } else {
+            let propType = resolveWrapperPropertyType(propName, schema: schema, schemas: schemas)
+            lines.append("    public let \(camelName): \(propType)")
+        }
+    }
+    // Public, so a test double outside the module can return one.
+    let initParams = properties.keys.sorted().map { propName -> String in
+        let type = propName == op.paginationKey
+            ? itemsType
+            : resolveWrapperPropertyType(propName, schema: schema, schemas: schemas)
+        return "\(toCamelCase(propName)): \(type)"
+    }
+    lines.append("")
+    lines.append("    public init(\(initParams.joined(separator: ", "))) {")
+    for propName in properties.keys.sorted() {
+        let camelName = toCamelCase(propName)
+        lines.append("        self.\(camelName) = \(camelName)")
+    }
+    lines.append("    }")
+    lines.append("}")
+    lines.append("")
     return lines
 }
 
@@ -639,4 +816,115 @@ private func resolveWrapperPropertyType(_ propName: String, schema: [String: Any
     }
 
     return schemaToSwiftType(propSchema)
+}
+
+// MARK: - Page Siblings
+
+/// Whether an operation gets a single-page sibling (SPEC section 8,
+/// "Single-Page Reads"): every link-paginated operation whose walk this
+/// generator emits, bare-array or wrapped. Cursor-style operations never have
+/// `hasPagination` set, so they get none.
+func hasPageSibling(_ op: ParsedOperation) -> Bool {
+    op.hasPagination && (op.returnsArray || op.paginationKey != nil)
+}
+
+/// The page sibling's name: the walking method's name with `Page` appended
+/// (`list` -> `listPage`, `personProgress` -> `personProgressPage`).
+func pageSiblingName(_ op: ParsedOperation) -> String {
+    op.methodName + "Page"
+}
+
+/// "GetPersonProgress" -> "PersonProgressPageResult".
+private func buildWrappedPageResultClassName(_ op: ParsedOperation, serviceName: String) -> String {
+    let walk = buildWrappedResultClassName(op, serviceName: serviceName)
+    return String(walk.dropLast("Result".count)) + "PageResult"
+}
+
+private func buildPageReturnType(_ op: ParsedOperation, serviceName: String, schemas: [String: Any]) -> String {
+    if op.paginationKey != nil && !op.returnsArray {
+        return buildWrappedPageResultClassName(op, serviceName: serviceName)
+    }
+    let walk = buildReturnType(op, serviceName: serviceName, schemas: schemas)
+    let prefix = "ListResult<"
+    guard walk.hasPrefix(prefix) else {
+        // pageSiblingProblems refuses this before anything is rendered; this
+        // is the backstop for a caller that skipped it.
+        fatalError("\(op.operationId): page sibling of a walk returning \(walk), not a ListResult")
+    }
+    return "Page<" + walk.dropFirst(prefix.count)
+}
+
+/// Every reason the page siblings of these services cannot be emitted, as
+/// messages naming the operation. Empty means every sibling has a name and
+/// types of its own.
+///
+/// A sibling is named after its walking method, so a service that already has
+/// a method called `listPage` (or a module that already has the sibling's
+/// options or result type) would otherwise get an overload or a redeclaration:
+/// the first silently changes what `listPage(...)` calls, the second fails
+/// far from the cause. The generator refuses both by name before rendering
+/// anything, so a refusal leaves the committed tree untouched.
+func pageSiblingProblems(_ services: [ServiceDefinition], schemas: [String: Any]) -> [String] {
+    var problems: [String] = []
+    let sortedServices = services.sorted { $0.name < $1.name }
+
+    // Module-level type names the walking methods already claim.
+    var typeOwners: [String: String] = [:]
+    for service in sortedServices {
+        for op in service.operations {
+            let optionalQueryParams = op.queryParams.filter { !$0.required }
+            let isWrapped = op.hasPagination && op.paginationKey != nil && !op.returnsArray
+            if !optionalQueryParams.isEmpty || (op.hasPagination && op.returnsArray) || isWrapped {
+                typeOwners[optionsStructName(op.methodName, serviceName: service.name)] = op.operationId
+            }
+            if isWrapped {
+                typeOwners[buildWrappedResultClassName(op, serviceName: service.name)] = op.operationId
+            }
+        }
+    }
+
+    for service in sortedServices {
+        let methodNames = Set(service.operations.map(\.methodName))
+        var siblingNames: [String: String] = [:]
+        for op in service.operations.sorted(by: { $0.operationId < $1.operationId }) where op.hasPagination {
+            guard hasPageSibling(op) else {
+                problems.append(
+                    "\(op.operationId): link-paginated but neither a bare array nor a keyed wrapper, so there is no walk to give a page sibling")
+                continue
+            }
+            let name = pageSiblingName(op)
+            if methodNames.contains(name) {
+                problems.append(
+                    "\(op.operationId): page sibling \(service.className).\(name) collides with an existing method of the same name")
+            }
+            if let other = siblingNames[name] {
+                problems.append(
+                    "\(op.operationId): page sibling \(service.className).\(name) collides with the page sibling of \(other)")
+            }
+            siblingNames[name] = op.operationId
+
+            var siblingTypes: [String] = []
+            if op.queryParams.contains(where: { !$0.required }) {
+                siblingTypes.append(optionsStructName(name, serviceName: service.name))
+            }
+            if op.paginationKey != nil && !op.returnsArray {
+                siblingTypes.append(buildWrappedPageResultClassName(op, serviceName: service.name))
+            } else {
+                let walk = buildReturnType(op, serviceName: service.name, schemas: schemas)
+                if !walk.hasPrefix("ListResult<") {
+                    problems.append(
+                        "\(op.operationId): page sibling needs a walk returning ListResult, got \(walk)")
+                }
+            }
+            for typeName in siblingTypes {
+                if let owner = typeOwners[typeName] {
+                    problems.append(
+                        "\(op.operationId): page sibling type \(typeName) collides with the one \(owner) already declares")
+                } else {
+                    typeOwners[typeName] = op.operationId
+                }
+            }
+        }
+    }
+    return problems
 }

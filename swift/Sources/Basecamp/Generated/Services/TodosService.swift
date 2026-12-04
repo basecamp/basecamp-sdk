@@ -22,6 +22,20 @@ public struct ListTodoOptions: Sendable {
     }
 }
 
+public struct ListPageTodoOptions: Sendable {
+    /// active|archived|trashed
+    public var status: String?
+    public var completed: Bool?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(status: String? = nil, completed: Bool? = nil, page: Int? = nil) {
+        self.status = status
+        self.completed = completed
+        self.page = page
+    }
+}
+
 
 /// The `TodosService` surface as a protocol, for injecting a test double.
 ///
@@ -36,6 +50,7 @@ public protocol TodosServiceProtocol: Sendable {
     func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest) async throws -> Todo
     func get(todoId: Int) async throws -> Todo
     func list(todolistId: Int, options: ListTodoOptions?) async throws -> ListResult<Todo>
+    func listPage(todolistId: Int, options: ListPageTodoOptions?, continuation: String?) async throws -> Page<Todo>
     func replace(todoId: Int, req: ReplaceTodoRequest) async throws -> Todo
     func reposition(todoId: Int, req: RepositionTodoRequest) async throws
     func uncomplete(todoId: Int) async throws
@@ -44,6 +59,15 @@ public protocol TodosServiceProtocol: Sendable {
 extension TodosServiceProtocol {
     public func list(todolistId: Int) async throws -> ListResult<Todo> {
         return try await list(todolistId: todolistId, options: nil)
+    }
+    public func listPage(todolistId: Int) async throws -> Page<Todo> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: nil)
+    }
+    public func listPage(todolistId: Int, options: ListPageTodoOptions?) async throws -> Page<Todo> {
+        return try await listPage(todolistId: todolistId, options: options, continuation: nil)
+    }
+    public func listPage(todolistId: Int, continuation: String?) async throws -> Page<Todo> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: continuation)
     }
 }
 
@@ -62,6 +86,9 @@ extension TodosServiceProtocol where Self: BasecampFake {
     }
     public func list(todolistId: Int, options: ListTodoOptions?) async throws -> ListResult<Todo> {
         throw NotFakedError(service: "TodosService", method: "list")
+    }
+    public func listPage(todolistId: Int, options: ListPageTodoOptions?, continuation: String?) async throws -> Page<Todo> {
+        throw NotFakedError(service: "TodosService", method: "listPage")
     }
     public func replace(todoId: Int, req: ReplaceTodoRequest) async throws -> Todo {
         throw NotFakedError(service: "TodosService", method: "replace")
@@ -121,7 +148,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         if let completed = options?.completed {
             queryItems.append(URLQueryItem(name: "completed", value: String(completed)))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -129,6 +156,33 @@ public final class TodosService: BaseService, @unchecked Sendable {
             path: "/todolists/\(todolistId)/todos.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListTodos")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(todolistId: Int, options: ListPageTodoOptions? = nil, continuation: String? = nil) async throws -> Page<Todo> {
+        var queryItems: [URLQueryItem] = []
+        if let status = options?.status {
+            queryItems.append(URLQueryItem(name: "status", value: status))
+        }
+        if let completed = options?.completed {
+            queryItems.append(URLQueryItem(name: "completed", value: String(completed)))
+        }
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Todos", operation: "ListTodos", resourceType: "todo", isMutation: false, resourceId: todolistId),
+            path: "/todolists/\(todolistId)/todos.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListTodos")
         )
     }

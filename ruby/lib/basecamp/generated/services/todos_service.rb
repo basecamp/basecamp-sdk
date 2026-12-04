@@ -38,6 +38,27 @@ module Basecamp
         end
       end
 
+      # List todos in a todolist
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param todolist_id [Integer] todolist id ID
+      # @param status [String, nil] active|archived|trashed
+      # @param completed [Boolean, nil] completed
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(todolist_id:, status: nil, completed: nil, page: nil, continuation: nil)
+        with_operation(service: "todos", operation: "list", is_mutation: false, resource_id: todolist_id) do
+          params = compact_query_params(status: status, completed: completed, page: page)
+          read_page("/todolists/#{todolist_id}/todos.json", params: params, operation: "ListTodos", continuation: continuation)
+        end
+      end
+
       # Create a new todo in a todolist
       # @param todolist_id [Integer] todolist id ID
       # @param content [String] content

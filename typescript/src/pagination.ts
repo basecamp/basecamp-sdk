@@ -85,6 +85,71 @@ export class ListResult<T> extends Array<T> {
 }
 
 /**
+ * One page of a link-paginated list, read by an operation's page sibling
+ * (`listPage`, `personProgressPage`, ...). SPEC section 8, "Single-Page Reads".
+ *
+ * A page read sends exactly one request and never follows `Link: rel="next"`.
+ * To read the page after this one, pass `next` back as the sibling's
+ * `continuation` option — now, or later from storage: it is a plain string.
+ *
+ * @example
+ * ```ts
+ * const first = await client.projects.listPage();
+ * save(first.next); // string | null
+ * const second = await client.projects.listPage({ continuation: load() });
+ * ```
+ */
+export interface Page<T> {
+  /**
+   * This page's items, decoded as the walking method decodes them. Frozen, as
+   * is the Page itself. A Page is always truthy, even with no items: an empty
+   * page can still carry a `next`.
+   */
+  readonly items: readonly T[];
+  /**
+   * The continuation for the page after this one: the absolute URL of this
+   * response's `Link: rel="next"` target, resolved against the URL the
+   * response answered. `null` on the last page. Opaque: persist it as is and
+   * hand it back only to the page sibling of the operation that produced it.
+   */
+  readonly next: string | null;
+  /**
+   * X-Total-Count as a non-negative decimal integer (digits only, optionally
+   * surrounded by whitespace), or `null` when the header is absent or anything
+   * else (`-3`, `+3`, `1_000`, `abc`). Unlike `ListMeta.totalCount`, absent is not reported as 0.
+   */
+  readonly totalCount: number | null;
+  /** `next !== null`. */
+  readonly hasNext: boolean;
+}
+
+/**
+ * The option every page sibling adds to its walking method's options (minus
+ * `maxItems`: a page read takes no item cap).
+ */
+export interface PageReadOptions {
+  /**
+   * A `Page.next` from an earlier call. Absent or empty reads the first page
+   * (from `page`, where the operation declares one). When set, the request is
+   * a GET to exactly this URL and the other query options are ignored. It must
+   * be an absolute URL on the client's configured origin, or the call fails
+   * with a `usage` error before any request is sent.
+   */
+  continuation?: string;
+}
+
+/**
+ * Parses X-Total-Count for a page read: the integer, or `null` when the
+ * header is absent or not a non-negative integer.
+ */
+export function parseOptionalTotalCount(response: Response): number | null {
+  const header = response.headers.get("X-Total-Count")?.trim();
+  if (!header || !/^\d+$/.test(header)) return null;
+  const parsed = Number(header);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+/**
  * Parses the X-Total-Count header from a Response.
  * Returns 0 if the header is missing or invalid.
  */

@@ -12,6 +12,15 @@ public struct ListPeopleOptions: Sendable {
     }
 }
 
+public struct ListPagePeopleOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 public struct ListPingablePeopleOptions: Sendable {
     public var maxItems: Int?
 
@@ -28,6 +37,15 @@ public struct ListForProjectPeopleOptions: Sendable {
     public init(page: Int? = nil, maxItems: Int? = nil) {
         self.page = page
         self.maxItems = maxItems
+    }
+}
+
+public struct ListForProjectPagePeopleOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
     }
 }
 
@@ -51,8 +69,11 @@ public protocol PeopleServiceProtocol: Sendable {
     func get(personId: Int) async throws -> Person
     func listAssignable() async throws -> [Person]
     func list(options: ListPeopleOptions?) async throws -> ListResult<Person>
+    func listPage(options: ListPagePeopleOptions?, continuation: String?) async throws -> Page<Person>
     func listPingable(options: ListPingablePeopleOptions?) async throws -> ListResult<Person>
+    func listPingablePage(continuation: String?) async throws -> Page<Person>
     func listForProject(projectId: Int, options: ListForProjectPeopleOptions?) async throws -> ListResult<Person>
+    func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions?, continuation: String?) async throws -> Page<Person>
     func updateMyAvatar(data: Data, filename: String, contentType: String) async throws
     func updateMyPreferences(req: UpdateMyPreferencesRequest) async throws -> Preferences
     func updateMyProfile(req: UpdateMyProfileRequest) async throws
@@ -64,11 +85,32 @@ extension PeopleServiceProtocol {
     public func list() async throws -> ListResult<Person> {
         return try await list(options: nil)
     }
+    public func listPage() async throws -> Page<Person> {
+        return try await listPage(options: nil, continuation: nil)
+    }
+    public func listPage(options: ListPagePeopleOptions?) async throws -> Page<Person> {
+        return try await listPage(options: options, continuation: nil)
+    }
+    public func listPage(continuation: String?) async throws -> Page<Person> {
+        return try await listPage(options: nil, continuation: continuation)
+    }
     public func listPingable() async throws -> ListResult<Person> {
         return try await listPingable(options: nil)
     }
+    public func listPingablePage() async throws -> Page<Person> {
+        return try await listPingablePage(continuation: nil)
+    }
     public func listForProject(projectId: Int) async throws -> ListResult<Person> {
         return try await listForProject(projectId: projectId, options: nil)
+    }
+    public func listForProjectPage(projectId: Int) async throws -> Page<Person> {
+        return try await listForProjectPage(projectId: projectId, options: nil, continuation: nil)
+    }
+    public func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions?) async throws -> Page<Person> {
+        return try await listForProjectPage(projectId: projectId, options: options, continuation: nil)
+    }
+    public func listForProjectPage(projectId: Int, continuation: String?) async throws -> Page<Person> {
+        return try await listForProjectPage(projectId: projectId, options: nil, continuation: continuation)
     }
 }
 
@@ -106,11 +148,20 @@ extension PeopleServiceProtocol where Self: BasecampFake {
     public func list(options: ListPeopleOptions?) async throws -> ListResult<Person> {
         throw NotFakedError(service: "PeopleService", method: "list")
     }
+    public func listPage(options: ListPagePeopleOptions?, continuation: String?) async throws -> Page<Person> {
+        throw NotFakedError(service: "PeopleService", method: "listPage")
+    }
     public func listPingable(options: ListPingablePeopleOptions?) async throws -> ListResult<Person> {
         throw NotFakedError(service: "PeopleService", method: "listPingable")
     }
+    public func listPingablePage(continuation: String?) async throws -> Page<Person> {
+        throw NotFakedError(service: "PeopleService", method: "listPingablePage")
+    }
     public func listForProject(projectId: Int, options: ListForProjectPeopleOptions?) async throws -> ListResult<Person> {
         throw NotFakedError(service: "PeopleService", method: "listForProject")
+    }
+    public func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions?, continuation: String?) async throws -> Page<Person> {
+        throw NotFakedError(service: "PeopleService", method: "listForProjectPage")
     }
     public func updateMyAvatar(data: Data, filename: String, contentType: String) async throws {
         throw NotFakedError(service: "PeopleService", method: "updateMyAvatar")
@@ -223,7 +274,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
 
     public func list(options: ListPeopleOptions? = nil) async throws -> ListResult<Person> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -231,6 +282,27 @@ public final class PeopleService: BaseService, @unchecked Sendable {
             path: "/people.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListPeople")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(options: ListPagePeopleOptions? = nil, continuation: String? = nil) async throws -> Page<Person> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "People", operation: "ListPeople", resourceType: "people", isMutation: false),
+            path: "/people.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListPeople")
         )
     }
@@ -244,9 +316,25 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reads one page of `listPingable` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPingablePage(continuation: String? = nil) async throws -> Page<Person> {
+        return try await requestPage(
+            OperationInfo(service: "People", operation: "ListPingablePeople", resourceType: "pingable_people", isMutation: false),
+            path: "/circles/people.json",
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListPingablePeople")
+        )
+    }
+
     public func listForProject(projectId: Int, options: ListForProjectPeopleOptions? = nil) async throws -> ListResult<Person> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -254,6 +342,27 @@ public final class PeopleService: BaseService, @unchecked Sendable {
             path: "/projects/\(projectId)/people.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListProjectPeople")
+        )
+    }
+
+    /// Reads one page of `listForProject` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions? = nil, continuation: String? = nil) async throws -> Page<Person> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "People", operation: "ListProjectPeople", resourceType: "project_people", isMutation: false, projectId: projectId),
+            path: "/projects/\(projectId)/people.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListProjectPeople")
         )
     }

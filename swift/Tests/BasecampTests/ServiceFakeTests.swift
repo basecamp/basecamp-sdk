@@ -13,6 +13,11 @@ private actor RecordingProjects: ProjectsServiceProtocol, BasecampFake {
         listed.append(options?.maxItems)
         return ListResult([], meta: ListMeta())
     }
+    private(set) var paged: [String?] = []
+    func listPage(options: ListPageProjectOptions?, continuation: String?) async throws -> Page<Project> {
+        paged.append(continuation)
+        return Page([], next: "https://3.basecampapi.com/999999999/projects.json?page=2", totalCount: nil)
+    }
 }
 
 /// The fake an app test writes: the one method its test reaches.
@@ -56,6 +61,28 @@ final class ServiceFakeTests: XCTestCase {
         _ = try await projects.list(options: ListProjectOptions(maxItems: 2))
         let listed = await fake.listed
         XCTAssertEqual(listed, [nil, 2])
+    }
+
+    /// A page sibling is a requirement too: a fake answers a page read, and a
+    /// caller walks it by hand through the conveniences on the protocol type.
+    func testAFakeAnswersAPageReadThroughTheConveniences() async throws {
+        let fake = RecordingProjects()
+        let projects: any ProjectsServiceProtocol = fake
+        let first = try await projects.listPage()
+        _ = try await projects.listPage(continuation: first.next)
+        _ = try await projects.listPage(options: nil)
+        let paged = await fake.paged
+        XCTAssertEqual(paged, [nil, "https://3.basecampapi.com/999999999/projects.json?page=2", nil])
+    }
+
+    func testAnUnfakedPageReadThrowsNotFaked() async throws {
+        let fake: any ProjectsServiceProtocol = FakeProjects(project: try project())
+        do {
+            _ = try await fake.listPage(continuation: nil)
+            XCTFail("an unfaked page read must throw")
+        } catch let error as NotFakedError {
+            XCTAssertEqual(error, NotFakedError(service: "ProjectsService", method: "listPage"))
+        }
     }
 
     /// The real service behind the protocol type goes to the wire: none of the

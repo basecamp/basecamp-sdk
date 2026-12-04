@@ -219,7 +219,7 @@ jobs:
           if [ "$status" -eq 0 ] && [ -n "$output" ]; then
             echo "already_published=true" >> "$GITHUB_OUTPUT"
             echo "::notice::Version ${VERSION} already published to npm"
-          elif echo "$output" | grep -q "E404"; then
+          elif grep -q "E404" <<< "$output"; then
             echo "already_published=false" >> "$GITHUB_OUTPUT"
           else
             echo "$output"
