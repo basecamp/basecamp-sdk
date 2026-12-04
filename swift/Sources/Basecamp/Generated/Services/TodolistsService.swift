@@ -16,6 +16,45 @@ public struct ListTodolistOptions: Sendable {
 }
 
 
+/// The `TodolistsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any TodolistsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.todolists` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol TodolistsServiceProtocol: Sendable {
+    func create(todosetId: Int, req: CreateTodolistRequest) async throws -> Todolist
+    func get(id: Int) async throws -> Todolist
+    func list(todosetId: Int, options: ListTodolistOptions?) async throws -> ListResult<Todolist>
+    func reposition(todolistId: Int, req: RepositionTodolistRequest) async throws
+    func replace(id: Int, req: UpdateTodolistOrGroupRequest) async throws -> Todolist
+}
+
+extension TodolistsServiceProtocol {
+    public func list(todosetId: Int) async throws -> ListResult<Todolist> {
+        return try await list(todosetId: todosetId, options: nil)
+    }
+}
+
+extension TodolistsServiceProtocol where Self: BasecampFake {
+    public func create(todosetId: Int, req: CreateTodolistRequest) async throws -> Todolist {
+        throw NotFakedError(service: "TodolistsService", method: "create")
+    }
+    public func get(id: Int) async throws -> Todolist {
+        throw NotFakedError(service: "TodolistsService", method: "get")
+    }
+    public func list(todosetId: Int, options: ListTodolistOptions?) async throws -> ListResult<Todolist> {
+        throw NotFakedError(service: "TodolistsService", method: "list")
+    }
+    public func reposition(todolistId: Int, req: RepositionTodolistRequest) async throws {
+        throw NotFakedError(service: "TodolistsService", method: "reposition")
+    }
+    public func replace(id: Int, req: UpdateTodolistOrGroupRequest) async throws -> Todolist {
+        throw NotFakedError(service: "TodolistsService", method: "replace")
+    }
+}
+
 public final class TodolistsService: BaseService, @unchecked Sendable {
     public func create(todosetId: Int, req: CreateTodolistRequest) async throws -> Todolist {
         return try await request(
@@ -73,3 +112,5 @@ public final class TodolistsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension TodolistsService: TodolistsServiceProtocol {}

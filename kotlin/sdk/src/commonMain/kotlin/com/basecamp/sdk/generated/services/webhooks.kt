@@ -6,18 +6,69 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Webhooks surface as an interface, for injecting a test double.
+ *
+ * Depend on [WebhooksApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface WebhooksApi {
+    /**
+     * List all webhooks for a project
+     * @param bucketId The bucket ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(bucketId: Long, options: PaginationOptions? = null): ListResult<Webhook> =
+        throw NotImplementedError("WebhooksApi.list is not faked: override it in your fake")
+
+    /**
+     * Create a new webhook for a project
+     * @param bucketId The bucket ID
+     * @param body Request body
+     */
+    suspend fun create(bucketId: Long, body: CreateWebhookBody): Webhook =
+        throw NotImplementedError("WebhooksApi.create is not faked: override it in your fake")
+
+    /**
+     * Get a single webhook by id
+     * @param webhookId The webhook ID
+     */
+    suspend fun get(webhookId: Long): Webhook =
+        throw NotImplementedError("WebhooksApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing webhook
+     * @param webhookId The webhook ID
+     * @param body Request body
+     */
+    suspend fun update(webhookId: Long, body: UpdateWebhookBody): Webhook =
+        throw NotImplementedError("WebhooksApi.update is not faked: override it in your fake")
+
+    /**
+     * Delete a webhook
+     * @param webhookId The webhook ID
+     */
+    suspend fun delete(webhookId: Long): Unit =
+        throw NotImplementedError("WebhooksApi.delete is not faked: override it in your fake")
+}
+
+/**
  * Service for Webhooks operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class WebhooksService(client: AccountClient) : BaseService(client) {
+class WebhooksService(client: AccountClient) : BaseService(client), WebhooksApi {
 
     /**
      * List all webhooks for a project
      * @param bucketId The bucket ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(bucketId: Long, options: PaginationOptions? = null): ListResult<Webhook> {
+    override suspend fun list(bucketId: Long, options: PaginationOptions?): ListResult<Webhook> {
         val info = OperationInfo(
             service = "Webhooks",
             operation = "ListWebhooks",
@@ -38,7 +89,7 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param body Request body
      */
-    suspend fun create(bucketId: Long, body: CreateWebhookBody): Webhook {
+    override suspend fun create(bucketId: Long, body: CreateWebhookBody): Webhook {
         val info = OperationInfo(
             service = "Webhooks",
             operation = "CreateWebhook",
@@ -62,7 +113,7 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
      * Get a single webhook by id
      * @param webhookId The webhook ID
      */
-    suspend fun get(webhookId: Long): Webhook {
+    override suspend fun get(webhookId: Long): Webhook {
         val info = OperationInfo(
             service = "Webhooks",
             operation = "GetWebhook",
@@ -83,7 +134,7 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
      * @param webhookId The webhook ID
      * @param body Request body
      */
-    suspend fun update(webhookId: Long, body: UpdateWebhookBody): Webhook {
+    override suspend fun update(webhookId: Long, body: UpdateWebhookBody): Webhook {
         val info = OperationInfo(
             service = "Webhooks",
             operation = "UpdateWebhook",
@@ -107,7 +158,7 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
      * Delete a webhook
      * @param webhookId The webhook ID
      */
-    suspend fun delete(webhookId: Long): Unit {
+    override suspend fun delete(webhookId: Long): Unit {
         val info = OperationInfo(
             service = "Webhooks",
             operation = "DeleteWebhook",

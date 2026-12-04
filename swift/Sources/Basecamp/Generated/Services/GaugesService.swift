@@ -27,6 +27,56 @@ public struct ListGaugesGaugeOptions: Sendable {
 }
 
 
+/// The `GaugesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any GaugesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.gauges` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol GaugesServiceProtocol: Sendable {
+    func createGaugeNeedle(projectId: Int, req: CreateGaugeNeedleRequest) async throws -> GaugeNeedle
+    func destroyGaugeNeedle(needleId: Int) async throws
+    func gaugeNeedle(needleId: Int) async throws -> GaugeNeedle
+    func listGaugeNeedles(projectId: Int, options: ListGaugeNeedlesGaugeOptions?) async throws -> ListResult<GaugeNeedle>
+    func listGauges(options: ListGaugesGaugeOptions?) async throws -> ListResult<Gauge>
+    func toggleGauge(projectId: Int, req: ToggleGaugeRequest) async throws
+    func updateGaugeNeedle(needleId: Int, req: UpdateGaugeNeedleRequest) async throws -> GaugeNeedle
+}
+
+extension GaugesServiceProtocol {
+    public func listGaugeNeedles(projectId: Int) async throws -> ListResult<GaugeNeedle> {
+        return try await listGaugeNeedles(projectId: projectId, options: nil)
+    }
+    public func listGauges() async throws -> ListResult<Gauge> {
+        return try await listGauges(options: nil)
+    }
+}
+
+extension GaugesServiceProtocol where Self: BasecampFake {
+    public func createGaugeNeedle(projectId: Int, req: CreateGaugeNeedleRequest) async throws -> GaugeNeedle {
+        throw NotFakedError(service: "GaugesService", method: "createGaugeNeedle")
+    }
+    public func destroyGaugeNeedle(needleId: Int) async throws {
+        throw NotFakedError(service: "GaugesService", method: "destroyGaugeNeedle")
+    }
+    public func gaugeNeedle(needleId: Int) async throws -> GaugeNeedle {
+        throw NotFakedError(service: "GaugesService", method: "gaugeNeedle")
+    }
+    public func listGaugeNeedles(projectId: Int, options: ListGaugeNeedlesGaugeOptions?) async throws -> ListResult<GaugeNeedle> {
+        throw NotFakedError(service: "GaugesService", method: "listGaugeNeedles")
+    }
+    public func listGauges(options: ListGaugesGaugeOptions?) async throws -> ListResult<Gauge> {
+        throw NotFakedError(service: "GaugesService", method: "listGauges")
+    }
+    public func toggleGauge(projectId: Int, req: ToggleGaugeRequest) async throws {
+        throw NotFakedError(service: "GaugesService", method: "toggleGauge")
+    }
+    public func updateGaugeNeedle(needleId: Int, req: UpdateGaugeNeedleRequest) async throws -> GaugeNeedle {
+        throw NotFakedError(service: "GaugesService", method: "updateGaugeNeedle")
+    }
+}
+
 public final class GaugesService: BaseService, @unchecked Sendable {
     public func createGaugeNeedle(projectId: Int, req: CreateGaugeNeedleRequest) async throws -> GaugeNeedle {
         return try await request(
@@ -107,3 +157,5 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension GaugesService: GaugesServiceProtocol {}

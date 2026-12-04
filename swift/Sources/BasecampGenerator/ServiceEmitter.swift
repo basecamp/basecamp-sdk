@@ -24,10 +24,16 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
         lines.append("")
     }
 
+    let sortedOps = service.operations.sorted { $0.operationId < $1.operationId }
+
+    // The protocol a caller depends on to swap in a test double, and its two
+    // protocol extensions. See emitServiceProtocol.
+    lines.append(contentsOf: emitServiceProtocol(service, sortedOps: sortedOps, schemas: schemas))
+    lines.append("")
+
     // Service class
     lines.append("public final class \(service.className): BaseService, @unchecked Sendable {")
 
-    let sortedOps = service.operations.sorted { $0.operationId < $1.operationId }
     for (i, op) in sortedOps.enumerated() {
         if i > 0 { lines.append("") }
         lines.append(contentsOf: emitMethod(op, serviceName: service.name, schemas: schemas))
@@ -35,7 +41,102 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
 
     lines.append("}")
     lines.append("")
+
+    // The conformance is its own declaration, not part of the class header, so
+    // it is one line to find and measure: a conformance record is a live root
+    // for the linker, and its witness table references every method below.
+    lines.append("extension \(service.className): \(service.protocolName) {}")
+    lines.append("")
     return lines.joined(separator: "\n")
+}
+
+// MARK: - Service Protocol
+
+/// Emits `<Name>ServiceProtocol`: one requirement per generated wire method,
+/// the same signature minus default arguments, which a protocol requirement
+/// cannot carry.
+///
+/// Two protocol extensions follow it:
+///
+///   * Defaulted-argument conveniences (`list(todolistId:)` for
+///     `list(todolistId:options:)`), so a caller holding the protocol type
+///     writes the same call it writes against the class.
+///   * A body for every requirement that throws `NotFakedError`, constrained to
+///     `Self: BasecampFake`. A fake opts in by conforming to the marker and
+///     implements only the methods its test reaches; a method added to the spec
+///     later lands with a body too, so it never breaks an existing fake. The
+///     constraint is what keeps the defaults away from the generated class: it
+///     does not conform to `BasecampFake`, so it must witness every requirement
+///     itself, and a signature that drifts between the two is a compile error
+///     rather than a production call that throws.
+private func emitServiceProtocol(
+    _ service: ServiceDefinition, sortedOps: [ParsedOperation], schemas: [String: Any]
+) -> [String] {
+    let resourceName = singularize(service.name)
+    var requirements: [String] = []
+    var conveniences: [String] = []
+    var fakes: [String] = []
+
+    for op in sortedOps {
+        let (paramString, hasOptions, _, _) = buildSignature(op, resourceName: resourceName, serviceName: service.name)
+        let returnType = buildReturnType(op, serviceName: service.name, schemas: schemas)
+        let returnClause = returnType == "Void" ? "" : " -> \(returnType)"
+        let required = paramString.replacingOccurrences(of: "? = nil", with: "?")
+        let signature = "func \(op.methodName)(\(required)) async throws\(returnClause)"
+
+        requirements.append("    \(signature)")
+
+        fakes.append("    public \(signature) {")
+        fakes.append("        throw NotFakedError(service: \"\(service.className)\", method: \"\(op.methodName)\")")
+        fakes.append("    }")
+
+        if hasOptions {
+            // `options` is always the last parameter and the only defaulted one.
+            let params = signatureParams(op, resourceName: resourceName, serviceName: service.name)
+            let leading = Array(params.dropLast())
+            let decl = leading.map(\.decl).joined(separator: ", ")
+            let args = (leading.map { "\($0.label): \($0.label)" } + ["options: nil"]).joined(separator: ", ")
+            conveniences.append("    public func \(op.methodName)(\(decl)) async throws\(returnClause) {")
+            conveniences.append("        \(returnType == "Void" ? "" : "return ")try await \(op.methodName)(\(args))")
+            conveniences.append("    }")
+        }
+    }
+
+    var lines: [String] = []
+    lines.append("/// The `\(service.className)` surface as a protocol, for injecting a test double.")
+    lines.append("///")
+    lines.append("/// Depend on `any \(service.protocolName)` where code should be testable without")
+    lines.append("/// HTTP; `AccountClient.\(lowercaseFirst(service.name))` satisfies it. A fake conforms to")
+    lines.append("/// `BasecampFake` as well and implements only what its test calls; every other")
+    lines.append("/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md")
+    lines.append("/// section 18) are not requirements.")
+    lines.append("public protocol \(service.protocolName): Sendable {")
+    lines.append(contentsOf: requirements)
+    lines.append("}")
+    if !conveniences.isEmpty {
+        lines.append("")
+        lines.append("extension \(service.protocolName) {")
+        lines.append(contentsOf: conveniences)
+        lines.append("}")
+    }
+    lines.append("")
+    lines.append("extension \(service.protocolName) where Self: BasecampFake {")
+    lines.append(contentsOf: fakes)
+    lines.append("}")
+    return lines
+}
+
+/// The method's parameters as (label, declaration) pairs, without defaults.
+private func signatureParams(
+    _ op: ParsedOperation, resourceName: String, serviceName: String
+) -> [(label: String, decl: String)] {
+    let (paramString, _, _, _) = buildSignature(op, resourceName: resourceName, serviceName: serviceName)
+    guard !paramString.isEmpty else { return [] }
+    return paramString.components(separatedBy: ", ").map { part in
+        let decl = part.replacingOccurrences(of: "? = nil", with: "?")
+        let label = String(decl.prefix { $0 != ":" })
+        return (label, decl)
+    }
 }
 
 // MARK: - Options Structs

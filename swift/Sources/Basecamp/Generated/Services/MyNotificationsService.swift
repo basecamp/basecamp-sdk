@@ -25,6 +25,40 @@ public struct MyNotificationsMyNotificationOptions: Sendable {
 }
 
 
+/// The `MyNotificationsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any MyNotificationsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.myNotifications` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol MyNotificationsServiceProtocol: Sendable {
+    func bubbleUps(options: BubbleUpsMyNotificationOptions?) async throws -> ListResult<Notification>
+    func myNotifications(options: MyNotificationsMyNotificationOptions?) async throws -> GetMyNotificationsResponseContent
+    func markAsRead(req: MarkAsReadRequest) async throws
+}
+
+extension MyNotificationsServiceProtocol {
+    public func bubbleUps() async throws -> ListResult<Notification> {
+        return try await bubbleUps(options: nil)
+    }
+    public func myNotifications() async throws -> GetMyNotificationsResponseContent {
+        return try await myNotifications(options: nil)
+    }
+}
+
+extension MyNotificationsServiceProtocol where Self: BasecampFake {
+    public func bubbleUps(options: BubbleUpsMyNotificationOptions?) async throws -> ListResult<Notification> {
+        throw NotFakedError(service: "MyNotificationsService", method: "bubbleUps")
+    }
+    public func myNotifications(options: MyNotificationsMyNotificationOptions?) async throws -> GetMyNotificationsResponseContent {
+        throw NotFakedError(service: "MyNotificationsService", method: "myNotifications")
+    }
+    public func markAsRead(req: MarkAsReadRequest) async throws {
+        throw NotFakedError(service: "MyNotificationsService", method: "markAsRead")
+    }
+}
+
 public final class MyNotificationsService: BaseService, @unchecked Sendable {
     public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil) async throws -> ListResult<Notification> {
         var queryItems: [URLQueryItem] = []
@@ -66,3 +100,5 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension MyNotificationsService: MyNotificationsServiceProtocol {}

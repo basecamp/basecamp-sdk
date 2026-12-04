@@ -6,17 +6,74 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Vaults surface as an interface, for injecting a test double.
+ *
+ * Depend on [VaultsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface VaultsApi {
+    /**
+     * Get a single vault by id
+     * @param vaultId The vault ID
+     */
+    suspend fun get(vaultId: Long): Vault =
+        throw NotImplementedError("VaultsApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing vault
+     * @param vaultId The vault ID
+     * @param body Request body
+     */
+    suspend fun update(vaultId: Long, body: UpdateVaultBody): Vault =
+        throw NotImplementedError("VaultsApi.update is not faked: override it in your fake")
+
+    /**
+     * List vaults (subfolders) in a vault
+     * @param vaultId The vault ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(vaultId: Long, options: ListVaultsOptions): ListResult<Vault> =
+        throw NotImplementedError("VaultsApi.list is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListVaultsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    suspend fun list(vaultId: Long, options: PaginationOptions? = null): ListResult<Vault> =
+        list(vaultId, ListVaultsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Create a new vault (subfolder) in a vault
+     * @param vaultId The vault ID
+     * @param body Request body
+     */
+    suspend fun create(vaultId: Long, body: CreateVaultBody): Vault =
+        throw NotImplementedError("VaultsApi.create is not faked: override it in your fake")
+}
+
+/**
  * Service for Vaults operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class VaultsService(client: AccountClient) : BaseService(client) {
+class VaultsService(client: AccountClient) : BaseService(client), VaultsApi {
 
     /**
      * Get a single vault by id
      * @param vaultId The vault ID
      */
-    suspend fun get(vaultId: Long): Vault {
+    override suspend fun get(vaultId: Long): Vault {
         val info = OperationInfo(
             service = "Vaults",
             operation = "GetVault",
@@ -37,7 +94,7 @@ class VaultsService(client: AccountClient) : BaseService(client) {
      * @param vaultId The vault ID
      * @param body Request body
      */
-    suspend fun update(vaultId: Long, body: UpdateVaultBody): Vault {
+    override suspend fun update(vaultId: Long, body: UpdateVaultBody): Vault {
         val info = OperationInfo(
             service = "Vaults",
             operation = "UpdateVault",
@@ -60,7 +117,7 @@ class VaultsService(client: AccountClient) : BaseService(client) {
      * @param vaultId The vault ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(vaultId: Long, options: ListVaultsOptions): ListResult<Vault> {
+    override suspend fun list(vaultId: Long, options: ListVaultsOptions): ListResult<Vault> {
         val info = OperationInfo(
             service = "Vaults",
             operation = "ListVaults",
@@ -80,24 +137,11 @@ class VaultsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [ListVaultsOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [list] needs an expected type to disambiguate.
-     */
-    suspend fun list(vaultId: Long, options: PaginationOptions? = null): ListResult<Vault> =
-        list(vaultId, ListVaultsOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Create a new vault (subfolder) in a vault
      * @param vaultId The vault ID
      * @param body Request body
      */
-    suspend fun create(vaultId: Long, body: CreateVaultBody): Vault {
+    override suspend fun create(vaultId: Long, body: CreateVaultBody): Vault {
         val info = OperationInfo(
             service = "Vaults",
             operation = "CreateVault",

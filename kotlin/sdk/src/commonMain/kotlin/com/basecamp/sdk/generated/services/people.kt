@@ -6,17 +6,184 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The People surface as an interface, for injecting a test double.
+ *
+ * Depend on [PeopleApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface PeopleApi {
+    /**
+     * List all account users who can be pinged
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listPingable(options: PaginationOptions? = null): ListResult<Person> =
+        throw NotImplementedError("PeopleApi.listPingable is not faked: override it in your fake")
+
+    /**
+     * Upload or replace the caller's own avatar.
+     * @param data Raw bytes of the file to upload
+     * @param filename Display name for the uploaded file
+     * @param contentType MIME type of the file (e.g., "image/png")
+     */
+    suspend fun updateMyAvatar(data: ByteArray, filename: String, contentType: String): Unit =
+        throw NotImplementedError("PeopleApi.updateMyAvatar is not faked: override it in your fake")
+
+    /**
+     * Remove the caller's own avatar, leaving their initials.
+     */
+    suspend fun deleteMyAvatar(): Unit =
+        throw NotImplementedError("PeopleApi.deleteMyAvatar is not faked: override it in your fake")
+
+    /**
+     * Get the current user's preferences
+     */
+    suspend fun myPreferences(): JsonElement =
+        throw NotImplementedError("PeopleApi.myPreferences is not faked: override it in your fake")
+
+    /**
+     * Update the current user's preferences.
+     * @param body Request body
+     */
+    suspend fun updateMyPreferences(body: UpdateMyPreferencesBody): JsonElement =
+        throw NotImplementedError("PeopleApi.updateMyPreferences is not faked: override it in your fake")
+
+    /**
+     * Get the current authenticated user's profile
+     */
+    suspend fun me(): Person =
+        throw NotImplementedError("PeopleApi.me is not faked: override it in your fake")
+
+    /**
+     * Update the current authenticated user's profile
+     * @param body Request body
+     */
+    suspend fun updateMyProfile(body: UpdateMyProfileBody): Unit =
+        throw NotImplementedError("PeopleApi.updateMyProfile is not faked: override it in your fake")
+
+    /**
+     * List all people visible to the current user
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(options: ListPeopleOptions): ListResult<Person> =
+        throw NotImplementedError("PeopleApi.list is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListPeopleOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    suspend fun list(options: PaginationOptions? = null): ListResult<Person> =
+        list(ListPeopleOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Get a person by ID
+     * @param personId The person ID
+     */
+    suspend fun get(personId: Long): Person =
+        throw NotImplementedError("PeopleApi.get is not faked: override it in your fake")
+
+    /**
+     * Get the out of office status for a person
+     * @param personId The person ID
+     */
+    suspend fun outOfOffice(personId: Long): JsonElement =
+        throw NotImplementedError("PeopleApi.outOfOffice is not faked: override it in your fake")
+
+    /**
+     * Enable or replace out of office for a person.
+     * @param personId The person ID
+     * @param body Request body
+     */
+    suspend fun enableOutOfOffice(personId: Long, body: EnableOutOfOfficeBody): JsonElement =
+        throw NotImplementedError("PeopleApi.enableOutOfOffice is not faked: override it in your fake")
+
+    /**
+     * Disable out of office for a person.
+     * @param personId The person ID
+     */
+    suspend fun disableOutOfOffice(personId: Long): Unit =
+        throw NotImplementedError("PeopleApi.disableOutOfOffice is not faked: override it in your fake")
+
+    /**
+     * Enable clients on a project so client users can be added to it
+     * @param projectId The project ID
+     */
+    suspend fun enableProjectClients(projectId: Long): JsonElement =
+        throw NotImplementedError("PeopleApi.enableProjectClients is not faked: override it in your fake")
+
+    /**
+     * Disable clients on a project
+     * @param projectId The project ID
+     */
+    suspend fun disableProjectClients(projectId: Long): JsonElement =
+        throw NotImplementedError("PeopleApi.disableProjectClients is not faked: override it in your fake")
+
+    /**
+     * List all active people on a project
+     * @param projectId The project ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listForProject(projectId: Long, options: ListProjectPeopleOptions): ListResult<Person> =
+        throw NotImplementedError("PeopleApi.listForProject is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListProjectPeopleOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listForProject] needs an expected type to disambiguate.
+     */
+    suspend fun listForProject(projectId: Long, options: PaginationOptions? = null): ListResult<Person> =
+        listForProject(projectId, ListProjectPeopleOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Update project client access (grant/revoke/create client users)
+     * @param projectId The project ID
+     * @param body Request body
+     */
+    suspend fun updateProjectClientAccess(projectId: Long, body: UpdateProjectClientAccessBody): JsonElement =
+        throw NotImplementedError("PeopleApi.updateProjectClientAccess is not faked: override it in your fake")
+
+    /**
+     * Update project access (grant/revoke/create people)
+     * @param projectId The project ID
+     * @param body Request body
+     */
+    suspend fun updateProjectAccess(projectId: Long, body: UpdateProjectAccessBody): JsonElement =
+        throw NotImplementedError("PeopleApi.updateProjectAccess is not faked: override it in your fake")
+
+    /**
+     * List people who can be assigned todos
+     */
+    suspend fun listAssignable(): List<Person> =
+        throw NotImplementedError("PeopleApi.listAssignable is not faked: override it in your fake")
+}
+
+/**
  * Service for People operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class PeopleService(client: AccountClient) : BaseService(client) {
+class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
 
     /**
      * List all account users who can be pinged
      * @param options Optional query parameters and pagination control
      */
-    suspend fun listPingable(options: PaginationOptions? = null): ListResult<Person> {
+    override suspend fun listPingable(options: PaginationOptions?): ListResult<Person> {
         val info = OperationInfo(
             service = "People",
             operation = "ListPingablePeople",
@@ -38,7 +205,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * @param filename Display name for the uploaded file
      * @param contentType MIME type of the file (e.g., "image/png")
      */
-    suspend fun updateMyAvatar(data: ByteArray, filename: String, contentType: String): Unit {
+    override suspend fun updateMyAvatar(data: ByteArray, filename: String, contentType: String): Unit {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateMyAvatar",
@@ -55,7 +222,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * Remove the caller's own avatar, leaving their initials.
      */
-    suspend fun deleteMyAvatar(): Unit {
+    override suspend fun deleteMyAvatar(): Unit {
         val info = OperationInfo(
             service = "People",
             operation = "DeleteMyAvatar",
@@ -72,7 +239,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * Get the current user's preferences
      */
-    suspend fun myPreferences(): JsonElement {
+    override suspend fun myPreferences(): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "GetMyPreferences",
@@ -92,7 +259,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * Update the current user's preferences.
      * @param body Request body
      */
-    suspend fun updateMyPreferences(body: UpdateMyPreferencesBody): JsonElement {
+    override suspend fun updateMyPreferences(body: UpdateMyPreferencesBody): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateMyPreferences",
@@ -113,7 +280,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * Get the current authenticated user's profile
      */
-    suspend fun me(): Person {
+    override suspend fun me(): Person {
         val info = OperationInfo(
             service = "People",
             operation = "GetMyProfile",
@@ -133,7 +300,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * Update the current authenticated user's profile
      * @param body Request body
      */
-    suspend fun updateMyProfile(body: UpdateMyProfileBody): Unit {
+    override suspend fun updateMyProfile(body: UpdateMyProfileBody): Unit {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateMyProfile",
@@ -160,7 +327,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * List all people visible to the current user
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(options: ListPeopleOptions): ListResult<Person> {
+    override suspend fun list(options: ListPeopleOptions): ListResult<Person> {
         val info = OperationInfo(
             service = "People",
             operation = "ListPeople",
@@ -180,23 +347,10 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [ListPeopleOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [list] needs an expected type to disambiguate.
-     */
-    suspend fun list(options: PaginationOptions? = null): ListResult<Person> =
-        list(ListPeopleOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Get a person by ID
      * @param personId The person ID
      */
-    suspend fun get(personId: Long): Person {
+    override suspend fun get(personId: Long): Person {
         val info = OperationInfo(
             service = "People",
             operation = "GetPerson",
@@ -216,7 +370,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * Get the out of office status for a person
      * @param personId The person ID
      */
-    suspend fun outOfOffice(personId: Long): JsonElement {
+    override suspend fun outOfOffice(personId: Long): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "GetOutOfOffice",
@@ -237,7 +391,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * @param personId The person ID
      * @param body Request body
      */
-    suspend fun enableOutOfOffice(personId: Long, body: EnableOutOfOfficeBody): JsonElement {
+    override suspend fun enableOutOfOffice(personId: Long, body: EnableOutOfOfficeBody): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "EnableOutOfOffice",
@@ -259,7 +413,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * Disable out of office for a person.
      * @param personId The person ID
      */
-    suspend fun disableOutOfOffice(personId: Long): Unit {
+    override suspend fun disableOutOfOffice(personId: Long): Unit {
         val info = OperationInfo(
             service = "People",
             operation = "DisableOutOfOffice",
@@ -277,7 +431,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * Enable clients on a project so client users can be added to it
      * @param projectId The project ID
      */
-    suspend fun enableProjectClients(projectId: Long): JsonElement {
+    override suspend fun enableProjectClients(projectId: Long): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "EnableProjectClients",
@@ -297,7 +451,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * Disable clients on a project
      * @param projectId The project ID
      */
-    suspend fun disableProjectClients(projectId: Long): JsonElement {
+    override suspend fun disableProjectClients(projectId: Long): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "DisableProjectClients",
@@ -318,7 +472,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * @param projectId The project ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun listForProject(projectId: Long, options: ListProjectPeopleOptions): ListResult<Person> {
+    override suspend fun listForProject(projectId: Long, options: ListProjectPeopleOptions): ListResult<Person> {
         val info = OperationInfo(
             service = "People",
             operation = "ListProjectPeople",
@@ -338,24 +492,11 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [ListProjectPeopleOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [listForProject] needs an expected type to disambiguate.
-     */
-    suspend fun listForProject(projectId: Long, options: PaginationOptions? = null): ListResult<Person> =
-        listForProject(projectId, ListProjectPeopleOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Update project client access (grant/revoke/create client users)
      * @param projectId The project ID
      * @param body Request body
      */
-    suspend fun updateProjectClientAccess(projectId: Long, body: UpdateProjectClientAccessBody): JsonElement {
+    override suspend fun updateProjectClientAccess(projectId: Long, body: UpdateProjectClientAccessBody): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateProjectClientAccess",
@@ -380,7 +521,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * @param projectId The project ID
      * @param body Request body
      */
-    suspend fun updateProjectAccess(projectId: Long, body: UpdateProjectAccessBody): JsonElement {
+    override suspend fun updateProjectAccess(projectId: Long, body: UpdateProjectAccessBody): JsonElement {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateProjectAccess",
@@ -403,7 +544,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     /**
      * List people who can be assigned todos
      */
-    suspend fun listAssignable(): List<Person> {
+    override suspend fun listAssignable(): List<Person> {
         val info = OperationInfo(
             service = "People",
             operation = "ListAssignablePeople",

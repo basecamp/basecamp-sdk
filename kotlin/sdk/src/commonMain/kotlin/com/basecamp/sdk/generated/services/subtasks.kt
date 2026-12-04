@@ -6,18 +6,91 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Subtasks surface as an interface, for injecting a test double.
+ *
+ * Depend on [SubtasksApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface SubtasksApi {
+    /**
+     * List a recording's subtasks, in position order
+     * @param recordingId The recording ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(recordingId: Long, options: ListSubtasksOptions? = null): ListResult<Subtask> =
+        throw NotImplementedError("SubtasksApi.list is not faked: override it in your fake")
+
+    /**
+     * Create a subtask under a to-do or a card
+     * @param recordingId The recording ID
+     * @param body Request body
+     */
+    suspend fun create(recordingId: Long, body: CreateSubtaskBody): Subtask =
+        throw NotImplementedError("SubtasksApi.create is not faked: override it in your fake")
+
+    /**
+     * Get a subtask by ID
+     * @param subtaskId The subtask ID
+     */
+    suspend fun get(subtaskId: Long): Subtask =
+        throw NotImplementedError("SubtasksApi.get is not faked: override it in your fake")
+
+    /**
+     * Update a subtask
+     * @param subtaskId The subtask ID
+     * @param body Request body
+     */
+    suspend fun update(subtaskId: Long, body: UpdateSubtaskBody): Subtask =
+        throw NotImplementedError("SubtasksApi.update is not faked: override it in your fake")
+
+    /**
+     * Delete a subtask
+     * @param subtaskId The subtask ID
+     */
+    suspend fun delete(subtaskId: Long): Unit =
+        throw NotImplementedError("SubtasksApi.delete is not faked: override it in your fake")
+
+    /**
+     * Mark a subtask as completed
+     * @param subtaskId The subtask ID
+     */
+    suspend fun complete(subtaskId: Long): Unit =
+        throw NotImplementedError("SubtasksApi.complete is not faked: override it in your fake")
+
+    /**
+     * Mark a subtask as not completed
+     * @param subtaskId The subtask ID
+     */
+    suspend fun uncomplete(subtaskId: Long): Unit =
+        throw NotImplementedError("SubtasksApi.uncomplete is not faked: override it in your fake")
+
+    /**
+     * Move a subtask to a new position among its siblings
+     * @param subtaskId The subtask ID
+     * @param body Request body
+     */
+    suspend fun reposition(subtaskId: Long, body: RepositionSubtaskBody): Unit =
+        throw NotImplementedError("SubtasksApi.reposition is not faked: override it in your fake")
+}
+
+/**
  * Service for Subtasks operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class SubtasksService(client: AccountClient) : BaseService(client) {
+class SubtasksService(client: AccountClient) : BaseService(client), SubtasksApi {
 
     /**
      * List a recording's subtasks, in position order
      * @param recordingId The recording ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(recordingId: Long, options: ListSubtasksOptions? = null): ListResult<Subtask> {
+    override suspend fun list(recordingId: Long, options: ListSubtasksOptions?): ListResult<Subtask> {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "ListSubtasks",
@@ -41,7 +114,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * @param recordingId The recording ID
      * @param body Request body
      */
-    suspend fun create(recordingId: Long, body: CreateSubtaskBody): Subtask {
+    override suspend fun create(recordingId: Long, body: CreateSubtaskBody): Subtask {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "CreateSubtask",
@@ -65,7 +138,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * Get a subtask by ID
      * @param subtaskId The subtask ID
      */
-    suspend fun get(subtaskId: Long): Subtask {
+    override suspend fun get(subtaskId: Long): Subtask {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "GetSubtask",
@@ -86,7 +159,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * @param subtaskId The subtask ID
      * @param body Request body
      */
-    suspend fun update(subtaskId: Long, body: UpdateSubtaskBody): Subtask {
+    override suspend fun update(subtaskId: Long, body: UpdateSubtaskBody): Subtask {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "UpdateSubtask",
@@ -110,7 +183,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * Delete a subtask
      * @param subtaskId The subtask ID
      */
-    suspend fun delete(subtaskId: Long): Unit {
+    override suspend fun delete(subtaskId: Long): Unit {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "DeleteSubtask",
@@ -128,7 +201,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * Mark a subtask as completed
      * @param subtaskId The subtask ID
      */
-    suspend fun complete(subtaskId: Long): Unit {
+    override suspend fun complete(subtaskId: Long): Unit {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "CompleteSubtask",
@@ -146,7 +219,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * Mark a subtask as not completed
      * @param subtaskId The subtask ID
      */
-    suspend fun uncomplete(subtaskId: Long): Unit {
+    override suspend fun uncomplete(subtaskId: Long): Unit {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "UncompleteSubtask",
@@ -165,7 +238,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * @param subtaskId The subtask ID
      * @param body Request body
      */
-    suspend fun reposition(subtaskId: Long, body: RepositionSubtaskBody): Unit {
+    override suspend fun reposition(subtaskId: Long, body: RepositionSubtaskBody): Unit {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "RepositionSubtask",

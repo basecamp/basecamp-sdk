@@ -6,11 +6,38 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Search surface as an interface, for injecting a test double.
+ *
+ * Depend on [SearchApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface SearchApi {
+    /**
+     * Search for content across the account
+     * @param q q
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun search(q: String, options: SearchOptions? = null): ListResult<SearchResult> =
+        throw NotImplementedError("SearchApi.search is not faked: override it in your fake")
+
+    /**
+     * Get search metadata (available filter options)
+     */
+    suspend fun metadata(): JsonElement =
+        throw NotImplementedError("SearchApi.metadata is not faked: override it in your fake")
+}
+
+/**
  * Service for Search operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class SearchService(client: AccountClient) : BaseService(client) {
+class SearchService(client: AccountClient) : BaseService(client), SearchApi {
 
     /**
      * Search for content across the account
@@ -18,7 +45,7 @@ class SearchService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      */
     @Suppress("DEPRECATION")
-    suspend fun search(q: String, options: SearchOptions? = null): ListResult<SearchResult> {
+    override suspend fun search(q: String, options: SearchOptions?): ListResult<SearchResult> {
         val info = OperationInfo(
             service = "Search",
             operation = "Search",
@@ -51,7 +78,7 @@ class SearchService(client: AccountClient) : BaseService(client) {
     /**
      * Get search metadata (available filter options)
      */
-    suspend fun metadata(): JsonElement {
+    override suspend fun metadata(): JsonElement {
         val info = OperationInfo(
             service = "Search",
             operation = "GetSearchMetadata",

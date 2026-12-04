@@ -2989,6 +2989,15 @@ Generated files should include an unambiguous generated-file marker comment. Exa
   4. If remainder matches a "simple resource" (the service's own resource name) → return the bare verb (e.g., `GetProject` in ProjectsService → `get`).
   5. Otherwise, the remainder disambiguates: for `get` verbs, return the camelCased remainder (e.g., `GetProjectTimeline` → `projectTimeline`); for other verbs, return verb + remainder (e.g., `CreateScheduleEntry` → `createEntry`).
 
+### Service Test Doubles (Swift, Kotlin) `[static]`
+
+The two mobile SDKs generate a fakeable surface beside each service, so app code can depend on it and a unit test can substitute a small fake for HTTP.
+
+- **Swift:** `<Name>ServiceProtocol: Sendable`, one requirement per generated wire method with the method's signature minus default arguments. The class conforms through a separate `extension <Name>Service: <Name>ServiceProtocol {}`. An unconstrained protocol extension adds, for each method with an `options` parameter, a convenience without it. A second extension, constrained to `Self: BasecampFake`, gives every requirement a body that throws `NotFakedError`. The class does not conform to `BasecampFake`, so it must witness every requirement itself; a drifted signature is a compile error, never a silent fallback to the throwing body.
+- **Kotlin:** `<Name>Api`, one member per generated wire method, each with a body that throws `NotImplementedError`. Default arguments live on the interface; the class implements it and marks each method `override` (`final override` in an `EXTENSIBLE_SERVICES` class, so the methods stay as closed as before). A `PAGINATION_OPTIONS_COMPAT_OVERLOADS` overload lives on the interface only, forwarding to the primary method.
+
+The throwing bodies are what make adding an operation non-breaking for app fakes: a fake implements only what its test reaches. Hand-written composites (§18 "Hand-Written Composite Methods") are not part of either surface. Accessors on `AccountClient` keep returning the concrete classes, so existing call sites, including those relying on default arguments, compile unchanged.
+
 ### Body Compaction
 
 When serializing request bodies to JSON, strip keys with null/nil values. Do not send `{"field": null}` — omit the key entirely.

@@ -6,17 +6,69 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The HillCharts surface as an interface, for injecting a test double.
+ *
+ * Depend on [HillChartsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface HillChartsApi {
+    /**
+     * Get the hill chart for a todoset
+     * @param todosetId The todoset ID
+     */
+    suspend fun get(todosetId: Long): HillChart =
+        throw NotImplementedError("HillChartsApi.get is not faked: override it in your fake")
+
+    /**
+     * Track or untrack todolists on a hill chart
+     * @param todosetId The todoset ID
+     * @param body Request body
+     */
+    suspend fun updateSettings(todosetId: Long, body: UpdateHillChartSettingsBody): HillChart =
+        throw NotImplementedError("HillChartsApi.updateSettings is not faked: override it in your fake")
+
+    /**
+     * List the progress updates on a todoset's hill chart, newest first.
+     * @param todosetId The todoset ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listVersions(todosetId: Long, options: ListHillChartVersionsOptions? = null): ListResult<HillChartVersion> =
+        throw NotImplementedError("HillChartsApi.listVersions is not faked: override it in your fake")
+
+    /**
+     * Post a progress update on a todoset's hill chart.
+     * @param todosetId The todoset ID
+     * @param body Request body
+     */
+    suspend fun createVersion(todosetId: Long, body: CreateHillChartVersionBody): HillChartVersion =
+        throw NotImplementedError("HillChartsApi.createVersion is not faked: override it in your fake")
+
+    /**
+     * Get one progress update from a todoset's hill chart
+     * @param todosetId The todoset ID
+     * @param versionId The version ID
+     */
+    suspend fun getVersion(todosetId: Long, versionId: Long): HillChartVersion =
+        throw NotImplementedError("HillChartsApi.getVersion is not faked: override it in your fake")
+}
+
+/**
  * Service for HillCharts operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class HillChartsService(client: AccountClient) : BaseService(client) {
+class HillChartsService(client: AccountClient) : BaseService(client), HillChartsApi {
 
     /**
      * Get the hill chart for a todoset
      * @param todosetId The todoset ID
      */
-    suspend fun get(todosetId: Long): HillChart {
+    override suspend fun get(todosetId: Long): HillChart {
         val info = OperationInfo(
             service = "HillCharts",
             operation = "GetHillChart",
@@ -37,7 +89,7 @@ class HillChartsService(client: AccountClient) : BaseService(client) {
      * @param todosetId The todoset ID
      * @param body Request body
      */
-    suspend fun updateSettings(todosetId: Long, body: UpdateHillChartSettingsBody): HillChart {
+    override suspend fun updateSettings(todosetId: Long, body: UpdateHillChartSettingsBody): HillChart {
         val info = OperationInfo(
             service = "HillCharts",
             operation = "UpdateHillChartSettings",
@@ -61,7 +113,7 @@ class HillChartsService(client: AccountClient) : BaseService(client) {
      * @param todosetId The todoset ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun listVersions(todosetId: Long, options: ListHillChartVersionsOptions? = null): ListResult<HillChartVersion> {
+    override suspend fun listVersions(todosetId: Long, options: ListHillChartVersionsOptions?): ListResult<HillChartVersion> {
         val info = OperationInfo(
             service = "HillCharts",
             operation = "ListHillChartVersions",
@@ -85,7 +137,7 @@ class HillChartsService(client: AccountClient) : BaseService(client) {
      * @param todosetId The todoset ID
      * @param body Request body
      */
-    suspend fun createVersion(todosetId: Long, body: CreateHillChartVersionBody): HillChartVersion {
+    override suspend fun createVersion(todosetId: Long, body: CreateHillChartVersionBody): HillChartVersion {
         val info = OperationInfo(
             service = "HillCharts",
             operation = "CreateHillChartVersion",
@@ -110,7 +162,7 @@ class HillChartsService(client: AccountClient) : BaseService(client) {
      * @param todosetId The todoset ID
      * @param versionId The version ID
      */
-    suspend fun getVersion(todosetId: Long, versionId: Long): HillChartVersion {
+    override suspend fun getVersion(todosetId: Long, versionId: Long): HillChartVersion {
         val info = OperationInfo(
             service = "HillCharts",
             operation = "GetHillChartVersion",

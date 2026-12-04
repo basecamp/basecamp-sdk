@@ -1,6 +1,23 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 
+/// The `AttachmentsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any AttachmentsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.attachments` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol AttachmentsServiceProtocol: Sendable {
+    func create(data: Data, contentType: String, name: String) async throws -> CreateAttachmentResponseContent
+}
+
+extension AttachmentsServiceProtocol where Self: BasecampFake {
+    public func create(data: Data, contentType: String, name: String) async throws -> CreateAttachmentResponseContent {
+        throw NotFakedError(service: "AttachmentsService", method: "create")
+    }
+}
+
 public final class AttachmentsService: BaseService, @unchecked Sendable {
     public func create(data: Data, contentType: String, name: String) async throws -> CreateAttachmentResponseContent {
         var queryItems: [URLQueryItem] = []
@@ -15,3 +32,5 @@ public final class AttachmentsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension AttachmentsService: AttachmentsServiceProtocol {}

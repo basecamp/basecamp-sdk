@@ -6,17 +6,59 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Subscriptions surface as an interface, for injecting a test double.
+ *
+ * Depend on [SubscriptionsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface SubscriptionsApi {
+    /**
+     * Get subscription information for a recording
+     * @param recordingId The recording ID
+     */
+    suspend fun get(recordingId: Long): Subscription =
+        throw NotImplementedError("SubscriptionsApi.get is not faked: override it in your fake")
+
+    /**
+     * Subscribe the current user to a recording
+     * @param recordingId The recording ID
+     */
+    suspend fun subscribe(recordingId: Long): Subscription =
+        throw NotImplementedError("SubscriptionsApi.subscribe is not faked: override it in your fake")
+
+    /**
+     * Update subscriptions by adding or removing specific users
+     * @param recordingId The recording ID
+     * @param body Request body
+     */
+    suspend fun update(recordingId: Long, body: UpdateSubscriptionBody): Subscription =
+        throw NotImplementedError("SubscriptionsApi.update is not faked: override it in your fake")
+
+    /**
+     * Unsubscribe the current user from a recording
+     * @param recordingId The recording ID
+     */
+    suspend fun unsubscribe(recordingId: Long): Unit =
+        throw NotImplementedError("SubscriptionsApi.unsubscribe is not faked: override it in your fake")
+}
+
+/**
  * Service for Subscriptions operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class SubscriptionsService(client: AccountClient) : BaseService(client) {
+class SubscriptionsService(client: AccountClient) : BaseService(client), SubscriptionsApi {
 
     /**
      * Get subscription information for a recording
      * @param recordingId The recording ID
      */
-    suspend fun get(recordingId: Long): Subscription {
+    override suspend fun get(recordingId: Long): Subscription {
         val info = OperationInfo(
             service = "Subscriptions",
             operation = "GetSubscription",
@@ -36,7 +78,7 @@ class SubscriptionsService(client: AccountClient) : BaseService(client) {
      * Subscribe the current user to a recording
      * @param recordingId The recording ID
      */
-    suspend fun subscribe(recordingId: Long): Subscription {
+    override suspend fun subscribe(recordingId: Long): Subscription {
         val info = OperationInfo(
             service = "Subscriptions",
             operation = "Subscribe",
@@ -57,7 +99,7 @@ class SubscriptionsService(client: AccountClient) : BaseService(client) {
      * @param recordingId The recording ID
      * @param body Request body
      */
-    suspend fun update(recordingId: Long, body: UpdateSubscriptionBody): Subscription {
+    override suspend fun update(recordingId: Long, body: UpdateSubscriptionBody): Subscription {
         val info = OperationInfo(
             service = "Subscriptions",
             operation = "UpdateSubscription",
@@ -80,7 +122,7 @@ class SubscriptionsService(client: AccountClient) : BaseService(client) {
      * Unsubscribe the current user from a recording
      * @param recordingId The recording ID
      */
-    suspend fun unsubscribe(recordingId: Long): Unit {
+    override suspend fun unsubscribe(recordingId: Long): Unit {
         val info = OperationInfo(
             service = "Subscriptions",
             operation = "Unsubscribe",

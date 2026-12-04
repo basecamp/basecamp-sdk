@@ -6,17 +6,82 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Cards surface as an interface, for injecting a test double.
+ *
+ * Depend on [CardsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface CardsApi {
+    /**
+     * Get a card by ID
+     * @param cardId The card ID
+     */
+    suspend fun get(cardId: Long): Card =
+        throw NotImplementedError("CardsApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing card
+     * @param cardId The card ID
+     * @param body Request body
+     */
+    suspend fun updateVerbatim(cardId: Long, body: UpdateCardBody): Card =
+        throw NotImplementedError("CardsApi.updateVerbatim is not faked: override it in your fake")
+
+    /**
+     * Move a card to any column in its project, including on another card table there, or through a linked wormhole to another project (queued: the card gets a new id, and position, if sent, must still be positive but doesn't set placement).
+     * @param cardId The card ID
+     * @param body Request body
+     */
+    suspend fun move(cardId: Long, body: MoveCardBody): Unit =
+        throw NotImplementedError("CardsApi.move is not faked: override it in your fake")
+
+    /**
+     * List cards in a column
+     * @param columnId The column ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(columnId: Long, options: ListCardsOptions): ListResult<Card> =
+        throw NotImplementedError("CardsApi.list is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListCardsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    suspend fun list(columnId: Long, options: PaginationOptions? = null): ListResult<Card> =
+        list(columnId, ListCardsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Create a card in a column
+     * @param columnId The column ID
+     * @param body Request body
+     */
+    suspend fun create(columnId: Long, body: CreateCardBody): Card =
+        throw NotImplementedError("CardsApi.create is not faked: override it in your fake")
+}
+
+/**
  * Service for Cards operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-open class CardsService(client: AccountClient) : BaseService(client) {
+open class CardsService(client: AccountClient) : BaseService(client), CardsApi {
 
     /**
      * Get a card by ID
      * @param cardId The card ID
      */
-    suspend fun get(cardId: Long): Card {
+    final override suspend fun get(cardId: Long): Card {
         val info = OperationInfo(
             service = "Cards",
             operation = "GetCard",
@@ -37,7 +102,7 @@ open class CardsService(client: AccountClient) : BaseService(client) {
      * @param cardId The card ID
      * @param body Request body
      */
-    suspend fun updateVerbatim(cardId: Long, body: UpdateCardBody): Card {
+    final override suspend fun updateVerbatim(cardId: Long, body: UpdateCardBody): Card {
         val info = OperationInfo(
             service = "Cards",
             operation = "UpdateCard",
@@ -64,7 +129,7 @@ open class CardsService(client: AccountClient) : BaseService(client) {
      * @param cardId The card ID
      * @param body Request body
      */
-    suspend fun move(cardId: Long, body: MoveCardBody): Unit {
+    final override suspend fun move(cardId: Long, body: MoveCardBody): Unit {
         val info = OperationInfo(
             service = "Cards",
             operation = "MoveCard",
@@ -86,7 +151,7 @@ open class CardsService(client: AccountClient) : BaseService(client) {
      * @param columnId The column ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(columnId: Long, options: ListCardsOptions): ListResult<Card> {
+    final override suspend fun list(columnId: Long, options: ListCardsOptions): ListResult<Card> {
         val info = OperationInfo(
             service = "Cards",
             operation = "ListCards",
@@ -106,24 +171,11 @@ open class CardsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [ListCardsOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [list] needs an expected type to disambiguate.
-     */
-    suspend fun list(columnId: Long, options: PaginationOptions? = null): ListResult<Card> =
-        list(columnId, ListCardsOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Create a card in a column
      * @param columnId The column ID
      * @param body Request body
      */
-    suspend fun create(columnId: Long, body: CreateCardBody): Card {
+    final override suspend fun create(columnId: Long, body: CreateCardBody): Card {
         val info = OperationInfo(
             service = "Cards",
             operation = "CreateCard",

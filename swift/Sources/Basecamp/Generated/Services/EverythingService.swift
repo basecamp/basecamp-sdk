@@ -290,6 +290,134 @@ public struct EverythingUnassignedTodosEverythingOptions: Sendable {
 }
 
 
+/// The `EverythingService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any EverythingServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.everything` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol EverythingServiceProtocol: Sendable {
+    func everythingCheckins(options: EverythingCheckinsEverythingOptions?) async throws -> ListResult<Recording>
+    func everythingComments(options: EverythingCommentsEverythingOptions?) async throws -> ListResult<Recording>
+    func everythingCompletedCards(options: EverythingCompletedCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup>
+    func everythingCompletedTodos(options: EverythingCompletedTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup>
+    func everythingFiles(options: EverythingFilesEverythingOptions?) async throws -> ListResult<EverythingFile>
+    func everythingForwards(options: EverythingForwardsEverythingOptions?) async throws -> ListResult<Recording>
+    func everythingMessages(options: EverythingMessagesEverythingOptions?) async throws -> ListResult<Recording>
+    func everythingNoDueDateCards(options: EverythingNoDueDateCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup>
+    func everythingNoDueDateTodos(options: EverythingNoDueDateTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup>
+    func everythingNotNowCards(options: EverythingNotNowCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup>
+    func everythingOpenCards(options: EverythingOpenCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup>
+    func everythingOpenTodos(options: EverythingOpenTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup>
+    func everythingOverdueCards(options: EverythingOverdueCardsEverythingOptions?) async throws -> [Card]
+    func everythingOverdueTodos(options: EverythingOverdueTodosEverythingOptions?) async throws -> [Todo]
+    func everythingUnassignedCards(options: EverythingUnassignedCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup>
+    func everythingUnassignedTodos(options: EverythingUnassignedTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup>
+}
+
+extension EverythingServiceProtocol {
+    public func everythingCheckins() async throws -> ListResult<Recording> {
+        return try await everythingCheckins(options: nil)
+    }
+    public func everythingComments() async throws -> ListResult<Recording> {
+        return try await everythingComments(options: nil)
+    }
+    public func everythingCompletedCards() async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingCompletedCards(options: nil)
+    }
+    public func everythingCompletedTodos() async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingCompletedTodos(options: nil)
+    }
+    public func everythingFiles() async throws -> ListResult<EverythingFile> {
+        return try await everythingFiles(options: nil)
+    }
+    public func everythingForwards() async throws -> ListResult<Recording> {
+        return try await everythingForwards(options: nil)
+    }
+    public func everythingMessages() async throws -> ListResult<Recording> {
+        return try await everythingMessages(options: nil)
+    }
+    public func everythingNoDueDateCards() async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingNoDueDateCards(options: nil)
+    }
+    public func everythingNoDueDateTodos() async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingNoDueDateTodos(options: nil)
+    }
+    public func everythingNotNowCards() async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingNotNowCards(options: nil)
+    }
+    public func everythingOpenCards() async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingOpenCards(options: nil)
+    }
+    public func everythingOpenTodos() async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingOpenTodos(options: nil)
+    }
+    public func everythingOverdueCards() async throws -> [Card] {
+        return try await everythingOverdueCards(options: nil)
+    }
+    public func everythingOverdueTodos() async throws -> [Todo] {
+        return try await everythingOverdueTodos(options: nil)
+    }
+    public func everythingUnassignedCards() async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingUnassignedCards(options: nil)
+    }
+    public func everythingUnassignedTodos() async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingUnassignedTodos(options: nil)
+    }
+}
+
+extension EverythingServiceProtocol where Self: BasecampFake {
+    public func everythingCheckins(options: EverythingCheckinsEverythingOptions?) async throws -> ListResult<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingCheckins")
+    }
+    public func everythingComments(options: EverythingCommentsEverythingOptions?) async throws -> ListResult<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingComments")
+    }
+    public func everythingCompletedCards(options: EverythingCompletedCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingCompletedCards")
+    }
+    public func everythingCompletedTodos(options: EverythingCompletedTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingCompletedTodos")
+    }
+    public func everythingFiles(options: EverythingFilesEverythingOptions?) async throws -> ListResult<EverythingFile> {
+        throw NotFakedError(service: "EverythingService", method: "everythingFiles")
+    }
+    public func everythingForwards(options: EverythingForwardsEverythingOptions?) async throws -> ListResult<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingForwards")
+    }
+    public func everythingMessages(options: EverythingMessagesEverythingOptions?) async throws -> ListResult<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingMessages")
+    }
+    public func everythingNoDueDateCards(options: EverythingNoDueDateCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingNoDueDateCards")
+    }
+    public func everythingNoDueDateTodos(options: EverythingNoDueDateTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingNoDueDateTodos")
+    }
+    public func everythingNotNowCards(options: EverythingNotNowCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingNotNowCards")
+    }
+    public func everythingOpenCards(options: EverythingOpenCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingOpenCards")
+    }
+    public func everythingOpenTodos(options: EverythingOpenTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingOpenTodos")
+    }
+    public func everythingOverdueCards(options: EverythingOverdueCardsEverythingOptions?) async throws -> [Card] {
+        throw NotFakedError(service: "EverythingService", method: "everythingOverdueCards")
+    }
+    public func everythingOverdueTodos(options: EverythingOverdueTodosEverythingOptions?) async throws -> [Todo] {
+        throw NotFakedError(service: "EverythingService", method: "everythingOverdueTodos")
+    }
+    public func everythingUnassignedCards(options: EverythingUnassignedCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingUnassignedCards")
+    }
+    public func everythingUnassignedTodos(options: EverythingUnassignedTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingUnassignedTodos")
+    }
+}
+
 public final class EverythingService: BaseService, @unchecked Sendable {
     public func everythingCheckins(options: EverythingCheckinsEverythingOptions? = nil) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
@@ -603,3 +731,5 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension EverythingService: EverythingServiceProtocol {}

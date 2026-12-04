@@ -32,6 +32,103 @@ public struct ListForProjectPeopleOptions: Sendable {
 }
 
 
+/// The `PeopleService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any PeopleServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.people` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol PeopleServiceProtocol: Sendable {
+    func deleteMyAvatar() async throws
+    func disableOutOfOffice(personId: Int) async throws
+    func disableProjectClients(projectId: Int) async throws -> ProjectClientEnablement
+    func enableOutOfOffice(personId: Int, req: EnableOutOfOfficeRequest) async throws -> OutOfOffice
+    func enableProjectClients(projectId: Int) async throws -> ProjectClientEnablement
+    func myPreferences() async throws -> Preferences
+    func me() async throws -> Person
+    func outOfOffice(personId: Int) async throws -> OutOfOffice
+    func get(personId: Int) async throws -> Person
+    func listAssignable() async throws -> [Person]
+    func list(options: ListPeopleOptions?) async throws -> ListResult<Person>
+    func listPingable(options: ListPingablePeopleOptions?) async throws -> ListResult<Person>
+    func listForProject(projectId: Int, options: ListForProjectPeopleOptions?) async throws -> ListResult<Person>
+    func updateMyAvatar(data: Data, filename: String, contentType: String) async throws
+    func updateMyPreferences(req: UpdateMyPreferencesRequest) async throws -> Preferences
+    func updateMyProfile(req: UpdateMyProfileRequest) async throws
+    func updateProjectAccess(projectId: Int, req: UpdateProjectAccessRequest) async throws -> ProjectAccessResult
+    func updateProjectClientAccess(projectId: Int, req: UpdateProjectClientAccessRequest) async throws -> ProjectAccessResult
+}
+
+extension PeopleServiceProtocol {
+    public func list() async throws -> ListResult<Person> {
+        return try await list(options: nil)
+    }
+    public func listPingable() async throws -> ListResult<Person> {
+        return try await listPingable(options: nil)
+    }
+    public func listForProject(projectId: Int) async throws -> ListResult<Person> {
+        return try await listForProject(projectId: projectId, options: nil)
+    }
+}
+
+extension PeopleServiceProtocol where Self: BasecampFake {
+    public func deleteMyAvatar() async throws {
+        throw NotFakedError(service: "PeopleService", method: "deleteMyAvatar")
+    }
+    public func disableOutOfOffice(personId: Int) async throws {
+        throw NotFakedError(service: "PeopleService", method: "disableOutOfOffice")
+    }
+    public func disableProjectClients(projectId: Int) async throws -> ProjectClientEnablement {
+        throw NotFakedError(service: "PeopleService", method: "disableProjectClients")
+    }
+    public func enableOutOfOffice(personId: Int, req: EnableOutOfOfficeRequest) async throws -> OutOfOffice {
+        throw NotFakedError(service: "PeopleService", method: "enableOutOfOffice")
+    }
+    public func enableProjectClients(projectId: Int) async throws -> ProjectClientEnablement {
+        throw NotFakedError(service: "PeopleService", method: "enableProjectClients")
+    }
+    public func myPreferences() async throws -> Preferences {
+        throw NotFakedError(service: "PeopleService", method: "myPreferences")
+    }
+    public func me() async throws -> Person {
+        throw NotFakedError(service: "PeopleService", method: "me")
+    }
+    public func outOfOffice(personId: Int) async throws -> OutOfOffice {
+        throw NotFakedError(service: "PeopleService", method: "outOfOffice")
+    }
+    public func get(personId: Int) async throws -> Person {
+        throw NotFakedError(service: "PeopleService", method: "get")
+    }
+    public func listAssignable() async throws -> [Person] {
+        throw NotFakedError(service: "PeopleService", method: "listAssignable")
+    }
+    public func list(options: ListPeopleOptions?) async throws -> ListResult<Person> {
+        throw NotFakedError(service: "PeopleService", method: "list")
+    }
+    public func listPingable(options: ListPingablePeopleOptions?) async throws -> ListResult<Person> {
+        throw NotFakedError(service: "PeopleService", method: "listPingable")
+    }
+    public func listForProject(projectId: Int, options: ListForProjectPeopleOptions?) async throws -> ListResult<Person> {
+        throw NotFakedError(service: "PeopleService", method: "listForProject")
+    }
+    public func updateMyAvatar(data: Data, filename: String, contentType: String) async throws {
+        throw NotFakedError(service: "PeopleService", method: "updateMyAvatar")
+    }
+    public func updateMyPreferences(req: UpdateMyPreferencesRequest) async throws -> Preferences {
+        throw NotFakedError(service: "PeopleService", method: "updateMyPreferences")
+    }
+    public func updateMyProfile(req: UpdateMyProfileRequest) async throws {
+        throw NotFakedError(service: "PeopleService", method: "updateMyProfile")
+    }
+    public func updateProjectAccess(projectId: Int, req: UpdateProjectAccessRequest) async throws -> ProjectAccessResult {
+        throw NotFakedError(service: "PeopleService", method: "updateProjectAccess")
+    }
+    public func updateProjectClientAccess(projectId: Int, req: UpdateProjectClientAccessRequest) async throws -> ProjectAccessResult {
+        throw NotFakedError(service: "PeopleService", method: "updateProjectClientAccess")
+    }
+}
+
 public final class PeopleService: BaseService, @unchecked Sendable {
     public func deleteMyAvatar() async throws {
         try await requestVoid(
@@ -224,3 +321,5 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension PeopleService: PeopleServiceProtocol {}

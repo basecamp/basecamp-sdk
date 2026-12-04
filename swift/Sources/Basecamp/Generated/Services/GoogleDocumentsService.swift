@@ -1,6 +1,31 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 
+/// The `GoogleDocumentsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any GoogleDocumentsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.googleDocuments` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol GoogleDocumentsServiceProtocol: Sendable {
+    func createGoogleDocument(bucketId: Int, vaultId: Int, req: CreateGoogleDocumentRequest) async throws -> GoogleDocument
+    func googleDocument(googleDocumentId: Int) async throws -> GoogleDocument
+    func updateGoogleDocument(googleDocumentId: Int, req: UpdateGoogleDocumentRequest) async throws -> GoogleDocument
+}
+
+extension GoogleDocumentsServiceProtocol where Self: BasecampFake {
+    public func createGoogleDocument(bucketId: Int, vaultId: Int, req: CreateGoogleDocumentRequest) async throws -> GoogleDocument {
+        throw NotFakedError(service: "GoogleDocumentsService", method: "createGoogleDocument")
+    }
+    public func googleDocument(googleDocumentId: Int) async throws -> GoogleDocument {
+        throw NotFakedError(service: "GoogleDocumentsService", method: "googleDocument")
+    }
+    public func updateGoogleDocument(googleDocumentId: Int, req: UpdateGoogleDocumentRequest) async throws -> GoogleDocument {
+        throw NotFakedError(service: "GoogleDocumentsService", method: "updateGoogleDocument")
+    }
+}
+
 public final class GoogleDocumentsService: BaseService, @unchecked Sendable {
     public func createGoogleDocument(bucketId: Int, vaultId: Int, req: CreateGoogleDocumentRequest) async throws -> GoogleDocument {
         return try await request(
@@ -31,3 +56,5 @@ public final class GoogleDocumentsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension GoogleDocumentsService: GoogleDocumentsServiceProtocol {}

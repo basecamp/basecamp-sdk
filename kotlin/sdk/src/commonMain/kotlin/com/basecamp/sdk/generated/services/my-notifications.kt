@@ -6,17 +6,51 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The MyNotifications surface as an interface, for injecting a test double.
+ *
+ * Depend on [MyNotificationsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface MyNotificationsApi {
+    /**
+     * Get the current user's notifications (the "Hey!" menu in Basecamp 4).
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun myNotifications(options: GetMyNotificationsOptions? = null): JsonElement =
+        throw NotImplementedError("MyNotificationsApi.myNotifications is not faked: override it in your fake")
+
+    /**
+     * Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun bubbleUps(options: GetBubbleUpsOptions? = null): ListResult<Notification> =
+        throw NotImplementedError("MyNotificationsApi.bubbleUps is not faked: override it in your fake")
+
+    /**
+     * Mark specified items as read
+     * @param body Request body
+     */
+    suspend fun markAsRead(body: MarkAsReadBody): Unit =
+        throw NotImplementedError("MyNotificationsApi.markAsRead is not faked: override it in your fake")
+}
+
+/**
  * Service for MyNotifications operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class MyNotificationsService(client: AccountClient) : BaseService(client) {
+class MyNotificationsService(client: AccountClient) : BaseService(client), MyNotificationsApi {
 
     /**
      * Get the current user's notifications (the "Hey!" menu in Basecamp 4).
      * @param options Optional query parameters and pagination control
      */
-    suspend fun myNotifications(options: GetMyNotificationsOptions? = null): JsonElement {
+    override suspend fun myNotifications(options: GetMyNotificationsOptions?): JsonElement {
         val info = OperationInfo(
             service = "MyNotifications",
             operation = "GetMyNotifications",
@@ -40,7 +74,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client) {
      * Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
      * @param options Optional query parameters and pagination control
      */
-    suspend fun bubbleUps(options: GetBubbleUpsOptions? = null): ListResult<Notification> {
+    override suspend fun bubbleUps(options: GetBubbleUpsOptions?): ListResult<Notification> {
         val info = OperationInfo(
             service = "MyNotifications",
             operation = "GetBubbleUps",
@@ -63,7 +97,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client) {
      * Mark specified items as read
      * @param body Request body
      */
-    suspend fun markAsRead(body: MarkAsReadBody): Unit {
+    override suspend fun markAsRead(body: MarkAsReadBody): Unit {
         val info = OperationInfo(
             service = "MyNotifications",
             operation = "MarkAsRead",

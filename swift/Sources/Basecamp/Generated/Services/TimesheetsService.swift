@@ -60,6 +60,59 @@ public struct ReportTimesheetOptions: Sendable {
 }
 
 
+/// The `TimesheetsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any TimesheetsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.timesheets` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol TimesheetsServiceProtocol: Sendable {
+    func create(recordingId: Int, req: CreateTimesheetEntryRequest) async throws -> TimesheetEntry
+    func destroy(entryId: Int) async throws
+    func forProject(projectId: Int, options: ForProjectTimesheetOptions?) async throws -> ListResult<TimesheetEntry>
+    func forRecording(recordingId: Int, options: ForRecordingTimesheetOptions?) async throws -> ListResult<TimesheetEntry>
+    func get(entryId: Int) async throws -> TimesheetEntry
+    func report(options: ReportTimesheetOptions?) async throws -> [TimesheetEntry]
+    func update(entryId: Int, req: UpdateTimesheetEntryRequest) async throws -> TimesheetEntry
+}
+
+extension TimesheetsServiceProtocol {
+    public func forProject(projectId: Int) async throws -> ListResult<TimesheetEntry> {
+        return try await forProject(projectId: projectId, options: nil)
+    }
+    public func forRecording(recordingId: Int) async throws -> ListResult<TimesheetEntry> {
+        return try await forRecording(recordingId: recordingId, options: nil)
+    }
+    public func report() async throws -> [TimesheetEntry] {
+        return try await report(options: nil)
+    }
+}
+
+extension TimesheetsServiceProtocol where Self: BasecampFake {
+    public func create(recordingId: Int, req: CreateTimesheetEntryRequest) async throws -> TimesheetEntry {
+        throw NotFakedError(service: "TimesheetsService", method: "create")
+    }
+    public func destroy(entryId: Int) async throws {
+        throw NotFakedError(service: "TimesheetsService", method: "destroy")
+    }
+    public func forProject(projectId: Int, options: ForProjectTimesheetOptions?) async throws -> ListResult<TimesheetEntry> {
+        throw NotFakedError(service: "TimesheetsService", method: "forProject")
+    }
+    public func forRecording(recordingId: Int, options: ForRecordingTimesheetOptions?) async throws -> ListResult<TimesheetEntry> {
+        throw NotFakedError(service: "TimesheetsService", method: "forRecording")
+    }
+    public func get(entryId: Int) async throws -> TimesheetEntry {
+        throw NotFakedError(service: "TimesheetsService", method: "get")
+    }
+    public func report(options: ReportTimesheetOptions?) async throws -> [TimesheetEntry] {
+        throw NotFakedError(service: "TimesheetsService", method: "report")
+    }
+    public func update(entryId: Int, req: UpdateTimesheetEntryRequest) async throws -> TimesheetEntry {
+        throw NotFakedError(service: "TimesheetsService", method: "update")
+    }
+}
+
 public final class TimesheetsService: BaseService, @unchecked Sendable {
     public func create(recordingId: Int, req: CreateTimesheetEntryRequest) async throws -> TimesheetEntry {
         return try await request(
@@ -164,3 +217,5 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension TimesheetsService: TimesheetsServiceProtocol {}

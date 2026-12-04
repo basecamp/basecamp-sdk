@@ -13,6 +13,41 @@ public struct ListDocumentOptions: Sendable {
 }
 
 
+/// The `DocumentsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any DocumentsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.documents` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol DocumentsServiceProtocol: Sendable {
+    func create(vaultId: Int, req: CreateDocumentRequest) async throws -> Document
+    func get(documentId: Int) async throws -> Document
+    func list(vaultId: Int, options: ListDocumentOptions?) async throws -> ListResult<Document>
+    func replace(documentId: Int, req: ReplaceDocumentRequest) async throws -> Document
+}
+
+extension DocumentsServiceProtocol {
+    public func list(vaultId: Int) async throws -> ListResult<Document> {
+        return try await list(vaultId: vaultId, options: nil)
+    }
+}
+
+extension DocumentsServiceProtocol where Self: BasecampFake {
+    public func create(vaultId: Int, req: CreateDocumentRequest) async throws -> Document {
+        throw NotFakedError(service: "DocumentsService", method: "create")
+    }
+    public func get(documentId: Int) async throws -> Document {
+        throw NotFakedError(service: "DocumentsService", method: "get")
+    }
+    public func list(vaultId: Int, options: ListDocumentOptions?) async throws -> ListResult<Document> {
+        throw NotFakedError(service: "DocumentsService", method: "list")
+    }
+    public func replace(documentId: Int, req: ReplaceDocumentRequest) async throws -> Document {
+        throw NotFakedError(service: "DocumentsService", method: "replace")
+    }
+}
+
 public final class DocumentsService: BaseService, @unchecked Sendable {
     public func create(vaultId: Int, req: CreateDocumentRequest) async throws -> Document {
         return try await request(
@@ -57,3 +92,5 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension DocumentsService: DocumentsServiceProtocol {}

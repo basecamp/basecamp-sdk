@@ -24,6 +24,49 @@ public struct ListMessageOptions: Sendable {
 }
 
 
+/// The `MessagesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any MessagesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.messages` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol MessagesServiceProtocol: Sendable {
+    func create(boardId: Int, req: CreateMessageRequest) async throws -> Message
+    func get(messageId: Int) async throws -> Message
+    func list(boardId: Int, options: ListMessageOptions?) async throws -> ListResult<Message>
+    func pin(messageId: Int) async throws
+    func unpin(messageId: Int) async throws
+    func update(messageId: Int, req: UpdateMessageRequest) async throws -> Message
+}
+
+extension MessagesServiceProtocol {
+    public func list(boardId: Int) async throws -> ListResult<Message> {
+        return try await list(boardId: boardId, options: nil)
+    }
+}
+
+extension MessagesServiceProtocol where Self: BasecampFake {
+    public func create(boardId: Int, req: CreateMessageRequest) async throws -> Message {
+        throw NotFakedError(service: "MessagesService", method: "create")
+    }
+    public func get(messageId: Int) async throws -> Message {
+        throw NotFakedError(service: "MessagesService", method: "get")
+    }
+    public func list(boardId: Int, options: ListMessageOptions?) async throws -> ListResult<Message> {
+        throw NotFakedError(service: "MessagesService", method: "list")
+    }
+    public func pin(messageId: Int) async throws {
+        throw NotFakedError(service: "MessagesService", method: "pin")
+    }
+    public func unpin(messageId: Int) async throws {
+        throw NotFakedError(service: "MessagesService", method: "unpin")
+    }
+    public func update(messageId: Int, req: UpdateMessageRequest) async throws -> Message {
+        throw NotFakedError(service: "MessagesService", method: "update")
+    }
+}
+
 public final class MessagesService: BaseService, @unchecked Sendable {
     public func create(boardId: Int, req: CreateMessageRequest) async throws -> Message {
         return try await request(
@@ -92,3 +135,5 @@ public final class MessagesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension MessagesService: MessagesServiceProtocol {}

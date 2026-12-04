@@ -13,6 +13,45 @@ public struct ListVersionsHillChartOptions: Sendable {
 }
 
 
+/// The `HillChartsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any HillChartsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.hillCharts` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol HillChartsServiceProtocol: Sendable {
+    func createVersion(todosetId: Int, req: CreateHillChartVersionRequest) async throws -> HillChartVersion
+    func get(todosetId: Int) async throws -> HillChart
+    func getVersion(todosetId: Int, versionId: Int) async throws -> HillChartVersion
+    func listVersions(todosetId: Int, options: ListVersionsHillChartOptions?) async throws -> ListResult<HillChartVersion>
+    func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest) async throws -> HillChart
+}
+
+extension HillChartsServiceProtocol {
+    public func listVersions(todosetId: Int) async throws -> ListResult<HillChartVersion> {
+        return try await listVersions(todosetId: todosetId, options: nil)
+    }
+}
+
+extension HillChartsServiceProtocol where Self: BasecampFake {
+    public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest) async throws -> HillChartVersion {
+        throw NotFakedError(service: "HillChartsService", method: "createVersion")
+    }
+    public func get(todosetId: Int) async throws -> HillChart {
+        throw NotFakedError(service: "HillChartsService", method: "get")
+    }
+    public func getVersion(todosetId: Int, versionId: Int) async throws -> HillChartVersion {
+        throw NotFakedError(service: "HillChartsService", method: "getVersion")
+    }
+    public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions?) async throws -> ListResult<HillChartVersion> {
+        throw NotFakedError(service: "HillChartsService", method: "listVersions")
+    }
+    public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest) async throws -> HillChart {
+        throw NotFakedError(service: "HillChartsService", method: "updateSettings")
+    }
+}
+
 public final class HillChartsService: BaseService, @unchecked Sendable {
     public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest) async throws -> HillChartVersion {
         return try await request(
@@ -66,3 +105,5 @@ public final class HillChartsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension HillChartsService: HillChartsServiceProtocol {}

@@ -68,6 +68,40 @@ public struct PollInboxEventFeedOptions: Sendable {
 }
 
 
+/// The `EventFeedService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any EventFeedServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.eventFeed` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol EventFeedServiceProtocol: Sendable {
+    func createStreamTicket() async throws -> CreateStreamTicketResponseContent
+    func pollEvents(options: PollEventsEventFeedOptions?) async throws -> PollEventsResponseContent
+    func pollInbox(options: PollInboxEventFeedOptions?) async throws -> PollInboxResponseContent
+}
+
+extension EventFeedServiceProtocol {
+    public func pollEvents() async throws -> PollEventsResponseContent {
+        return try await pollEvents(options: nil)
+    }
+    public func pollInbox() async throws -> PollInboxResponseContent {
+        return try await pollInbox(options: nil)
+    }
+}
+
+extension EventFeedServiceProtocol where Self: BasecampFake {
+    public func createStreamTicket() async throws -> CreateStreamTicketResponseContent {
+        throw NotFakedError(service: "EventFeedService", method: "createStreamTicket")
+    }
+    public func pollEvents(options: PollEventsEventFeedOptions?) async throws -> PollEventsResponseContent {
+        throw NotFakedError(service: "EventFeedService", method: "pollEvents")
+    }
+    public func pollInbox(options: PollInboxEventFeedOptions?) async throws -> PollInboxResponseContent {
+        throw NotFakedError(service: "EventFeedService", method: "pollInbox")
+    }
+}
+
 public final class EventFeedService: BaseService, @unchecked Sendable {
     public func createStreamTicket() async throws -> CreateStreamTicketResponseContent {
         return try await request(
@@ -137,3 +171,5 @@ public final class EventFeedService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension EventFeedService: EventFeedServiceProtocol {}

@@ -6,17 +6,84 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Schedules surface as an interface, for injecting a test double.
+ *
+ * Depend on [SchedulesApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface SchedulesApi {
+    /**
+     * Get a single schedule entry by id.
+     * @param entryId The entry ID
+     */
+    suspend fun getEntry(entryId: Long): ScheduleEntry =
+        throw NotImplementedError("SchedulesApi.getEntry is not faked: override it in your fake")
+
+    /**
+     * Replace a schedule entry with a new complete representation.
+     * @param entryId The entry ID
+     * @param body Request body
+     */
+    suspend fun replaceEntry(entryId: Long, body: ReplaceScheduleEntryBody): ScheduleEntry =
+        throw NotImplementedError("SchedulesApi.replaceEntry is not faked: override it in your fake")
+
+    /**
+     * Get a specific occurrence of a recurring schedule entry
+     * @param entryId The entry ID
+     * @param date The date
+     */
+    suspend fun getEntryOccurrence(entryId: Long, date: String): ScheduleEntry =
+        throw NotImplementedError("SchedulesApi.getEntryOccurrence is not faked: override it in your fake")
+
+    /**
+     * Get a schedule
+     * @param scheduleId The schedule ID
+     */
+    suspend fun get(scheduleId: Long): Schedule =
+        throw NotImplementedError("SchedulesApi.get is not faked: override it in your fake")
+
+    /**
+     * Update schedule settings
+     * @param scheduleId The schedule ID
+     * @param body Request body
+     */
+    suspend fun updateSettings(scheduleId: Long, body: UpdateScheduleSettingsBody): Schedule =
+        throw NotImplementedError("SchedulesApi.updateSettings is not faked: override it in your fake")
+
+    /**
+     * List entries on a schedule
+     * @param scheduleId The schedule ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listEntries(scheduleId: Long, options: ListScheduleEntriesOptions? = null): ListResult<ScheduleEntry> =
+        throw NotImplementedError("SchedulesApi.listEntries is not faked: override it in your fake")
+
+    /**
+     * Create a new schedule entry
+     * @param scheduleId The schedule ID
+     * @param body Request body
+     */
+    suspend fun createEntry(scheduleId: Long, body: CreateScheduleEntryBody): ScheduleEntry =
+        throw NotImplementedError("SchedulesApi.createEntry is not faked: override it in your fake")
+}
+
+/**
  * Service for Schedules operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-open class SchedulesService(client: AccountClient) : BaseService(client) {
+open class SchedulesService(client: AccountClient) : BaseService(client), SchedulesApi {
 
     /**
      * Get a single schedule entry by id.
      * @param entryId The entry ID
      */
-    suspend fun getEntry(entryId: Long): ScheduleEntry {
+    final override suspend fun getEntry(entryId: Long): ScheduleEntry {
         val info = OperationInfo(
             service = "Schedules",
             operation = "GetScheduleEntry",
@@ -37,7 +104,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
      * @param entryId The entry ID
      * @param body Request body
      */
-    suspend fun replaceEntry(entryId: Long, body: ReplaceScheduleEntryBody): ScheduleEntry {
+    final override suspend fun replaceEntry(entryId: Long, body: ReplaceScheduleEntryBody): ScheduleEntry {
         val info = OperationInfo(
             service = "Schedules",
             operation = "ReplaceScheduleEntry",
@@ -68,7 +135,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
      * @param entryId The entry ID
      * @param date The date
      */
-    suspend fun getEntryOccurrence(entryId: Long, date: String): ScheduleEntry {
+    final override suspend fun getEntryOccurrence(entryId: Long, date: String): ScheduleEntry {
         val info = OperationInfo(
             service = "Schedules",
             operation = "GetScheduleEntryOccurrence",
@@ -88,7 +155,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
      * Get a schedule
      * @param scheduleId The schedule ID
      */
-    suspend fun get(scheduleId: Long): Schedule {
+    final override suspend fun get(scheduleId: Long): Schedule {
         val info = OperationInfo(
             service = "Schedules",
             operation = "GetSchedule",
@@ -109,7 +176,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
      * @param scheduleId The schedule ID
      * @param body Request body
      */
-    suspend fun updateSettings(scheduleId: Long, body: UpdateScheduleSettingsBody): Schedule {
+    final override suspend fun updateSettings(scheduleId: Long, body: UpdateScheduleSettingsBody): Schedule {
         val info = OperationInfo(
             service = "Schedules",
             operation = "UpdateScheduleSettings",
@@ -132,7 +199,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
      * @param scheduleId The schedule ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun listEntries(scheduleId: Long, options: ListScheduleEntriesOptions? = null): ListResult<ScheduleEntry> {
+    final override suspend fun listEntries(scheduleId: Long, options: ListScheduleEntriesOptions?): ListResult<ScheduleEntry> {
         val info = OperationInfo(
             service = "Schedules",
             operation = "ListScheduleEntries",
@@ -157,7 +224,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
      * @param scheduleId The schedule ID
      * @param body Request body
      */
-    suspend fun createEntry(scheduleId: Long, body: CreateScheduleEntryBody): ScheduleEntry {
+    final override suspend fun createEntry(scheduleId: Long, body: CreateScheduleEntryBody): ScheduleEntry {
         val info = OperationInfo(
             service = "Schedules",
             operation = "CreateScheduleEntry",

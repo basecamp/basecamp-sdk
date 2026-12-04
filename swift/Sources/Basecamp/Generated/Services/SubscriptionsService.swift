@@ -1,6 +1,35 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 
+/// The `SubscriptionsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any SubscriptionsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.subscriptions` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol SubscriptionsServiceProtocol: Sendable {
+    func get(recordingId: Int) async throws -> Subscription
+    func subscribe(recordingId: Int) async throws -> Subscription
+    func unsubscribe(recordingId: Int) async throws
+    func update(recordingId: Int, req: UpdateSubscriptionRequest) async throws -> Subscription
+}
+
+extension SubscriptionsServiceProtocol where Self: BasecampFake {
+    public func get(recordingId: Int) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "get")
+    }
+    public func subscribe(recordingId: Int) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "subscribe")
+    }
+    public func unsubscribe(recordingId: Int) async throws {
+        throw NotFakedError(service: "SubscriptionsService", method: "unsubscribe")
+    }
+    public func update(recordingId: Int, req: UpdateSubscriptionRequest) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "update")
+    }
+}
+
 public final class SubscriptionsService: BaseService, @unchecked Sendable {
     public func get(recordingId: Int) async throws -> Subscription {
         return try await request(
@@ -39,3 +68,5 @@ public final class SubscriptionsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension SubscriptionsService: SubscriptionsServiceProtocol {}

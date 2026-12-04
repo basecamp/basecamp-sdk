@@ -6,18 +6,72 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The MessageTypes surface as an interface, for injecting a test double.
+ *
+ * Depend on [MessageTypesApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface MessageTypesApi {
+    /**
+     * List message types in a project
+     * @param bucketId The bucket ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(bucketId: Long, options: PaginationOptions? = null): ListResult<MessageType> =
+        throw NotImplementedError("MessageTypesApi.list is not faked: override it in your fake")
+
+    /**
+     * Create a new message type in a project
+     * @param bucketId The bucket ID
+     * @param body Request body
+     */
+    suspend fun create(bucketId: Long, body: CreateMessageTypeBody): MessageType =
+        throw NotImplementedError("MessageTypesApi.create is not faked: override it in your fake")
+
+    /**
+     * Get a single message type by id
+     * @param bucketId The bucket ID
+     * @param typeId The type ID
+     */
+    suspend fun get(bucketId: Long, typeId: Long): MessageType =
+        throw NotImplementedError("MessageTypesApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing message type
+     * @param bucketId The bucket ID
+     * @param typeId The type ID
+     * @param body Request body
+     */
+    suspend fun update(bucketId: Long, typeId: Long, body: UpdateMessageTypeBody): MessageType =
+        throw NotImplementedError("MessageTypesApi.update is not faked: override it in your fake")
+
+    /**
+     * Delete a message type
+     * @param bucketId The bucket ID
+     * @param typeId The type ID
+     */
+    suspend fun delete(bucketId: Long, typeId: Long): Unit =
+        throw NotImplementedError("MessageTypesApi.delete is not faked: override it in your fake")
+}
+
+/**
  * Service for MessageTypes operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class MessageTypesService(client: AccountClient) : BaseService(client) {
+class MessageTypesService(client: AccountClient) : BaseService(client), MessageTypesApi {
 
     /**
      * List message types in a project
      * @param bucketId The bucket ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(bucketId: Long, options: PaginationOptions? = null): ListResult<MessageType> {
+    override suspend fun list(bucketId: Long, options: PaginationOptions?): ListResult<MessageType> {
         val info = OperationInfo(
             service = "MessageTypes",
             operation = "ListMessageTypes",
@@ -38,7 +92,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param body Request body
      */
-    suspend fun create(bucketId: Long, body: CreateMessageTypeBody): MessageType {
+    override suspend fun create(bucketId: Long, body: CreateMessageTypeBody): MessageType {
         val info = OperationInfo(
             service = "MessageTypes",
             operation = "CreateMessageType",
@@ -62,7 +116,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param typeId The type ID
      */
-    suspend fun get(bucketId: Long, typeId: Long): MessageType {
+    override suspend fun get(bucketId: Long, typeId: Long): MessageType {
         val info = OperationInfo(
             service = "MessageTypes",
             operation = "GetMessageType",
@@ -84,7 +138,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
      * @param typeId The type ID
      * @param body Request body
      */
-    suspend fun update(bucketId: Long, typeId: Long, body: UpdateMessageTypeBody): MessageType {
+    override suspend fun update(bucketId: Long, typeId: Long, body: UpdateMessageTypeBody): MessageType {
         val info = OperationInfo(
             service = "MessageTypes",
             operation = "UpdateMessageType",
@@ -108,7 +162,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param typeId The type ID
      */
-    suspend fun delete(bucketId: Long, typeId: Long): Unit {
+    override suspend fun delete(bucketId: Long, typeId: Long): Unit {
         val info = OperationInfo(
             service = "MessageTypes",
             operation = "DeleteMessageType",

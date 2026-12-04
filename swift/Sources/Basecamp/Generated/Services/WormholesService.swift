@@ -1,6 +1,31 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 
+/// The `WormholesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any WormholesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.wormholes` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol WormholesServiceProtocol: Sendable {
+    func create(bucketId: Int, cardTableId: Int, req: CreateWormholeRequest) async throws -> Wormhole
+    func delete(bucketId: Int, wormholeId: Int) async throws
+    func update(bucketId: Int, wormholeId: Int, req: UpdateWormholeRequest) async throws -> Wormhole
+}
+
+extension WormholesServiceProtocol where Self: BasecampFake {
+    public func create(bucketId: Int, cardTableId: Int, req: CreateWormholeRequest) async throws -> Wormhole {
+        throw NotFakedError(service: "WormholesService", method: "create")
+    }
+    public func delete(bucketId: Int, wormholeId: Int) async throws {
+        throw NotFakedError(service: "WormholesService", method: "delete")
+    }
+    public func update(bucketId: Int, wormholeId: Int, req: UpdateWormholeRequest) async throws -> Wormhole {
+        throw NotFakedError(service: "WormholesService", method: "update")
+    }
+}
+
 public final class WormholesService: BaseService, @unchecked Sendable {
     public func create(bucketId: Int, cardTableId: Int, req: CreateWormholeRequest) async throws -> Wormhole {
         return try await request(
@@ -31,3 +56,5 @@ public final class WormholesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension WormholesService: WormholesServiceProtocol {}

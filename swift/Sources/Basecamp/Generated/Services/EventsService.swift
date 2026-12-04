@@ -13,6 +13,29 @@ public struct ListEventOptions: Sendable {
 }
 
 
+/// The `EventsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any EventsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.events` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol EventsServiceProtocol: Sendable {
+    func list(recordingId: Int, options: ListEventOptions?) async throws -> ListResult<Event>
+}
+
+extension EventsServiceProtocol {
+    public func list(recordingId: Int) async throws -> ListResult<Event> {
+        return try await list(recordingId: recordingId, options: nil)
+    }
+}
+
+extension EventsServiceProtocol where Self: BasecampFake {
+    public func list(recordingId: Int, options: ListEventOptions?) async throws -> ListResult<Event> {
+        throw NotFakedError(service: "EventsService", method: "list")
+    }
+}
+
 public final class EventsService: BaseService, @unchecked Sendable {
     public func list(recordingId: Int, options: ListEventOptions? = nil) async throws -> ListResult<Event> {
         var queryItems: [URLQueryItem] = []
@@ -28,3 +51,5 @@ public final class EventsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension EventsService: EventsServiceProtocol {}

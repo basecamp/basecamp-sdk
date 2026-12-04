@@ -1,6 +1,39 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 
+/// The `FoldersService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any FoldersServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.folders` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol FoldersServiceProtocol: Sendable {
+    func createFolder(req: CreateFolderRequest) async throws -> FolderWithProjects
+    func deleteFolder(folderId: Int) async throws
+    func getFolder(folderId: Int) async throws -> FolderWithProjects
+    func listFolders() async throws -> [Folder]
+    func updateFolder(folderId: Int, req: UpdateFolderRequest) async throws -> FolderWithProjects
+}
+
+extension FoldersServiceProtocol where Self: BasecampFake {
+    public func createFolder(req: CreateFolderRequest) async throws -> FolderWithProjects {
+        throw NotFakedError(service: "FoldersService", method: "createFolder")
+    }
+    public func deleteFolder(folderId: Int) async throws {
+        throw NotFakedError(service: "FoldersService", method: "deleteFolder")
+    }
+    public func getFolder(folderId: Int) async throws -> FolderWithProjects {
+        throw NotFakedError(service: "FoldersService", method: "getFolder")
+    }
+    public func listFolders() async throws -> [Folder] {
+        throw NotFakedError(service: "FoldersService", method: "listFolders")
+    }
+    public func updateFolder(folderId: Int, req: UpdateFolderRequest) async throws -> FolderWithProjects {
+        throw NotFakedError(service: "FoldersService", method: "updateFolder")
+    }
+}
+
 public final class FoldersService: BaseService, @unchecked Sendable {
     public func createFolder(req: CreateFolderRequest) async throws -> FolderWithProjects {
         return try await request(
@@ -49,3 +82,5 @@ public final class FoldersService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension FoldersService: FoldersServiceProtocol {}

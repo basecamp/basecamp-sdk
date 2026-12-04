@@ -6,18 +6,84 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Timesheets surface as an interface, for injecting a test double.
+ *
+ * Depend on [TimesheetsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface TimesheetsApi {
+    /**
+     * Get timesheet for a specific project
+     * @param projectId The project ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun forProject(projectId: Long, options: GetProjectTimesheetOptions? = null): ListResult<TimesheetEntry> =
+        throw NotImplementedError("TimesheetsApi.forProject is not faked: override it in your fake")
+
+    /**
+     * Get timesheet for a specific recording
+     * @param recordingId The recording ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun forRecording(recordingId: Long, options: GetRecordingTimesheetOptions? = null): ListResult<TimesheetEntry> =
+        throw NotImplementedError("TimesheetsApi.forRecording is not faked: override it in your fake")
+
+    /**
+     * Create a timesheet entry on a recording
+     * @param recordingId The recording ID
+     * @param body Request body
+     */
+    suspend fun create(recordingId: Long, body: CreateTimesheetEntryBody): TimesheetEntry =
+        throw NotImplementedError("TimesheetsApi.create is not faked: override it in your fake")
+
+    /**
+     * Get account-wide timesheet report
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun report(options: GetTimesheetReportOptions? = null): List<TimesheetEntry> =
+        throw NotImplementedError("TimesheetsApi.report is not faked: override it in your fake")
+
+    /**
+     * Get a single timesheet entry
+     * @param entryId The entry ID
+     */
+    suspend fun get(entryId: Long): TimesheetEntry =
+        throw NotImplementedError("TimesheetsApi.get is not faked: override it in your fake")
+
+    /**
+     * Update a timesheet entry
+     * @param entryId The entry ID
+     * @param body Request body
+     */
+    suspend fun update(entryId: Long, body: UpdateTimesheetEntryBody): TimesheetEntry =
+        throw NotImplementedError("TimesheetsApi.update is not faked: override it in your fake")
+
+    /**
+     * Permanently delete a timesheet entry, which never appears in the trash and cannot be restored; this is the only way to remove one, since bc3 answers 403 to TrashRecording and ArchiveRecording for every timesheet entry, and it answers 403 when the caller may not remove the entry.
+     * @param entryId The entry ID
+     */
+    suspend fun destroy(entryId: Long): Unit =
+        throw NotImplementedError("TimesheetsApi.destroy is not faked: override it in your fake")
+}
+
+/**
  * Service for Timesheets operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class TimesheetsService(client: AccountClient) : BaseService(client) {
+class TimesheetsService(client: AccountClient) : BaseService(client), TimesheetsApi {
 
     /**
      * Get timesheet for a specific project
      * @param projectId The project ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun forProject(projectId: Long, options: GetProjectTimesheetOptions? = null): ListResult<TimesheetEntry> {
+    override suspend fun forProject(projectId: Long, options: GetProjectTimesheetOptions?): ListResult<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetProjectTimesheet",
@@ -44,7 +110,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * @param recordingId The recording ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun forRecording(recordingId: Long, options: GetRecordingTimesheetOptions? = null): ListResult<TimesheetEntry> {
+    override suspend fun forRecording(recordingId: Long, options: GetRecordingTimesheetOptions?): ListResult<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetRecordingTimesheet",
@@ -71,7 +137,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * @param recordingId The recording ID
      * @param body Request body
      */
-    suspend fun create(recordingId: Long, body: CreateTimesheetEntryBody): TimesheetEntry {
+    override suspend fun create(recordingId: Long, body: CreateTimesheetEntryBody): TimesheetEntry {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "CreateTimesheetEntry",
@@ -96,7 +162,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * Get account-wide timesheet report
      * @param options Optional query parameters and pagination control
      */
-    suspend fun report(options: GetTimesheetReportOptions? = null): List<TimesheetEntry> {
+    override suspend fun report(options: GetTimesheetReportOptions?): List<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetTimesheetReport",
@@ -121,7 +187,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * Get a single timesheet entry
      * @param entryId The entry ID
      */
-    suspend fun get(entryId: Long): TimesheetEntry {
+    override suspend fun get(entryId: Long): TimesheetEntry {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetTimesheetEntry",
@@ -142,7 +208,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * @param entryId The entry ID
      * @param body Request body
      */
-    suspend fun update(entryId: Long, body: UpdateTimesheetEntryBody): TimesheetEntry {
+    override suspend fun update(entryId: Long, body: UpdateTimesheetEntryBody): TimesheetEntry {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "UpdateTimesheetEntry",
@@ -167,7 +233,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * Permanently delete a timesheet entry, which never appears in the trash and cannot be restored; this is the only way to remove one, since bc3 answers 403 to TrashRecording and ArchiveRecording for every timesheet entry, and it answers 403 when the caller may not remove the entry.
      * @param entryId The entry ID
      */
-    suspend fun destroy(entryId: Long): Unit {
+    override suspend fun destroy(entryId: Long): Unit {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "DestroyTimesheetEntry",

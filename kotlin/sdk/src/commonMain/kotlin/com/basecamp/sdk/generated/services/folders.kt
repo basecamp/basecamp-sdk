@@ -6,16 +6,64 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Folders surface as an interface, for injecting a test double.
+ *
+ * Depend on [FoldersApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface FoldersApi {
+    /**
+     * List the authenticated user's folders in home-screen order.
+     */
+    suspend fun listFolders(): List<Folder> =
+        throw NotImplementedError("FoldersApi.listFolders is not faked: override it in your fake")
+
+    /**
+     * Create a folder for the authenticated user and file the given projects into it.
+     * @param body Request body
+     */
+    suspend fun createFolder(body: CreateFolderBody): FolderWithProjects =
+        throw NotImplementedError("FoldersApi.createFolder is not faked: override it in your fake")
+
+    /**
+     * Get one folder, with the projects grouped inside it expanded under `projects`.
+     * @param folderId The folder ID
+     */
+    suspend fun getFolder(folderId: Long): FolderWithProjects =
+        throw NotImplementedError("FoldersApi.getFolder is not faked: override it in your fake")
+
+    /**
+     * Rename a folder.
+     * @param folderId The folder ID
+     * @param body Request body
+     */
+    suspend fun updateFolder(folderId: Long, body: UpdateFolderBody): FolderWithProjects =
+        throw NotImplementedError("FoldersApi.updateFolder is not faked: override it in your fake")
+
+    /**
+     * Delete a folder and unpin its projects from the home screen.
+     * @param folderId The folder ID
+     */
+    suspend fun deleteFolder(folderId: Long): Unit =
+        throw NotImplementedError("FoldersApi.deleteFolder is not faked: override it in your fake")
+}
+
+/**
  * Service for Folders operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class FoldersService(client: AccountClient) : BaseService(client) {
+class FoldersService(client: AccountClient) : BaseService(client), FoldersApi {
 
     /**
      * List the authenticated user's folders in home-screen order.
      */
-    suspend fun listFolders(): List<Folder> {
+    override suspend fun listFolders(): List<Folder> {
         val info = OperationInfo(
             service = "Folders",
             operation = "ListFolders",
@@ -35,7 +83,7 @@ class FoldersService(client: AccountClient) : BaseService(client) {
      * Create a folder for the authenticated user and file the given projects into it.
      * @param body Request body
      */
-    suspend fun createFolder(body: CreateFolderBody): FolderWithProjects {
+    override suspend fun createFolder(body: CreateFolderBody): FolderWithProjects {
         val info = OperationInfo(
             service = "Folders",
             operation = "CreateFolder",
@@ -58,7 +106,7 @@ class FoldersService(client: AccountClient) : BaseService(client) {
      * Get one folder, with the projects grouped inside it expanded under `projects`.
      * @param folderId The folder ID
      */
-    suspend fun getFolder(folderId: Long): FolderWithProjects {
+    override suspend fun getFolder(folderId: Long): FolderWithProjects {
         val info = OperationInfo(
             service = "Folders",
             operation = "GetFolder",
@@ -79,7 +127,7 @@ class FoldersService(client: AccountClient) : BaseService(client) {
      * @param folderId The folder ID
      * @param body Request body
      */
-    suspend fun updateFolder(folderId: Long, body: UpdateFolderBody): FolderWithProjects {
+    override suspend fun updateFolder(folderId: Long, body: UpdateFolderBody): FolderWithProjects {
         val info = OperationInfo(
             service = "Folders",
             operation = "UpdateFolder",
@@ -101,7 +149,7 @@ class FoldersService(client: AccountClient) : BaseService(client) {
      * Delete a folder and unpin its projects from the home screen.
      * @param folderId The folder ID
      */
-    suspend fun deleteFolder(folderId: Long): Unit {
+    override suspend fun deleteFolder(folderId: Long): Unit {
         val info = OperationInfo(
             service = "Folders",
             operation = "DeleteFolder",

@@ -6,17 +6,197 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Checkins surface as an interface, for injecting a test double.
+ *
+ * Depend on [CheckinsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface CheckinsApi {
+    /**
+     * Get pending check-in reminders for the current user
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun reminders(options: GetQuestionRemindersOptions): ListResult<JsonElement> =
+        throw NotImplementedError("CheckinsApi.reminders is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [GetQuestionRemindersOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [reminders] needs an expected type to disambiguate.
+     */
+    suspend fun reminders(options: PaginationOptions? = null): ListResult<JsonElement> =
+        reminders(GetQuestionRemindersOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Get a single answer by id
+     * @param answerId The answer ID
+     */
+    suspend fun getAnswer(answerId: Long): Answer =
+        throw NotImplementedError("CheckinsApi.getAnswer is not faked: override it in your fake")
+
+    /**
+     * Update an existing answer
+     * @param answerId The answer ID
+     * @param body Request body
+     */
+    suspend fun updateAnswer(answerId: Long, body: UpdateAnswerBody): Unit =
+        throw NotImplementedError("CheckinsApi.updateAnswer is not faked: override it in your fake")
+
+    /**
+     * Get a questionnaire (automatic check-ins container) by id
+     * @param questionnaireId The questionnaire ID
+     */
+    suspend fun getQuestionnaire(questionnaireId: Long): Questionnaire =
+        throw NotImplementedError("CheckinsApi.getQuestionnaire is not faked: override it in your fake")
+
+    /**
+     * List all questions in a questionnaire
+     * @param questionnaireId The questionnaire ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listQuestions(questionnaireId: Long, options: ListQuestionsOptions): ListResult<Question> =
+        throw NotImplementedError("CheckinsApi.listQuestions is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListQuestionsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listQuestions] needs an expected type to disambiguate.
+     */
+    suspend fun listQuestions(questionnaireId: Long, options: PaginationOptions? = null): ListResult<Question> =
+        listQuestions(questionnaireId, ListQuestionsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Create a new question in a questionnaire
+     * @param questionnaireId The questionnaire ID
+     * @param body Request body
+     */
+    suspend fun createQuestion(questionnaireId: Long, body: CreateQuestionBody): Question =
+        throw NotImplementedError("CheckinsApi.createQuestion is not faked: override it in your fake")
+
+    /**
+     * Get a single question by id
+     * @param questionId The question ID
+     */
+    suspend fun getQuestion(questionId: Long): Question =
+        throw NotImplementedError("CheckinsApi.getQuestion is not faked: override it in your fake")
+
+    /**
+     * Update an existing question's title, schedule or both. A schedule replaces the whole schedule, so send every part of it: one without frequency or time_of_day is refused, and one without start_date re-anchors the recurrence on today. Pausing and resuming are PauseQuestion and ResumeQuestion.
+     * @param questionId The question ID
+     * @param body Request body
+     */
+    suspend fun updateQuestion(questionId: Long, body: UpdateQuestionBody): Question =
+        throw NotImplementedError("CheckinsApi.updateQuestion is not faked: override it in your fake")
+
+    /**
+     * List all answers for a question
+     * @param questionId The question ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listAnswers(questionId: Long, options: ListAnswersOptions): ListResult<Answer> =
+        throw NotImplementedError("CheckinsApi.listAnswers is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListAnswersOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listAnswers] needs an expected type to disambiguate.
+     */
+    suspend fun listAnswers(questionId: Long, options: PaginationOptions? = null): ListResult<Answer> =
+        listAnswers(questionId, ListAnswersOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Create a new answer for a question
+     * @param questionId The question ID
+     * @param body Request body
+     */
+    suspend fun createAnswer(questionId: Long, body: CreateAnswerBody): Answer =
+        throw NotImplementedError("CheckinsApi.createAnswer is not faked: override it in your fake")
+
+    /**
+     * List all people who have answered a question (answerers)
+     * @param questionId The question ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun answerers(questionId: Long, options: PaginationOptions? = null): ListResult<Person> =
+        throw NotImplementedError("CheckinsApi.answerers is not faked: override it in your fake")
+
+    /**
+     * Get all answers from a specific person for a question
+     * @param questionId The question ID
+     * @param personId The person ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun byPerson(questionId: Long, personId: Long, options: GetAnswersByPersonOptions): ListResult<Answer> =
+        throw NotImplementedError("CheckinsApi.byPerson is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [GetAnswersByPersonOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [byPerson] needs an expected type to disambiguate.
+     */
+    suspend fun byPerson(questionId: Long, personId: Long, options: PaginationOptions? = null): ListResult<Answer> =
+        byPerson(questionId, personId, GetAnswersByPersonOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Update notification settings for a check-in question
+     * @param questionId The question ID
+     * @param body Request body
+     */
+    suspend fun updateNotificationSettings(questionId: Long, body: UpdateQuestionNotificationSettingsBody): JsonElement =
+        throw NotImplementedError("CheckinsApi.updateNotificationSettings is not faked: override it in your fake")
+
+    /**
+     * Pause a check-in question (stops sending reminders)
+     * @param questionId The question ID
+     */
+    suspend fun pause(questionId: Long): JsonElement =
+        throw NotImplementedError("CheckinsApi.pause is not faked: override it in your fake")
+
+    /**
+     * Resume a paused check-in question (resumes sending reminders)
+     * @param questionId The question ID
+     */
+    suspend fun resume(questionId: Long): JsonElement =
+        throw NotImplementedError("CheckinsApi.resume is not faked: override it in your fake")
+}
+
+/**
  * Service for Checkins operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class CheckinsService(client: AccountClient) : BaseService(client) {
+class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi {
 
     /**
      * Get pending check-in reminders for the current user
      * @param options Optional query parameters and pagination control
      */
-    suspend fun reminders(options: GetQuestionRemindersOptions): ListResult<JsonElement> {
+    override suspend fun reminders(options: GetQuestionRemindersOptions): ListResult<JsonElement> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "GetQuestionReminders",
@@ -36,23 +216,10 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [GetQuestionRemindersOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [reminders] needs an expected type to disambiguate.
-     */
-    suspend fun reminders(options: PaginationOptions? = null): ListResult<JsonElement> =
-        reminders(GetQuestionRemindersOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Get a single answer by id
      * @param answerId The answer ID
      */
-    suspend fun getAnswer(answerId: Long): Answer {
+    override suspend fun getAnswer(answerId: Long): Answer {
         val info = OperationInfo(
             service = "Checkins",
             operation = "GetAnswer",
@@ -73,7 +240,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      * @param answerId The answer ID
      * @param body Request body
      */
-    suspend fun updateAnswer(answerId: Long, body: UpdateAnswerBody): Unit {
+    override suspend fun updateAnswer(answerId: Long, body: UpdateAnswerBody): Unit {
         val info = OperationInfo(
             service = "Checkins",
             operation = "UpdateAnswer",
@@ -94,7 +261,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      * Get a questionnaire (automatic check-ins container) by id
      * @param questionnaireId The questionnaire ID
      */
-    suspend fun getQuestionnaire(questionnaireId: Long): Questionnaire {
+    override suspend fun getQuestionnaire(questionnaireId: Long): Questionnaire {
         val info = OperationInfo(
             service = "Checkins",
             operation = "GetQuestionnaire",
@@ -115,7 +282,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      * @param questionnaireId The questionnaire ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun listQuestions(questionnaireId: Long, options: ListQuestionsOptions): ListResult<Question> {
+    override suspend fun listQuestions(questionnaireId: Long, options: ListQuestionsOptions): ListResult<Question> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "ListQuestions",
@@ -135,24 +302,11 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [ListQuestionsOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [listQuestions] needs an expected type to disambiguate.
-     */
-    suspend fun listQuestions(questionnaireId: Long, options: PaginationOptions? = null): ListResult<Question> =
-        listQuestions(questionnaireId, ListQuestionsOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Create a new question in a questionnaire
      * @param questionnaireId The questionnaire ID
      * @param body Request body
      */
-    suspend fun createQuestion(questionnaireId: Long, body: CreateQuestionBody): Question {
+    override suspend fun createQuestion(questionnaireId: Long, body: CreateQuestionBody): Question {
         val info = OperationInfo(
             service = "Checkins",
             operation = "CreateQuestion",
@@ -176,7 +330,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      * Get a single question by id
      * @param questionId The question ID
      */
-    suspend fun getQuestion(questionId: Long): Question {
+    override suspend fun getQuestion(questionId: Long): Question {
         val info = OperationInfo(
             service = "Checkins",
             operation = "GetQuestion",
@@ -197,7 +351,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      * @param questionId The question ID
      * @param body Request body
      */
-    suspend fun updateQuestion(questionId: Long, body: UpdateQuestionBody): Question {
+    override suspend fun updateQuestion(questionId: Long, body: UpdateQuestionBody): Question {
         val info = OperationInfo(
             service = "Checkins",
             operation = "UpdateQuestion",
@@ -221,7 +375,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      * @param questionId The question ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun listAnswers(questionId: Long, options: ListAnswersOptions): ListResult<Answer> {
+    override suspend fun listAnswers(questionId: Long, options: ListAnswersOptions): ListResult<Answer> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "ListAnswers",
@@ -241,24 +395,11 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [ListAnswersOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [listAnswers] needs an expected type to disambiguate.
-     */
-    suspend fun listAnswers(questionId: Long, options: PaginationOptions? = null): ListResult<Answer> =
-        listAnswers(questionId, ListAnswersOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Create a new answer for a question
      * @param questionId The question ID
      * @param body Request body
      */
-    suspend fun createAnswer(questionId: Long, body: CreateAnswerBody): Answer {
+    override suspend fun createAnswer(questionId: Long, body: CreateAnswerBody): Answer {
         val info = OperationInfo(
             service = "Checkins",
             operation = "CreateAnswer",
@@ -282,7 +423,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      * @param questionId The question ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun answerers(questionId: Long, options: PaginationOptions? = null): ListResult<Person> {
+    override suspend fun answerers(questionId: Long, options: PaginationOptions?): ListResult<Person> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "ListQuestionAnswerers",
@@ -304,7 +445,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      * @param personId The person ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun byPerson(questionId: Long, personId: Long, options: GetAnswersByPersonOptions): ListResult<Answer> {
+    override suspend fun byPerson(questionId: Long, personId: Long, options: GetAnswersByPersonOptions): ListResult<Answer> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "GetAnswersByPerson",
@@ -324,24 +465,11 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [GetAnswersByPersonOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [byPerson] needs an expected type to disambiguate.
-     */
-    suspend fun byPerson(questionId: Long, personId: Long, options: PaginationOptions? = null): ListResult<Answer> =
-        byPerson(questionId, personId, GetAnswersByPersonOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Update notification settings for a check-in question
      * @param questionId The question ID
      * @param body Request body
      */
-    suspend fun updateNotificationSettings(questionId: Long, body: UpdateQuestionNotificationSettingsBody): JsonElement {
+    override suspend fun updateNotificationSettings(questionId: Long, body: UpdateQuestionNotificationSettingsBody): JsonElement {
         val info = OperationInfo(
             service = "Checkins",
             operation = "UpdateQuestionNotificationSettings",
@@ -364,7 +492,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      * Pause a check-in question (stops sending reminders)
      * @param questionId The question ID
      */
-    suspend fun pause(questionId: Long): JsonElement {
+    override suspend fun pause(questionId: Long): JsonElement {
         val info = OperationInfo(
             service = "Checkins",
             operation = "PauseQuestion",
@@ -384,7 +512,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      * Resume a paused check-in question (resumes sending reminders)
      * @param questionId The question ID
      */
-    suspend fun resume(questionId: Long): JsonElement {
+    override suspend fun resume(questionId: Long): JsonElement {
         val info = OperationInfo(
             service = "Checkins",
             operation = "ResumeQuestion",

@@ -6,11 +6,50 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Wormholes surface as an interface, for injecting a test double.
+ *
+ * Depend on [WormholesApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface WormholesApi {
+    /**
+     * Point a card table's wormhole, its shortcut for sending cards to another card table, at a different destination column
+     * @param bucketId The bucket ID
+     * @param wormholeId The wormhole ID
+     * @param body Request body
+     */
+    suspend fun update(bucketId: Long, wormholeId: Long, body: UpdateWormholeBody): Wormhole =
+        throw NotImplementedError("WormholesApi.update is not faked: override it in your fake")
+
+    /**
+     * Permanently delete a card table's wormhole, the shortcut that sends cards to another card table.
+     * @param bucketId The bucket ID
+     * @param wormholeId The wormhole ID
+     */
+    suspend fun delete(bucketId: Long, wormholeId: Long): Unit =
+        throw NotImplementedError("WormholesApi.delete is not faked: override it in your fake")
+
+    /**
+     * Add a wormhole to a card table: a standing shortcut that sends cards to a column on another card table, usually in another project.
+     * @param bucketId The bucket ID
+     * @param cardTableId The card table ID
+     * @param body Request body
+     */
+    suspend fun create(bucketId: Long, cardTableId: Long, body: CreateWormholeBody): Wormhole =
+        throw NotImplementedError("WormholesApi.create is not faked: override it in your fake")
+}
+
+/**
  * Service for Wormholes operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class WormholesService(client: AccountClient) : BaseService(client) {
+class WormholesService(client: AccountClient) : BaseService(client), WormholesApi {
 
     /**
      * Point a card table's wormhole, its shortcut for sending cards to another card table, at a different destination column
@@ -18,7 +57,7 @@ class WormholesService(client: AccountClient) : BaseService(client) {
      * @param wormholeId The wormhole ID
      * @param body Request body
      */
-    suspend fun update(bucketId: Long, wormholeId: Long, body: UpdateWormholeBody): Wormhole {
+    override suspend fun update(bucketId: Long, wormholeId: Long, body: UpdateWormholeBody): Wormhole {
         val info = OperationInfo(
             service = "Wormholes",
             operation = "UpdateWormhole",
@@ -41,7 +80,7 @@ class WormholesService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param wormholeId The wormhole ID
      */
-    suspend fun delete(bucketId: Long, wormholeId: Long): Unit {
+    override suspend fun delete(bucketId: Long, wormholeId: Long): Unit {
         val info = OperationInfo(
             service = "Wormholes",
             operation = "DeleteWormhole",
@@ -61,7 +100,7 @@ class WormholesService(client: AccountClient) : BaseService(client) {
      * @param cardTableId The card table ID
      * @param body Request body
      */
-    suspend fun create(bucketId: Long, cardTableId: Long, body: CreateWormholeBody): Wormhole {
+    override suspend fun create(bucketId: Long, cardTableId: Long, body: CreateWormholeBody): Wormhole {
         val info = OperationInfo(
             service = "Wormholes",
             operation = "CreateWormhole",

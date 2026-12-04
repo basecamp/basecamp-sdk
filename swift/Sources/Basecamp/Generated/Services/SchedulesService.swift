@@ -16,6 +16,53 @@ public struct ListEntriesScheduleOptions: Sendable {
 }
 
 
+/// The `SchedulesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any SchedulesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.schedules` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol SchedulesServiceProtocol: Sendable {
+    func createEntry(scheduleId: Int, req: CreateScheduleEntryRequest) async throws -> ScheduleEntry
+    func get(scheduleId: Int) async throws -> Schedule
+    func getEntry(entryId: Int) async throws -> ScheduleEntry
+    func getEntryOccurrence(entryId: Int, date: String) async throws -> ScheduleEntry
+    func listEntries(scheduleId: Int, options: ListEntriesScheduleOptions?) async throws -> ListResult<ScheduleEntry>
+    func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest) async throws -> ScheduleEntry
+    func updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest) async throws -> Schedule
+}
+
+extension SchedulesServiceProtocol {
+    public func listEntries(scheduleId: Int) async throws -> ListResult<ScheduleEntry> {
+        return try await listEntries(scheduleId: scheduleId, options: nil)
+    }
+}
+
+extension SchedulesServiceProtocol where Self: BasecampFake {
+    public func createEntry(scheduleId: Int, req: CreateScheduleEntryRequest) async throws -> ScheduleEntry {
+        throw NotFakedError(service: "SchedulesService", method: "createEntry")
+    }
+    public func get(scheduleId: Int) async throws -> Schedule {
+        throw NotFakedError(service: "SchedulesService", method: "get")
+    }
+    public func getEntry(entryId: Int) async throws -> ScheduleEntry {
+        throw NotFakedError(service: "SchedulesService", method: "getEntry")
+    }
+    public func getEntryOccurrence(entryId: Int, date: String) async throws -> ScheduleEntry {
+        throw NotFakedError(service: "SchedulesService", method: "getEntryOccurrence")
+    }
+    public func listEntries(scheduleId: Int, options: ListEntriesScheduleOptions?) async throws -> ListResult<ScheduleEntry> {
+        throw NotFakedError(service: "SchedulesService", method: "listEntries")
+    }
+    public func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest) async throws -> ScheduleEntry {
+        throw NotFakedError(service: "SchedulesService", method: "replaceEntry")
+    }
+    public func updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest) async throws -> Schedule {
+        throw NotFakedError(service: "SchedulesService", method: "updateSettings")
+    }
+}
+
 public final class SchedulesService: BaseService, @unchecked Sendable {
     public func createEntry(scheduleId: Int, req: CreateScheduleEntryRequest) async throws -> ScheduleEntry {
         return try await request(
@@ -91,3 +138,5 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension SchedulesService: SchedulesServiceProtocol {}

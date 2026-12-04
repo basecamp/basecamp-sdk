@@ -6,18 +6,39 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The ClientVisibility surface as an interface, for injecting a test double.
+ *
+ * Depend on [ClientVisibilityApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface ClientVisibilityApi {
+    /**
+     * Set client visibility for a recording
+     * @param recordingId The recording ID
+     * @param body Request body
+     */
+    suspend fun setVisibility(recordingId: Long, body: SetClientVisibilityBody): Recording =
+        throw NotImplementedError("ClientVisibilityApi.setVisibility is not faked: override it in your fake")
+}
+
+/**
  * Service for ClientVisibility operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class ClientVisibilityService(client: AccountClient) : BaseService(client) {
+class ClientVisibilityService(client: AccountClient) : BaseService(client), ClientVisibilityApi {
 
     /**
      * Set client visibility for a recording
      * @param recordingId The recording ID
      * @param body Request body
      */
-    suspend fun setVisibility(recordingId: Long, body: SetClientVisibilityBody): Recording {
+    override suspend fun setVisibility(recordingId: Long, body: SetClientVisibilityBody): Recording {
         val info = OperationInfo(
             service = "ClientVisibility",
             operation = "SetClientVisibility",

@@ -31,6 +31,69 @@ public struct ListRecordingOptions: Sendable {
 }
 
 
+/// The `RecordingsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any RecordingsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.recordings` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol RecordingsServiceProtocol: Sendable {
+    func archive(recordingId: Int) async throws
+    func copy(recordingId: Int, req: CopyRecordingRequest) async throws -> Filing
+    func getFiling(filingId: Int) async throws -> Filing
+    func get(recordingId: Int) async throws -> Recording
+    func list(type: String, options: ListRecordingOptions?) async throws -> ListResult<Recording>
+    func move(recordingId: Int, req: MoveRecordingRequest) async throws -> Filing
+    func moveToVault(recordingId: Int, req: MoveRecordingToVaultRequest) async throws
+    func spotlight(recordingId: Int) async throws -> Recording
+    func trash(recordingId: Int) async throws
+    func unarchive(recordingId: Int) async throws
+    func unspotlight(recordingId: Int) async throws
+}
+
+extension RecordingsServiceProtocol {
+    public func list(type: String) async throws -> ListResult<Recording> {
+        return try await list(type: type, options: nil)
+    }
+}
+
+extension RecordingsServiceProtocol where Self: BasecampFake {
+    public func archive(recordingId: Int) async throws {
+        throw NotFakedError(service: "RecordingsService", method: "archive")
+    }
+    public func copy(recordingId: Int, req: CopyRecordingRequest) async throws -> Filing {
+        throw NotFakedError(service: "RecordingsService", method: "copy")
+    }
+    public func getFiling(filingId: Int) async throws -> Filing {
+        throw NotFakedError(service: "RecordingsService", method: "getFiling")
+    }
+    public func get(recordingId: Int) async throws -> Recording {
+        throw NotFakedError(service: "RecordingsService", method: "get")
+    }
+    public func list(type: String, options: ListRecordingOptions?) async throws -> ListResult<Recording> {
+        throw NotFakedError(service: "RecordingsService", method: "list")
+    }
+    public func move(recordingId: Int, req: MoveRecordingRequest) async throws -> Filing {
+        throw NotFakedError(service: "RecordingsService", method: "move")
+    }
+    public func moveToVault(recordingId: Int, req: MoveRecordingToVaultRequest) async throws {
+        throw NotFakedError(service: "RecordingsService", method: "moveToVault")
+    }
+    public func spotlight(recordingId: Int) async throws -> Recording {
+        throw NotFakedError(service: "RecordingsService", method: "spotlight")
+    }
+    public func trash(recordingId: Int) async throws {
+        throw NotFakedError(service: "RecordingsService", method: "trash")
+    }
+    public func unarchive(recordingId: Int) async throws {
+        throw NotFakedError(service: "RecordingsService", method: "unarchive")
+    }
+    public func unspotlight(recordingId: Int) async throws {
+        throw NotFakedError(service: "RecordingsService", method: "unspotlight")
+    }
+}
+
 public final class RecordingsService: BaseService, @unchecked Sendable {
     public func archive(recordingId: Int) async throws {
         try await requestVoid(
@@ -152,3 +215,5 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension RecordingsService: RecordingsServiceProtocol {}

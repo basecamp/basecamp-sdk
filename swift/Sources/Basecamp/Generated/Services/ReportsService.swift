@@ -48,6 +48,54 @@ public struct PersonProgressResult: Sendable {
 }
 
 
+/// The `ReportsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any ReportsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.reports` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol ReportsServiceProtocol: Sendable {
+    func assigned(personId: Int, options: AssignedReportOptions?) async throws -> GetAssignedTodosResponseContent
+    func overdue(options: OverdueReportOptions?) async throws -> GetOverdueTodosResponseContent
+    func personProgress(personId: Int, options: PersonProgressReportOptions?) async throws -> PersonProgressResult
+    func progress(options: ProgressReportOptions?) async throws -> ListResult<TimelineEvent>
+    func upcoming(windowStartsOn: String, windowEndsOn: String) async throws -> GetUpcomingScheduleResponseContent
+}
+
+extension ReportsServiceProtocol {
+    public func assigned(personId: Int) async throws -> GetAssignedTodosResponseContent {
+        return try await assigned(personId: personId, options: nil)
+    }
+    public func overdue() async throws -> GetOverdueTodosResponseContent {
+        return try await overdue(options: nil)
+    }
+    public func personProgress(personId: Int) async throws -> PersonProgressResult {
+        return try await personProgress(personId: personId, options: nil)
+    }
+    public func progress() async throws -> ListResult<TimelineEvent> {
+        return try await progress(options: nil)
+    }
+}
+
+extension ReportsServiceProtocol where Self: BasecampFake {
+    public func assigned(personId: Int, options: AssignedReportOptions?) async throws -> GetAssignedTodosResponseContent {
+        throw NotFakedError(service: "ReportsService", method: "assigned")
+    }
+    public func overdue(options: OverdueReportOptions?) async throws -> GetOverdueTodosResponseContent {
+        throw NotFakedError(service: "ReportsService", method: "overdue")
+    }
+    public func personProgress(personId: Int, options: PersonProgressReportOptions?) async throws -> PersonProgressResult {
+        throw NotFakedError(service: "ReportsService", method: "personProgress")
+    }
+    public func progress(options: ProgressReportOptions?) async throws -> ListResult<TimelineEvent> {
+        throw NotFakedError(service: "ReportsService", method: "progress")
+    }
+    public func upcoming(windowStartsOn: String, windowEndsOn: String) async throws -> GetUpcomingScheduleResponseContent {
+        throw NotFakedError(service: "ReportsService", method: "upcoming")
+    }
+}
+
 public final class ReportsService: BaseService, @unchecked Sendable {
     public func assigned(personId: Int, options: AssignedReportOptions? = nil) async throws -> GetAssignedTodosResponseContent {
         var queryItems: [URLQueryItem] = []
@@ -122,3 +170,5 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension ReportsService: ReportsServiceProtocol {}

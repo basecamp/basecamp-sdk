@@ -6,17 +6,74 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Comments surface as an interface, for injecting a test double.
+ *
+ * Depend on [CommentsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface CommentsApi {
+    /**
+     * Get a single comment by id
+     * @param commentId The comment ID
+     */
+    suspend fun get(commentId: Long): Comment =
+        throw NotImplementedError("CommentsApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing comment
+     * @param commentId The comment ID
+     * @param body Request body
+     */
+    suspend fun update(commentId: Long, body: UpdateCommentBody): Comment =
+        throw NotImplementedError("CommentsApi.update is not faked: override it in your fake")
+
+    /**
+     * List comments on a recording
+     * @param recordingId The recording ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(recordingId: Long, options: ListCommentsOptions): ListResult<Comment> =
+        throw NotImplementedError("CommentsApi.list is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListCommentsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    suspend fun list(recordingId: Long, options: PaginationOptions? = null): ListResult<Comment> =
+        list(recordingId, ListCommentsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Create a new comment on a recording
+     * @param recordingId The recording ID
+     * @param body Request body
+     */
+    suspend fun create(recordingId: Long, body: CreateCommentBody): Comment =
+        throw NotImplementedError("CommentsApi.create is not faked: override it in your fake")
+}
+
+/**
  * Service for Comments operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-open class CommentsService(client: AccountClient) : BaseService(client) {
+open class CommentsService(client: AccountClient) : BaseService(client), CommentsApi {
 
     /**
      * Get a single comment by id
      * @param commentId The comment ID
      */
-    suspend fun get(commentId: Long): Comment {
+    final override suspend fun get(commentId: Long): Comment {
         val info = OperationInfo(
             service = "Comments",
             operation = "GetComment",
@@ -37,7 +94,7 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
      * @param commentId The comment ID
      * @param body Request body
      */
-    suspend fun update(commentId: Long, body: UpdateCommentBody): Comment {
+    final override suspend fun update(commentId: Long, body: UpdateCommentBody): Comment {
         val info = OperationInfo(
             service = "Comments",
             operation = "UpdateComment",
@@ -60,7 +117,7 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
      * @param recordingId The recording ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(recordingId: Long, options: ListCommentsOptions): ListResult<Comment> {
+    final override suspend fun list(recordingId: Long, options: ListCommentsOptions): ListResult<Comment> {
         val info = OperationInfo(
             service = "Comments",
             operation = "ListComments",
@@ -80,24 +137,11 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [ListCommentsOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [list] needs an expected type to disambiguate.
-     */
-    suspend fun list(recordingId: Long, options: PaginationOptions? = null): ListResult<Comment> =
-        list(recordingId, ListCommentsOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Create a new comment on a recording
      * @param recordingId The recording ID
      * @param body Request body
      */
-    suspend fun create(recordingId: Long, body: CreateCommentBody): Comment {
+    final override suspend fun create(recordingId: Long, body: CreateCommentBody): Comment {
         val info = OperationInfo(
             service = "Comments",
             operation = "CreateComment",

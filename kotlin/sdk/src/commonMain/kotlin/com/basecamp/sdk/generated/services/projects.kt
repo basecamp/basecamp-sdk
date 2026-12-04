@@ -6,16 +6,127 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Projects surface as an interface, for injecting a test double.
+ *
+ * Depend on [ProjectsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface ProjectsApi {
+    /**
+     * List the projects the current user has most recently visited, most recent visit first.
+     */
+    suspend fun listRecentProjects(): List<Project> =
+        throw NotImplementedError("ProjectsApi.listRecentProjects is not faked: override it in your fake")
+
+    /**
+     * List projects (active by default; optionally archived/trashed)
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(options: ListProjectsOptions? = null): ListResult<Project> =
+        throw NotImplementedError("ProjectsApi.list is not faked: override it in your fake")
+
+    /**
+     * Create a new project
+     * @param body Request body
+     */
+    suspend fun create(body: CreateProjectBody): Project =
+        throw NotImplementedError("ProjectsApi.create is not faked: override it in your fake")
+
+    /**
+     * Get a single project by id
+     * @param projectId The project ID
+     */
+    suspend fun get(projectId: Long): Project =
+        throw NotImplementedError("ProjectsApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing project
+     * @param projectId The project ID
+     * @param body Request body
+     */
+    suspend fun update(projectId: Long, body: UpdateProjectBody): Project =
+        throw NotImplementedError("ProjectsApi.update is not faked: override it in your fake")
+
+    /**
+     * Trash a project. Trashed items can be recovered.
+     * @param projectId The project ID
+     */
+    suspend fun trash(projectId: Long): Unit =
+        throw NotImplementedError("ProjectsApi.trash is not faked: override it in your fake")
+
+    /**
+     * Upload or replace the project's logo.
+     * @param projectId The project ID
+     * @param data Raw bytes of the file to upload
+     * @param filename Display name for the uploaded file
+     * @param contentType MIME type of the file (e.g., "image/png")
+     */
+    suspend fun updateProjectLogo(projectId: Long, data: ByteArray, filename: String, contentType: String): Unit =
+        throw NotImplementedError("ProjectsApi.updateProjectLogo is not faked: override it in your fake")
+
+    /**
+     * Remove the project's logo. Wallpaper is unchanged.
+     * @param projectId The project ID
+     */
+    suspend fun removeProjectLogo(projectId: Long): Unit =
+        throw NotImplementedError("ProjectsApi.removeProjectLogo is not faked: override it in your fake")
+
+    /**
+     * Record that the current user visited a project, moving it to the front of ListRecentProjects.
+     * @param projectId The project ID
+     */
+    suspend fun recordProjectVisit(projectId: Long): Unit =
+        throw NotImplementedError("ProjectsApi.recordProjectVisit is not faked: override it in your fake")
+
+    /**
+     * Restore a project to active status from trash as well as from the archive.
+     * @param projectId The project ID
+     */
+    suspend fun unarchive(projectId: Long): Unit =
+        throw NotImplementedError("ProjectsApi.unarchive is not faked: override it in your fake")
+
+    /**
+     * Archive a project, removing it from the active project list.
+     * @param projectId The project ID
+     */
+    suspend fun archive(projectId: Long): Unit =
+        throw NotImplementedError("ProjectsApi.archive is not faked: override it in your fake")
+
+    /**
+     * Upload or replace the project's wallpaper.
+     * @param projectId The project ID
+     * @param data Raw bytes of the file to upload
+     * @param filename Display name for the uploaded file
+     * @param contentType MIME type of the file (e.g., "image/png")
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun updateProjectWallpaper(projectId: Long, data: ByteArray, filename: String, contentType: String, options: UpdateProjectWallpaperOptions? = null): Unit =
+        throw NotImplementedError("ProjectsApi.updateProjectWallpaper is not faked: override it in your fake")
+
+    /**
+     * Remove the project's wallpaper.
+     * @param projectId The project ID
+     */
+    suspend fun removeProjectWallpaper(projectId: Long): Unit =
+        throw NotImplementedError("ProjectsApi.removeProjectWallpaper is not faked: override it in your fake")
+}
+
+/**
  * Service for Projects operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class ProjectsService(client: AccountClient) : BaseService(client) {
+class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi {
 
     /**
      * List the projects the current user has most recently visited, most recent visit first.
      */
-    suspend fun listRecentProjects(): List<Project> {
+    override suspend fun listRecentProjects(): List<Project> {
         val info = OperationInfo(
             service = "Projects",
             operation = "ListRecentProjects",
@@ -35,7 +146,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * List projects (active by default; optionally archived/trashed)
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(options: ListProjectsOptions? = null): ListResult<Project> {
+    override suspend fun list(options: ListProjectsOptions?): ListResult<Project> {
         val info = OperationInfo(
             service = "Projects",
             operation = "ListProjects",
@@ -59,7 +170,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * Create a new project
      * @param body Request body
      */
-    suspend fun create(body: CreateProjectBody): Project {
+    override suspend fun create(body: CreateProjectBody): Project {
         val info = OperationInfo(
             service = "Projects",
             operation = "CreateProject",
@@ -87,7 +198,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * Get a single project by id
      * @param projectId The project ID
      */
-    suspend fun get(projectId: Long): Project {
+    override suspend fun get(projectId: Long): Project {
         val info = OperationInfo(
             service = "Projects",
             operation = "GetProject",
@@ -108,7 +219,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param projectId The project ID
      * @param body Request body
      */
-    suspend fun update(projectId: Long, body: UpdateProjectBody): Project {
+    override suspend fun update(projectId: Long, body: UpdateProjectBody): Project {
         val info = OperationInfo(
             service = "Projects",
             operation = "UpdateProject",
@@ -137,7 +248,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * Trash a project. Trashed items can be recovered.
      * @param projectId The project ID
      */
-    suspend fun trash(projectId: Long): Unit {
+    override suspend fun trash(projectId: Long): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "TrashProject",
@@ -158,7 +269,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param filename Display name for the uploaded file
      * @param contentType MIME type of the file (e.g., "image/png")
      */
-    suspend fun updateProjectLogo(projectId: Long, data: ByteArray, filename: String, contentType: String): Unit {
+    override suspend fun updateProjectLogo(projectId: Long, data: ByteArray, filename: String, contentType: String): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "UpdateProjectLogo",
@@ -176,7 +287,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * Remove the project's logo. Wallpaper is unchanged.
      * @param projectId The project ID
      */
-    suspend fun removeProjectLogo(projectId: Long): Unit {
+    override suspend fun removeProjectLogo(projectId: Long): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "RemoveProjectLogo",
@@ -194,7 +305,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * Record that the current user visited a project, moving it to the front of ListRecentProjects.
      * @param projectId The project ID
      */
-    suspend fun recordProjectVisit(projectId: Long): Unit {
+    override suspend fun recordProjectVisit(projectId: Long): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "RecordProjectVisit",
@@ -212,7 +323,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * Restore a project to active status from trash as well as from the archive.
      * @param projectId The project ID
      */
-    suspend fun unarchive(projectId: Long): Unit {
+    override suspend fun unarchive(projectId: Long): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "UnarchiveProject",
@@ -230,7 +341,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * Archive a project, removing it from the active project list.
      * @param projectId The project ID
      */
-    suspend fun archive(projectId: Long): Unit {
+    override suspend fun archive(projectId: Long): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "ArchiveProject",
@@ -252,7 +363,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param contentType MIME type of the file (e.g., "image/png")
      * @param options Optional query parameters and pagination control
      */
-    suspend fun updateProjectWallpaper(projectId: Long, data: ByteArray, filename: String, contentType: String, options: UpdateProjectWallpaperOptions? = null): Unit {
+    override suspend fun updateProjectWallpaper(projectId: Long, data: ByteArray, filename: String, contentType: String, options: UpdateProjectWallpaperOptions?): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "UpdateProjectWallpaper",
@@ -273,7 +384,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * Remove the project's wallpaper.
      * @param projectId The project ID
      */
-    suspend fun removeProjectWallpaper(projectId: Long): Unit {
+    override suspend fun removeProjectWallpaper(projectId: Long): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "RemoveProjectWallpaper",

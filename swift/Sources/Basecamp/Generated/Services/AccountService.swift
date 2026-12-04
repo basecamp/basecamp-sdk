@@ -1,6 +1,35 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 
+/// The `AccountService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any AccountServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.account` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol AccountServiceProtocol: Sendable {
+    func account() async throws -> Account
+    func removeAccountLogo() async throws
+    func updateAccountLogo(data: Data, filename: String, contentType: String) async throws
+    func updateAccountName(req: UpdateAccountNameRequest) async throws -> Account
+}
+
+extension AccountServiceProtocol where Self: BasecampFake {
+    public func account() async throws -> Account {
+        throw NotFakedError(service: "AccountService", method: "account")
+    }
+    public func removeAccountLogo() async throws {
+        throw NotFakedError(service: "AccountService", method: "removeAccountLogo")
+    }
+    public func updateAccountLogo(data: Data, filename: String, contentType: String) async throws {
+        throw NotFakedError(service: "AccountService", method: "updateAccountLogo")
+    }
+    public func updateAccountName(req: UpdateAccountNameRequest) async throws -> Account {
+        throw NotFakedError(service: "AccountService", method: "updateAccountName")
+    }
+}
+
 public final class AccountService: BaseService, @unchecked Sendable {
     public func account() async throws -> Account {
         return try await request(
@@ -53,3 +82,5 @@ public final class AccountService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension AccountService: AccountServiceProtocol {}

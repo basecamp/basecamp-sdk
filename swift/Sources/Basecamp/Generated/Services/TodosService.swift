@@ -23,6 +23,57 @@ public struct ListTodoOptions: Sendable {
 }
 
 
+/// The `TodosService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any TodosServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.todos` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol TodosServiceProtocol: Sendable {
+    func complete(todoId: Int) async throws
+    func create(todolistId: Int, req: CreateTodoRequest) async throws -> Todo
+    func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest) async throws -> Todo
+    func get(todoId: Int) async throws -> Todo
+    func list(todolistId: Int, options: ListTodoOptions?) async throws -> ListResult<Todo>
+    func replace(todoId: Int, req: ReplaceTodoRequest) async throws -> Todo
+    func reposition(todoId: Int, req: RepositionTodoRequest) async throws
+    func uncomplete(todoId: Int) async throws
+}
+
+extension TodosServiceProtocol {
+    public func list(todolistId: Int) async throws -> ListResult<Todo> {
+        return try await list(todolistId: todolistId, options: nil)
+    }
+}
+
+extension TodosServiceProtocol where Self: BasecampFake {
+    public func complete(todoId: Int) async throws {
+        throw NotFakedError(service: "TodosService", method: "complete")
+    }
+    public func create(todolistId: Int, req: CreateTodoRequest) async throws -> Todo {
+        throw NotFakedError(service: "TodosService", method: "create")
+    }
+    public func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest) async throws -> Todo {
+        throw NotFakedError(service: "TodosService", method: "createTodosetTodo")
+    }
+    public func get(todoId: Int) async throws -> Todo {
+        throw NotFakedError(service: "TodosService", method: "get")
+    }
+    public func list(todolistId: Int, options: ListTodoOptions?) async throws -> ListResult<Todo> {
+        throw NotFakedError(service: "TodosService", method: "list")
+    }
+    public func replace(todoId: Int, req: ReplaceTodoRequest) async throws -> Todo {
+        throw NotFakedError(service: "TodosService", method: "replace")
+    }
+    public func reposition(todoId: Int, req: RepositionTodoRequest) async throws {
+        throw NotFakedError(service: "TodosService", method: "reposition")
+    }
+    public func uncomplete(todoId: Int) async throws {
+        throw NotFakedError(service: "TodosService", method: "uncomplete")
+    }
+}
+
 public final class TodosService: BaseService, @unchecked Sendable {
     public func complete(todoId: Int) async throws {
         try await requestVoid(
@@ -111,3 +162,5 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension TodosService: TodosServiceProtocol {}

@@ -13,6 +13,41 @@ public struct ListCommentOptions: Sendable {
 }
 
 
+/// The `CommentsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any CommentsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.comments` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol CommentsServiceProtocol: Sendable {
+    func create(recordingId: Int, req: CreateCommentRequest) async throws -> Comment
+    func get(commentId: Int) async throws -> Comment
+    func list(recordingId: Int, options: ListCommentOptions?) async throws -> ListResult<Comment>
+    func update(commentId: Int, req: UpdateCommentRequest) async throws -> Comment
+}
+
+extension CommentsServiceProtocol {
+    public func list(recordingId: Int) async throws -> ListResult<Comment> {
+        return try await list(recordingId: recordingId, options: nil)
+    }
+}
+
+extension CommentsServiceProtocol where Self: BasecampFake {
+    public func create(recordingId: Int, req: CreateCommentRequest) async throws -> Comment {
+        throw NotFakedError(service: "CommentsService", method: "create")
+    }
+    public func get(commentId: Int) async throws -> Comment {
+        throw NotFakedError(service: "CommentsService", method: "get")
+    }
+    public func list(recordingId: Int, options: ListCommentOptions?) async throws -> ListResult<Comment> {
+        throw NotFakedError(service: "CommentsService", method: "list")
+    }
+    public func update(commentId: Int, req: UpdateCommentRequest) async throws -> Comment {
+        throw NotFakedError(service: "CommentsService", method: "update")
+    }
+}
+
 public final class CommentsService: BaseService, @unchecked Sendable {
     public func create(recordingId: Int, req: CreateCommentRequest) async throws -> Comment {
         return try await request(
@@ -57,3 +92,5 @@ public final class CommentsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension CommentsService: CommentsServiceProtocol {}

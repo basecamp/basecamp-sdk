@@ -54,6 +54,97 @@ public struct ListQuestionsCheckinOptions: Sendable {
 }
 
 
+/// The `CheckinsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any CheckinsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.checkins` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol CheckinsServiceProtocol: Sendable {
+    func createAnswer(questionId: Int, req: QuestionAnswerPayload) async throws -> Answer
+    func createQuestion(questionnaireId: Int, req: CreateQuestionRequest) async throws -> Question
+    func getAnswer(answerId: Int) async throws -> Answer
+    func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions?) async throws -> ListResult<Answer>
+    func getQuestion(questionId: Int) async throws -> Question
+    func reminders(options: RemindersCheckinOptions?) async throws -> ListResult<QuestionReminder>
+    func getQuestionnaire(questionnaireId: Int) async throws -> Questionnaire
+    func listAnswers(questionId: Int, options: ListAnswersCheckinOptions?) async throws -> ListResult<Answer>
+    func answerers(questionId: Int, options: AnswerersCheckinOptions?) async throws -> ListResult<Person>
+    func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions?) async throws -> ListResult<Question>
+    func pause(questionId: Int) async throws -> PauseQuestionResponseContent
+    func resume(questionId: Int) async throws -> ResumeQuestionResponseContent
+    func updateAnswer(answerId: Int, req: QuestionAnswerUpdatePayload) async throws
+    func updateQuestion(questionId: Int, req: UpdateQuestionRequest) async throws -> Question
+    func updateNotificationSettings(questionId: Int, req: UpdateQuestionNotificationSettingsRequest) async throws -> UpdateQuestionNotificationSettingsResponseContent
+}
+
+extension CheckinsServiceProtocol {
+    public func byPerson(questionId: Int, personId: Int) async throws -> ListResult<Answer> {
+        return try await byPerson(questionId: questionId, personId: personId, options: nil)
+    }
+    public func reminders() async throws -> ListResult<QuestionReminder> {
+        return try await reminders(options: nil)
+    }
+    public func listAnswers(questionId: Int) async throws -> ListResult<Answer> {
+        return try await listAnswers(questionId: questionId, options: nil)
+    }
+    public func answerers(questionId: Int) async throws -> ListResult<Person> {
+        return try await answerers(questionId: questionId, options: nil)
+    }
+    public func listQuestions(questionnaireId: Int) async throws -> ListResult<Question> {
+        return try await listQuestions(questionnaireId: questionnaireId, options: nil)
+    }
+}
+
+extension CheckinsServiceProtocol where Self: BasecampFake {
+    public func createAnswer(questionId: Int, req: QuestionAnswerPayload) async throws -> Answer {
+        throw NotFakedError(service: "CheckinsService", method: "createAnswer")
+    }
+    public func createQuestion(questionnaireId: Int, req: CreateQuestionRequest) async throws -> Question {
+        throw NotFakedError(service: "CheckinsService", method: "createQuestion")
+    }
+    public func getAnswer(answerId: Int) async throws -> Answer {
+        throw NotFakedError(service: "CheckinsService", method: "getAnswer")
+    }
+    public func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions?) async throws -> ListResult<Answer> {
+        throw NotFakedError(service: "CheckinsService", method: "byPerson")
+    }
+    public func getQuestion(questionId: Int) async throws -> Question {
+        throw NotFakedError(service: "CheckinsService", method: "getQuestion")
+    }
+    public func reminders(options: RemindersCheckinOptions?) async throws -> ListResult<QuestionReminder> {
+        throw NotFakedError(service: "CheckinsService", method: "reminders")
+    }
+    public func getQuestionnaire(questionnaireId: Int) async throws -> Questionnaire {
+        throw NotFakedError(service: "CheckinsService", method: "getQuestionnaire")
+    }
+    public func listAnswers(questionId: Int, options: ListAnswersCheckinOptions?) async throws -> ListResult<Answer> {
+        throw NotFakedError(service: "CheckinsService", method: "listAnswers")
+    }
+    public func answerers(questionId: Int, options: AnswerersCheckinOptions?) async throws -> ListResult<Person> {
+        throw NotFakedError(service: "CheckinsService", method: "answerers")
+    }
+    public func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions?) async throws -> ListResult<Question> {
+        throw NotFakedError(service: "CheckinsService", method: "listQuestions")
+    }
+    public func pause(questionId: Int) async throws -> PauseQuestionResponseContent {
+        throw NotFakedError(service: "CheckinsService", method: "pause")
+    }
+    public func resume(questionId: Int) async throws -> ResumeQuestionResponseContent {
+        throw NotFakedError(service: "CheckinsService", method: "resume")
+    }
+    public func updateAnswer(answerId: Int, req: QuestionAnswerUpdatePayload) async throws {
+        throw NotFakedError(service: "CheckinsService", method: "updateAnswer")
+    }
+    public func updateQuestion(questionId: Int, req: UpdateQuestionRequest) async throws -> Question {
+        throw NotFakedError(service: "CheckinsService", method: "updateQuestion")
+    }
+    public func updateNotificationSettings(questionId: Int, req: UpdateQuestionNotificationSettingsRequest) async throws -> UpdateQuestionNotificationSettingsResponseContent {
+        throw NotFakedError(service: "CheckinsService", method: "updateNotificationSettings")
+    }
+}
+
 public final class CheckinsService: BaseService, @unchecked Sendable {
     public func createAnswer(questionId: Int, req: QuestionAnswerPayload) async throws -> Answer {
         return try await request(
@@ -215,3 +306,5 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension CheckinsService: CheckinsServiceProtocol {}

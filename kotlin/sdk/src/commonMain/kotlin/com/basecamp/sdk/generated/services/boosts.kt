@@ -6,17 +6,112 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Boosts surface as an interface, for injecting a test double.
+ *
+ * Depend on [BoostsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface BoostsApi {
+    /**
+     * Get a single boost
+     * @param boostId The boost ID
+     */
+    suspend fun get(boostId: Long): Boost =
+        throw NotImplementedError("BoostsApi.get is not faked: override it in your fake")
+
+    /**
+     * Replace the content of a boost. Only the boost's creator may update it: an
+     * @param boostId The boost ID
+     * @param body Request body
+     */
+    suspend fun update(boostId: Long, body: UpdateBoostBody): Boost =
+        throw NotImplementedError("BoostsApi.update is not faked: override it in your fake")
+
+    /**
+     * Delete a boost
+     * @param boostId The boost ID
+     */
+    suspend fun delete(boostId: Long): Unit =
+        throw NotImplementedError("BoostsApi.delete is not faked: override it in your fake")
+
+    /**
+     * List boosts on a recording
+     * @param recordingId The recording ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listForRecording(recordingId: Long, options: ListRecordingBoostsOptions): ListResult<Boost> =
+        throw NotImplementedError("BoostsApi.listForRecording is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListRecordingBoostsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listForRecording] needs an expected type to disambiguate.
+     */
+    suspend fun listForRecording(recordingId: Long, options: PaginationOptions? = null): ListResult<Boost> =
+        listForRecording(recordingId, ListRecordingBoostsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Create a boost on a recording
+     * @param recordingId The recording ID
+     * @param body Request body
+     */
+    suspend fun createForRecording(recordingId: Long, body: CreateRecordingBoostBody): Boost =
+        throw NotImplementedError("BoostsApi.createForRecording is not faked: override it in your fake")
+
+    /**
+     * List boosts on a specific event within a recording. Only boostable events carry boosts: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden; an event on a recording the person cannot see answers 404.
+     * @param recordingId The recording ID
+     * @param eventId The event ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listForEvent(recordingId: Long, eventId: Long, options: ListEventBoostsOptions): ListResult<Boost> =
+        throw NotImplementedError("BoostsApi.listForEvent is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListEventBoostsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listForEvent] needs an expected type to disambiguate.
+     */
+    suspend fun listForEvent(recordingId: Long, eventId: Long, options: PaginationOptions? = null): ListResult<Boost> =
+        listForEvent(recordingId, eventId, ListEventBoostsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Create a boost on a specific event within a recording. Only boostable events accept one: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden, as does an event on a recording whose comments are closed; an event on a recording the person cannot see answers 404.
+     * @param recordingId The recording ID
+     * @param eventId The event ID
+     * @param body Request body
+     */
+    suspend fun createForEvent(recordingId: Long, eventId: Long, body: CreateEventBoostBody): Boost =
+        throw NotImplementedError("BoostsApi.createForEvent is not faked: override it in your fake")
+}
+
+/**
  * Service for Boosts operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class BoostsService(client: AccountClient) : BaseService(client) {
+class BoostsService(client: AccountClient) : BaseService(client), BoostsApi {
 
     /**
      * Get a single boost
      * @param boostId The boost ID
      */
-    suspend fun get(boostId: Long): Boost {
+    override suspend fun get(boostId: Long): Boost {
         val info = OperationInfo(
             service = "Boosts",
             operation = "GetBoost",
@@ -37,7 +132,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      * @param boostId The boost ID
      * @param body Request body
      */
-    suspend fun update(boostId: Long, body: UpdateBoostBody): Boost {
+    override suspend fun update(boostId: Long, body: UpdateBoostBody): Boost {
         val info = OperationInfo(
             service = "Boosts",
             operation = "UpdateBoost",
@@ -59,7 +154,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      * Delete a boost
      * @param boostId The boost ID
      */
-    suspend fun delete(boostId: Long): Unit {
+    override suspend fun delete(boostId: Long): Unit {
         val info = OperationInfo(
             service = "Boosts",
             operation = "DeleteBoost",
@@ -78,7 +173,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      * @param recordingId The recording ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun listForRecording(recordingId: Long, options: ListRecordingBoostsOptions): ListResult<Boost> {
+    override suspend fun listForRecording(recordingId: Long, options: ListRecordingBoostsOptions): ListResult<Boost> {
         val info = OperationInfo(
             service = "Boosts",
             operation = "ListRecordingBoosts",
@@ -98,24 +193,11 @@ class BoostsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [ListRecordingBoostsOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [listForRecording] needs an expected type to disambiguate.
-     */
-    suspend fun listForRecording(recordingId: Long, options: PaginationOptions? = null): ListResult<Boost> =
-        listForRecording(recordingId, ListRecordingBoostsOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Create a boost on a recording
      * @param recordingId The recording ID
      * @param body Request body
      */
-    suspend fun createForRecording(recordingId: Long, body: CreateRecordingBoostBody): Boost {
+    override suspend fun createForRecording(recordingId: Long, body: CreateRecordingBoostBody): Boost {
         val info = OperationInfo(
             service = "Boosts",
             operation = "CreateRecordingBoost",
@@ -139,7 +221,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      * @param eventId The event ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun listForEvent(recordingId: Long, eventId: Long, options: ListEventBoostsOptions): ListResult<Boost> {
+    override suspend fun listForEvent(recordingId: Long, eventId: Long, options: ListEventBoostsOptions): ListResult<Boost> {
         val info = OperationInfo(
             service = "Boosts",
             operation = "ListEventBoosts",
@@ -159,25 +241,12 @@ class BoostsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [ListEventBoostsOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [listForEvent] needs an expected type to disambiguate.
-     */
-    suspend fun listForEvent(recordingId: Long, eventId: Long, options: PaginationOptions? = null): ListResult<Boost> =
-        listForEvent(recordingId, eventId, ListEventBoostsOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Create a boost on a specific event within a recording. Only boostable events accept one: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden, as does an event on a recording whose comments are closed; an event on a recording the person cannot see answers 404.
      * @param recordingId The recording ID
      * @param eventId The event ID
      * @param body Request body
      */
-    suspend fun createForEvent(recordingId: Long, eventId: Long, body: CreateEventBoostBody): Boost {
+    override suspend fun createForEvent(recordingId: Long, eventId: Long, body: CreateEventBoostBody): Boost {
         val info = OperationInfo(
             service = "Boosts",
             operation = "CreateEventBoost",

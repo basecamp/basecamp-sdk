@@ -6,16 +6,57 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Lineup surface as an interface, for injecting a test double.
+ *
+ * Depend on [LineupApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface LineupApi {
+    /**
+     * List all lineup markers for the account
+     */
+    suspend fun listLineupMarkers(): List<LineupMarker> =
+        throw NotImplementedError("LineupApi.listLineupMarkers is not faked: override it in your fake")
+
+    /**
+     * Create a new lineup marker. Returns the created marker.
+     * @param body Request body
+     */
+    suspend fun create(body: CreateLineupMarkerBody): LineupMarker =
+        throw NotImplementedError("LineupApi.create is not faked: override it in your fake")
+
+    /**
+     * Update an existing lineup marker. Returns the updated marker.
+     * @param markerId The marker ID
+     * @param body Request body
+     */
+    suspend fun update(markerId: Long, body: UpdateLineupMarkerBody): LineupMarker =
+        throw NotImplementedError("LineupApi.update is not faked: override it in your fake")
+
+    /**
+     * Delete a lineup marker
+     * @param markerId The marker ID
+     */
+    suspend fun delete(markerId: Long): Unit =
+        throw NotImplementedError("LineupApi.delete is not faked: override it in your fake")
+}
+
+/**
  * Service for Lineup operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class LineupService(client: AccountClient) : BaseService(client) {
+class LineupService(client: AccountClient) : BaseService(client), LineupApi {
 
     /**
      * List all lineup markers for the account
      */
-    suspend fun listLineupMarkers(): List<LineupMarker> {
+    override suspend fun listLineupMarkers(): List<LineupMarker> {
         val info = OperationInfo(
             service = "Lineup",
             operation = "ListLineupMarkers",
@@ -35,7 +76,7 @@ class LineupService(client: AccountClient) : BaseService(client) {
      * Create a new lineup marker. Returns the created marker.
      * @param body Request body
      */
-    suspend fun create(body: CreateLineupMarkerBody): LineupMarker {
+    override suspend fun create(body: CreateLineupMarkerBody): LineupMarker {
         val info = OperationInfo(
             service = "Lineup",
             operation = "CreateLineupMarker",
@@ -59,7 +100,7 @@ class LineupService(client: AccountClient) : BaseService(client) {
      * @param markerId The marker ID
      * @param body Request body
      */
-    suspend fun update(markerId: Long, body: UpdateLineupMarkerBody): LineupMarker {
+    override suspend fun update(markerId: Long, body: UpdateLineupMarkerBody): LineupMarker {
         val info = OperationInfo(
             service = "Lineup",
             operation = "UpdateLineupMarker",
@@ -82,7 +123,7 @@ class LineupService(client: AccountClient) : BaseService(client) {
      * Delete a lineup marker
      * @param markerId The marker ID
      */
-    suspend fun delete(markerId: Long): Unit {
+    override suspend fun delete(markerId: Long): Unit {
         val info = OperationInfo(
             service = "Lineup",
             operation = "DeleteLineupMarker",

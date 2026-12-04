@@ -21,6 +21,52 @@ public struct ListUploadOptions: Sendable {
 }
 
 
+/// The `UploadsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any UploadsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.uploads` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol UploadsServiceProtocol: Sendable {
+    func create(vaultId: Int, req: CreateUploadRequest) async throws -> Upload
+    func createVersion(uploadId: Int, req: CreateUploadVersionRequest) async throws -> Upload
+    func get(uploadId: Int) async throws -> Upload
+    func listVersions(uploadId: Int, options: ListVersionsUploadOptions?) async throws -> ListResult<UploadVersion>
+    func list(vaultId: Int, options: ListUploadOptions?) async throws -> ListResult<Upload>
+    func update(uploadId: Int, req: UpdateUploadRequest) async throws -> Upload
+}
+
+extension UploadsServiceProtocol {
+    public func listVersions(uploadId: Int) async throws -> ListResult<UploadVersion> {
+        return try await listVersions(uploadId: uploadId, options: nil)
+    }
+    public func list(vaultId: Int) async throws -> ListResult<Upload> {
+        return try await list(vaultId: vaultId, options: nil)
+    }
+}
+
+extension UploadsServiceProtocol where Self: BasecampFake {
+    public func create(vaultId: Int, req: CreateUploadRequest) async throws -> Upload {
+        throw NotFakedError(service: "UploadsService", method: "create")
+    }
+    public func createVersion(uploadId: Int, req: CreateUploadVersionRequest) async throws -> Upload {
+        throw NotFakedError(service: "UploadsService", method: "createVersion")
+    }
+    public func get(uploadId: Int) async throws -> Upload {
+        throw NotFakedError(service: "UploadsService", method: "get")
+    }
+    public func listVersions(uploadId: Int, options: ListVersionsUploadOptions?) async throws -> ListResult<UploadVersion> {
+        throw NotFakedError(service: "UploadsService", method: "listVersions")
+    }
+    public func list(vaultId: Int, options: ListUploadOptions?) async throws -> ListResult<Upload> {
+        throw NotFakedError(service: "UploadsService", method: "list")
+    }
+    public func update(uploadId: Int, req: UpdateUploadRequest) async throws -> Upload {
+        throw NotFakedError(service: "UploadsService", method: "update")
+    }
+}
+
 public final class UploadsService: BaseService, @unchecked Sendable {
     public func create(vaultId: Int, req: CreateUploadRequest) async throws -> Upload {
         return try await request(
@@ -84,3 +130,5 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension UploadsService: UploadsServiceProtocol {}

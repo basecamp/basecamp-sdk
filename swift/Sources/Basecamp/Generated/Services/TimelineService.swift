@@ -13,6 +13,29 @@ public struct ProjectTimelineTimelineOptions: Sendable {
 }
 
 
+/// The `TimelineService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any TimelineServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.timeline` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol TimelineServiceProtocol: Sendable {
+    func projectTimeline(projectId: Int, options: ProjectTimelineTimelineOptions?) async throws -> ListResult<TimelineEvent>
+}
+
+extension TimelineServiceProtocol {
+    public func projectTimeline(projectId: Int) async throws -> ListResult<TimelineEvent> {
+        return try await projectTimeline(projectId: projectId, options: nil)
+    }
+}
+
+extension TimelineServiceProtocol where Self: BasecampFake {
+    public func projectTimeline(projectId: Int, options: ProjectTimelineTimelineOptions?) async throws -> ListResult<TimelineEvent> {
+        throw NotFakedError(service: "TimelineService", method: "projectTimeline")
+    }
+}
+
 public final class TimelineService: BaseService, @unchecked Sendable {
     public func projectTimeline(projectId: Int, options: ProjectTimelineTimelineOptions? = nil) async throws -> ListResult<TimelineEvent> {
         var queryItems: [URLQueryItem] = []
@@ -28,3 +51,5 @@ public final class TimelineService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension TimelineService: TimelineServiceProtocol {}

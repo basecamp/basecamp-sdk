@@ -6,18 +6,68 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The TodolistGroups surface as an interface, for injecting a test double.
+ *
+ * Depend on [TodolistGroupsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface TodolistGroupsApi {
+    /**
+     * Reposition a todolist group
+     * @param groupId The group ID
+     * @param body Request body
+     */
+    suspend fun reposition(groupId: Long, body: RepositionTodolistGroupBody): Unit =
+        throw NotImplementedError("TodolistGroupsApi.reposition is not faked: override it in your fake")
+
+    /**
+     * List groups in a todolist
+     * @param todolistId The todolist ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(todolistId: Long, options: ListTodolistGroupsOptions): ListResult<Todolist> =
+        throw NotImplementedError("TodolistGroupsApi.list is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListTodolistGroupsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    suspend fun list(todolistId: Long, options: PaginationOptions? = null): ListResult<Todolist> =
+        list(todolistId, ListTodolistGroupsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Create a new group in a todolist
+     * @param todolistId The todolist ID
+     * @param body Request body
+     */
+    suspend fun create(todolistId: Long, body: CreateTodolistGroupBody): Todolist =
+        throw NotImplementedError("TodolistGroupsApi.create is not faked: override it in your fake")
+}
+
+/**
  * Service for TodolistGroups operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class TodolistGroupsService(client: AccountClient) : BaseService(client) {
+class TodolistGroupsService(client: AccountClient) : BaseService(client), TodolistGroupsApi {
 
     /**
      * Reposition a todolist group
      * @param groupId The group ID
      * @param body Request body
      */
-    suspend fun reposition(groupId: Long, body: RepositionTodolistGroupBody): Unit {
+    override suspend fun reposition(groupId: Long, body: RepositionTodolistGroupBody): Unit {
         val info = OperationInfo(
             service = "TodolistGroups",
             operation = "RepositionTodolistGroup",
@@ -38,7 +88,7 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client) {
      * @param todolistId The todolist ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(todolistId: Long, options: ListTodolistGroupsOptions): ListResult<Todolist> {
+    override suspend fun list(todolistId: Long, options: ListTodolistGroupsOptions): ListResult<Todolist> {
         val info = OperationInfo(
             service = "TodolistGroups",
             operation = "ListTodolistGroups",
@@ -58,24 +108,11 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [ListTodolistGroupsOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [list] needs an expected type to disambiguate.
-     */
-    suspend fun list(todolistId: Long, options: PaginationOptions? = null): ListResult<Todolist> =
-        list(todolistId, ListTodolistGroupsOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Create a new group in a todolist
      * @param todolistId The todolist ID
      * @param body Request body
      */
-    suspend fun create(todolistId: Long, body: CreateTodolistGroupBody): Todolist {
+    override suspend fun create(todolistId: Long, body: CreateTodolistGroupBody): Todolist {
         val info = OperationInfo(
             service = "TodolistGroups",
             operation = "CreateTodolistGroup",

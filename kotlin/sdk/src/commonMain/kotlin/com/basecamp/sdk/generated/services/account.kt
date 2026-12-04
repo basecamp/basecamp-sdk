@@ -6,16 +6,57 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Account surface as an interface, for injecting a test double.
+ *
+ * Depend on [AccountApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface AccountApi {
+    /**
+     * Get the account for the current access token
+     */
+    suspend fun account(): JsonElement =
+        throw NotImplementedError("AccountApi.account is not faked: override it in your fake")
+
+    /**
+     * Upload or replace the account logo.
+     * @param data Raw bytes of the file to upload
+     * @param filename Display name for the uploaded file
+     * @param contentType MIME type of the file (e.g., "image/png")
+     */
+    suspend fun updateAccountLogo(data: ByteArray, filename: String, contentType: String): Unit =
+        throw NotImplementedError("AccountApi.updateAccountLogo is not faked: override it in your fake")
+
+    /**
+     * Remove the account logo. Only administrators and account owners can use this endpoint.
+     */
+    suspend fun removeAccountLogo(): Unit =
+        throw NotImplementedError("AccountApi.removeAccountLogo is not faked: override it in your fake")
+
+    /**
+     * Rename the current account. Only account owners can use this endpoint.
+     * @param body Request body
+     */
+    suspend fun updateAccountName(body: UpdateAccountNameBody): JsonElement =
+        throw NotImplementedError("AccountApi.updateAccountName is not faked: override it in your fake")
+}
+
+/**
  * Service for Account operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class AccountService(client: AccountClient) : BaseService(client) {
+class AccountService(client: AccountClient) : BaseService(client), AccountApi {
 
     /**
      * Get the account for the current access token
      */
-    suspend fun account(): JsonElement {
+    override suspend fun account(): JsonElement {
         val info = OperationInfo(
             service = "Account",
             operation = "GetAccount",
@@ -37,7 +78,7 @@ class AccountService(client: AccountClient) : BaseService(client) {
      * @param filename Display name for the uploaded file
      * @param contentType MIME type of the file (e.g., "image/png")
      */
-    suspend fun updateAccountLogo(data: ByteArray, filename: String, contentType: String): Unit {
+    override suspend fun updateAccountLogo(data: ByteArray, filename: String, contentType: String): Unit {
         val info = OperationInfo(
             service = "Account",
             operation = "UpdateAccountLogo",
@@ -54,7 +95,7 @@ class AccountService(client: AccountClient) : BaseService(client) {
     /**
      * Remove the account logo. Only administrators and account owners can use this endpoint.
      */
-    suspend fun removeAccountLogo(): Unit {
+    override suspend fun removeAccountLogo(): Unit {
         val info = OperationInfo(
             service = "Account",
             operation = "RemoveAccountLogo",
@@ -72,7 +113,7 @@ class AccountService(client: AccountClient) : BaseService(client) {
      * Rename the current account. Only account owners can use this endpoint.
      * @param body Request body
      */
-    suspend fun updateAccountName(body: UpdateAccountNameBody): JsonElement {
+    override suspend fun updateAccountName(body: UpdateAccountNameBody): JsonElement {
         val info = OperationInfo(
             service = "Account",
             operation = "UpdateAccountName",

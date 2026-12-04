@@ -11,6 +11,49 @@ public struct MyDueAssignmentsMyAssignmentOptions: Sendable {
 }
 
 
+/// The `MyAssignmentsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any MyAssignmentsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.myAssignments` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol MyAssignmentsServiceProtocol: Sendable {
+    func deprioritizeAssignment(recordingId: Int) async throws
+    func myAssignments() async throws -> GetMyAssignmentsResponseContent
+    func myCompletedAssignments() async throws -> [MyAssignment]
+    func myDueAssignments(options: MyDueAssignmentsMyAssignmentOptions?) async throws -> [MyAssignment]
+    func prioritizeAssignment(req: PrioritizeAssignmentRequest) async throws
+    func reorderUpNext(req: ReorderUpNextRequest) async throws
+}
+
+extension MyAssignmentsServiceProtocol {
+    public func myDueAssignments() async throws -> [MyAssignment] {
+        return try await myDueAssignments(options: nil)
+    }
+}
+
+extension MyAssignmentsServiceProtocol where Self: BasecampFake {
+    public func deprioritizeAssignment(recordingId: Int) async throws {
+        throw NotFakedError(service: "MyAssignmentsService", method: "deprioritizeAssignment")
+    }
+    public func myAssignments() async throws -> GetMyAssignmentsResponseContent {
+        throw NotFakedError(service: "MyAssignmentsService", method: "myAssignments")
+    }
+    public func myCompletedAssignments() async throws -> [MyAssignment] {
+        throw NotFakedError(service: "MyAssignmentsService", method: "myCompletedAssignments")
+    }
+    public func myDueAssignments(options: MyDueAssignmentsMyAssignmentOptions?) async throws -> [MyAssignment] {
+        throw NotFakedError(service: "MyAssignmentsService", method: "myDueAssignments")
+    }
+    public func prioritizeAssignment(req: PrioritizeAssignmentRequest) async throws {
+        throw NotFakedError(service: "MyAssignmentsService", method: "prioritizeAssignment")
+    }
+    public func reorderUpNext(req: ReorderUpNextRequest) async throws {
+        throw NotFakedError(service: "MyAssignmentsService", method: "reorderUpNext")
+    }
+}
+
 public final class MyAssignmentsService: BaseService, @unchecked Sendable {
     public func deprioritizeAssignment(recordingId: Int) async throws {
         try await requestVoid(
@@ -72,3 +115,5 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension MyAssignmentsService: MyAssignmentsServiceProtocol {}

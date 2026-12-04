@@ -56,6 +56,33 @@ public struct SearchSearchOptions: Sendable {
 }
 
 
+/// The `SearchService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any SearchServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.search` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol SearchServiceProtocol: Sendable {
+    func metadata() async throws -> SearchMetadata
+    func search(q: String, options: SearchSearchOptions?) async throws -> ListResult<SearchResult>
+}
+
+extension SearchServiceProtocol {
+    public func search(q: String) async throws -> ListResult<SearchResult> {
+        return try await search(q: q, options: nil)
+    }
+}
+
+extension SearchServiceProtocol where Self: BasecampFake {
+    public func metadata() async throws -> SearchMetadata {
+        throw NotFakedError(service: "SearchService", method: "metadata")
+    }
+    public func search(q: String, options: SearchSearchOptions?) async throws -> ListResult<SearchResult> {
+        throw NotFakedError(service: "SearchService", method: "search")
+    }
+}
+
 public final class SearchService: BaseService, @unchecked Sendable {
     public func metadata() async throws -> SearchMetadata {
         return try await request(
@@ -117,3 +144,5 @@ public final class SearchService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension SearchService: SearchServiceProtocol {}

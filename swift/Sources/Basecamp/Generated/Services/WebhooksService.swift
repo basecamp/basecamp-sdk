@@ -10,6 +10,45 @@ public struct ListWebhookOptions: Sendable {
 }
 
 
+/// The `WebhooksService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any WebhooksServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.webhooks` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol WebhooksServiceProtocol: Sendable {
+    func create(bucketId: Int, req: CreateWebhookRequest) async throws -> Webhook
+    func delete(webhookId: Int) async throws
+    func get(webhookId: Int) async throws -> Webhook
+    func list(bucketId: Int, options: ListWebhookOptions?) async throws -> ListResult<Webhook>
+    func update(webhookId: Int, req: UpdateWebhookRequest) async throws -> Webhook
+}
+
+extension WebhooksServiceProtocol {
+    public func list(bucketId: Int) async throws -> ListResult<Webhook> {
+        return try await list(bucketId: bucketId, options: nil)
+    }
+}
+
+extension WebhooksServiceProtocol where Self: BasecampFake {
+    public func create(bucketId: Int, req: CreateWebhookRequest) async throws -> Webhook {
+        throw NotFakedError(service: "WebhooksService", method: "create")
+    }
+    public func delete(webhookId: Int) async throws {
+        throw NotFakedError(service: "WebhooksService", method: "delete")
+    }
+    public func get(webhookId: Int) async throws -> Webhook {
+        throw NotFakedError(service: "WebhooksService", method: "get")
+    }
+    public func list(bucketId: Int, options: ListWebhookOptions?) async throws -> ListResult<Webhook> {
+        throw NotFakedError(service: "WebhooksService", method: "list")
+    }
+    public func update(webhookId: Int, req: UpdateWebhookRequest) async throws -> Webhook {
+        throw NotFakedError(service: "WebhooksService", method: "update")
+    }
+}
+
 public final class WebhooksService: BaseService, @unchecked Sendable {
     public func create(bucketId: Int, req: CreateWebhookRequest) async throws -> Webhook {
         return try await request(
@@ -58,3 +97,5 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension WebhooksService: WebhooksServiceProtocol {}

@@ -6,17 +6,90 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Uploads surface as an interface, for injecting a test double.
+ *
+ * Depend on [UploadsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface UploadsApi {
+    /**
+     * Get a single upload by id
+     * @param uploadId The upload ID
+     */
+    suspend fun get(uploadId: Long): Upload =
+        throw NotImplementedError("UploadsApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing upload
+     * @param uploadId The upload ID
+     * @param body Request body
+     */
+    suspend fun update(uploadId: Long, body: UpdateUploadBody): Upload =
+        throw NotImplementedError("UploadsApi.update is not faked: override it in your fake")
+
+    /**
+     * List versions of an upload
+     * @param uploadId The upload ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listVersions(uploadId: Long, options: PaginationOptions? = null): ListResult<UploadVersion> =
+        throw NotImplementedError("UploadsApi.listVersions is not faked: override it in your fake")
+
+    /**
+     * Replace an upload's file with a new version
+     * @param uploadId The upload ID
+     * @param body Request body
+     */
+    suspend fun createVersion(uploadId: Long, body: CreateUploadVersionBody): Upload =
+        throw NotImplementedError("UploadsApi.createVersion is not faked: override it in your fake")
+
+    /**
+     * List uploads in a vault
+     * @param vaultId The vault ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(vaultId: Long, options: ListUploadsOptions): ListResult<Upload> =
+        throw NotImplementedError("UploadsApi.list is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListUploadsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    suspend fun list(vaultId: Long, options: PaginationOptions? = null): ListResult<Upload> =
+        list(vaultId, ListUploadsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * Create a new upload in a vault
+     * @param vaultId The vault ID
+     * @param body Request body
+     */
+    suspend fun create(vaultId: Long, body: CreateUploadBody): Upload =
+        throw NotImplementedError("UploadsApi.create is not faked: override it in your fake")
+}
+
+/**
  * Service for Uploads operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-open class UploadsService(client: AccountClient) : BaseService(client) {
+open class UploadsService(client: AccountClient) : BaseService(client), UploadsApi {
 
     /**
      * Get a single upload by id
      * @param uploadId The upload ID
      */
-    suspend fun get(uploadId: Long): Upload {
+    final override suspend fun get(uploadId: Long): Upload {
         val info = OperationInfo(
             service = "Uploads",
             operation = "GetUpload",
@@ -37,7 +110,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      * @param uploadId The upload ID
      * @param body Request body
      */
-    suspend fun update(uploadId: Long, body: UpdateUploadBody): Upload {
+    final override suspend fun update(uploadId: Long, body: UpdateUploadBody): Upload {
         val info = OperationInfo(
             service = "Uploads",
             operation = "UpdateUpload",
@@ -61,7 +134,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      * @param uploadId The upload ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun listVersions(uploadId: Long, options: PaginationOptions? = null): ListResult<UploadVersion> {
+    final override suspend fun listVersions(uploadId: Long, options: PaginationOptions?): ListResult<UploadVersion> {
         val info = OperationInfo(
             service = "Uploads",
             operation = "ListUploadVersions",
@@ -82,7 +155,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      * @param uploadId The upload ID
      * @param body Request body
      */
-    suspend fun createVersion(uploadId: Long, body: CreateUploadVersionBody): Upload {
+    final override suspend fun createVersion(uploadId: Long, body: CreateUploadVersionBody): Upload {
         val info = OperationInfo(
             service = "Uploads",
             operation = "CreateUploadVersion",
@@ -109,7 +182,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      * @param vaultId The vault ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(vaultId: Long, options: ListUploadsOptions): ListResult<Upload> {
+    final override suspend fun list(vaultId: Long, options: ListUploadsOptions): ListResult<Upload> {
         val info = OperationInfo(
             service = "Uploads",
             operation = "ListUploads",
@@ -129,24 +202,11 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
     }
 
     /**
-     * Source-compatibility overload: the signature this operation had before
-     * it gained query parameters of its own.
-     *
-     * Prefer [ListUploadsOptions], which also carries this operation's query
-     * parameters. This overload forwards maxItems and leaves them unset.
-     *
-     * Because two candidates now apply, an *untyped* callable reference to
-     * [list] needs an expected type to disambiguate.
-     */
-    suspend fun list(vaultId: Long, options: PaginationOptions? = null): ListResult<Upload> =
-        list(vaultId, ListUploadsOptions(maxItems = options?.maxItems, page = options?.page))
-
-    /**
      * Create a new upload in a vault
      * @param vaultId The vault ID
      * @param body Request body
      */
-    suspend fun create(vaultId: Long, body: CreateUploadBody): Upload {
+    final override suspend fun create(vaultId: Long, body: CreateUploadBody): Upload {
         val info = OperationInfo(
             service = "Uploads",
             operation = "CreateUpload",

@@ -25,6 +25,80 @@ public struct UpdateProjectWallpaperProjectOptions: Sendable {
 }
 
 
+/// The `ProjectsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any ProjectsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.projects` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol ProjectsServiceProtocol: Sendable {
+    func archive(projectId: Int) async throws
+    func create(req: CreateProjectRequest) async throws -> Project
+    func get(projectId: Int) async throws -> Project
+    func list(options: ListProjectOptions?) async throws -> ListResult<Project>
+    func listRecentProjects() async throws -> [Project]
+    func recordProjectVisit(projectId: Int) async throws
+    func removeProjectLogo(projectId: Int) async throws
+    func removeProjectWallpaper(projectId: Int) async throws
+    func trash(projectId: Int) async throws
+    func unarchive(projectId: Int) async throws
+    func update(projectId: Int, req: UpdateProjectRequest) async throws -> Project
+    func updateProjectLogo(projectId: Int, data: Data, filename: String, contentType: String) async throws
+    func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, options: UpdateProjectWallpaperProjectOptions?) async throws
+}
+
+extension ProjectsServiceProtocol {
+    public func list() async throws -> ListResult<Project> {
+        return try await list(options: nil)
+    }
+    public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String) async throws {
+        try await updateProjectWallpaper(projectId: projectId, data: data, filename: filename, contentType: contentType, options: nil)
+    }
+}
+
+extension ProjectsServiceProtocol where Self: BasecampFake {
+    public func archive(projectId: Int) async throws {
+        throw NotFakedError(service: "ProjectsService", method: "archive")
+    }
+    public func create(req: CreateProjectRequest) async throws -> Project {
+        throw NotFakedError(service: "ProjectsService", method: "create")
+    }
+    public func get(projectId: Int) async throws -> Project {
+        throw NotFakedError(service: "ProjectsService", method: "get")
+    }
+    public func list(options: ListProjectOptions?) async throws -> ListResult<Project> {
+        throw NotFakedError(service: "ProjectsService", method: "list")
+    }
+    public func listRecentProjects() async throws -> [Project] {
+        throw NotFakedError(service: "ProjectsService", method: "listRecentProjects")
+    }
+    public func recordProjectVisit(projectId: Int) async throws {
+        throw NotFakedError(service: "ProjectsService", method: "recordProjectVisit")
+    }
+    public func removeProjectLogo(projectId: Int) async throws {
+        throw NotFakedError(service: "ProjectsService", method: "removeProjectLogo")
+    }
+    public func removeProjectWallpaper(projectId: Int) async throws {
+        throw NotFakedError(service: "ProjectsService", method: "removeProjectWallpaper")
+    }
+    public func trash(projectId: Int) async throws {
+        throw NotFakedError(service: "ProjectsService", method: "trash")
+    }
+    public func unarchive(projectId: Int) async throws {
+        throw NotFakedError(service: "ProjectsService", method: "unarchive")
+    }
+    public func update(projectId: Int, req: UpdateProjectRequest) async throws -> Project {
+        throw NotFakedError(service: "ProjectsService", method: "update")
+    }
+    public func updateProjectLogo(projectId: Int, data: Data, filename: String, contentType: String) async throws {
+        throw NotFakedError(service: "ProjectsService", method: "updateProjectLogo")
+    }
+    public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, options: UpdateProjectWallpaperProjectOptions?) async throws {
+        throw NotFakedError(service: "ProjectsService", method: "updateProjectWallpaper")
+    }
+}
+
 public final class ProjectsService: BaseService, @unchecked Sendable {
     public func archive(projectId: Int) async throws {
         try await requestVoid(
@@ -185,3 +259,5 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension ProjectsService: ProjectsServiceProtocol {}

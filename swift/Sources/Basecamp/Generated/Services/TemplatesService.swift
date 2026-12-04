@@ -16,6 +16,85 @@ public struct ListTemplateOptions: Sendable {
 }
 
 
+/// The `TemplatesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any TemplatesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.templates` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol TemplatesServiceProtocol: Sendable {
+    func createProject(templateId: Int, req: CreateProjectFromTemplateRequest) async throws -> ProjectConstruction
+    func create(req: CreateTemplateRequest) async throws -> Template
+    func createLibraryCardTable(req: CreateTemplateLibraryCardTableRequest) async throws -> CardTable
+    func createLibraryCopy(req: CreateTemplateLibraryCopyRequest) async throws -> TemplateLibraryCopy
+    func createLibraryTodolist(req: CreateTemplateLibraryTodolistRequest) async throws -> Todolist
+    func createTemplatification(bucketId: Int, recordingId: Int, req: CreateTemplatificationRequest) async throws -> Templatification
+    func delete(templateId: Int) async throws
+    func getConstruction(templateId: Int, constructionId: Int) async throws -> ProjectConstruction
+    func get(templateId: Int) async throws -> Template
+    func getLibraryCardTables() async throws -> TemplateLibraryCardTables
+    func getLibraryCopy(copyId: Int) async throws -> TemplateLibraryCopy
+    func getLibraryTodolists() async throws -> TemplateLibraryTodolists
+    func getTemplatification(bucketId: Int, recordingId: Int, templatificationId: Int) async throws -> Templatification
+    func list(options: ListTemplateOptions?) async throws -> ListResult<Template>
+    func update(templateId: Int, req: UpdateTemplateRequest) async throws -> Template
+}
+
+extension TemplatesServiceProtocol {
+    public func list() async throws -> ListResult<Template> {
+        return try await list(options: nil)
+    }
+}
+
+extension TemplatesServiceProtocol where Self: BasecampFake {
+    public func createProject(templateId: Int, req: CreateProjectFromTemplateRequest) async throws -> ProjectConstruction {
+        throw NotFakedError(service: "TemplatesService", method: "createProject")
+    }
+    public func create(req: CreateTemplateRequest) async throws -> Template {
+        throw NotFakedError(service: "TemplatesService", method: "create")
+    }
+    public func createLibraryCardTable(req: CreateTemplateLibraryCardTableRequest) async throws -> CardTable {
+        throw NotFakedError(service: "TemplatesService", method: "createLibraryCardTable")
+    }
+    public func createLibraryCopy(req: CreateTemplateLibraryCopyRequest) async throws -> TemplateLibraryCopy {
+        throw NotFakedError(service: "TemplatesService", method: "createLibraryCopy")
+    }
+    public func createLibraryTodolist(req: CreateTemplateLibraryTodolistRequest) async throws -> Todolist {
+        throw NotFakedError(service: "TemplatesService", method: "createLibraryTodolist")
+    }
+    public func createTemplatification(bucketId: Int, recordingId: Int, req: CreateTemplatificationRequest) async throws -> Templatification {
+        throw NotFakedError(service: "TemplatesService", method: "createTemplatification")
+    }
+    public func delete(templateId: Int) async throws {
+        throw NotFakedError(service: "TemplatesService", method: "delete")
+    }
+    public func getConstruction(templateId: Int, constructionId: Int) async throws -> ProjectConstruction {
+        throw NotFakedError(service: "TemplatesService", method: "getConstruction")
+    }
+    public func get(templateId: Int) async throws -> Template {
+        throw NotFakedError(service: "TemplatesService", method: "get")
+    }
+    public func getLibraryCardTables() async throws -> TemplateLibraryCardTables {
+        throw NotFakedError(service: "TemplatesService", method: "getLibraryCardTables")
+    }
+    public func getLibraryCopy(copyId: Int) async throws -> TemplateLibraryCopy {
+        throw NotFakedError(service: "TemplatesService", method: "getLibraryCopy")
+    }
+    public func getLibraryTodolists() async throws -> TemplateLibraryTodolists {
+        throw NotFakedError(service: "TemplatesService", method: "getLibraryTodolists")
+    }
+    public func getTemplatification(bucketId: Int, recordingId: Int, templatificationId: Int) async throws -> Templatification {
+        throw NotFakedError(service: "TemplatesService", method: "getTemplatification")
+    }
+    public func list(options: ListTemplateOptions?) async throws -> ListResult<Template> {
+        throw NotFakedError(service: "TemplatesService", method: "list")
+    }
+    public func update(templateId: Int, req: UpdateTemplateRequest) async throws -> Template {
+        throw NotFakedError(service: "TemplatesService", method: "update")
+    }
+}
+
 public final class TemplatesService: BaseService, @unchecked Sendable {
     public func createProject(templateId: Int, req: CreateProjectFromTemplateRequest) async throws -> ProjectConstruction {
         return try await request(
@@ -167,3 +246,5 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension TemplatesService: TemplatesServiceProtocol {}

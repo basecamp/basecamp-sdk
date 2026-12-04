@@ -6,36 +6,25 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
- * Service for ClientReplies operations.
+ * The ClientReplies surface as an interface, for injecting a test double.
+ *
+ * Depend on [ClientRepliesApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class ClientRepliesService(client: AccountClient) : BaseService(client) {
-
+interface ClientRepliesApi {
     /**
      * List all client replies for a recording (correspondence or approval)
      * @param bucketId The bucket ID
      * @param recordingId The recording ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(bucketId: Long, recordingId: Long, options: ListClientRepliesOptions): ListResult<ClientReply> {
-        val info = OperationInfo(
-            service = "ClientReplies",
-            operation = "ListClientReplies",
-            resourceType = "client_reply",
-            isMutation = false,
-            projectId = bucketId,
-            resourceId = recordingId,
-        )
-        val qs = buildQueryString(
-            "page" to options.page,
-        )
-        return requestPaginated(info, options.toPaginationOptions(), {
-            httpGet("/buckets/${bucketId}/client/recordings/${recordingId}/replies.json" + qs, operationName = info.operation)
-        }) { body ->
-            json.decodeFromString<List<ClientReply>>(body)
-        }
-    }
+    suspend fun list(bucketId: Long, recordingId: Long, options: ListClientRepliesOptions): ListResult<ClientReply> =
+        throw NotImplementedError("ClientRepliesApi.list is not faked: override it in your fake")
 
     /**
      * Source-compatibility overload: the signature this operation had before
@@ -56,7 +45,49 @@ class ClientRepliesService(client: AccountClient) : BaseService(client) {
      * @param recordingId The recording ID
      * @param replyId The reply ID
      */
-    suspend fun get(bucketId: Long, recordingId: Long, replyId: Long): ClientReply {
+    suspend fun get(bucketId: Long, recordingId: Long, replyId: Long): ClientReply =
+        throw NotImplementedError("ClientRepliesApi.get is not faked: override it in your fake")
+}
+
+/**
+ * Service for ClientReplies operations.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+class ClientRepliesService(client: AccountClient) : BaseService(client), ClientRepliesApi {
+
+    /**
+     * List all client replies for a recording (correspondence or approval)
+     * @param bucketId The bucket ID
+     * @param recordingId The recording ID
+     * @param options Optional query parameters and pagination control
+     */
+    override suspend fun list(bucketId: Long, recordingId: Long, options: ListClientRepliesOptions): ListResult<ClientReply> {
+        val info = OperationInfo(
+            service = "ClientReplies",
+            operation = "ListClientReplies",
+            resourceType = "client_reply",
+            isMutation = false,
+            projectId = bucketId,
+            resourceId = recordingId,
+        )
+        val qs = buildQueryString(
+            "page" to options.page,
+        )
+        return requestPaginated(info, options.toPaginationOptions(), {
+            httpGet("/buckets/${bucketId}/client/recordings/${recordingId}/replies.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<ClientReply>>(body)
+        }
+    }
+
+    /**
+     * Get a single client reply by id
+     * @param bucketId The bucket ID
+     * @param recordingId The recording ID
+     * @param replyId The reply ID
+     */
+    override suspend fun get(bucketId: Long, recordingId: Long, replyId: Long): ClientReply {
         val info = OperationInfo(
             service = "ClientReplies",
             operation = "GetClientReply",

@@ -6,11 +6,134 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Templates surface as an interface, for injecting a test double.
+ *
+ * Depend on [TemplatesApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface TemplatesApi {
+    /**
+     * Templatify a to-do list or card table
+     * @param bucketId The bucket ID
+     * @param recordingId The to-do list or card table to templatify. Anything else is a 403.
+     * @param body Request body
+     */
+    suspend fun createTemplatification(bucketId: Long, recordingId: Long, body: CreateTemplatificationBody): Templatification =
+        throw NotImplementedError("TemplatesApi.createTemplatification is not faked: override it in your fake")
+
+    /**
+     * Get a templatification
+     * @param bucketId The bucket ID
+     * @param recordingId The recording ID
+     * @param templatificationId The templatification ID
+     */
+    suspend fun getTemplatification(bucketId: Long, recordingId: Long, templatificationId: Long): Templatification =
+        throw NotImplementedError("TemplatesApi.getTemplatification is not faked: override it in your fake")
+
+    /**
+     * Get the account's card table templates
+     */
+    suspend fun getLibraryCardTables(): TemplateLibraryCardTables =
+        throw NotImplementedError("TemplatesApi.getLibraryCardTables is not faked: override it in your fake")
+
+    /**
+     * Create a card table template with the default columns
+     * @param body Request body
+     */
+    suspend fun createLibraryCardTable(body: CreateTemplateLibraryCardTableBody): CardTable =
+        throw NotImplementedError("TemplatesApi.createLibraryCardTable is not faked: override it in your fake")
+
+    /**
+     * Start copying a to-do list or card table template into a project
+     * @param body Request body
+     */
+    suspend fun createLibraryCopy(body: CreateTemplateLibraryCopyBody): TemplateLibraryCopy =
+        throw NotImplementedError("TemplatesApi.createLibraryCopy is not faked: override it in your fake")
+
+    /**
+     * Get the current status of a to-do list template copy
+     * @param copyId The copy ID
+     */
+    suspend fun getLibraryCopy(copyId: Long): TemplateLibraryCopy =
+        throw NotImplementedError("TemplatesApi.getLibraryCopy is not faked: override it in your fake")
+
+    /**
+     * Get the account's to-do list templates
+     */
+    suspend fun getLibraryTodolists(): TemplateLibraryTodolists =
+        throw NotImplementedError("TemplatesApi.getLibraryTodolists is not faked: override it in your fake")
+
+    /**
+     * Create an empty to-do list template
+     * @param body Request body
+     */
+    suspend fun createLibraryTodolist(body: CreateTemplateLibraryTodolistBody): Todolist =
+        throw NotImplementedError("TemplatesApi.createLibraryTodolist is not faked: override it in your fake")
+
+    /**
+     * List all templates visible to the current user
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(options: ListTemplatesOptions? = null): ListResult<Template> =
+        throw NotImplementedError("TemplatesApi.list is not faked: override it in your fake")
+
+    /**
+     * Create a new template
+     * @param body Request body
+     */
+    suspend fun create(body: CreateTemplateBody): Template =
+        throw NotImplementedError("TemplatesApi.create is not faked: override it in your fake")
+
+    /**
+     * Get a single template by id
+     * @param templateId The template ID
+     */
+    suspend fun get(templateId: Long): Template =
+        throw NotImplementedError("TemplatesApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing template
+     * @param templateId The template ID
+     * @param body Request body
+     */
+    suspend fun update(templateId: Long, body: UpdateTemplateBody): Template =
+        throw NotImplementedError("TemplatesApi.update is not faked: override it in your fake")
+
+    /**
+     * Delete a template (trash it)
+     * @param templateId The template ID
+     */
+    suspend fun delete(templateId: Long): Unit =
+        throw NotImplementedError("TemplatesApi.delete is not faked: override it in your fake")
+
+    /**
+     * Create a project from a template (asynchronous)
+     * @param templateId The template ID
+     * @param body Request body
+     */
+    suspend fun createProject(templateId: Long, body: CreateProjectFromTemplateBody): JsonElement =
+        throw NotImplementedError("TemplatesApi.createProject is not faked: override it in your fake")
+
+    /**
+     * Get the status of a project construction
+     * @param templateId The template ID
+     * @param constructionId The construction ID
+     */
+    suspend fun getConstruction(templateId: Long, constructionId: Long): JsonElement =
+        throw NotImplementedError("TemplatesApi.getConstruction is not faked: override it in your fake")
+}
+
+/**
  * Service for Templates operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class TemplatesService(client: AccountClient) : BaseService(client) {
+class TemplatesService(client: AccountClient) : BaseService(client), TemplatesApi {
 
     /**
      * Templatify a to-do list or card table
@@ -18,7 +141,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * @param recordingId The to-do list or card table to templatify. Anything else is a 403.
      * @param body Request body
      */
-    suspend fun createTemplatification(bucketId: Long, recordingId: Long, body: CreateTemplatificationBody): Templatification {
+    override suspend fun createTemplatification(bucketId: Long, recordingId: Long, body: CreateTemplatificationBody): Templatification {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateTemplatification",
@@ -45,7 +168,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * @param recordingId The recording ID
      * @param templatificationId The templatification ID
      */
-    suspend fun getTemplatification(bucketId: Long, recordingId: Long, templatificationId: Long): Templatification {
+    override suspend fun getTemplatification(bucketId: Long, recordingId: Long, templatificationId: Long): Templatification {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetTemplatification",
@@ -64,7 +187,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
     /**
      * Get the account's card table templates
      */
-    suspend fun getLibraryCardTables(): TemplateLibraryCardTables {
+    override suspend fun getLibraryCardTables(): TemplateLibraryCardTables {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetTemplateLibraryCardTables",
@@ -84,7 +207,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * Create a card table template with the default columns
      * @param body Request body
      */
-    suspend fun createLibraryCardTable(body: CreateTemplateLibraryCardTableBody): CardTable {
+    override suspend fun createLibraryCardTable(body: CreateTemplateLibraryCardTableBody): CardTable {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateTemplateLibraryCardTable",
@@ -106,7 +229,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * Start copying a to-do list or card table template into a project
      * @param body Request body
      */
-    suspend fun createLibraryCopy(body: CreateTemplateLibraryCopyBody): TemplateLibraryCopy {
+    override suspend fun createLibraryCopy(body: CreateTemplateLibraryCopyBody): TemplateLibraryCopy {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateTemplateLibraryCopy",
@@ -131,7 +254,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * Get the current status of a to-do list template copy
      * @param copyId The copy ID
      */
-    suspend fun getLibraryCopy(copyId: Long): TemplateLibraryCopy {
+    override suspend fun getLibraryCopy(copyId: Long): TemplateLibraryCopy {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetTemplateLibraryCopy",
@@ -150,7 +273,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
     /**
      * Get the account's to-do list templates
      */
-    suspend fun getLibraryTodolists(): TemplateLibraryTodolists {
+    override suspend fun getLibraryTodolists(): TemplateLibraryTodolists {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetTemplateLibraryTodolists",
@@ -170,7 +293,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * Create an empty to-do list template
      * @param body Request body
      */
-    suspend fun createLibraryTodolist(body: CreateTemplateLibraryTodolistBody): Todolist {
+    override suspend fun createLibraryTodolist(body: CreateTemplateLibraryTodolistBody): Todolist {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateTemplateLibraryTodolist",
@@ -193,7 +316,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * List all templates visible to the current user
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(options: ListTemplatesOptions? = null): ListResult<Template> {
+    override suspend fun list(options: ListTemplatesOptions?): ListResult<Template> {
         val info = OperationInfo(
             service = "Templates",
             operation = "ListTemplates",
@@ -217,7 +340,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * Create a new template
      * @param body Request body
      */
-    suspend fun create(body: CreateTemplateBody): Template {
+    override suspend fun create(body: CreateTemplateBody): Template {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateTemplate",
@@ -240,7 +363,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * Get a single template by id
      * @param templateId The template ID
      */
-    suspend fun get(templateId: Long): Template {
+    override suspend fun get(templateId: Long): Template {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetTemplate",
@@ -261,7 +384,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * @param templateId The template ID
      * @param body Request body
      */
-    suspend fun update(templateId: Long, body: UpdateTemplateBody): Template {
+    override suspend fun update(templateId: Long, body: UpdateTemplateBody): Template {
         val info = OperationInfo(
             service = "Templates",
             operation = "UpdateTemplate",
@@ -284,7 +407,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * Delete a template (trash it)
      * @param templateId The template ID
      */
-    suspend fun delete(templateId: Long): Unit {
+    override suspend fun delete(templateId: Long): Unit {
         val info = OperationInfo(
             service = "Templates",
             operation = "DeleteTemplate",
@@ -303,7 +426,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * @param templateId The template ID
      * @param body Request body
      */
-    suspend fun createProject(templateId: Long, body: CreateProjectFromTemplateBody): JsonElement {
+    override suspend fun createProject(templateId: Long, body: CreateProjectFromTemplateBody): JsonElement {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateProjectFromTemplate",
@@ -326,7 +449,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * @param templateId The template ID
      * @param constructionId The construction ID
      */
-    suspend fun getConstruction(templateId: Long, constructionId: Long): JsonElement {
+    override suspend fun getConstruction(templateId: Long, constructionId: Long): JsonElement {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetProjectConstruction",

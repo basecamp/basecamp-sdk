@@ -10,6 +10,45 @@ public struct ListMessageTypeOptions: Sendable {
 }
 
 
+/// The `MessageTypesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any MessageTypesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.messageTypes` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol MessageTypesServiceProtocol: Sendable {
+    func create(bucketId: Int, req: CreateMessageTypeRequest) async throws -> MessageType
+    func delete(bucketId: Int, typeId: Int) async throws
+    func get(bucketId: Int, typeId: Int) async throws -> MessageType
+    func list(bucketId: Int, options: ListMessageTypeOptions?) async throws -> ListResult<MessageType>
+    func update(bucketId: Int, typeId: Int, req: UpdateMessageTypeRequest) async throws -> MessageType
+}
+
+extension MessageTypesServiceProtocol {
+    public func list(bucketId: Int) async throws -> ListResult<MessageType> {
+        return try await list(bucketId: bucketId, options: nil)
+    }
+}
+
+extension MessageTypesServiceProtocol where Self: BasecampFake {
+    public func create(bucketId: Int, req: CreateMessageTypeRequest) async throws -> MessageType {
+        throw NotFakedError(service: "MessageTypesService", method: "create")
+    }
+    public func delete(bucketId: Int, typeId: Int) async throws {
+        throw NotFakedError(service: "MessageTypesService", method: "delete")
+    }
+    public func get(bucketId: Int, typeId: Int) async throws -> MessageType {
+        throw NotFakedError(service: "MessageTypesService", method: "get")
+    }
+    public func list(bucketId: Int, options: ListMessageTypeOptions?) async throws -> ListResult<MessageType> {
+        throw NotFakedError(service: "MessageTypesService", method: "list")
+    }
+    public func update(bucketId: Int, typeId: Int, req: UpdateMessageTypeRequest) async throws -> MessageType {
+        throw NotFakedError(service: "MessageTypesService", method: "update")
+    }
+}
+
 public final class MessageTypesService: BaseService, @unchecked Sendable {
     public func create(bucketId: Int, req: CreateMessageTypeRequest) async throws -> MessageType {
         return try await request(
@@ -58,3 +97,5 @@ public final class MessageTypesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension MessageTypesService: MessageTypesServiceProtocol {}

@@ -6,17 +6,69 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Todolists surface as an interface, for injecting a test double.
+ *
+ * Depend on [TodolistsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface TodolistsApi {
+    /**
+     * Get a single todolist or todolist group by id
+     * @param id The id
+     */
+    suspend fun get(id: Long): Todolist =
+        throw NotImplementedError("TodolistsApi.get is not faked: override it in your fake")
+
+    /**
+     * Replace a todolist (or todolist group) with a new complete representation.
+     * @param id The id
+     * @param body Request body
+     */
+    suspend fun replace(id: Long, body: UpdateTodolistOrGroupBody): Todolist =
+        throw NotImplementedError("TodolistsApi.replace is not faked: override it in your fake")
+
+    /**
+     * Reposition a to-do list within its to-do set.
+     * @param todolistId The todolist ID
+     * @param body Request body
+     */
+    suspend fun reposition(todolistId: Long, body: RepositionTodolistBody): Unit =
+        throw NotImplementedError("TodolistsApi.reposition is not faked: override it in your fake")
+
+    /**
+     * List todolists in a todoset
+     * @param todosetId The todoset ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(todosetId: Long, options: ListTodolistsOptions? = null): ListResult<Todolist> =
+        throw NotImplementedError("TodolistsApi.list is not faked: override it in your fake")
+
+    /**
+     * Create a new todolist in a todoset
+     * @param todosetId The todoset ID
+     * @param body Request body
+     */
+    suspend fun create(todosetId: Long, body: CreateTodolistBody): Todolist =
+        throw NotImplementedError("TodolistsApi.create is not faked: override it in your fake")
+}
+
+/**
  * Service for Todolists operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-open class TodolistsService(client: AccountClient) : BaseService(client) {
+open class TodolistsService(client: AccountClient) : BaseService(client), TodolistsApi {
 
     /**
      * Get a single todolist or todolist group by id
      * @param id The id
      */
-    suspend fun get(id: Long): Todolist {
+    final override suspend fun get(id: Long): Todolist {
         val info = OperationInfo(
             service = "Todolists",
             operation = "GetTodolistOrGroup",
@@ -37,7 +89,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client) {
      * @param id The id
      * @param body Request body
      */
-    suspend fun replace(id: Long, body: UpdateTodolistOrGroupBody): Todolist {
+    final override suspend fun replace(id: Long, body: UpdateTodolistOrGroupBody): Todolist {
         val info = OperationInfo(
             service = "Todolists",
             operation = "UpdateTodolistOrGroup",
@@ -61,7 +113,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client) {
      * @param todolistId The todolist ID
      * @param body Request body
      */
-    suspend fun reposition(todolistId: Long, body: RepositionTodolistBody): Unit {
+    final override suspend fun reposition(todolistId: Long, body: RepositionTodolistBody): Unit {
         val info = OperationInfo(
             service = "Todolists",
             operation = "RepositionTodolist",
@@ -82,7 +134,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client) {
      * @param todosetId The todoset ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(todosetId: Long, options: ListTodolistsOptions? = null): ListResult<Todolist> {
+    final override suspend fun list(todosetId: Long, options: ListTodolistsOptions?): ListResult<Todolist> {
         val info = OperationInfo(
             service = "Todolists",
             operation = "ListTodolists",
@@ -107,7 +159,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client) {
      * @param todosetId The todoset ID
      * @param body Request body
      */
-    suspend fun create(todosetId: Long, body: CreateTodolistBody): Todolist {
+    final override suspend fun create(todosetId: Long, body: CreateTodolistBody): Todolist {
         val info = OperationInfo(
             service = "Todolists",
             operation = "CreateTodolist",

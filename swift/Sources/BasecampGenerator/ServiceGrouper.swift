@@ -114,6 +114,7 @@ struct ServiceDefinition {
     var entityTypes: Set<String> = []
 
     var className: String { "\(name)Service" }
+    var protocolName: String { "\(name)ServiceProtocol" }
 }
 
 // MARK: - Grouping

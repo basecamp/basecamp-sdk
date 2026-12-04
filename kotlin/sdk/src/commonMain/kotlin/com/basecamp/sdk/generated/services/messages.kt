@@ -6,18 +6,76 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Messages surface as an interface, for injecting a test double.
+ *
+ * Depend on [MessagesApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface MessagesApi {
+    /**
+     * List messages on a message board
+     * @param boardId The board ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun list(boardId: Long, options: ListMessagesOptions? = null): ListResult<Message> =
+        throw NotImplementedError("MessagesApi.list is not faked: override it in your fake")
+
+    /**
+     * Create a new message on a message board
+     * @param boardId The board ID
+     * @param body Request body
+     */
+    suspend fun create(boardId: Long, body: CreateMessageBody): Message =
+        throw NotImplementedError("MessagesApi.create is not faked: override it in your fake")
+
+    /**
+     * Get a single message by id
+     * @param messageId The message ID
+     */
+    suspend fun get(messageId: Long): Message =
+        throw NotImplementedError("MessagesApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing message
+     * @param messageId The message ID
+     * @param body Request body
+     */
+    suspend fun update(messageId: Long, body: UpdateMessageBody): Message =
+        throw NotImplementedError("MessagesApi.update is not faked: override it in your fake")
+
+    /**
+     * Pin a message to the top of the message board
+     * @param messageId The message ID
+     */
+    suspend fun pin(messageId: Long): Unit =
+        throw NotImplementedError("MessagesApi.pin is not faked: override it in your fake")
+
+    /**
+     * Unpin a message from the message board
+     * @param messageId The message ID
+     */
+    suspend fun unpin(messageId: Long): Unit =
+        throw NotImplementedError("MessagesApi.unpin is not faked: override it in your fake")
+}
+
+/**
  * Service for Messages operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class MessagesService(client: AccountClient) : BaseService(client) {
+class MessagesService(client: AccountClient) : BaseService(client), MessagesApi {
 
     /**
      * List messages on a message board
      * @param boardId The board ID
      * @param options Optional query parameters and pagination control
      */
-    suspend fun list(boardId: Long, options: ListMessagesOptions? = null): ListResult<Message> {
+    override suspend fun list(boardId: Long, options: ListMessagesOptions?): ListResult<Message> {
         val info = OperationInfo(
             service = "Messages",
             operation = "ListMessages",
@@ -43,7 +101,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * @param boardId The board ID
      * @param body Request body
      */
-    suspend fun create(boardId: Long, body: CreateMessageBody): Message {
+    override suspend fun create(boardId: Long, body: CreateMessageBody): Message {
         val info = OperationInfo(
             service = "Messages",
             operation = "CreateMessage",
@@ -70,7 +128,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * Get a single message by id
      * @param messageId The message ID
      */
-    suspend fun get(messageId: Long): Message {
+    override suspend fun get(messageId: Long): Message {
         val info = OperationInfo(
             service = "Messages",
             operation = "GetMessage",
@@ -91,7 +149,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * @param messageId The message ID
      * @param body Request body
      */
-    suspend fun update(messageId: Long, body: UpdateMessageBody): Message {
+    override suspend fun update(messageId: Long, body: UpdateMessageBody): Message {
         val info = OperationInfo(
             service = "Messages",
             operation = "UpdateMessage",
@@ -116,7 +174,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * Pin a message to the top of the message board
      * @param messageId The message ID
      */
-    suspend fun pin(messageId: Long): Unit {
+    override suspend fun pin(messageId: Long): Unit {
         val info = OperationInfo(
             service = "Messages",
             operation = "PinMessage",
@@ -134,7 +192,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * Unpin a message from the message board
      * @param messageId The message ID
      */
-    suspend fun unpin(messageId: Long): Unit {
+    override suspend fun unpin(messageId: Long): Unit {
         val info = OperationInfo(
             service = "Messages",
             operation = "UnpinMessage",

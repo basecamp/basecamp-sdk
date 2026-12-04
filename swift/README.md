@@ -478,6 +478,41 @@ let client = BasecampClient(
 
 By default, the SDK uses `NoopHooks` which compiles to empty method bodies — no overhead when observability isn't needed.
 
+## Testing With Fakes
+
+Every service has a protocol, `<Name>ServiceProtocol` (`TodosServiceProtocol`,
+`ProjectsServiceProtocol`, ...), that the service class conforms to. Code that
+should be testable without HTTP depends on the protocol and is handed the real
+service in production:
+
+```swift
+struct ProjectHeader {
+    let projects: any ProjectsServiceProtocol   // account.projects in the app
+
+    func title(for id: Int) async throws -> String {
+        try await projects.get(projectId: id).name
+    }
+}
+```
+
+A fake conforms to the protocol and to `BasecampFake`, and implements only the
+methods its test calls. Every other method throws `NotFakedError`, including
+methods the SDK adds in later releases, so a fake keeps compiling across
+upgrades:
+
+```swift
+struct FakeProjects: ProjectsServiceProtocol, BasecampFake {
+    let project: Project
+    func get(projectId: Int) async throws -> Project { project }
+}
+```
+
+Protocol requirements cannot carry default arguments, so each method with an
+`options` parameter also gets a convenience without it: `projects.list()`
+works on the protocol type as it does on the class. The hand-written composites
+(`todos.update`, `todos.edit`, `recordings.summarize`, ...) live on the
+classes only and are not protocol requirements.
+
 ## Not Yet Available
 
 - OAuth helpers (discovery, PKCE, token exchange)

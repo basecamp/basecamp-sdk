@@ -24,6 +24,33 @@ public struct ListClientApprovalOptions: Sendable {
 }
 
 
+/// The `ClientApprovalsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any ClientApprovalsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.clientApprovals` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol ClientApprovalsServiceProtocol: Sendable {
+    func get(approvalId: Int) async throws -> ClientApproval
+    func list(bucketId: Int, options: ListClientApprovalOptions?) async throws -> ListResult<ClientApproval>
+}
+
+extension ClientApprovalsServiceProtocol {
+    public func list(bucketId: Int) async throws -> ListResult<ClientApproval> {
+        return try await list(bucketId: bucketId, options: nil)
+    }
+}
+
+extension ClientApprovalsServiceProtocol where Self: BasecampFake {
+    public func get(approvalId: Int) async throws -> ClientApproval {
+        throw NotFakedError(service: "ClientApprovalsService", method: "get")
+    }
+    public func list(bucketId: Int, options: ListClientApprovalOptions?) async throws -> ListResult<ClientApproval> {
+        throw NotFakedError(service: "ClientApprovalsService", method: "list")
+    }
+}
+
 public final class ClientApprovalsService: BaseService, @unchecked Sendable {
     public func get(approvalId: Int) async throws -> ClientApproval {
         return try await request(
@@ -54,3 +81,5 @@ public final class ClientApprovalsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension ClientApprovalsService: ClientApprovalsServiceProtocol {}

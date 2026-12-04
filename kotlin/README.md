@@ -792,6 +792,32 @@ val client = BasecampClient {
 
 By default, the SDK uses `NoopHooks` (a singleton object) — no overhead when observability isn't needed.
 
+## Testing With Fakes
+
+Every service implements an interface, `<Name>Api` (`TodosApi`,
+`ProjectsApi`, ...). Code that should be testable without HTTP depends on the
+interface and is handed the real service in production:
+
+```kotlin
+class ProjectHeader(private val projects: ProjectsApi) {   // account.projects in the app
+    suspend fun title(id: Long): String = projects.get(id).name
+}
+```
+
+Every interface member has a body that throws `NotImplementedError`, so a fake
+overrides only what its test calls, and a method the SDK adds in a later
+release never breaks it:
+
+```kotlin
+val fake = object : ProjectsApi {
+    override suspend fun get(projectId: Long) = project
+}
+```
+
+The hand-written composites (`todos.update`, `todos.edit`,
+`recordings.summarize`, ...) live on the service classes only and are not
+interface members.
+
 ## License
 
 MIT

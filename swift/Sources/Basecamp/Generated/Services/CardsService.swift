@@ -13,6 +13,45 @@ public struct ListCardOptions: Sendable {
 }
 
 
+/// The `CardsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any CardsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.cards` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol CardsServiceProtocol: Sendable {
+    func create(columnId: Int, req: CreateCardRequest) async throws -> Card
+    func get(cardId: Int) async throws -> Card
+    func list(columnId: Int, options: ListCardOptions?) async throws -> ListResult<Card>
+    func move(cardId: Int, req: MoveCardRequest) async throws
+    func updateVerbatim(cardId: Int, req: UpdateCardRequest) async throws -> Card
+}
+
+extension CardsServiceProtocol {
+    public func list(columnId: Int) async throws -> ListResult<Card> {
+        return try await list(columnId: columnId, options: nil)
+    }
+}
+
+extension CardsServiceProtocol where Self: BasecampFake {
+    public func create(columnId: Int, req: CreateCardRequest) async throws -> Card {
+        throw NotFakedError(service: "CardsService", method: "create")
+    }
+    public func get(cardId: Int) async throws -> Card {
+        throw NotFakedError(service: "CardsService", method: "get")
+    }
+    public func list(columnId: Int, options: ListCardOptions?) async throws -> ListResult<Card> {
+        throw NotFakedError(service: "CardsService", method: "list")
+    }
+    public func move(cardId: Int, req: MoveCardRequest) async throws {
+        throw NotFakedError(service: "CardsService", method: "move")
+    }
+    public func updateVerbatim(cardId: Int, req: UpdateCardRequest) async throws -> Card {
+        throw NotFakedError(service: "CardsService", method: "updateVerbatim")
+    }
+}
+
 public final class CardsService: BaseService, @unchecked Sendable {
     public func create(columnId: Int, req: CreateCardRequest) async throws -> Card {
         return try await request(
@@ -67,3 +106,5 @@ public final class CardsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension CardsService: CardsServiceProtocol {}

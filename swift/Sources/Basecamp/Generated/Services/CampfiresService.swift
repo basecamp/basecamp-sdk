@@ -65,6 +65,90 @@ public struct ListChatbotsCampfireOptions: Sendable {
 }
 
 
+/// The `CampfiresService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any CampfiresServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.campfires` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol CampfiresServiceProtocol: Sendable {
+    func createLine(campfireId: Int, req: CreateCampfireLineRequest) async throws -> CampfireLine
+    func createUpload(campfireId: Int, data: Data, contentType: String, name: String) async throws -> CampfireLine
+    func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest) async throws -> Chatbot
+    func deleteLine(campfireId: Int, lineId: Int) async throws
+    func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws
+    func get(campfireId: Int) async throws -> Campfire
+    func getLine(campfireId: Int, lineId: Int) async throws -> CampfireLine
+    func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws -> Chatbot
+    func listLines(campfireId: Int, options: ListLinesCampfireOptions?) async throws -> ListResult<CampfireLine>
+    func listUploads(campfireId: Int, options: ListUploadsCampfireOptions?) async throws -> ListResult<CampfireLine>
+    func list(options: ListCampfireOptions?) async throws -> ListResult<Campfire>
+    func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions?) async throws -> ListResult<Chatbot>
+    func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) async throws
+    func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest) async throws -> Chatbot
+}
+
+extension CampfiresServiceProtocol {
+    public func listLines(campfireId: Int) async throws -> ListResult<CampfireLine> {
+        return try await listLines(campfireId: campfireId, options: nil)
+    }
+    public func listUploads(campfireId: Int) async throws -> ListResult<CampfireLine> {
+        return try await listUploads(campfireId: campfireId, options: nil)
+    }
+    public func list() async throws -> ListResult<Campfire> {
+        return try await list(options: nil)
+    }
+    public func listChatbots(bucketId: Int, campfireId: Int) async throws -> ListResult<Chatbot> {
+        return try await listChatbots(bucketId: bucketId, campfireId: campfireId, options: nil)
+    }
+}
+
+extension CampfiresServiceProtocol where Self: BasecampFake {
+    public func createLine(campfireId: Int, req: CreateCampfireLineRequest) async throws -> CampfireLine {
+        throw NotFakedError(service: "CampfiresService", method: "createLine")
+    }
+    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String) async throws -> CampfireLine {
+        throw NotFakedError(service: "CampfiresService", method: "createUpload")
+    }
+    public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest) async throws -> Chatbot {
+        throw NotFakedError(service: "CampfiresService", method: "createChatbot")
+    }
+    public func deleteLine(campfireId: Int, lineId: Int) async throws {
+        throw NotFakedError(service: "CampfiresService", method: "deleteLine")
+    }
+    public func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws {
+        throw NotFakedError(service: "CampfiresService", method: "deleteChatbot")
+    }
+    public func get(campfireId: Int) async throws -> Campfire {
+        throw NotFakedError(service: "CampfiresService", method: "get")
+    }
+    public func getLine(campfireId: Int, lineId: Int) async throws -> CampfireLine {
+        throw NotFakedError(service: "CampfiresService", method: "getLine")
+    }
+    public func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws -> Chatbot {
+        throw NotFakedError(service: "CampfiresService", method: "getChatbot")
+    }
+    public func listLines(campfireId: Int, options: ListLinesCampfireOptions?) async throws -> ListResult<CampfireLine> {
+        throw NotFakedError(service: "CampfiresService", method: "listLines")
+    }
+    public func listUploads(campfireId: Int, options: ListUploadsCampfireOptions?) async throws -> ListResult<CampfireLine> {
+        throw NotFakedError(service: "CampfiresService", method: "listUploads")
+    }
+    public func list(options: ListCampfireOptions?) async throws -> ListResult<Campfire> {
+        throw NotFakedError(service: "CampfiresService", method: "list")
+    }
+    public func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions?) async throws -> ListResult<Chatbot> {
+        throw NotFakedError(service: "CampfiresService", method: "listChatbots")
+    }
+    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) async throws {
+        throw NotFakedError(service: "CampfiresService", method: "updateLine")
+    }
+    public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest) async throws -> Chatbot {
+        throw NotFakedError(service: "CampfiresService", method: "updateChatbot")
+    }
+}
+
 public final class CampfiresService: BaseService, @unchecked Sendable {
     public func createLine(campfireId: Int, req: CreateCampfireLineRequest) async throws -> CampfireLine {
         return try await request(
@@ -227,3 +311,5 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension CampfiresService: CampfiresServiceProtocol {}

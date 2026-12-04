@@ -1,6 +1,35 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 
+/// The `LineupService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any LineupServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.lineup` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol LineupServiceProtocol: Sendable {
+    func create(req: CreateLineupMarkerRequest) async throws -> LineupMarker
+    func delete(markerId: Int) async throws
+    func listLineupMarkers() async throws -> [LineupMarker]
+    func update(markerId: Int, req: UpdateLineupMarkerRequest) async throws -> LineupMarker
+}
+
+extension LineupServiceProtocol where Self: BasecampFake {
+    public func create(req: CreateLineupMarkerRequest) async throws -> LineupMarker {
+        throw NotFakedError(service: "LineupService", method: "create")
+    }
+    public func delete(markerId: Int) async throws {
+        throw NotFakedError(service: "LineupService", method: "delete")
+    }
+    public func listLineupMarkers() async throws -> [LineupMarker] {
+        throw NotFakedError(service: "LineupService", method: "listLineupMarkers")
+    }
+    public func update(markerId: Int, req: UpdateLineupMarkerRequest) async throws -> LineupMarker {
+        throw NotFakedError(service: "LineupService", method: "update")
+    }
+}
+
 public final class LineupService: BaseService, @unchecked Sendable {
     public func create(req: CreateLineupMarkerRequest) async throws -> LineupMarker {
         return try await request(
@@ -40,3 +69,5 @@ public final class LineupService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension LineupService: LineupServiceProtocol {}

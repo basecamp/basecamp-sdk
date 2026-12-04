@@ -24,6 +24,33 @@ public struct ListClientCorrespondenceOptions: Sendable {
 }
 
 
+/// The `ClientCorrespondencesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any ClientCorrespondencesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.clientCorrespondences` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol ClientCorrespondencesServiceProtocol: Sendable {
+    func get(correspondenceId: Int) async throws -> ClientCorrespondence
+    func list(bucketId: Int, options: ListClientCorrespondenceOptions?) async throws -> ListResult<ClientCorrespondence>
+}
+
+extension ClientCorrespondencesServiceProtocol {
+    public func list(bucketId: Int) async throws -> ListResult<ClientCorrespondence> {
+        return try await list(bucketId: bucketId, options: nil)
+    }
+}
+
+extension ClientCorrespondencesServiceProtocol where Self: BasecampFake {
+    public func get(correspondenceId: Int) async throws -> ClientCorrespondence {
+        throw NotFakedError(service: "ClientCorrespondencesService", method: "get")
+    }
+    public func list(bucketId: Int, options: ListClientCorrespondenceOptions?) async throws -> ListResult<ClientCorrespondence> {
+        throw NotFakedError(service: "ClientCorrespondencesService", method: "list")
+    }
+}
+
 public final class ClientCorrespondencesService: BaseService, @unchecked Sendable {
     public func get(correspondenceId: Int) async throws -> ClientCorrespondence {
         return try await request(
@@ -54,3 +81,5 @@ public final class ClientCorrespondencesService: BaseService, @unchecked Sendabl
         )
     }
 }
+
+extension ClientCorrespondencesService: ClientCorrespondencesServiceProtocol {}

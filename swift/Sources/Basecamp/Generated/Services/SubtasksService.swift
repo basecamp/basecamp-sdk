@@ -13,6 +13,57 @@ public struct ListSubtaskOptions: Sendable {
 }
 
 
+/// The `SubtasksService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any SubtasksServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.subtasks` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol SubtasksServiceProtocol: Sendable {
+    func complete(subtaskId: Int) async throws
+    func create(recordingId: Int, req: CreateSubtaskRequest) async throws -> Subtask
+    func delete(subtaskId: Int) async throws
+    func get(subtaskId: Int) async throws -> Subtask
+    func list(recordingId: Int, options: ListSubtaskOptions?) async throws -> ListResult<Subtask>
+    func reposition(subtaskId: Int, req: RepositionSubtaskRequest) async throws
+    func uncomplete(subtaskId: Int) async throws
+    func update(subtaskId: Int, req: UpdateSubtaskRequest) async throws -> Subtask
+}
+
+extension SubtasksServiceProtocol {
+    public func list(recordingId: Int) async throws -> ListResult<Subtask> {
+        return try await list(recordingId: recordingId, options: nil)
+    }
+}
+
+extension SubtasksServiceProtocol where Self: BasecampFake {
+    public func complete(subtaskId: Int) async throws {
+        throw NotFakedError(service: "SubtasksService", method: "complete")
+    }
+    public func create(recordingId: Int, req: CreateSubtaskRequest) async throws -> Subtask {
+        throw NotFakedError(service: "SubtasksService", method: "create")
+    }
+    public func delete(subtaskId: Int) async throws {
+        throw NotFakedError(service: "SubtasksService", method: "delete")
+    }
+    public func get(subtaskId: Int) async throws -> Subtask {
+        throw NotFakedError(service: "SubtasksService", method: "get")
+    }
+    public func list(recordingId: Int, options: ListSubtaskOptions?) async throws -> ListResult<Subtask> {
+        throw NotFakedError(service: "SubtasksService", method: "list")
+    }
+    public func reposition(subtaskId: Int, req: RepositionSubtaskRequest) async throws {
+        throw NotFakedError(service: "SubtasksService", method: "reposition")
+    }
+    public func uncomplete(subtaskId: Int) async throws {
+        throw NotFakedError(service: "SubtasksService", method: "uncomplete")
+    }
+    public func update(subtaskId: Int, req: UpdateSubtaskRequest) async throws -> Subtask {
+        throw NotFakedError(service: "SubtasksService", method: "update")
+    }
+}
+
 public final class SubtasksService: BaseService, @unchecked Sendable {
     public func complete(subtaskId: Int) async throws {
         try await requestVoid(
@@ -94,3 +145,5 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension SubtasksService: SubtasksServiceProtocol {}

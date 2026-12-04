@@ -24,6 +24,56 @@ public struct ListForRecordingBoostOptions: Sendable {
 }
 
 
+/// The `BoostsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any BoostsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.boosts` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol BoostsServiceProtocol: Sendable {
+    func createForEvent(recordingId: Int, eventId: Int, req: CreateEventBoostRequest) async throws -> Boost
+    func createForRecording(recordingId: Int, req: CreateRecordingBoostRequest) async throws -> Boost
+    func delete(boostId: Int) async throws
+    func get(boostId: Int) async throws -> Boost
+    func listForEvent(recordingId: Int, eventId: Int, options: ListForEventBoostOptions?) async throws -> ListResult<Boost>
+    func listForRecording(recordingId: Int, options: ListForRecordingBoostOptions?) async throws -> ListResult<Boost>
+    func update(boostId: Int, req: UpdateBoostRequest) async throws -> Boost
+}
+
+extension BoostsServiceProtocol {
+    public func listForEvent(recordingId: Int, eventId: Int) async throws -> ListResult<Boost> {
+        return try await listForEvent(recordingId: recordingId, eventId: eventId, options: nil)
+    }
+    public func listForRecording(recordingId: Int) async throws -> ListResult<Boost> {
+        return try await listForRecording(recordingId: recordingId, options: nil)
+    }
+}
+
+extension BoostsServiceProtocol where Self: BasecampFake {
+    public func createForEvent(recordingId: Int, eventId: Int, req: CreateEventBoostRequest) async throws -> Boost {
+        throw NotFakedError(service: "BoostsService", method: "createForEvent")
+    }
+    public func createForRecording(recordingId: Int, req: CreateRecordingBoostRequest) async throws -> Boost {
+        throw NotFakedError(service: "BoostsService", method: "createForRecording")
+    }
+    public func delete(boostId: Int) async throws {
+        throw NotFakedError(service: "BoostsService", method: "delete")
+    }
+    public func get(boostId: Int) async throws -> Boost {
+        throw NotFakedError(service: "BoostsService", method: "get")
+    }
+    public func listForEvent(recordingId: Int, eventId: Int, options: ListForEventBoostOptions?) async throws -> ListResult<Boost> {
+        throw NotFakedError(service: "BoostsService", method: "listForEvent")
+    }
+    public func listForRecording(recordingId: Int, options: ListForRecordingBoostOptions?) async throws -> ListResult<Boost> {
+        throw NotFakedError(service: "BoostsService", method: "listForRecording")
+    }
+    public func update(boostId: Int, req: UpdateBoostRequest) async throws -> Boost {
+        throw NotFakedError(service: "BoostsService", method: "update")
+    }
+}
+
 public final class BoostsService: BaseService, @unchecked Sendable {
     public func createForEvent(recordingId: Int, eventId: Int, req: CreateEventBoostRequest) async throws -> Boost {
         return try await request(
@@ -101,3 +151,5 @@ public final class BoostsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension BoostsService: BoostsServiceProtocol {}

@@ -58,17 +58,21 @@ class ServiceEmitter(private val api: OpenApiParser) {
             arrayEnvelopeMembers(op)?.let { sb.append(generateArrayEnvelopeResultClass(op, it)) }
         }
 
+        sb.append(generateInterface(service))
+        sb.appendLine()
+
         sb.appendLine("/**")
         sb.appendLine(" * Service for ${service.name} operations.")
         sb.appendLine(" *")
         sb.appendLine(" * @generated from OpenAPI spec — do not edit directly")
         sb.appendLine(" */")
-        val classKeyword = if (service.name in EXTENSIBLE_SERVICES) "open class" else "class"
-        sb.appendLine("$classKeyword ${service.className}(client: AccountClient) : BaseService(client) {")
+        val extensible = service.name in EXTENSIBLE_SERVICES
+        val classKeyword = if (extensible) "open class" else "class"
+        sb.appendLine("$classKeyword ${service.className}(client: AccountClient) : BaseService(client), ${interfaceName(service)} {")
 
         for (op in service.operations) {
             sb.appendLine()
-            sb.append(generateMethod(op, service.name))
+            sb.append(generateMethod(op, service.name, extensible))
         }
 
         sb.appendLine("}")
@@ -76,14 +80,56 @@ class ServiceEmitter(private val api: OpenApiParser) {
         return sb.toString()
     }
 
-    private fun generateMethod(op: ParsedOperation, serviceName: String): String {
+    private fun interfaceName(service: ServiceDefinition): String = "${service.name}Api"
+
+    /**
+     * Emits `<Name>Api`, the service's surface as an interface, for injecting a
+     * test double. The class implements it, so `account.todos` satisfies a
+     * `TodosApi` parameter.
+     *
+     * Every member has a body that throws [NotImplementedError], so a fake is
+     * `object : TodosApi { override suspend fun get(todoId: Long) = todo }`:
+     * it overrides only what its test reaches, and an operation added to the
+     * spec later never breaks a fake that already compiles. The generated class
+     * cannot inherit one of those bodies by accident: each of its methods is
+     * emitted from the same operation as the interface member and marked
+     * `override`, so a member the class lacks or misspells is a compile error.
+     *
+     * Default arguments live here, because an override may not redeclare them;
+     * calls on the class see them unchanged. A PaginationOptions compatibility
+     * overload also lives only here, with a forwarding body, so a fake gets it
+     * for free from whatever it does with the primary method.
+     */
+    private fun generateInterface(service: ServiceDefinition): String {
+        val name = interfaceName(service)
         val sb = StringBuilder()
+        sb.appendLine("/**")
+        sb.appendLine(" * The ${service.name} surface as an interface, for injecting a test double.")
+        sb.appendLine(" *")
+        sb.appendLine(" * Depend on [$name] where code should be testable without HTTP; the")
+        sb.appendLine(" * service on [AccountClient] implements it. Every member throws")
+        sb.appendLine(" * [NotImplementedError] until a fake overrides it, so a fake overrides only")
+        sb.appendLine(" * what its test calls. Hand-written composites on a service subclass")
+        sb.appendLine(" * (SPEC.md section 18) are not members.")
+        sb.appendLine(" *")
+        sb.appendLine(" * @generated from OpenAPI spec — do not edit directly")
+        sb.appendLine(" */")
+        sb.appendLine("interface $name {")
+        for ((i, op) in service.operations.withIndex()) {
+            if (i > 0) sb.appendLine()
+            val returnType = buildReturnType(op)
+            sb.append(generateKDoc(op))
+            sb.appendLine("    suspend fun ${op.methodName}(${buildParams(op)}): $returnType =")
+            sb.appendLine("        throw NotImplementedError(\"$name.${op.methodName} is not faked: override it in your fake\")")
+            sb.append(generatePaginationOptionsOverload(op, returnType))
+        }
+        sb.appendLine("}")
+        return sb.toString()
+    }
 
-        val returnType = buildReturnType(op)
-        val params = buildParams(op)
+    private fun generateKDoc(op: ParsedOperation): String {
+        val sb = StringBuilder()
         val description = enrichDescription(op.description.lines().first())
-
-        // KDoc
         sb.appendLine("    /**")
         sb.appendLine("     * $description")
         for (p in op.pathParams) {
@@ -108,6 +154,17 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("     * @param options Optional query parameters and pagination control")
         }
         sb.appendLine("     */")
+        return sb.toString()
+    }
+
+    private fun generateMethod(op: ParsedOperation, serviceName: String, extensible: Boolean): String {
+        val sb = StringBuilder()
+
+        val returnType = buildReturnType(op)
+        // The interface declares the defaults; an override may not repeat them.
+        val params = buildParams(op).replace(" = null", "")
+
+        sb.append(generateKDoc(op))
 
         // A function that reads a deprecated query param (e.g. search reads
         // options?.type/bucketId/creatorId) would itself emit DEPRECATION
@@ -120,7 +177,10 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
 
         // Method signature
-        sb.appendLine("    suspend fun ${op.methodName}($params): $returnType {")
+        // `override` alone would reopen the method in an open class, which a
+        // hand-written subclass could then replace; these stay final as before.
+        val modifier = if (extensible) "final override" else "override"
+        sb.appendLine("    $modifier suspend fun ${op.methodName}($params): $returnType {")
 
         // Build OperationInfo
         val projectParam = op.pathParams.find { it.name == "projectId" || it.name == "bucketId" }
@@ -237,8 +297,6 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
 
         sb.appendLine("    }")
-
-        sb.append(generatePaginationOptionsOverload(op, returnType))
 
         return sb.toString()
     }

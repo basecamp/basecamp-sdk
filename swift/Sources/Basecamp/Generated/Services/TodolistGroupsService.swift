@@ -13,6 +13,37 @@ public struct ListTodolistGroupOptions: Sendable {
 }
 
 
+/// The `TodolistGroupsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any TodolistGroupsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.todolistGroups` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol TodolistGroupsServiceProtocol: Sendable {
+    func create(todolistId: Int, req: CreateTodolistGroupRequest) async throws -> Todolist
+    func list(todolistId: Int, options: ListTodolistGroupOptions?) async throws -> ListResult<Todolist>
+    func reposition(groupId: Int, req: RepositionTodolistGroupRequest) async throws
+}
+
+extension TodolistGroupsServiceProtocol {
+    public func list(todolistId: Int) async throws -> ListResult<Todolist> {
+        return try await list(todolistId: todolistId, options: nil)
+    }
+}
+
+extension TodolistGroupsServiceProtocol where Self: BasecampFake {
+    public func create(todolistId: Int, req: CreateTodolistGroupRequest) async throws -> Todolist {
+        throw NotFakedError(service: "TodolistGroupsService", method: "create")
+    }
+    public func list(todolistId: Int, options: ListTodolistGroupOptions?) async throws -> ListResult<Todolist> {
+        throw NotFakedError(service: "TodolistGroupsService", method: "list")
+    }
+    public func reposition(groupId: Int, req: RepositionTodolistGroupRequest) async throws {
+        throw NotFakedError(service: "TodolistGroupsService", method: "reposition")
+    }
+}
+
 public final class TodolistGroupsService: BaseService, @unchecked Sendable {
     public func create(todolistId: Int, req: CreateTodolistGroupRequest) async throws -> Todolist {
         return try await request(
@@ -48,3 +79,5 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension TodolistGroupsService: TodolistGroupsServiceProtocol {}

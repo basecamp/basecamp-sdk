@@ -13,6 +13,41 @@ public struct ListMyBookmarksBookmarkOptions: Sendable {
 }
 
 
+/// The `BookmarksService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any BookmarksServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.bookmarks` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol BookmarksServiceProtocol: Sendable {
+    func createBookmark(recordingId: Int) async throws -> Bookmark
+    func deleteBookmark(recordingId: Int) async throws
+    func getBookmark(recordingId: Int) async throws -> BookmarkStatus
+    func listMyBookmarks(options: ListMyBookmarksBookmarkOptions?) async throws -> ListResult<Bookmark>
+}
+
+extension BookmarksServiceProtocol {
+    public func listMyBookmarks() async throws -> ListResult<Bookmark> {
+        return try await listMyBookmarks(options: nil)
+    }
+}
+
+extension BookmarksServiceProtocol where Self: BasecampFake {
+    public func createBookmark(recordingId: Int) async throws -> Bookmark {
+        throw NotFakedError(service: "BookmarksService", method: "createBookmark")
+    }
+    public func deleteBookmark(recordingId: Int) async throws {
+        throw NotFakedError(service: "BookmarksService", method: "deleteBookmark")
+    }
+    public func getBookmark(recordingId: Int) async throws -> BookmarkStatus {
+        throw NotFakedError(service: "BookmarksService", method: "getBookmark")
+    }
+    public func listMyBookmarks(options: ListMyBookmarksBookmarkOptions?) async throws -> ListResult<Bookmark> {
+        throw NotFakedError(service: "BookmarksService", method: "listMyBookmarks")
+    }
+}
+
 public final class BookmarksService: BaseService, @unchecked Sendable {
     public func createBookmark(recordingId: Int) async throws -> Bookmark {
         return try await request(
@@ -55,3 +90,5 @@ public final class BookmarksService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension BookmarksService: BookmarksServiceProtocol {}

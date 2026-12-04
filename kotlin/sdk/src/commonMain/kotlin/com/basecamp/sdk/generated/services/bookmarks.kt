@@ -6,17 +6,58 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Bookmarks surface as an interface, for injecting a test double.
+ *
+ * Depend on [BookmarksApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface BookmarksApi {
+    /**
+     * List the current user's bookmarks, most recently bookmarked first (paginated).
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listMyBookmarks(options: ListMyBookmarksOptions? = null): ListResult<Bookmark> =
+        throw NotImplementedError("BookmarksApi.listMyBookmarks is not faked: override it in your fake")
+
+    /**
+     * Report whether the current user has bookmarked the recording.
+     * @param recordingId The recording ID
+     */
+    suspend fun getBookmark(recordingId: Long): BookmarkStatus =
+        throw NotImplementedError("BookmarksApi.getBookmark is not faked: override it in your fake")
+
+    /**
+     * Bookmark a recording for the current user.
+     * @param recordingId The recording ID
+     */
+    suspend fun createBookmark(recordingId: Long): Bookmark =
+        throw NotImplementedError("BookmarksApi.createBookmark is not faked: override it in your fake")
+
+    /**
+     * Remove the current user's bookmark from a recording.
+     * @param recordingId The recording ID
+     */
+    suspend fun deleteBookmark(recordingId: Long): Unit =
+        throw NotImplementedError("BookmarksApi.deleteBookmark is not faked: override it in your fake")
+}
+
+/**
  * Service for Bookmarks operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class BookmarksService(client: AccountClient) : BaseService(client) {
+class BookmarksService(client: AccountClient) : BaseService(client), BookmarksApi {
 
     /**
      * List the current user's bookmarks, most recently bookmarked first (paginated).
      * @param options Optional query parameters and pagination control
      */
-    suspend fun listMyBookmarks(options: ListMyBookmarksOptions? = null): ListResult<Bookmark> {
+    override suspend fun listMyBookmarks(options: ListMyBookmarksOptions?): ListResult<Bookmark> {
         val info = OperationInfo(
             service = "Bookmarks",
             operation = "ListMyBookmarks",
@@ -39,7 +80,7 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
      * Report whether the current user has bookmarked the recording.
      * @param recordingId The recording ID
      */
-    suspend fun getBookmark(recordingId: Long): BookmarkStatus {
+    override suspend fun getBookmark(recordingId: Long): BookmarkStatus {
         val info = OperationInfo(
             service = "Bookmarks",
             operation = "GetBookmark",
@@ -59,7 +100,7 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
      * Bookmark a recording for the current user.
      * @param recordingId The recording ID
      */
-    suspend fun createBookmark(recordingId: Long): Bookmark {
+    override suspend fun createBookmark(recordingId: Long): Bookmark {
         val info = OperationInfo(
             service = "Bookmarks",
             operation = "CreateBookmark",
@@ -79,7 +120,7 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
      * Remove the current user's bookmark from a recording.
      * @param recordingId The recording ID
      */
-    suspend fun deleteBookmark(recordingId: Long): Unit {
+    override suspend fun deleteBookmark(recordingId: Long): Unit {
         val info = OperationInfo(
             service = "Bookmarks",
             operation = "DeleteBookmark",

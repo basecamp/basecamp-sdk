@@ -6,17 +6,67 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Doors surface as an interface, for injecting a test double.
+ *
+ * Depend on [DoorsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface DoorsApi {
+    /**
+     * List the active external links in a project
+     * @param bucketId The bucket ID
+     */
+    suspend fun list(bucketId: Long): List<Door> =
+        throw NotImplementedError("DoorsApi.list is not faked: override it in your fake")
+
+    /**
+     * Create an external link in a project
+     * @param bucketId The bucket ID
+     * @param body Request body
+     */
+    suspend fun create(bucketId: Long, body: CreateDoorBody): Door =
+        throw NotImplementedError("DoorsApi.create is not faked: override it in your fake")
+
+    /**
+     * Get an external link by id
+     * @param doorId The door ID
+     */
+    suspend fun get(doorId: Long): Door =
+        throw NotImplementedError("DoorsApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an external link
+     * @param doorId The door ID
+     * @param body Request body
+     */
+    suspend fun update(doorId: Long, body: UpdateDoorBody): Door =
+        throw NotImplementedError("DoorsApi.update is not faked: override it in your fake")
+
+    /**
+     * Delete an external link
+     * @param doorId The door ID
+     */
+    suspend fun delete(doorId: Long): Unit =
+        throw NotImplementedError("DoorsApi.delete is not faked: override it in your fake")
+}
+
+/**
  * Service for Doors operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class DoorsService(client: AccountClient) : BaseService(client) {
+class DoorsService(client: AccountClient) : BaseService(client), DoorsApi {
 
     /**
      * List the active external links in a project
      * @param bucketId The bucket ID
      */
-    suspend fun list(bucketId: Long): List<Door> {
+    override suspend fun list(bucketId: Long): List<Door> {
         val info = OperationInfo(
             service = "Doors",
             operation = "ListDoors",
@@ -37,7 +87,7 @@ class DoorsService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param body Request body
      */
-    suspend fun create(bucketId: Long, body: CreateDoorBody): Door {
+    override suspend fun create(bucketId: Long, body: CreateDoorBody): Door {
         val info = OperationInfo(
             service = "Doors",
             operation = "CreateDoor",
@@ -60,7 +110,7 @@ class DoorsService(client: AccountClient) : BaseService(client) {
      * Get an external link by id
      * @param doorId The door ID
      */
-    suspend fun get(doorId: Long): Door {
+    override suspend fun get(doorId: Long): Door {
         val info = OperationInfo(
             service = "Doors",
             operation = "GetDoor",
@@ -81,7 +131,7 @@ class DoorsService(client: AccountClient) : BaseService(client) {
      * @param doorId The door ID
      * @param body Request body
      */
-    suspend fun update(doorId: Long, body: UpdateDoorBody): Door {
+    override suspend fun update(doorId: Long, body: UpdateDoorBody): Door {
         val info = OperationInfo(
             service = "Doors",
             operation = "UpdateDoor",
@@ -104,7 +154,7 @@ class DoorsService(client: AccountClient) : BaseService(client) {
      * Delete an external link
      * @param doorId The door ID
      */
-    suspend fun delete(doorId: Long): Unit {
+    override suspend fun delete(doorId: Long): Unit {
         val info = OperationInfo(
             service = "Doors",
             operation = "DeleteDoor",

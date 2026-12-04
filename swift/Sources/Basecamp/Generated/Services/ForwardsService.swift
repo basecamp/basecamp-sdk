@@ -35,6 +35,48 @@ public struct ListForwardOptions: Sendable {
 }
 
 
+/// The `ForwardsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any ForwardsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.forwards` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol ForwardsServiceProtocol: Sendable {
+    func get(forwardId: Int) async throws -> Forward
+    func getReply(forwardId: Int, replyId: Int) async throws -> ForwardReply
+    func getInbox(inboxId: Int) async throws -> Inbox
+    func listReplies(forwardId: Int, options: ListRepliesForwardOptions?) async throws -> ListResult<ForwardReply>
+    func list(inboxId: Int, options: ListForwardOptions?) async throws -> ListResult<Forward>
+}
+
+extension ForwardsServiceProtocol {
+    public func listReplies(forwardId: Int) async throws -> ListResult<ForwardReply> {
+        return try await listReplies(forwardId: forwardId, options: nil)
+    }
+    public func list(inboxId: Int) async throws -> ListResult<Forward> {
+        return try await list(inboxId: inboxId, options: nil)
+    }
+}
+
+extension ForwardsServiceProtocol where Self: BasecampFake {
+    public func get(forwardId: Int) async throws -> Forward {
+        throw NotFakedError(service: "ForwardsService", method: "get")
+    }
+    public func getReply(forwardId: Int, replyId: Int) async throws -> ForwardReply {
+        throw NotFakedError(service: "ForwardsService", method: "getReply")
+    }
+    public func getInbox(inboxId: Int) async throws -> Inbox {
+        throw NotFakedError(service: "ForwardsService", method: "getInbox")
+    }
+    public func listReplies(forwardId: Int, options: ListRepliesForwardOptions?) async throws -> ListResult<ForwardReply> {
+        throw NotFakedError(service: "ForwardsService", method: "listReplies")
+    }
+    public func list(inboxId: Int, options: ListForwardOptions?) async throws -> ListResult<Forward> {
+        throw NotFakedError(service: "ForwardsService", method: "list")
+    }
+}
+
 public final class ForwardsService: BaseService, @unchecked Sendable {
     public func get(forwardId: Int) async throws -> Forward {
         return try await request(
@@ -97,3 +139,5 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension ForwardsService: ForwardsServiceProtocol {}
