@@ -22,6 +22,7 @@ import kotlinx.serialization.SerializationException
  *         is BasecampException.Ambiguous -> println("Ambiguous: ${e.message}")
  *         is BasecampException.DiscoverySelection -> println("OAuth discovery: ${e.reason}")
  *         is BasecampException.DeviceFlow -> println("Device flow: ${e.reason}")
+ *         is BasecampException.CacheMiss -> println("Nothing cached")
  *     }
  * }
  * ```
@@ -299,6 +300,17 @@ sealed class BasecampException(
         requestId: String? = null,
     ) : BasecampException(message, CODE_LIMIT_EXCEEDED, hint, 507, false, requestId)
 
+    /**
+     * A [CachePolicy.CacheOnly] read found nothing usable stored (SPEC.md §17):
+     * no entry, or one whose body did not decode. No request was sent. The
+     * analogue of the 504 RFC 9111 prescribes for `only-if-cached`. Never
+     * retryable: retrying cache-only reads the same store.
+     */
+    class CacheMiss(
+        message: String = "Nothing is stored for this read, and its cache policy is cacheOnly",
+        hint: String? = "Read it with CachePolicy.Default or NetworkOnly to fetch it",
+    ) : BasecampException(message, CODE_CACHE_MISS, hint, null, false)
+
     /** Ambiguous match error (multiple resources match a name/identifier). */
     class Ambiguous(
         /** The type of resource that was ambiguous. */
@@ -499,6 +511,7 @@ sealed class BasecampException(
         const val CODE_AMBIGUOUS = "ambiguous"
         const val CODE_USAGE = "usage"
         const val CODE_LIMIT_EXCEEDED = "limit_exceeded"
+        const val CODE_CACHE_MISS = "cache_miss"
 
         /**
          * The [RecordingSummaryFailure] tokens. They are the composite's own
@@ -573,6 +586,7 @@ sealed class BasecampException(
         private const val EXIT_AMBIGUOUS = 8
         private const val EXIT_VALIDATION = 9
         private const val EXIT_LIMIT_EXCEEDED = 10
+        private const val EXIT_CACHE_MISS = 11
 
         /** Maps an error code to a CLI exit code. */
         fun exitCodeFor(code: String): Int = when (code) {
@@ -586,6 +600,7 @@ sealed class BasecampException(
             CODE_AMBIGUOUS -> EXIT_AMBIGUOUS
             CODE_VALIDATION -> EXIT_VALIDATION
             CODE_LIMIT_EXCEEDED -> EXIT_LIMIT_EXCEEDED
+            CODE_CACHE_MISS -> EXIT_CACHE_MISS
             else -> EXIT_API
         }
 

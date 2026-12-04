@@ -243,4 +243,41 @@ public enum PublicAPIConsumer {
         return options.with(CachePolicyKey.self, .cacheOnly)
     }
 
+
+    // MARK: - Response cache (SPEC §17)
+
+    /// The cache surface a consumer builds: a store, an identity, a policy
+    /// key, an entry, and the observe combinator's emission type.
+    public static func cachedClient(directory: URL) -> BasecampClient {
+        BasecampClient(
+            accessToken: "token",
+            userAgent: "consumer/1.0",
+            config: BasecampConfig(cache: FileCache(directory: directory), cacheIdentity: "user-1"))
+    }
+
+    public static func seed(_ store: any ResponseCache) throws {
+        try store.set(
+            partition: "user-1", url: "https://3.basecampapi.com/1/projects.json",
+            response: CachedResponse(etag: "\"e\"", lastModified: nil, body: Data("[]".utf8), headers: [:]))
+        _ = CachedResponse.storedHeaders
+        _ = Observed(value: 1, source: .cache, notModified: false)
+    }
+
+    public static func cachedThenFresh(account: AccountClient) async throws -> [Project] {
+        var latest: [Project] = []
+        for try await update in account.observe({ options in
+            Array(try await account.projects.list(requestOptions: options))
+        }) {
+            if update.source == .network && update.notModified { continue }
+            latest = update.value
+        }
+        let cachedOnly = RequestOptions().with(Basecamp.CachePolicy.Key.self, .cacheOnly)
+        do {
+            _ = try await account.projects.list(requestOptions: cachedOnly)
+        } catch BasecampError.cacheMiss {
+            // nothing stored
+        }
+        try await account.client.clearCache()
+        return latest
+    }
 }

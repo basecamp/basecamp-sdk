@@ -14,6 +14,8 @@ import {
   createBasecampClient,
   requestOptionsFor,
   BasecampError,
+  CACHE_POLICY,
+  InMemoryCache,
   PeopleConfirmationRequiredError,
   RecordingSummaryError,
 } from "@37signals/basecamp";
@@ -84,11 +86,20 @@ interface TestCase {
     headers?: Record<string, string>;
     probe?: string;
   };
+  /** SPEC §17: a sequence of calls over one shared response store. */
+  cacheCalls?: CacheCall[];
   /**
    * Live tests are loaded by live-runner.test.ts; this runner ignores them.
    * Defaults to "mock" when omitted.
    */
   mode?: "mock" | "live";
+}
+
+interface CacheCall {
+  policy?: "default" | "cacheOnly" | "networkOnly";
+  observe?: boolean;
+  credential?: string;
+  cacheIdentity?: string;
 }
 
 // =============================================================================
@@ -789,6 +800,9 @@ function summarizeSearch(
 async function executeOperation(
   client: BasecampClient,
   tc: TestCase,
+  // SPEC §13 request options for the call: the case's own, or — for a
+  // cacheCalls step — the step's policy, or observe's pass options.
+  options: RequestOptions | undefined = requestOptionsOf(tc),
 ): Promise<{ error?: BasecampError | Error; httpStatus?: number; meta?: Record<string, unknown>; result?: unknown }> {
   const params = tc.pathParams ?? {};
   const body = tc.requestBody ?? {};
@@ -800,7 +814,7 @@ async function executeOperation(
         const page = tc.configOverrides?.page;
         const projects = await client.projects.list(
           maxItems || page ? { ...(maxItems ? { maxItems } : {}), ...(page ? { page } : {}) } : undefined,
-          requestOptionsOf(tc),
+          options,
         );
         return {
           meta: {
@@ -817,7 +831,7 @@ async function executeOperation(
       }
 
       case "GetProject": {
-        const project = await client.projects.get(Number(params.projectId), requestOptionsOf(tc));
+        const project = await client.projects.get(Number(params.projectId), options);
         return { result: project };
       }
 
@@ -1034,7 +1048,7 @@ async function executeOperation(
         // The mock server controls what status/body is returned.
         await client.projects.create({
           name: String(body.name || "Conformance Test"),
-        }, requestOptionsOf(tc));
+        }, options);
         break;
 
       case "UpdateProject":
@@ -1044,7 +1058,7 @@ async function executeOperation(
         break;
 
       case "TrashProject":
-        await client.projects.trash(Number(params.projectId), requestOptionsOf(tc));
+        await client.projects.trash(Number(params.projectId), options);
         break;
 
       case "ListTodos": {
@@ -2529,6 +2543,81 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
   return false;
 }
 
+const CACHE_POLICY_VALUES = {
+  default: "default",
+  cacheOnly: "cache-only",
+  networkOnly: "network-only",
+} as const;
+
+/**
+ * SPEC §17 cacheCalls: each call dispatches the case's operation through a
+ * client over ONE shared store (one client per credential/identity pair). Every
+ * call but the last must succeed; the last call's outcome is the case's. An
+ * observe call's outcome is its last emission's, plus meta.emissions and
+ * meta.notModified, and the error its stream ended with.
+ */
+async function runCacheCalls(tc: TestCase, baseUrl: string, enableRetry: boolean): Promise<OperationOutcome> {
+  const store = new InMemoryCache();
+  const clients = new Map<string, BasecampClient>();
+  // The case's own request options ride every call, the cache policy layered on.
+  const base = requestOptionsOf(tc);
+  const clientFor = (call: CacheCall): BasecampClient => {
+    const key = JSON.stringify([call.credential ?? null, call.cacheIdentity ?? null]);
+    let client = clients.get(key);
+    if (!client) {
+      client = createBasecampClient({
+        accountId: TEST_ACCOUNT_ID,
+        accessToken: call.credential ?? "conformance-test-token",
+        baseUrl,
+        enableRetry,
+        maxPages: tc.configOverrides?.maxPages,
+        cache: store,
+        ...(tc.requestOptions ? { fetch: probeTransport } : {}),
+        ...(call.cacheIdentity !== undefined ? { cacheIdentity: call.cacheIdentity } : {}),
+      });
+      clients.set(key, client);
+    }
+    return client;
+  };
+
+  const calls = tc.cacheCalls!;
+  let outcome: OperationOutcome = {};
+  for (const [i, call] of calls.entries()) {
+    const client = clientFor(call);
+    if (call.observe) {
+      const sources: string[] = [];
+      let notModified = false;
+      let last: OperationOutcome = {};
+      let error: BasecampError | Error | undefined;
+      try {
+        for await (const emission of client.observe(async (options) => {
+          const r = await executeOperation(client, tc, options);
+          if (r.error) throw r.error;
+          return r;
+        }, base)) {
+          sources.push(emission.source);
+          if (emission.source === "network") notModified = emission.notModified;
+          last = emission.value;
+        }
+      } catch (err) {
+        error = err instanceof Error ? err : new Error(String(err));
+      }
+      outcome = {
+        ...last,
+        meta: { ...(last.meta ?? {}), emissions: sources, notModified },
+        ...(error ? { error, httpStatus: error instanceof BasecampError ? error.httpStatus : undefined } : {}),
+      };
+    } else {
+      const policy = CACHE_POLICY_VALUES[call.policy ?? "default"];
+      outcome = await executeOperation(client, tc, { ...base, values: { ...base?.values, [CACHE_POLICY]: policy } });
+    }
+    if (i < calls.length - 1 && outcome.error) {
+      throw new Error(`[${tc.name}] cacheCalls[${i}] failed before the last call: ${outcome.error.message}`);
+    }
+  }
+  return outcome;
+}
+
 // Generate test suites dynamically from JSON definitions
 const suites = loadTestSuites();
 
@@ -2589,6 +2678,11 @@ for (const { filename, tests } of suites) {
           ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`;
 
         let result: OperationOutcome;
+        if (tc.cacheCalls) {
+          result = await runCacheCalls(tc, baseUrl, enableRetry);
+          checkAssertions(tc, tracker, result);
+          return;
+        }
         let executed = false;
         try {
           const client = createBasecampClient({

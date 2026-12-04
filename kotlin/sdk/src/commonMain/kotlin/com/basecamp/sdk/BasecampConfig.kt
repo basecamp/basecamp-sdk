@@ -14,7 +14,7 @@ data class BasecampConfig(
     val baseUrl: String = DEFAULT_BASE_URL,
     /** User-Agent header value. */
     val userAgent: String = DEFAULT_USER_AGENT,
-    /** Enable ETag-based HTTP caching. */
+    /** Turn on the SPEC §17 response cache with an [InMemoryCache], unless [cache] names a store. */
     val enableCache: Boolean = false,
     /** Enable automatic retry on 429/503 with exponential backoff. */
     val enableRetry: Boolean = true,
@@ -26,6 +26,10 @@ data class BasecampConfig(
     val maxPages: Int = DEFAULT_MAX_PAGES,
     /** Base delay for exponential backoff. */
     val baseRetryDelay: Duration = 1.seconds,
+    /** The SPEC §17 response store the client reads and writes; null for none. */
+    val cache: ResponseCache? = null,
+    /** The partition this client's entries live in; null derives one from the credential. */
+    val cacheIdentity: String? = null,
 ) {
     init {
         // A cap of 0 or less is not a cap: BaseService's pagination loops run

@@ -44,6 +44,18 @@ export {
 // Per-call request options (SPEC §13)
 export { requestOptionsFor, type RequestOptions } from "./request-options.js";
 
+// Response cache and reactive reads (SPEC §17)
+export {
+  CACHE_POLICY,
+  InMemoryCache,
+  STORED_HEADERS,
+  MAX_CACHE_ENTRIES,
+  type CachePolicy,
+  type CachedResponse,
+  type ResponseCache,
+  type Observed,
+} from "./cache.js";
+
 // Authentication strategies
 export { type AuthStrategy, BearerAuth, bearerAuth } from "./auth-strategy.js";
 

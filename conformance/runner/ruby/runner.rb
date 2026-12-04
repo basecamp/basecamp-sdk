@@ -1407,6 +1407,18 @@ RUBY_SKIPS = Set.new([
   "RecordingsMoveAndWait reports a filing Basecamp failed",
   "RecordingsMoveAndWait polls nothing when Basecamp refuses the move",
   "RecordingsCopyAndWait never resends a copy whose start answered 503",
+  # SPEC §17 response cache: no store in this SDK yet.
+  "A second read revalidates with If-None-Match and a 304 is answered from the store",
+  "A walk revalidated page by page returns every page when both pages answer 304",
+  "A cache-only read with nothing stored fails with cache_miss and sends nothing",
+  "A cache-only read of a stored entry sends nothing",
+  "A network-only read sends no validators and stores what comes back",
+  "A second credential over the same store sends no validators",
+  "Two cache identities over the same store never share an entry",
+  "Observe yields the stored value, then the fresh one",
+  "Observe with nothing stored yields one network emission",
+  "Observe reports notModified when revalidation answers 304",
+  "A failed revalidation ends observe with the error after the cached emission",
 ].freeze)
 
 RUBY_SKIP_REASONS = {
@@ -1433,6 +1445,17 @@ RUBY_SKIP_REASONS = {
   "RecordingsMoveAndWait reports a filing Basecamp failed" => "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
   "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" => "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
   "RecordingsCopyAndWait never resends a copy whose start answered 503" => "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
+  "A second read revalidates with If-None-Match and a 304 is answered from the store" => "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+  "A walk revalidated page by page returns every page when both pages answer 304" => "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+  "A cache-only read with nothing stored fails with cache_miss and sends nothing" => "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+  "A cache-only read of a stored entry sends nothing" => "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+  "A network-only read sends no validators and stores what comes back" => "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+  "A second credential over the same store sends no validators" => "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+  "Two cache identities over the same store never share an entry" => "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+  "Observe yields the stored value, then the fresh one" => "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+  "Observe with nothing stored yields one network emission" => "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+  "Observe reports notModified when revalidation answers 304" => "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+  "A failed revalidation ends observe with the error after the cached emission" => "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
 }.freeze
 
 # Single test case

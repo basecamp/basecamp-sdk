@@ -3,7 +3,7 @@
  *
  * Creates a type-safe client for the Basecamp API using openapi-fetch.
  * Includes middleware for authentication, retry with exponential backoff,
- * and ETag-based caching.
+ * and the response cache (SPEC §17).
  */
 
 import createClient, { type Middleware } from "openapi-fetch";
@@ -16,9 +16,9 @@ import { isLocalhost, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
+import { type AttemptHooks, CacheLayer, InMemoryCache, isFromCache, type Observed, type ResponseCache } from "./cache.js";
 import {
   applyRequestOptions,
-  callerSetsHeader,
   requestOptionsFor,
   type RequestOptions,
 } from "./request-options.js";
@@ -252,6 +252,32 @@ export interface BasecampClient extends RawClient {
   readonly myNotifications: MyNotificationsService;
   /** Download file content from any API-routable download URL */
   downloadURL(rawURL: string): Promise<DownloadResult>;
+
+  /**
+   * Reactive read (SPEC §17): yields the stored value (when the client has a
+   * store and an entry decodes), then the fresh one. `read` is any read — a
+   * generated operation, a composite — that passes the options it is handed to
+   * every call it makes. A read that drops them (a composite taking no request
+   * options, such as `recordings.summarize`) sends its cache pass over the
+   * network, so don't observe one:
+   *
+   * ```ts
+   * for await (const { value, source, notModified } of client.observe((o) => client.projects.list(undefined, o))) {
+   *   render(value);
+   * }
+   * ```
+   *
+   * The options passed in are the caller's with the cache policy replaced. A
+   * failed revalidation ends the iteration with the error after the cached
+   * emission. Breaking out of the loop cancels the request in flight.
+   */
+  observe<T>(read: (options: RequestOptions) => Promise<T>, options?: RequestOptions): AsyncIterable<Observed<T>>;
+
+  /**
+   * Clears this client's cache partition: its `cacheIdentity`, or the
+   * partition its current credential derives. Other identities' entries stay.
+   */
+  clearCache(): Promise<void>;
 }
 
 /**
@@ -274,8 +300,25 @@ export interface BasecampClientOptions {
   baseUrl?: string;
   /** User-Agent header (defaults to basecamp-sdk-ts/VERSION (api:API_VERSION)) */
   userAgent?: string;
-  /** Enable ETag-based caching (defaults to false) */
+  /**
+   * Shorthand for `cache: new InMemoryCache()` (defaults to false). Ignored
+   * when `cache` is set.
+   */
   enableCache?: boolean;
+  /**
+   * The response store (SPEC §17). Holds wire responses, revalidated with
+   * ETag / Last-Modified; steer it per call with the `CACHE_POLICY` request
+   * option. Defaults to none. A store whose `persistent` is true requires
+   * `cacheIdentity`.
+   */
+  cache?: ResponseCache;
+  /**
+   * The cache partition this client reads and writes (a user id, an
+   * account-and-user pair). Without it the partition derives from the
+   * credential, so a refreshed token starts empty. Must be non-empty and must
+   * not begin with "credential:".
+   */
+  cacheIdentity?: string;
   /** Enable automatic retry on 429/503 (defaults to true) */
   enableRetry?: boolean;
   /** Request timeout in milliseconds (defaults to 30000) */
@@ -305,7 +348,8 @@ const DEFAULT_USER_AGENT = `basecamp-sdk-ts/${VERSION} (api:${API_VERSION})`;
  * Creates a type-safe Basecamp API client with built-in middleware for:
  * - Authentication (Bearer token)
  * - Retry with exponential backoff (respects Retry-After header)
- * - ETag-based HTTP caching, opt-in via `enableCache` (defaults to false)
+ * - A response cache with conditional revalidation, opt-in via `cache` or
+ *   `enableCache` (defaults to off; SPEC §17)
  *
  * @example
  * ```ts
@@ -327,6 +371,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     baseUrl = `https://3.basecampapi.com/${accountId}`,
     userAgent = DEFAULT_USER_AGENT,
     enableCache = false,
+    cache,
+    cacheIdentity,
     enableRetry = true,
     requestTimeoutMs = 30000,
     hooks,
@@ -382,6 +428,13 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
 
   const authStrategy: AuthStrategy = auth ?? bearerAuth(accessToken!);
 
+  // The response cache (SPEC §17). Validated here so a persistent store with
+  // no identity, or a malformed identity, fails at construction.
+  const cacheLayer = new CacheLayer({
+    store: cache ?? (enableCache ? new InMemoryCache() : undefined),
+    cacheIdentity,
+  });
+
   // The transport. globalThis.fetch is resolved per request rather than
   // captured here, so test interceptors that patch it (MSW) are honored.
   const transport: (request: Request) => Promise<Response> =
@@ -410,25 +463,40 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // onRequest middleware and before every onError/onResponse. Installed
   // unconditionally — with retry disabled it degenerates to a single attempt —
   // so hook emission is single-sourced regardless of config.
+  //
+  // The cache step wraps the retrying fetch: it sees the request after every
+  // onRequest middleware (auth, and the per-call binder) and before the retry
+  // loop snapshots the SDK headers, so the validators it sets ride every
+  // attempt, and the caller's headers still apply after them.
+  const retryingFetch = createRetryingFetch(lifecycle, authStrategy, enableRetry, transport);
+  // With a store and a cacheIdentity the partition needs no credential, so
+  // signing moves from the auth middleware into the cache step, which signs
+  // only a request it is going to send: a cache-only read never runs the auth
+  // strategy (SPEC §17 "Offline reads").
+  const deferAuth = cacheLayer.store !== undefined && cacheLayer.cacheIdentity !== undefined;
+  const sign = deferAuth ? (headers: Headers) => authStrategy.authenticate(headers) : undefined;
   const client = createClient<paths>({
     baseUrl,
-    fetch: createRetryingFetch(lifecycle, authStrategy, enableRetry, transport),
+    fetch: (request: Request) =>
+      cacheLayer.send(
+        request,
+        requestOptionsFor(request),
+        retryingFetch,
+        (abandoned, response) =>
+          lifecycle.finalize(abandoned, abandoned.method, abandoned.url, { statusCode: response.status }),
+        sign,
+      ),
   });
 
-  // Apply middleware in order: auth, lifecycle, cache.
-  // onRequest runs in this order; onResponse and onError run in reverse, so the
-  // lifecycle middleware finalizes the terminal attempt only after the cache
-  // middleware has had its chance to transform the response.
-  client.use(createAuthMiddleware(authStrategy, userAgent, requestTimeoutMs, baseUrl));
+  // Apply middleware in order: auth, lifecycle. The cache is not middleware:
+  // it is the fetch beneath the chain (above), so by the time onResponse runs a
+  // 304 has already been answered from the store.
+  client.use(createAuthMiddleware(authStrategy, userAgent, requestTimeoutMs, baseUrl, deferAuth));
 
   // Registered even when no hooks are configured. It emits nothing in that case
   // (every call is optional-chained), but registering it unconditionally keeps
   // the finalize path identical whether or not anyone is listening.
   client.use(createLifecycleMiddleware(lifecycle));
-
-  if (enableCache) {
-    client.use(createCacheMiddleware());
-  }
 
   // Create enhanced client with additional properties
   const enhancedClient = client as BasecampClient;
@@ -450,9 +518,22 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       "User-Agent": userAgent,
       Accept: "application/json",
     });
-    await authStrategy.authenticate(headers);
+    if (!deferAuth) await authStrategy.authenticate(headers);
     const request = new Request(url, { headers, signal: requestOptions?.signal });
-    return transport(applyRequestOptions(request, requestOptions));
+    // Every page of a walk goes through the cache with the call's policy, so a
+    // revalidated page answered 304 still carries its stored Link and total.
+    return cacheLayer.send(
+      request,
+      requestOptions,
+      (req, hooks) => {
+        const planned = new Headers(req.headers);
+        const prepared = applyRequestOptions(req, requestOptions);
+        hooks?.prepared?.(prepared, planned);
+        return transport(prepared);
+      },
+      undefined,
+      sign,
+    );
   };
 
   // Authenticated fetch for multipart uploads — adds auth + User-Agent, caller controls body/method
@@ -502,6 +583,26 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   });
   Object.defineProperty(enhancedClient, "downloadURL", {
     value: downloadURLFn,
+    writable: false,
+    enumerable: false,
+  });
+
+  Object.defineProperty(enhancedClient, "observe", {
+    value: <T>(read: (o: RequestOptions) => Promise<T>, o?: RequestOptions) => cacheLayer.observe(read, o),
+    writable: false,
+    enumerable: false,
+  });
+  Object.defineProperty(enhancedClient, "clearCache", {
+    value: async (): Promise<void> => {
+      const store = cacheLayer.store;
+      if (!store) return;
+      // A named identity is the partition; only a derived one needs the credential.
+      if (cacheLayer.cacheIdentity !== undefined) return cacheLayer.clear(cacheLayer.cacheIdentity);
+      const headers = new Headers();
+      await authStrategy.authenticate(headers);
+      const partition = await cacheLayer.partitionFor(headers.get("Authorization"));
+      if (partition !== undefined) await cacheLayer.clear(partition);
+    },
     writable: false,
     enumerable: false,
   });
@@ -588,12 +689,19 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
 // Auth Middleware
 // =============================================================================
 
-function createAuthMiddleware(authStrategy: AuthStrategy, userAgent: string, requestTimeoutMs: number, baseUrl: string): Middleware {
+function createAuthMiddleware(
+  authStrategy: AuthStrategy,
+  userAgent: string,
+  requestTimeoutMs: number,
+  baseUrl: string,
+  deferAuth = false,
+): Middleware {
   return {
     async onRequest({ request }) {
       // Backstop: never attach credentials to a foreign origin.
       requireSameOrigin(request.url, baseUrl);
-      await authStrategy.authenticate(request.headers);
+      // Deferred: the cache step signs the request once it decides to send it.
+      if (!deferAuth) await authStrategy.authenticate(request.headers);
       request.headers.set("User-Agent", userAgent);
       // Content-Type describes a request body, so set the JSON default only when a
       // body is present and not already typed (preserves binary uploads, etc.).
@@ -638,7 +746,7 @@ function createAuthMiddleware(authStrategy: AuthStrategy, userAgent: string, req
  * ends every attempt it abandons before it backs off; the lifecycle middleware
  * ends the terminal attempt. The fetch deliberately does not finalize the
  * response it returns, so that onResponse is free to record the outcome the
- * cache middleware has since transformed.
+ * cache step has since transformed.
  */
 interface AttemptState {
   startTime: number;
@@ -740,15 +848,15 @@ function createLifecycleMiddleware(lifecycle: RequestLifecycle): Middleware {
     async onResponse({ request, response }) {
       // The authoritative end for the terminal attempt: the retrying fetch
       // begins every attempt but deliberately does not finalize the response it
-      // returns, so that this pass can record the outcome the cache middleware
+      // returns, so that this pass can record the outcome the cache step
       // has since transformed (a 304 rewritten into a cached 200). finalize
       // stays idempotent as a backstop.
       //
-      // fromCache means "served out of the ETag cache", and only the header the
-      // cache middleware sets proves that. A bare 304 does NOT: it reaches here
-      // when the cache is disabled, or is enabled but holds no entry for this key,
-      // and in both cases the caller's own conditional request went to the server.
-      const fromCache = response.headers.get("X-From-Cache") === "1";
+      // fromCache means "answered from the response store" (SPEC §17), and only
+      // the cache step's own mark proves that. A bare 304 does NOT: it reaches
+      // here when there is no store, or no entry for this key, and in both cases
+      // the caller's own conditional request went to the server.
+      const fromCache = isFromCache(response);
 
       lifecycle.finalize(request, request.method, request.url, {
         statusCode: response.status,
@@ -771,148 +879,6 @@ function createLifecycleMiddleware(lifecycle: RequestLifecycle): Middleware {
       return undefined;
     },
   };
-}
-
-// =============================================================================
-// Cache Middleware (ETag-based)
-// =============================================================================
-
-interface CacheEntry {
-  etag: string;
-  body: string;
-}
-
-const MAX_CACHE_ENTRIES = 1000;
-
-function createCacheMiddleware(): Middleware {
-  // Use Map for insertion-order iteration (approximates LRU)
-  const cache = new Map<string, CacheEntry>();
-
-  // Store cache keys per-request without leaking them onto the wire.
-  const cacheKeyStore = new WeakMap<Request, string>();
-
-  // Derive a short token hash from the Authorization header for cache key isolation.
-  // Different auth contexts must not share cached responses.
-  // Re-computed per request so refreshed tokens produce new cache keys.
-  //
-  // Security: The map is bounded to MAX_TOKEN_HASH_ENTRIES to prevent unbounded growth.
-  // LRU-like eviction removes oldest entries when the limit is reached.
-  const MAX_TOKEN_HASH_ENTRIES = 100;
-  const hashTokenMap = new Map<string, string>();
-  // Track pending hash computations to coalesce concurrent requests for the same token.
-  // This prevents duplicate crypto operations during async interleaving.
-  const pendingHashes = new Map<string, Promise<string>>();
-
-  const evictOldestHash = () => {
-    if (hashTokenMap.size >= MAX_TOKEN_HASH_ENTRIES) {
-      // Delete oldest entry (first key in insertion order)
-      const firstKey = hashTokenMap.keys().next().value;
-      if (firstKey) hashTokenMap.delete(firstKey);
-    }
-  };
-
-  const getTokenHash = async (authHeader: string | null): Promise<string> => {
-    if (!authHeader) return "";
-
-    // Check completed cache first
-    const cached = hashTokenMap.get(authHeader);
-    if (cached) return cached;
-
-    // Check if computation already in progress (coalesce concurrent requests)
-    const pending = pendingHashes.get(authHeader);
-    if (pending) return pending;
-
-    // Start new computation with promise coalescing
-    const promise = (async () => {
-      const data = new TextEncoder().encode(authHeader);
-      const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-      const hashArray = new Uint8Array(hashBuffer);
-      const hash = Array.from(hashArray.slice(0, 8))
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join("");
-      // Evict oldest before adding new entry
-      evictOldestHash();
-      hashTokenMap.set(authHeader, hash);
-      return hash;
-    })();
-
-    pendingHashes.set(authHeader, promise);
-    promise.finally(() => pendingHashes.delete(authHeader));
-
-    return promise;
-  };
-
-  const evictOldest = () => {
-    if (cache.size >= MAX_CACHE_ENTRIES) {
-      // Delete oldest entry (first key in insertion order)
-      const firstKey = cache.keys().next().value;
-      if (firstKey) cache.delete(firstKey);
-    }
-  };
-
-  return {
-    async onRequest({ request }) {
-      if (request.method !== "GET") return request;
-
-      const tokenHash = await getTokenHash(request.headers.get("Authorization"));
-      const cacheKey = getCacheKey(request.url, tokenHash);
-      const entry = cache.get(cacheKey);
-
-      if (entry?.etag) {
-        request.headers.set("If-None-Match", entry.etag);
-      }
-
-      // Store cache key internally — not on the wire
-      cacheKeyStore.set(request, cacheKey);
-
-      return request;
-    },
-
-    async onResponse({ request, response }) {
-      if (request.method !== "GET") return response;
-
-      // A caller that sent its own If-None-Match (SPEC §13) is doing its own
-      // conditional GET: the cache neither answers its 304 from the store nor
-      // records the response. Its request-time If-None-Match was replaced by
-      // the caller's header before the request was sent.
-      if (callerSetsHeader(requestOptionsFor(request), "If-None-Match")) return response;
-
-      // Prefer stored key; fall back to recomputing from the Authorization header
-      // (handles cases where middleware clones the Request, breaking WeakMap identity).
-      const cacheKey =
-        cacheKeyStore.get(request) ??
-        getCacheKey(request.url, await getTokenHash(request.headers.get("Authorization")));
-
-      // Handle 304 Not Modified - return cached body with cache indicator
-      if (response.status === 304) {
-        const entry = cache.get(cacheKey);
-        if (entry) {
-          const headers = new Headers(response.headers);
-          headers.set("X-From-Cache", "1");
-          return new Response(entry.body, {
-            status: 200,
-            headers,
-          });
-        }
-      }
-
-      // Cache successful responses with ETag
-      if (response.ok) {
-        const etag = response.headers.get("ETag");
-        if (etag) {
-          const body = await response.clone().text();
-          evictOldest();
-          cache.set(cacheKey, { etag, body });
-        }
-      }
-
-      return response;
-    },
-  };
-}
-
-function getCacheKey(url: string, tokenHash: string): string {
-  return `${tokenHash}:${url}`;
 }
 
 // =============================================================================
@@ -1093,9 +1059,8 @@ function getRetryConfigForRequest(method: string, url: string): RetryConfig {
  * Division of labor with the lifecycle middleware: the loop begins EVERY
  * attempt and finalizes the attempts it abandons (before the backoff sleep);
  * the terminal outcome — the response it returns, or the error it throws — is
- * deliberately NOT finalized here. It flows up through the cache middleware,
- * which may rewrite a 304 into a cached 200 + X-From-Cache, to the lifecycle
- * middleware, which records the post-transform result. Finalizing in the loop
+ * deliberately NOT finalized here. It flows up through the cache step, which
+ * may answer a 304 from the store as a 200, to the lifecycle middleware, which records the post-transform result. Finalizing in the loop
  * would freeze the pre-transformation status, and the idempotent finalize
  * would keep the hooks pass from correcting it.
  *
@@ -1107,8 +1072,8 @@ function createRetryingFetch(
   authStrategy: AuthStrategy,
   enableRetry: boolean,
   transport: (request: Request) => Promise<Response>,
-): (input: Request) => Promise<Response> {
-  return async (request) => {
+): (input: Request, hooks?: AttemptHooks) => Promise<Response> {
+  return async (request, hooks) => {
     const { method, url } = request;
 
     // The call's per-call options (SPEC §13), bound to this Request by the
@@ -1164,6 +1129,8 @@ function createRetryingFetch(
         } catch (error) {
           throw new TerminalRetryError(error);
         }
+        // The cache keys this attempt by the credential it now carries.
+        if (hooks?.rekey) await hooks.rekey(attemptRequest);
       }
 
       // Caller headers, then configure, after the SDK's last word on this
@@ -1171,12 +1138,16 @@ function createRetryingFetch(
       // transport, with the attempt bound to the call's options. A throw from
       // the caller's configure is attempt preparation, like the auth refresh:
       // terminal, never classified as a transport failure and retried.
+      // The SDK's headers for this attempt, copied before the caller's
+      // headers and configure can edit the request in place.
+      const planned = hooks?.prepared ? new Headers(attemptRequest.headers) : undefined;
       let prepared: Request;
       try {
         prepared = applyRequestOptions(attemptRequest, requestOptions);
       } catch (error) {
         throw new TerminalRetryError(error);
       }
+      if (planned) hooks!.prepared!(prepared, planned);
       return transport(prepared);
     };
 

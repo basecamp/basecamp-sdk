@@ -564,6 +564,8 @@ data class TestCase(
     val configOverrides: ConfigOverrides? = null,
     /** Per-call request options (SPEC §13) the runner attaches to this case's call. */
     val requestOptions: RequestOptionsFixture? = null,
+    /** SPEC §17: a sequence of calls over one shared response store (see [runCacheCalls]). */
+    val cacheCalls: List<CacheCallFixture>? = null,
     /**
      * Execution mode. Defaults to "mock". Live tests are owned by the TS
      * runner only (canonical wire-capturer); other-language runners filter
@@ -576,6 +578,15 @@ data class TestCase(
 data class RequestOptionsFixture(
     val headers: Map<String, String> = emptyMap(),
     val probe: String? = null,
+)
+
+/** One step of a SPEC §17 `cacheCalls` case (conformance/schema.json). */
+@kotlinx.serialization.Serializable
+data class CacheCallFixture(
+    val policy: String = "default",
+    val observe: Boolean = false,
+    val credential: String? = null,
+    val cacheIdentity: String? = null,
 )
 
 /**
@@ -607,6 +618,12 @@ private var requestOptionsForwarded = false
 /** The case's request options, as the SDK type, recording that the arm forwarded them. */
 private fun requestOptionsOf(tc: TestCase): RequestOptions {
     requestOptionsForwarded = true
+    cacheCallOptions?.let { return it }
+    return fixtureRequestOptions(tc)
+}
+
+/** The case's `requestOptions` fixture as the SDK type: its headers, and its probe under [PROBE_KEY]. */
+private fun fixtureRequestOptions(tc: TestCase): RequestOptions {
     val fixture = tc.requestOptions ?: return RequestOptions.Default
     val options = RequestOptions(headers = fixture.headers)
     return fixture.probe?.let { options.with(PROBE_KEY, it) } ?: options
@@ -657,7 +674,117 @@ data class DispatchResult(
     val truncated: Boolean? = null,
     /** The deserialized SDK response re-serialized to JSON (for responseBody assertions). */
     val resultJson: JsonElement? = null,
+    /** SPEC §17 observe: the sources emitted, in order ("cache" / "network"). */
+    val emissions: JsonArray? = null,
+    /** SPEC §17 observe: the network emission's notModified; false when there was none. */
+    val notModified: Boolean? = null,
 )
+
+/**
+ * The options a `cacheCalls` step dispatches with — the step's policy, or
+ * the options observe hands its pass — returned by [requestOptionsOf] in place
+ * of the case's own while set. The runner is sequential.
+ */
+private var cacheCallOptions: RequestOptions? = null
+
+private inline fun <T> withCacheCallOptions(options: RequestOptions, block: () -> T): T {
+    val previous = cacheCallOptions
+    cacheCallOptions = options
+    try {
+        return block()
+    } finally {
+        cacheCallOptions = previous
+    }
+}
+
+/** A `cacheCalls` step before the last failed, which fails the case. */
+private class CacheCallFailed(index: Int, cause: Throwable) :
+    Exception("cacheCalls[$index] failed before the last call: ${cause::class.simpleName}: ${cause.message}", cause)
+
+private val CACHE_POLICIES = mapOf(
+    "default" to CachePolicy.Default,
+    "cacheOnly" to CachePolicy.CacheOnly,
+    "networkOnly" to CachePolicy.NetworkOnly,
+)
+
+/**
+ * SPEC §17 `cacheCalls`: each step dispatches the case's operation through a
+ * client over ONE shared [InMemoryCache] — one client per credential and
+ * cacheIdentity pair, all over the case's MockEngine, so per-request
+ * assertions index across every step's requests. Every step but the last must
+ * succeed. The last step's outcome is the case's: [record] receives its
+ * result (for observe, the last emission's, plus the emission sources and
+ * notModified, recorded before the error the stream ended with is thrown).
+ */
+private suspend fun runCacheCalls(
+    tc: TestCase,
+    engine: MockEngine,
+    probeClient: io.ktor.client.HttpClient?,
+    baseUrl: String,
+    record: (DispatchResult) -> Unit,
+) {
+    val calls = tc.cacheCalls ?: return
+    // Each step's policy is layered over the case's own request options, as
+    // the TypeScript and Swift runners do, so a case's headers and probe
+    // reach every step's requests.
+    val fixtureOptions = fixtureRequestOptions(tc)
+    val store = InMemoryCache()
+    val clients = mutableMapOf<Pair<String?, String?>, BasecampClient>()
+    try {
+        for ((i, call) in calls.withIndex()) {
+            val client = clients.getOrPut(call.credential to call.cacheIdentity) {
+                BasecampClient {
+                    accessToken(call.credential ?: "conformance-test-token")
+                    this.baseUrl = baseUrl
+                    // The probe-carrying app client, when the case declares
+                    // request options; the runner closes it, not the SDK.
+                    if (probeClient != null) httpClient = probeClient else this.engine = engine
+                    cache = store
+                    cacheIdentity = call.cacheIdentity
+                    tc.configOverrides?.maxPages?.let { maxPages = it }
+                    tc.configOverrides?.maxRetries?.let { maxRetries = it }
+                }
+            }
+            val account = client.forAccount(TEST_ACCOUNT_ID)
+            // A step that throws must not leave an earlier step's result behind.
+            record(DispatchResult())
+            try {
+                if (call.observe) {
+                    val sources = mutableListOf<String>()
+                    var notModified = false
+                    var last = DispatchResult()
+                    var failure: Exception? = null
+                    try {
+                        client.observe(fixtureOptions) { options ->
+                            withCacheCallOptions(options) { dispatchOperation(tc, account) }
+                        }.collect { emission ->
+                            sources.add(if (emission.source == ObservedSource.Cache) "cache" else "network")
+                            if (emission.source == ObservedSource.Network) notModified = emission.notModified
+                            last = emission.value
+                        }
+                    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failure = e
+                    }
+                    record(last.copy(emissions = JsonArray(sources.map(::JsonPrimitive)), notModified = notModified))
+                    failure?.let { throw it }
+                } else {
+                    val policy = CACHE_POLICIES[call.policy]
+                        ?: throw IllegalStateException("cacheCalls[$i]: unknown policy ${call.policy}")
+                    record(withCacheCallOptions(fixtureOptions.with(CachePolicy.Key, policy)) { dispatchOperation(tc, account) })
+                }
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (i < calls.lastIndex) throw CacheCallFailed(i, e)
+                throw e
+            }
+        }
+    } finally {
+        clients.values.forEach { it.close() }
+    }
+}
 
 private fun runTest(tc: TestCase): TestResult {
     // Defense-in-depth backstop for the operationally-harmful mockResponses
@@ -798,7 +925,11 @@ private fun runTest(tc: TestCase): TestResult {
 
         try {
             runBlocking {
-                dispatchResult = dispatchOperation(tc, account)
+                if (tc.cacheCalls != null) {
+                    runCacheCalls(tc, engine, probeClient, overrideBaseUrl ?: "http://localhost:3000") { dispatchResult = it }
+                } else {
+                    dispatchResult = dispatchOperation(tc, account)
+                }
             }
             val lastIdx = responseIndex.get() - 1
             if (lastIdx >= 0 && lastIdx < tc.mockResponses.size) {
@@ -1201,6 +1332,8 @@ private fun runTest(tc: TestCase): TestResult {
                 val actual: Any? = when (fieldPath) {
                     "totalCount" -> dispatchResult.totalCount
                     "truncated" -> dispatchResult.truncated
+                    "emissions" -> dispatchResult.emissions
+                    "notModified" -> dispatchResult.notModified ?: false
                     else -> return TestResult(false, "Unknown response meta field: $fieldPath")
                 }
                 val result = compareValues("meta.$fieldPath", assertion.expected, actual)

@@ -259,7 +259,9 @@ val client = BasecampClient {
 | `baseUrl` | `https://3.basecampapi.com` | Basecamp API base URL |
 | `userAgent` | `BasecampConfig.DEFAULT_USER_AGENT` | User-Agent header |
 | `enableRetry` | `true` | Automatic retry on 429/503 |
-| `enableCache` | `false` | ETag-based HTTP caching |
+| `enableCache` | `false` | Response cache in memory (see Caching) |
+| `cache` | `null` | Response store: `InMemoryCache`, `FileCache`, or your own `ResponseCache` |
+| `cacheIdentity` | `null` | Cache partition; required with a persistent store |
 | `timeout` | `30s` | Request timeout |
 | `maxRetries` | `3` | Maximum retry attempts (fixed; not settable via the builder) |
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
@@ -629,22 +631,102 @@ val client = BasecampClient {
 }
 ```
 
-## Caching
+## Caching and cached-then-fresh reads
 
-The SDK supports ETag-based HTTP caching. **Caching is disabled by default** to avoid storing private data unexpectedly.
+The SDK can keep the wire responses it reads and revalidate them: a repeated GET sends the stored
+`ETag` (or `Last-Modified`), and a `304` is answered from the store as a `200`. **Caching is off by
+default.** Every page of a walk is cached and revalidated on its own, with its `Link` and
+`X-Total-Count` kept, so a list whose pages all come back `304` still walks every page.
 
 ```kotlin
 val client = BasecampClient {
     accessToken("your-token")
-    enableCache = true
+    enableCache = true                    // an InMemoryCache, bounded to 1000 entries
+}
+```
+
+### Cached, then fresh
+
+`client.observe` runs a read twice and gives you a cold `Flow<Observed<T>>`: what is stored, at once,
+then what the server says. It takes any read, as a closure over the request options it hands you,
+and the read must pass them to every call it makes (a composite that takes no request options, such as
+`recordings.summarize`, can't be observed yet).
+When nothing is stored, only the network value comes. `notModified` is true when the server answered
+`304` for every request, so you can skip a redraw. If the revalidation fails, the flow ends with the
+error after the cached value, which you keep showing.
+
+```kotlin
+class ProjectsViewModel(private val client: BasecampClient) : ViewModel() {
+    private val account = client.forAccount("12345")
+    val projects = MutableStateFlow<List<Project>>(emptyList())
+
+    fun refresh() = viewModelScope.launch {
+        client.observe { options -> account.projects.list(requestOptions = options) }
+            .catch { error -> showError(error) }      // the cached list stays on screen
+            .collect { observed ->
+                if (!observed.notModified) projects.value = observed.value
+            }
+    }
+}
+```
+
+Cancelling the collector cancels the request in flight.
+
+### Cache policy
+
+One call can choose how it uses the cache through the SDK's own request-options key:
+
+```kotlin
+val offline = RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly)
+account.projects.get(projectId, requestOptions = offline)   // with an SDK store: sends nothing, CacheMiss if not stored
+                                                            // with none: sends Cache-Control: only-if-cached
+account.projects.get(projectId, requestOptions = RequestOptions.with(CachePolicy.Key, CachePolicy.NetworkOnly))
+```
+
+`Default` revalidates. `CacheOnly` answers from the store, or fails with `CacheMiss` (code `cache_miss`,
+exit 11). `NetworkOnly` sends no validators and stores what comes back. With no SDK store, the policy
+goes out as `Cache-Control: only-if-cached` or `no-cache`, so an `HttpClient` with its own cache
+(OkHttp's, say) follows it; a `Cache-Control` header you pass replaces it.
+
+### Identities and clearing
+
+Entries are partitioned by identity. Without a `cacheIdentity`, the partition comes from the token,
+so two tokens over one store never read each other's entries (and a refreshed token starts empty).
+Name the identity to keep entries across token refresh and to clear one user's entries by name:
+
+```kotlin
+val store = InMemoryCache()
+val client = BasecampClient {
+    accessToken { tokenStore.current() }
+    cache = store
+    cacheIdentity = "user-${userId}"     // non-empty, not starting with "credential:"
 }
 
-// First request fetches from API
-val projects = account.projects.list()
-
-// Second request returns cached data if unchanged (304 Not Modified)
-val projects2 = account.projects.list()
+// All three are suspend functions: call them from a coroutine.
+suspend fun signOut() {
+    client.clearCache()                   // this client's identity only
+    store.clear("user-${otherUserId}")     // another identity, by name
+    store.clearAll()                      // everything
+}
 ```
+
+### Persistent cache
+
+On the JVM and Android, `FileCache` keeps entries on disk, one file per entry in a directory per
+identity, written atomically; a damaged file is a miss and is deleted. A persistent store needs a
+`cacheIdentity` (building the client without one throws `BasecampException.Usage`). The files hold
+response bodies, so put them in your app's private storage.
+
+```kotlin
+val client = BasecampClient {
+    accessToken { tokenStore.current() }
+    cache = FileCache(File(context.cacheDir, "basecamp"))
+    cacheIdentity = "user-${userId}"
+}
+```
+
+Implement `ResponseCache` to keep entries elsewhere (SQLite, an encrypted store). A store never fails a
+call: an error reading it is a miss, an error writing it is ignored.
 
 ## Per-Call Request Options
 
@@ -656,7 +738,7 @@ makes, or whatever your own `HttpClient` plugins do with the values. The options
 - **Values** are opaque, keyed by Ktor `AttributeKey`s you define. On each request the SDK copies every
   value into `HttpRequestBuilder.attributes`, and the whole options object goes under
   `RequestOptions.Key`. A plugin on the `HttpClient` you passed to the builder reads them. The SDK
-  never reads, logs or serializes a value.
+  never reads, logs or serializes a value, except its own `CachePolicy.Key` (see Caching above).
 - **Headers** are sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and
   `Content-Type` belong to the SDK, in any case. A call that names one, uses a name that is not an HTTP
   token, names two headers that differ only by case, or has a value containing a control character other than tab (CR, LF and NUL included) fails with `BasecampException.Usage` before anything is sent.
@@ -667,16 +749,12 @@ makes, or whatever your own `HttpClient` plugins do with the values. The options
   is not retried.
 
 ```kotlin
-val CachePolicyKey = AttributeKey<CachePolicy>("CachePolicy")
+val ScreenKey = AttributeKey<String>("Screen")
 
 val http = HttpClient(OkHttp) {
-    install(createClientPlugin("CachePolicy") {
+    install(createClientPlugin("ScreenTag") {
         onRequest { request, _ ->
-            when (request.attributes.getOrNull(CachePolicyKey)) {
-                CachePolicy.CacheThenNetwork -> request.headers.remove("Cache-Control")
-                CachePolicy.NetworkOnly -> request.headers["Cache-Control"] = "no-cache"
-                null -> Unit
-            }
+            request.attributes.getOrNull(ScreenKey)?.let { tracer.tag("screen", it) }
         }
     })
 }
@@ -687,7 +765,7 @@ val client = BasecampClient {
 
 val projects = client.forAccount("12345").projects.list(
     requestOptions = RequestOptions.Default
-        .with(CachePolicyKey, CachePolicy.CacheThenNetwork)
+        .with(ScreenKey, "home")
         .withHeader("X-Request-Tag", "home-screen"),
 )
 ```
@@ -725,6 +803,7 @@ try {
         is BasecampException.Usage -> println("Bad arguments: ${e.message}")
         is BasecampException.DiscoverySelection -> println("OAuth discovery: ${e.reason}")
         is BasecampException.DeviceFlow -> println("Device flow: ${e.reason}")
+        is BasecampException.CacheMiss -> println("Not cached: ${e.message}")
     }
 
     // Common properties available on all subclasses
@@ -750,6 +829,7 @@ try {
 | `Validation` | 400, 422 | 9 | Invalid request data |
 | `LimitExceeded` | 507 | 10 | Account limit reached (file storage, projects, webhooks) — never retryable |
 | `Usage` | - | 1 | Configuration or argument error |
+| `CacheMiss` | - | 11 | A `CachePolicy.CacheOnly` read found nothing stored; nothing was sent — never retryable |
 | `DiscoverySelection` | - | 7 or 9 | OAuth discovery selection failed (code derived from `reason`) |
 | `DeviceFlow` | - | 1, 3, 6, or 9 | Device authorization grant failed (code derived from `reason`) |
 

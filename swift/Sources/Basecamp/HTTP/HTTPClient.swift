@@ -1,19 +1,28 @@
 import Foundation
 
 /// Internal HTTP client that wraps a `Transport` with authentication,
-/// retry with exponential backoff, ETag caching, and hooks lifecycle.
+/// retry with exponential backoff, the response cache (SPEC §17), and hooks
+/// lifecycle.
 ///
 /// This is the workhorse of the SDK. It handles the full request lifecycle:
 /// 1. Token injection (Bearer auth + User-Agent)
 /// 2. Hooks notifications (request start/end)
-/// 3. ETag cache check/store
+/// 3. Response cache: validators, 304 answers, store updates
 /// 4. Retry with exponential backoff + jitter on 429/503
 package final class HTTPClient: Sendable {
     private let transport: any Transport
     private let authStrategy: any AuthStrategy
     private let config: BasecampConfig
     private let hooks: any BasecampHooks
-    private let cache: ETagCache?
+    /// The response store (SPEC §17), or nil when caching is off.
+    let store: (any ResponseCache)?
+    /// The configured partition name, or nil to derive one per credential.
+    private let cacheIdentity: String?
+    /// Clears run so far, so a GET in flight across one stores nothing.
+    private let clearLedger = ClearLedger()
+
+    /// True when the client has a response store.
+    package var hasStore: Bool { store != nil }
 
     private static let maxJitterMs: UInt64 = 100
     private static let defaultBaseDelayMs: UInt64 = 1_000
@@ -230,13 +239,42 @@ package final class HTTPClient: Sendable {
         authStrategy: any AuthStrategy,
         config: BasecampConfig,
         hooks: any BasecampHooks,
-        cache: ETagCache?
+        store: (any ResponseCache)?
     ) {
         self.transport = transport
         self.authStrategy = authStrategy
         self.config = config
         self.hooks = hooks
-        self.cache = cache
+        self.store = store
+        self.cacheIdentity = config.cacheIdentity
+    }
+
+    // MARK: - Cached exchanges
+
+    /// What a request came back with, and whether the store supplied its body.
+    package struct Exchange: Sendable {
+        package let data: Data
+        package let response: HTTPURLResponse
+        /// Set when the body came from the store rather than the wire.
+        let storeAnswer: StoreAnswer?
+    }
+
+    /// A body the store supplied: which entry, and how it was reached.
+    struct StoreAnswer: Sendable {
+        enum Kind: Sendable { case cacheOnly, notModified }
+        let partition: String
+        let url: String
+        let kind: Kind
+    }
+
+    /// The cache's verdict on a request before it is sent.
+    private enum CachePlan {
+        /// The store has no part in this request.
+        case bypass
+        /// Answered from the store; nothing is sent.
+        case answered(Exchange)
+        /// Send, then update the store; `entry` answers a 304.
+        case send(partition: String, url: String, entry: CachedResponse?)
     }
 
     /// Performs an HTTP request with full lifecycle (auth, retry, cache, hooks).
@@ -261,12 +299,354 @@ package final class HTTPClient: Sendable {
         idempotent: Bool = false,
         requestOptions: RequestOptions = .init()
     ) async throws -> (Data, HTTPURLResponse) {
+        try await send(
+            method: method, url: url, body: body, contentType: contentType,
+            retryConfig: retryConfig, idempotent: idempotent, requestOptions: requestOptions
+        ) { ($0, $1) }
+    }
+
+    /// Fetches a pagination follow-up page using the same auth context and the
+    /// call's cache policy. No retry, no request hooks.
+    package func fetchPage(
+        url: String, requestOptions: RequestOptions = .init()
+    ) async throws -> (Data, HTTPURLResponse) {
+        try await send(method: "GET", url: url, page: true, requestOptions: requestOptions) { ($0, $1) }
+    }
+
+    /// Sends a request through the cache and hands the response to `decode`.
+    ///
+    /// A body the store supplied that `decode` refuses as malformed (a
+    /// `BasecampError` carrying `decodeFailure`) is a miss, never a decode
+    /// error (SPEC §17): the entry is removed, and a 304-answered read is sent
+    /// again once under `.networkOnly`, while a cache-only read fails with
+    /// `cacheMiss`.
+    ///
+    /// - Parameter page: A pagination follow-up (`fetchPage`'s semantics: no
+    ///   retry, no request hooks) rather than a call's own request.
+    package func send<R>(
+        method: String,
+        url: String,
+        body: Data? = nil,
+        contentType: String? = nil,
+        retryConfig: RetryConfig? = nil,
+        idempotent: Bool = false,
+        page: Bool = false,
+        requestOptions: RequestOptions = .init(),
+        decode: (Data, HTTPURLResponse) throws -> R
+    ) async throws -> R {
+        func exchange(_ options: RequestOptions) async throws -> Exchange {
+            page
+                ? try await pageExchange(url: url, requestOptions: options)
+                : try await requestExchange(
+                    method: method, url: url, body: body, contentType: contentType,
+                    retryConfig: retryConfig, idempotent: idempotent, requestOptions: options)
+        }
+
+        let first = try await exchange(requestOptions)
+        do {
+            return try decode(first.data, first.response)
+        } catch let error as BasecampError where error.decodeFailure != nil && first.storeAnswer != nil {
+            let answer = first.storeAnswer!
+            removeQuietly(partition: answer.partition, url: answer.url)
+            switch answer.kind {
+            case .cacheOnly:
+                throw Self.cacheMiss(url)
+            case .notModified:
+                let again = try await exchange(requestOptions.with(CachePolicy.Key.self, .networkOnly))
+                return try decode(again.data, again.response)
+            }
+        }
+    }
+
+    /// Clears this client's partition: its `cacheIdentity`, or the one its
+    /// current credential derives.
+    /// Counted first, so a GET already in flight stores nothing there afterwards.
+    func clearCache() async throws {
+        guard let store else { return }
+        if let cacheIdentity {
+            clearLedger.record(cacheIdentity)
+            try store.clear(partition: cacheIdentity)
+            return
+        }
+        var probe = URLRequest(url: URL(string: config.baseURL) ?? URL(fileURLWithPath: "/"))
+        try await authStrategy.authenticate(&probe)
+        if let partition = partition(for: probe) {
+            clearLedger.record(partition)
+            try store.clear(partition: partition)
+        }
+    }
+
+    /// SPEC §17 "Partition": the configured identity, else `credential:` and
+    /// the first 16 hex of SHA-256 of the Authorization value. Nil when there
+    /// is no identity and the request carries no Authorization: with nothing
+    /// to tell identities apart, the store steps aside rather than letting
+    /// every credential-less client share one partition.
+    private func partition(for request: URLRequest) -> String? {
+        if let cacheIdentity { return cacheIdentity }
+        guard let authorization = request.value(forHTTPHeaderField: "Authorization"),
+              !authorization.isEmpty else { return nil }
+        return "credential:" + sha256Hex(Data(authorization.utf8)).prefix(16)
+    }
+
+    /// SPEC §17 "Retries re-key": the plan for a request a retry re-signed.
+    /// When the new credential derives another partition, the attempt reads
+    /// its validators from, and stores into, that partition, never the first
+    /// one's: the entry is re-read there and the validators set from it, or
+    /// cleared. A re-signed request that derives no partition steps aside.
+    /// Unchanged when the partition is (always, under a cacheIdentity).
+    private func rebound(
+        _ plan: CachePlan, to request: inout URLRequest, requestOptions: RequestOptions
+    ) -> CachePlan {
+        guard case .send(let planned, let url, _) = plan, let store else { return plan }
+        let current = partition(for: request)
+        guard current != planned else { return plan }
+        guard let current else {
+            Self.setValidators(of: nil, on: &request)
+            return .bypass
+        }
+        let entry = requestOptions[CachePolicy.Key.self] == .networkOnly
+            ? nil : readEntry(store, partition: current, url: url)
+        Self.setValidators(of: entry, on: &request)
+        return .send(partition: current, url: url, entry: entry)
+    }
+
+    /// SPEC §17 cache algorithm steps 1–6, run once per request after
+    /// authentication and before the caller's headers are applied.
+    private func planCache(
+        method: String, url: String, request: inout URLRequest, requestOptions: RequestOptions
+    ) throws -> CachePlan {
+        let policy = requestOptions[CachePolicy.Key.self] ?? .default
+        guard method.uppercased() == "GET" else { return .bypass }
+        guard let store else {
+            // No SDK store: the policy in HTTP's terms, set before the
+            // caller's headers so a caller Cache-Control replaces it.
+            if let directive = policy.directive {
+                request.setValue(directive, forHTTPHeaderField: "Cache-Control")
+            }
+            return .bypass
+        }
+        // A caller If-None-Match or If-Modified-Since is its own conditional
+        // GET: the store is neither read nor written (SPEC §13, §17 step 3). Not under
+        // cacheOnly, which never sends: it is answered from the store or
+        // fails cache_miss, whatever the caller's headers say.
+        if requestOptions.hasConditionalHeader && policy != .cacheOnly { return .bypass }
+        guard let partition = partition(for: request) else {
+            // Nothing tells identities apart, so the store is never read; a
+            // cache-only read still sends nothing.
+            if policy == .cacheOnly { throw Self.cacheMiss(url) }
+            return .bypass
+        }
+
+        switch policy {
+        case .cacheOnly:
+            // A configure may sign the call as someone else, and a cache-only
+            // read runs none: only a named identity binds the partition without it.
+            if requestOptions.configure != nil && cacheIdentity == nil { throw Self.cacheMiss(url) }
+            return .answered(try answerFromStore(store, partition: partition, url: url))
+        case .networkOnly:
+            return .send(partition: partition, url: url, entry: nil)
+        case .default:
+            let entry = readEntry(store, partition: partition, url: url)
+            Self.setValidators(of: entry, on: &request)
+            return .send(partition: partition, url: url, entry: entry)
+        }
+    }
+
+    /// A cache-only answer: the stored entry, or cache_miss. Sends nothing.
+    private func answerFromStore(_ store: any ResponseCache, partition: String, url: String) throws -> Exchange {
+        guard let entry = readEntry(store, partition: partition, url: url) else { throw Self.cacheMiss(url) }
+        return Exchange(
+            data: entry.body,
+            response: Self.synthesizedResponse(url: url, headers: entry.headers),
+            storeAnswer: StoreAnswer(partition: partition, url: url, kind: .cacheOnly))
+    }
+
+    /// SPEC §17 "Offline reads": under a cacheIdentity the partition needs no
+    /// credential, so a cache-only GET is answered, or misses, before the auth
+    /// strategy runs. An offline app with an expired token and a refreshing
+    /// provider still reads what it stored. Nil where that does not apply.
+    private func offlineAnswer(method: String, url: String, requestOptions: RequestOptions) throws -> Exchange? {
+        guard let store, let cacheIdentity, method.uppercased() == "GET",
+              requestOptions[CachePolicy.Key.self] == .cacheOnly
+        else { return nil }
+        return try answerFromStore(store, partition: cacheIdentity, url: url)
+    }
+
+    /// Sets the entry's validators on the request, or clears them.
+    private static func setValidators(of entry: CachedResponse?, on request: inout URLRequest) {
+        request.setValue(entry?.etag, forHTTPHeaderField: "If-None-Match")
+        request.setValue(entry?.lastModified, forHTTPHeaderField: "If-Modified-Since")
+    }
+
+    /// SPEC §17 step 3: the plan is for a GET of this URL signed with this
+    /// Authorization and carrying the store's validators. An attempt
+    /// `configure` sends as anything else (another URL, path or query;
+    /// another method; an Authorization it swapped, added or removed; a
+    /// validator of its own) is not the read the plan was made for. It carries none of
+    /// the store's validators, a 304 to it is returned as the wire gave it,
+    /// and its response is neither stored nor removes an entry. Otherwise the
+    /// plan stands. A validator `configure` set to another value is its own.
+    /// The headers a cached GET is planned on: its credential and its validators.
+    private static let plannedHeaders = ["Authorization", "If-None-Match", "If-Modified-Since"]
+
+    private static func detached(
+        _ plan: CachePlan, sending outgoing: inout URLRequest, plannedFor request: URLRequest
+    ) -> CachePlan {
+        guard case .send(_, _, let entry) = plan,
+              outgoing.url?.absoluteString != request.url?.absoluteString
+                || (outgoing.httpMethod ?? "GET").uppercased() != "GET"
+                || plannedHeaders.contains(where: {
+                    outgoing.value(forHTTPHeaderField: $0) != request.value(forHTTPHeaderField: $0)
+                })
+        else { return plan }
+        if let etag = entry?.etag, outgoing.value(forHTTPHeaderField: "If-None-Match") == etag {
+            outgoing.setValue(nil, forHTTPHeaderField: "If-None-Match")
+        }
+        if let lastModified = entry?.lastModified,
+           outgoing.value(forHTTPHeaderField: "If-Modified-Since") == lastModified {
+            outgoing.setValue(nil, forHTTPHeaderField: "If-Modified-Since")
+        }
+        return .bypass
+    }
+
+    /// Vary fields the key already separates: the SDK's fixed Accept, the
+    /// transport's Accept-Encoding, the partition's credential.
+    private static let keyedVary: Set<String> = ["accept", "accept-encoding", "authorization"]
+
+    /// SPEC §17 step 8: whether a response may be stored. Not when it says
+    /// `no-store`, nor when it varies on a request header the
+    /// (partition, url) key cannot tell apart.
+    private static func storable(_ response: HTTPURLResponse) -> Bool {
+        let directives = (response.value(forHTTPHeaderField: "Cache-Control") ?? "").split(separator: ",")
+            .map { $0.split(separator: "=", maxSplits: 1).first.map(String.init) ?? "" }
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        if directives.contains("no-store") { return false }
+        let vary = (response.value(forHTTPHeaderField: "Vary") ?? "").split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            .filter { !$0.isEmpty }
+        return vary.allSatisfy { keyedVary.contains($0) }
+    }
+
+    /// Whether a 304 to this plan is answered from its entry.
+    private static func answersNotModified(_ plan: CachePlan) -> Bool {
+        if case .send(_, _, let entry) = plan { entry != nil } else { false }
+    }
+
+    /// SPEC §17 cache algorithm steps 8–9: answer a 304 from the entry, store
+    /// or drop what came back.
+    /// `startedAt` is the clear count when the request began: an answer whose
+    /// partition was cleared since is not stored.
+    private func finishCache(_ plan: CachePlan, data: Data, response: HTTPURLResponse, startedAt: Int) -> Exchange {
+        let recorder = CacheRecorder.current.get()
+        guard case .send(let partition, let url, let entry) = plan, let store else {
+            recorder?.record(notModified: false)
+            return Exchange(data: data, response: response, storeAnswer: nil)
+        }
+
+        let status = response.statusCode
+        if status == 304, let entry {
+            var headers = entry.headers
+            for (name, value) in CachedResponse.storedHeaders(of: response) {
+                headers[name] = value
+            }
+            let refreshed = CachedResponse(
+                etag: response.value(forHTTPHeaderField: "ETag") ?? entry.etag,
+                lastModified: response.value(forHTTPHeaderField: "Last-Modified") ?? entry.lastModified,
+                body: entry.body,
+                headers: headers)
+            // A 304 that says no-store (or varies past the key) keeps nothing.
+            if Self.storable(response) {
+                storeAnswer(store, partition: partition, url: url, response: refreshed, startedAt: startedAt)
+            } else {
+                removeQuietly(partition: partition, url: url)
+            }
+            recorder?.record(notModified: true)
+            return Exchange(
+                data: entry.body,
+                response: Self.synthesizedResponse(url: url, headers: headers),
+                storeAnswer: StoreAnswer(partition: partition, url: url, kind: .notModified))
+        }
+
+        recorder?.record(notModified: false)
+        switch status {
+        case 200..<300:
+            let etag = response.value(forHTTPHeaderField: "ETag")
+            let lastModified = response.value(forHTTPHeaderField: "Last-Modified")
+            if (etag != nil || lastModified != nil) && Self.storable(response) {
+                storeAnswer(store, partition: partition, url: url, response: CachedResponse(
+                    etag: etag, lastModified: lastModified, body: data,
+                    headers: CachedResponse.storedHeaders(of: response)), startedAt: startedAt)
+            } else {
+                // Its old validator is stale, or it may not be kept.
+                removeQuietly(partition: partition, url: url)
+            }
+        case 401, 403, 404, 410:
+            removeQuietly(partition: partition, url: url)
+        default:
+            // 429, 5xx: the entry stays, so a caller can keep showing it.
+            break
+        }
+        return Exchange(data: data, response: response, storeAnswer: nil)
+    }
+
+    /// A store read that never fails the call: a throw, or an entry with
+    /// neither validator, is a miss and the entry is removed.
+    private func readEntry(_ store: any ResponseCache, partition: String, url: String) -> CachedResponse? {
+        let entry: CachedResponse?
+        do {
+            entry = try store.get(partition: partition, url: url)
+        } catch {
+            try? store.remove(partition: partition, url: url)
+            return nil
+        }
+        guard let entry else { return nil }
+        guard entry.etag != nil || entry.lastModified != nil else {
+            try? store.remove(partition: partition, url: url)
+            return nil
+        }
+        return entry
+    }
+
+    /// Stores an answer for a GET that began at `startedAt`, unless its
+    /// partition was cleared since; a clear that ran while the write was in
+    /// flight takes the write back.
+    private func storeAnswer(
+        _ store: any ResponseCache, partition: String, url: String, response: CachedResponse, startedAt: Int
+    ) {
+        guard !clearLedger.cleared(partition, since: startedAt) else { return }
+        try? store.set(partition: partition, url: url, response: response)
+        if clearLedger.cleared(partition, since: startedAt) { removeQuietly(partition: partition, url: url) }
+    }
+
+    private func removeQuietly(partition: String, url: String) {
+        try? store?.remove(partition: partition, url: url)
+    }
+
+    /// A 200 carrying the stored headers, at the URL the request went to, so a
+    /// walk resolves the stored `Link` exactly as it did the first time.
+    private static func synthesizedResponse(url: String, headers: [String: String]) -> HTTPURLResponse {
+        HTTPURLResponse(
+            url: URL(string: url) ?? URL(fileURLWithPath: "/"),
+            statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+    }
+
+    private static func cacheMiss(_ url: String) -> BasecampError {
+        .cacheMiss(message: "Nothing is cached for this request and the cache policy is cacheOnly")
+    }
+
+    /// One call's own request: auth, cache, retry, hooks.
+    private func requestExchange(
+        method: String,
+        url: String,
+        body: Data?,
+        contentType: String?,
+        retryConfig: RetryConfig?,
+        idempotent: Bool,
+        requestOptions: RequestOptions
+    ) async throws -> Exchange {
         // SPEC §13: refused caller headers are a usage error before anything
         // is sent. Validated once here; the pages of a walk reuse the verdict.
         try requestOptions.validate()
-        // A caller If-None-Match is its own conditional GET: the ETag cache
-        // adds nothing, answers no 304 from its store and stores nothing.
-        let cacheApplies = !requestOptions.hasConditionalHeader
 
         let effectiveConfig = retryConfig ?? .default
 
@@ -280,6 +660,9 @@ package final class HTTPClient: Sendable {
 
         // Set auth and standard headers
         try assertSameOrigin(url)
+        if let answer = try offlineAnswer(method: method, url: url, requestOptions: requestOptions) {
+            return answer
+        }
         try await authStrategy.authenticate(&request)
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -289,10 +672,11 @@ package final class HTTPClient: Sendable {
         }
         request.httpBody = body
 
-        // ETag cache: add If-None-Match for GET requests
-        if method == "GET", cacheApplies, let cache, let etag = cache.etag(for: url) {
-            request.setValue(etag, forHTTPHeaderField: "If-None-Match")
-        }
+        // Response cache (SPEC §17): validators, or a cache-only answer that
+        // sends nothing and so fires no request hooks.
+        let startedAt = clearLedger.count
+        var plan = try planCache(method: method, url: url, request: &request, requestOptions: requestOptions)
+        if case .answered(let exchange) = plan { return exchange }
 
         // Retry loop — gated on operation idempotency (SPEC §7). An operation is
         // retry-eligible iff its method is naturally idempotent OR the operation
@@ -323,7 +707,10 @@ package final class HTTPClient: Sendable {
             // start hook and outside the do/catch below: a configure that moved
             // the origin is a usage error, not a transport failure to retry,
             // and no attempt was started.
-            let outgoing = try requestOptions.applied(to: request)
+            var outgoing = try requestOptions.applied(to: request)
+            // SPEC §17 step 3: configure runs per attempt, so the cache plan is
+            // judged per attempt too.
+            let attemptPlan = Self.detached(plan, sending: &outgoing, plannedFor: request)
 
             // Notify hooks
             safeInvokeHooks { $0.onRequestStart(info) }
@@ -341,27 +728,15 @@ package final class HTTPClient: Sendable {
 
                 let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
 
-                // Handle 304 Not Modified — return cached data with a synthetic 200 response
-                // so callers don't need to special-case 304 in their status checks.
-                if httpResponse.statusCode == 304, cacheApplies, let cache, let cached = cache.data(for: url) {
+                // A 304 the store answers reports as the 200 the caller sees,
+                // from cache; finishCache below builds that 200 from the entry.
+                if httpResponse.statusCode == 304, Self.answersNotModified(attemptPlan) {
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
                             statusCode: 200, durationMs: durationMs, fromCache: true))
                     }
-                    let syntheticResponse = HTTPURLResponse(
-                        url: httpResponse.url ?? requestURL,
-                        statusCode: 200,
-                        httpVersion: "HTTP/1.1",
-                        headerFields: httpResponse.allHeaderFields as? [String: String] ?? [:]
-                    )!
-                    directive = .done(cached, syntheticResponse)
+                    directive = .done(data, httpResponse)
                 } else {
-                    // Cache successful GET responses with ETag
-                    if method == "GET", httpResponse.statusCode == 200, cacheApplies,
-                       let cache, let etag = httpResponse.value(forHTTPHeaderField: "ETag") {
-                        cache.store(url: url, data: data, etag: etag)
-                    }
-
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
                             statusCode: httpResponse.statusCode, durationMs: durationMs))
@@ -446,7 +821,7 @@ package final class HTTPClient: Sendable {
             // events for an attempt that already ended, no wrapping.
             switch directive {
             case .done(let data, let response):
-                return (data, response)
+                return finishCache(attemptPlan, data: data, response: response, startedAt: startedAt)
             case .fail(let error):
                 throw error
             case .retry(let error, let delaySeconds):
@@ -454,8 +829,10 @@ package final class HTTPClient: Sendable {
 
                 try await Task.sleep(nanoseconds: Self.sleepNanoseconds(delaySeconds))
 
-                // Re-authenticate for retry (e.g. refresh expired token)
+                // Re-authenticate for retry (e.g. refresh expired token), and
+                // re-key the cache plan to the credential it signed with.
                 try await authStrategy.authenticate(&request)
+                plan = rebound(plan, to: &request, requestOptions: requestOptions)
             }
         }
 
@@ -463,10 +840,9 @@ package final class HTTPClient: Sendable {
         throw BasecampError.network(message: "Request failed after \(maxAttempts) attempts", cause: nil)
     }
 
-    /// Fetches a pagination follow-up page using the same auth context.
-    package func fetchPage(
-        url: String, requestOptions: RequestOptions = .init()
-    ) async throws -> (Data, HTTPURLResponse) {
+    /// A pagination follow-up page: same auth context, same cache policy, no
+    /// retry and no request hooks.
+    private func pageExchange(url: String, requestOptions: RequestOptions) async throws -> Exchange {
         guard let requestURL = URL(string: url) else {
             throw BasecampError.usage(message: "Invalid pagination URL: \(url)", hint: nil)
         }
@@ -476,13 +852,23 @@ package final class HTTPClient: Sendable {
         request.timeoutInterval = config.timeoutInterval
 
         try assertSameOrigin(url)
+        if let answer = try offlineAnswer(method: "GET", url: url, requestOptions: requestOptions) {
+            return answer
+        }
         try await authStrategy.authenticate(&request)
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
+        // Every page goes through the cache (SPEC §17): a 304 restores the
+        // stored Link and X-Total-Count, so a revalidated walk still walks.
+        let startedAt = clearLedger.count
+        let plan = try planCache(method: "GET", url: url, request: &request, requestOptions: requestOptions)
+        if case .answered(let exchange) = plan { return exchange }
+
         // Outside the do/catch: a configure that moved the origin is a usage
         // error, thrown before the page is sent, not a transport failure.
-        let outgoing = try requestOptions.applied(to: request)
+        var outgoing = try requestOptions.applied(to: request)
+        let pagePlan = Self.detached(plan, sending: &outgoing, plannedFor: request)
 
         let data: Data
         let response: URLResponse
@@ -506,7 +892,7 @@ package final class HTTPClient: Sendable {
             throw Self.invalidResponseType
         }
 
-        return (data, httpResponse)
+        return finishCache(pagePlan, data: data, response: httpResponse, startedAt: startedAt)
     }
 
     /// Authenticated GET without redirect following, under the SPEC §14 hop-1
@@ -808,4 +1194,30 @@ public enum RetryBackoff: String, Sendable {
     case exponential
     case linear
     case constant
+}
+
+/// SPEC §17 "Clearing": how many clears a client has run, and the count at
+/// each partition's last one. A GET that began before its partition was
+/// cleared stores nothing, even when its response lands after the clear.
+private final class ClearLedger: @unchecked Sendable {
+    private let lock = NSLock()
+    // Serialized by `lock`.
+    private var clears = 0
+    private var clearedAt: [String: Int] = [:]
+
+    var count: Int {
+        lock.lock(); defer { lock.unlock() }
+        return clears
+    }
+
+    func record(_ partition: String) {
+        lock.lock(); defer { lock.unlock() }
+        clears += 1
+        clearedAt[partition] = clears
+    }
+
+    func cleared(_ partition: String, since startedAt: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return (clearedAt[partition] ?? 0) > startedAt
+    }
 }

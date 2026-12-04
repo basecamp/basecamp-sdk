@@ -86,6 +86,11 @@ public enum BasecampError: Error, Sendable, LocalizedError {
     /// Client usage error (invalid arguments, bad configuration).
     case usage(message: String, hint: String?)
 
+    /// A `CachePolicy.cacheOnly` read found nothing stored, or only an entry
+    /// that would not decode (SPEC §17). No request was sent. Not retryable:
+    /// the same read misses again until something stores the response.
+    case cacheMiss(message: String)
+
     // MARK: - Computed Properties
 
     /// Whether this error can be retried.
@@ -114,6 +119,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .ambiguous: nil
         case .network: nil
         case .usage: nil
+        case .cacheMiss: nil
         }
     }
 
@@ -130,6 +136,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .ambiguous: 8
         case .validation, .peopleConfirmationRequired: 9
         case .limitExceeded: 10
+        case .cacheMiss: 11
         }
     }
 
@@ -147,6 +154,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .validation(_, _, let hint, _, _): hint
         case .peopleConfirmationRequired(_, _, let hint, _, _, _): hint
         case .usage(_, let hint): hint
+        case .cacheMiss: "Read without CachePolicy.cacheOnly to fetch it"
         }
     }
 
@@ -164,6 +172,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .validation(let msg, _, _, _, _): msg
         case .peopleConfirmationRequired(let msg, _, _, _, _, _): msg
         case .usage(let msg, _): msg
+        case .cacheMiss(let msg): msg
         }
     }
 
@@ -181,6 +190,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .peopleConfirmationRequired(_, _, _, let id, _, _): id
         case .network: nil
         case .usage: nil
+        case .cacheMiss: nil
         }
     }
 

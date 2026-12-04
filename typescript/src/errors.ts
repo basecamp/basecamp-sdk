@@ -52,7 +52,8 @@ export type ErrorCode =
   | "network"
   | "api_error"
   | "usage"
-  | "limit_exceeded";
+  | "limit_exceeded"
+  | "cache_miss";
 
 /** A person whose destination-project access requires confirmation. */
 export interface TemplateLibraryConfirmationPerson {
@@ -96,6 +97,7 @@ const EXIT_CODES: Record<ErrorCode, number> = {
   ambiguous: 8, // Multiple matches found
   validation: 9, // Validation error (HTTP 400/422)
   limit_exceeded: 10, // Account limit reached (HTTP 507)
+  cache_miss: 11, // A cache-only read found nothing stored (SPEC §17); nothing was sent
 };
 
 /**

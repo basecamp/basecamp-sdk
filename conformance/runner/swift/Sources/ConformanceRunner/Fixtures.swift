@@ -149,6 +149,8 @@ struct TestCase: Decodable {
     let configOverrides: ConfigOverrides?
     /// Per-call request options (SPEC §13 "Per-Call Request Options").
     let requestOptions: RequestOptionsFixture?
+    /// SPEC §17 calls over one shared response store; see CacheCalls.swift.
+    let cacheCalls: [CacheCallFixture]?
     private let mode: String?
 
     var fixtureMethod: String { method ?? "" }
@@ -166,6 +168,14 @@ struct TestCase: Decodable {
     /// the case census (#602) tests the predicate this run loop applies rather
     /// than a copy of it.
     var isMock: Bool { CaseCensus.isMockMode(mode) }
+}
+
+/// One entry of a case's `cacheCalls` (conformance/schema.json).
+struct CacheCallFixture: Decodable {
+    let policy: String?
+    let observe: Bool?
+    let credential: String?
+    let cacheIdentity: String?
 }
 
 /// A case's `requestOptions`: `headers` become the call's caller headers and

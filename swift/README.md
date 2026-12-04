@@ -13,7 +13,7 @@ Official Swift SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 - Full Swift 6 concurrency support (strict `Sendable` throughout)
 - `58` services covering the complete Basecamp API <!-- @service-count -->
 - Async/await API with structured concurrency
-- ETag-based HTTP caching (opt-in)
+- Response cache with conditional revalidation and cached-then-fresh reads (opt-in)
 - Automatic retry with exponential backoff
 - Automatic pagination via Link headers
 - Structured error enum with exhaustive `switch` matching
@@ -128,7 +128,9 @@ let client = BasecampClient(
 |--------|---------|-------------|
 | `baseURL` | `https://3.basecampapi.com` | Basecamp API base URL |
 | `enableRetry` | `true` | Automatic retry on 429/503 |
-| `enableCache` | `false` | ETag-based HTTP caching |
+| `enableCache` | `false` | In-memory response cache (shorthand for `cache: InMemoryCache()`) |
+| `cache` | `nil` | A response store: `InMemoryCache`, `FileCache`, or your own `ResponseCache` |
+| `cacheIdentity` | `nil` | The cache partition (a user id); required with a persistent store |
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
 | `timeoutInterval` | `30` | Request timeout in seconds |
 
@@ -317,44 +319,132 @@ Disable retry globally:
 let config = BasecampConfig(enableRetry: false)
 ```
 
-## Caching
+## Caching and cached-then-fresh reads
 
-The SDK supports ETag-based HTTP caching. **Caching is disabled by default** to avoid storing private data unexpectedly.
+The SDK can keep the wire responses it reads (bodies and a reviewed set of
+headers, never decoded models), revalidate them with `If-None-Match` /
+`If-Modified-Since`, and answer a 304 from the store as a 200. **Caching is off
+by default**, so nothing private is stored unless you ask.
 
 ```swift
-let config = BasecampConfig(enableCache: true)
 let client = BasecampClient(
     accessToken: "your-token",
     userAgent: "MyApp/1.0 (you@example.com)",
-    config: config
+    config: BasecampConfig(enableCache: true)   // InMemoryCache()
+)
+let account = client.forAccount("12345")
+
+let projects = try await account.projects.list()   // 200, stored
+let again = try await account.projects.list()      // 304s, answered from the store
+```
+
+Every page of a walk is cached and revalidated on its own, and a page answered
+from the store keeps the `Link` and `X-Total-Count` it was first read with.
+
+### Show what you have, then what's new
+
+`observe` takes any read as a closure over the request options it is handed, and
+the read must pass them to every call it makes (a composite that takes no request
+options, such as `recordings.summarize`, can't be observed yet). With
+something stored it yields twice: the stored value (`.cache`, no request sent),
+then the server's (`.network`). `notModified` on the network emission means every
+request was a 304, so you can skip the redraw.
+
+```swift
+@MainActor final class TodosModel: ObservableObject {
+    @Published var todos: [Todo] = []
+    @Published var error: Error?
+
+    func load(_ account: AccountClient, todolistId: Int) async {
+        do {
+            for try await update in account.observe({ options in
+                Array(try await account.todos.list(todolistId: todolistId, requestOptions: options))
+            }) {
+                if update.source == .network && update.notModified { continue }
+                todos = update.value
+            }
+        } catch {
+            self.error = error   // a cached emission already shown stays on screen
+        }
+    }
+}
+// In SwiftUI: .task { await model.load(account, todolistId: id) } — leaving the
+// view cancels the task, which cancels the request in flight.
+```
+
+A failed revalidation ends the stream with its error after the cached emission.
+A retryable failure (503, network) keeps the entry; 401, 403, 404 and 410 remove
+it, so the next read does not resurrect what the server refused.
+
+### Cache policy per call
+
+`CachePolicy.Key` is the one request-options value the SDK reads:
+
+```swift
+let cached = try await account.projects.list(
+    requestOptions: .init().with(CachePolicy.Key.self, .cacheOnly))
+```
+
+| Policy | Meaning |
+|--------|---------|
+| `.default` | Revalidate what is stored; a 304 is answered from the store. |
+| `.cacheOnly` | Answer from the store and send nothing; nothing stored throws `BasecampError.cacheMiss`. |
+| `.networkOnly` | Send no validators; store what comes back. |
+
+With no store configured, the SDK sends `.cacheOnly` / `.networkOnly` as
+`Cache-Control: only-if-cached` / `no-cache` (a `Cache-Control` header of yours
+replaces it), so a `URLCache` under your transport follows the same policy.
+
+### Identity, clearing and persistence
+
+Entries are partitioned per identity. Without `cacheIdentity` the partition is
+derived from the credential, so two tokens never read each other's entries (and
+a refreshed token starts empty). Name the identity to keep entries across token
+refresh and to clear exactly one user:
+
+```swift
+let store = FileCache(directory: cachesURL.appendingPathComponent("basecamp"))
+let client = BasecampClient(
+    tokenProvider: provider,
+    userAgent: "MyApp/1.0 (you@example.com)",
+    config: BasecampConfig(cache: store, cacheIdentity: "user-\(userId)")
 )
 
-// First request fetches from API
-let projects = try await account.projects.list()
-
-// Second request returns cached data if unchanged (304 Not Modified)
-let projects2 = try await account.projects.list()
+try await client.clearCache()               // this client's identity only
+try store.clear(partition: "user-\(other)")  // another identity, by name
+try store.clearAll()                        // everything
 ```
+
+`FileCache` keeps one file per entry (names are SHA-256 hashes, written
+atomically; a corrupt file is a miss and is deleted). A persistent store
+without `cacheIdentity`, an empty identity, or one starting with `credential:`
+is a usage error the client initializer traps on (`preconditionFailure`,
+as with a non-HTTPS base URL). Supply your own store (SQLite, keychain) by
+conforming to `ResponseCache`. A stored body that no longer decodes is treated
+as a miss: removed and refetched, never surfaced as a decode error.
+
+A caller `If-None-Match` header makes a call your own conditional GET: the cache
+neither reads nor writes for it. See SPEC section 17.
 
 ## Per-Call Request Options
 
 An app that brings its own `Transport` often needs to tell it something about one
-call — a cache policy, a tracing tag. Every generated operation takes a trailing
+call — an offline flag, a tracing tag. Every generated operation takes a trailing
 `requestOptions: RequestOptions = .init()`; the SDK carries it, unread, to
 `Transport.data(for:requestOptions:)` on every request the call makes: each retry
 attempt and every page of a walk.
 
 ```swift
-enum CachePolicyKey: RequestOptionKey {
-    typealias Value = MyCachePolicy
+enum OfflineKey: RequestOptionKey {
+    typealias Value = Bool
 }
 
 struct AppTransport: Transport {
     let session: URLSession
 
     func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
-        switch requestOptions[CachePolicyKey.self] {
-        case .cacheOnly?: return try await cachedResponse(for: request)
+        switch requestOptions[OfflineKey.self] {
+        case true?: return try await savedResponse(for: request)
         default: return try await session.data(for: request)
         }
     }
@@ -367,17 +457,18 @@ struct AppTransport: Transport {
 }
 
 let projects = try await account.projects.list(
-    requestOptions: .init().with(CachePolicyKey.self, .cacheOnly))
+    requestOptions: .init().with(OfflineKey.self, true))
 ```
 
-- **Values** are opaque: the SDK never reads, logs or sends them. They reach the
-  wire only if your transport puts them there.
+- **Values** are opaque: the SDK never reads, logs or sends them, except its own
+  `CachePolicy.Key` (see Caching). They reach the wire only if your transport
+  puts them there.
 - **`headers`** are sent on every request of the call. `Authorization`,
   `User-Agent`, `Accept` and `Content-Type` belong to the SDK (in any case), and
   naming one — or a non-token name, a value with CR, LF or NUL, or two names
   that differ only by case — throws `BasecampError.usage` before anything is
-  sent. A caller `If-None-Match` makes
-  the call your own conditional GET: the ETag cache leaves that request alone.
+  sent. A caller `If-None-Match` or `If-Modified-Since` makes the call your own
+  conditional GET: the response cache leaves that request alone.
 - **`configure`** (`@Sendable (inout URLRequest) -> Void`) runs on every attempt
   and page, after the SDK's own headers and yours, and may change anything but
   the request's origin: a changed scheme, host or port throws
@@ -461,6 +552,7 @@ do {
 | `.validation` | 400, 422 | 9 | Invalid request data |
 | `.limitExceeded` | 507 | 10 | Account limit reached (file storage, projects, webhooks) — never retryable |
 | `.usage` | - | 1 | Configuration or argument error |
+| `.cacheMiss` | - | 11 | A `.cacheOnly` read found nothing stored; nothing was sent — never retryable |
 
 ### Validation Errors
 

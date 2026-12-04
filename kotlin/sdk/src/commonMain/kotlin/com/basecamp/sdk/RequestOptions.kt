@@ -15,7 +15,8 @@ import io.ktor.util.Attributes
  * and every page of a walk.
  *
  * - **values** are opaque. Keys are Ktor [AttributeKey]s the caller defines;
- *   the SDK never reads, logs or serializes a value. On each request it copies
+ *   the SDK never reads, logs or serializes a value — save one: [CachePolicy.Key],
+ *   the SDK's own key, the only value it reads (SPEC.md §17). On each request it copies
  *   every value into [HttpRequestBuilder.attributes] under its own key (and the
  *   whole options object under [Key]), so a plugin installed on the app's
  *   [io.ktor.client.HttpClient] reads `request.attributes[MyKey]`.
@@ -37,13 +38,13 @@ import io.ktor.util.Attributes
  * Options never persist past the call they were passed to.
  *
  * ```kotlin
- * val CachePolicyKey = AttributeKey<CachePolicy>("CachePolicy")
+ * val ScreenKey = AttributeKey<String>("Screen")
  *
  * account.projects.list(
- *     requestOptions = RequestOptions.Default.with(CachePolicyKey, CachePolicy.CacheThenNetwork),
+ *     requestOptions = RequestOptions.Default.with(ScreenKey, "home"),
  * )
  * // In the app's HttpClient plugin:
- * //   val policy = request.attributes.getOrNull(CachePolicyKey)
+ * //   val screen = request.attributes.getOrNull(ScreenKey)
  * ```
  */
 class RequestOptions private constructor(
@@ -68,7 +69,7 @@ class RequestOptions private constructor(
     /** True when nothing is attached: the default, which changes nothing about a call. */
     val isEmpty: Boolean get() = headers.isEmpty() && configure == null && values.isEmpty()
 
-    /** The value under [key], for the caller's own use; the SDK never calls this. */
+    /** The value under [key], for the caller's own use; the SDK reads only [CachePolicy.Key]. */
     @Suppress("UNCHECKED_CAST")
     operator fun <T : Any> get(key: AttributeKey<T>): T? = values[key]?.value as T?
 
@@ -187,7 +188,7 @@ class RequestOptions private constructor(
         /** The empty options: a call made with them behaves as one made without. */
         val Default: RequestOptions = RequestOptions()
 
-        /** Options carrying only [value] under [key]: `RequestOptions.with(CachePolicyKey, policy)`. */
+        /** Options carrying only [value] under [key]: `RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly)`. */
         fun <T : Any> with(key: AttributeKey<T>, value: T): RequestOptions = Default.with(key, value)
 
         /**
