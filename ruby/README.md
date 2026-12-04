@@ -633,7 +633,7 @@ An executor is anything with `#call(request)`. `request` is a
 | `headers` | `User-Agent`, `Accept`, `Content-Type` and the call's `request_options` headers: the complete set. **Set** each one, replacing whatever your stack would add under that name; never append (a stack that adds its own `User-Agent` would send two). No `Authorization`: add your own |
 | `body` | `nil` or a `Basecamp::RequestBody`: JSON as bytes (`body.data`), an upload as a file or stream (`body.open` gives a fresh IO each time, `body.length` may be `nil`, `body.on_progress` may be set) |
 | `idempotent?` | whether the operation is safe to resend — your retry policy's input |
-| `retry_policy` | the operation's own retry policy, read-only: `max_attempts` (1 when not idempotent), `retry_on` statuses, `base_delay_ms`, `backoff`, and `retries?(status)`. What the default stack would do; honour it to match. A `Retry-After` on a retried status replaces the computed delay |
+| `retry_policy` | the operation's own retry policy, read-only: `max_attempts` (1 for anything but a GET, since the default stack retries only GETs), `retry_on` statuses, `base_delay_ms`, `backoff`, and `retries?(status)`. What the default stack would do; honour it to match. A `Retry-After` on a retried status replaces the computed delay |
 | `operation`, `operation_id` | the generated operation (`Basecamp::OperationInfo`, and its canonical id such as `"GetProject"`) |
 | `request_options` | the call's `Basecamp::RequestOptions`, `values` included |
 

@@ -518,9 +518,11 @@ class ExecutorTest < Minitest::Test
 
     assert_equal Basecamp::RetryPolicy.new(max_attempts: 3, retry_on: [ 429, 503 ], base_delay_ms: 1000,
       backoff: "exponential"), policies["GetProject"]
-    assert_equal 2, policies["UpdateAccountName"].max_attempts
+    # Ruby's default stack retries only GETs, so no other method is resent,
+    # whatever its idempotent trait or declared maxAttempts.
+    assert_equal 1, policies["UpdateAccountName"].max_attempts, "an idempotent PUT: the default stack sends it once"
     assert_equal [ 503 ], policies["CreateEmbed"].retry_on
-    assert_equal 3, policies["CreateEmbed"].max_attempts
+    assert_equal 1, policies["CreateEmbed"].max_attempts, "an idempotent POST: the default stack sends it once"
     assert_equal 1, policies["CreateCard"].max_attempts, "not idempotent: one attempt"
     assert_not policies["CreateCard"].retries?(503)
     assert policies["GetProject"].retries?(429)
