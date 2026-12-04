@@ -952,7 +952,7 @@ func (s *SchedulesService) UpdateEntry(ctx context.Context, entryID int64, req *
 		return nil, ErrUsage("update request is required")
 	}
 
-	current, body, err := s.getEntryWithBody(ctx, entryID)
+	current, body, err := s.getEntryWithBody(mergeReadContext(ctx), entryID)
 	if err != nil {
 		return nil, err
 	}
@@ -1010,7 +1010,7 @@ func (s *SchedulesService) EditEntry(ctx context.Context, entryID int64, fn func
 		return nil, ErrUsage("edit callback is required")
 	}
 
-	current, body, err := s.getEntryWithBody(ctx, entryID)
+	current, body, err := s.getEntryWithBody(mergeReadContext(ctx), entryID)
 	if err != nil {
 		return nil, err
 	}

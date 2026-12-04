@@ -179,3 +179,24 @@ func quoteForError(s string) string {
 	b.WriteByte('"')
 	return b.String()
 }
+
+// mergeReadContext is the context for the read a merge-safe composite makes
+// before its write (SPEC §18 rule 7): the caller's options and values, with
+// Cache-Control replaced by no-cache so any HTTP cache beneath the SDK (an app
+// executor's included) revalidates instead of handing back a stale body the
+// write would put back over a concurrent change. Options that fail validation
+// are left as they are, so the read still fails with the caller's usage error.
+func mergeReadContext(ctx context.Context) context.Context {
+	opts, ok := ctx.Value(requestOptionsKey{}).(RequestOptions)
+	if ok && len(opts.Header) > 0 && validateRequestHeaders(opts.Header) != nil {
+		return ctx
+	}
+	h := http.Header{}
+	for name, values := range opts.Header {
+		if !strings.EqualFold(name, "Cache-Control") {
+			h[name] = append([]string(nil), values...)
+		}
+	}
+	h.Set("Cache-Control", "no-cache")
+	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: h})
+}
