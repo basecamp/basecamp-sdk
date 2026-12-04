@@ -1,4 +1,7 @@
 import Foundation
+import BasecampCore
+import BasecampComments
+import BasecampPeople
 
 /// Decodes the subset of Ruby's Marshal 4.8 format a SignedGlobalID payload
 /// uses — nil, booleans, fixnums, strings (with their encoding ivars), symbols

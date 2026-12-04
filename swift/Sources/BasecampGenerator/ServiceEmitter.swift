@@ -608,21 +608,21 @@ func buildReturnType(_ op: ParsedOperation, serviceName: String, schemas: [Strin
         // Fallback: resolve through the response content schema
         if let schema = schemas[responseRef] as? [String: Any] {
             if let ref = schema["$ref"] as? String {
-                let refName = resolveRef(ref)
+                let refName = swiftTypeName(resolveRef(ref))
                 if op.returnsArray && op.hasPagination { return "ListResult<\(refName)>" }
                 return op.returnsArray ? "[\(refName)]" : refName
             }
             if (schema["type"] as? String) == "array",
                let items = schema["items"] as? [String: Any],
                let ref = items["$ref"] as? String {
-                let refName = resolveRef(ref)
+                let refName = swiftTypeName(resolveRef(ref))
                 if op.hasPagination { return "ListResult<\(refName)>" }
                 return "[\(refName)]"
             }
         }
 
         // Last fallback: use schema name directly
-        return responseRef
+        return swiftTypeName(responseRef)
     }
 
     return "Void"
@@ -705,11 +705,7 @@ private func resolveWrapperPropertyType(_ propName: String, schema: [String: Any
 
     // Direct $ref to a known entity
     if let ref = propSchema["$ref"] as? String {
-        let refName = resolveRef(ref)
-        if let alias = typeAliases[refName] {
-            return alias.name
-        }
-        return refName
+        return swiftTypeName(resolveRef(ref))
     }
 
     return schemaToSwiftType(propSchema)

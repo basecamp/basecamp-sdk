@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 private let apiOrigin = "https://3.basecampapi.com"
 

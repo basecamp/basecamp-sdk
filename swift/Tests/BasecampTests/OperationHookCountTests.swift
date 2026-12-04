@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// onOperationStart and onOperationEnd fire exactly once per call, and
 /// onRequestStart and onRequestEnd once per request (SPEC §12),

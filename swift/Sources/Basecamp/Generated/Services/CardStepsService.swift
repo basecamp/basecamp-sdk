@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class CardStepsService: BaseService, @unchecked Sendable {
     public func create(cardId: Int, req: CreateCardStepRequest, requestOptions: RequestOptions = .init()) async throws -> Subtask {

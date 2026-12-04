@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 /// Progress of a project built from a template. Values from bc3
 /// app/models/template/project_construction.rb (`enum :status`).

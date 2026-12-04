@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class EmbedsService: BaseService, @unchecked Sendable {
     public func create(req: CreateEmbedRequest, requestOptions: RequestOptions = .init()) async throws -> Embed {

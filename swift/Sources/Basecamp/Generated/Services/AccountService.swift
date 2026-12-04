@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class AccountService: BaseService, @unchecked Sendable {
     public func account(requestOptions: RequestOptions = .init()) async throws -> Account {

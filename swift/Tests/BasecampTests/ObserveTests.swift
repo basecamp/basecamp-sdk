@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// SPEC §13 "Cache Policy and Reactive Reads": observe over an app executor
 /// that caches (the cache pass runs) and over the default stack (no SDK store,

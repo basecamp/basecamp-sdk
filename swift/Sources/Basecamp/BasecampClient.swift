@@ -32,16 +32,10 @@ public final class BasecampClient: Sendable {
     /// state when false; progress may never fire.
     public var supportsUploadProgress: Bool { httpClient.supportsUploadProgress }
 
-    /// Campfire discovery caches for `RecordingsService.summarize(_:)`'s
-    /// chat-line two-hop (SPEC §18, Appendix F).
-    ///
-    /// It lives here rather than on `AccountClient` because `forAccount(_:)`
-    /// builds a fresh `AccountClient` on every call: a cache hung off one would
-    /// be discarded between two summaries of the same bucket, which is the one
-    /// thing the cache exists to prevent. This client is bound to a single
-    /// credential, so nothing here crosses an authorization boundary, and every
-    /// key carries the account id besides. Not part of the public surface.
-    let campfireIndex = CampfireIndex()
+    /// State a target above core keeps for this client's lifetime, one value
+    /// per type (the Campfire index, `CampfireIndex.swift`). Core cannot name
+    /// those types, so it holds them by type here. Not part of the public surface.
+    package let storage = ClientStorage()
 
     /// Creates a client with a static access token.
     ///
@@ -210,5 +204,23 @@ public final class BasecampClient: Sendable {
         precondition(accountId.allSatisfy(\.isNumber), "Account ID must be numeric, got: \(accountId)")
 
         return AccountClient(client: self, accountId: accountId)
+    }
+}
+
+/// Per-client values keyed by their type, created on first use.
+package final class ClientStorage: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [ObjectIdentifier: any Sendable] = [:]
+
+    package init() {}
+
+    /// The client's `T`, made by `make` the first time it is asked for.
+    package func value<T: Sendable>(_ make: () -> T) -> T {
+        lock.withLock {
+            if let existing = values[ObjectIdentifier(T.self)] as? T { return existing }
+            let made = make()
+            values[ObjectIdentifier(T.self)] = made
+            return made
+        }
     }
 }

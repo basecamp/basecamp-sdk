@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class WormholesService: BaseService, @unchecked Sendable {
     public func create(bucketId: Int, cardTableId: Int, req: CreateWormholeRequest, requestOptions: RequestOptions = .init()) async throws -> Wormhole {

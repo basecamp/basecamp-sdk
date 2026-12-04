@@ -86,7 +86,9 @@ ZERO_SKIP_LINES = [
 ZERO_SKIP_BLOCK = ZERO_SKIP_LINES.map { |line| "#{line}\n" }.join
 
 KOTLIN_ACCESSORS = "kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/ServiceAccessors.kt"
-SWIFT_ACCESSORS  = "swift/Sources/Basecamp/Generated/AccountClient+Services.swift"
+SWIFT_ACCESSORS  = "swift/Sources/Basecamp/Generated/Accessors"
+# The gate reads that directory whole; the fixture is one file in it.
+SWIFT_ACCESSOR_FILE = "#{SWIFT_ACCESSORS}/AccountClient+Fixture.swift"
 ROSTER = "alpha, betaThing, gamma"
 SERVICE_COUNT = 3
 
@@ -208,7 +210,7 @@ def default_files
       val AccountClient.gamma: GammaService
           get() = service("Gamma") { GammaService(this) }
     KT
-    SWIFT_ACCESSORS => <<~SWIFT,
+    SWIFT_ACCESSOR_FILE => <<~SWIFT,
       // @generated from OpenAPI spec — do not edit directly
       import Foundation
 
@@ -1688,7 +1690,7 @@ expect_fail(failures, "a second roster block is not silently ignored", out, stat
 # disagreement is a generator bug and a finding in its own right — never a
 # tiebreak to settle by preferring whichever file the gate happened to read.
 out, status = gate lambda { |f|
-  f[SWIFT_ACCESSORS] = f[SWIFT_ACCESSORS].sub(
+  f[SWIFT_ACCESSOR_FILE] = f[SWIFT_ACCESSOR_FILE].sub(
     /^ *public var gamma.*\n/, ""
   )
 }
@@ -1704,7 +1706,7 @@ expect_fail(failures, "accessor files disagree", out, status,
 out, status = gate lambda { |f|
   f[KOTLIN_ACCESSORS] += "\nval AccountClient.gamma: GammaService\n" \
                          "    get() = service(\"Gamma\") { GammaService(this) }\n"
-  f[SWIFT_ACCESSORS] = f[SWIFT_ACCESSORS].sub(
+  f[SWIFT_ACCESSOR_FILE] = f[SWIFT_ACCESSOR_FILE].sub(
     /^( *public var gamma.*)$/, "\\1\n\\1"
   )
 }
@@ -1715,7 +1717,7 @@ expect_fail(failures, "an accessor exposed twice in both files", out, status,
 # inventing every service in it.
 out, status = gate lambda { |f|
   f[KOTLIN_ACCESSORS] = f[KOTLIN_ACCESSORS].gsub("val AccountClient.", "val Account_Client.")
-  f[SWIFT_ACCESSORS]  = f[SWIFT_ACCESSORS].gsub("public var ", "var ")
+  f[SWIFT_ACCESSOR_FILE]  = f[SWIFT_ACCESSOR_FILE].gsub("public var ", "var ")
 }
 expect_fail(failures, "accessor extraction matching nothing is an internal error", out, status,
             "named no services between them")
@@ -1733,7 +1735,7 @@ expect_fail(failures, "accessor extraction matching nothing is an internal error
 # count, so a regression that writes `0` and then fails loudly is caught too.
 broken_accessors = lambda { |f|
   f[KOTLIN_ACCESSORS] = f[KOTLIN_ACCESSORS].gsub("val AccountClient.", "val AcctClient.")
-  f[SWIFT_ACCESSORS]  = f[SWIFT_ACCESSORS].gsub("public var ", "var ")
+  f[SWIFT_ACCESSOR_FILE]  = f[SWIFT_ACCESSOR_FILE].gsub("public var ", "var ")
 }
 writer(broken_accessors) do |out, status, dir|
   if status.success?
@@ -1751,7 +1753,7 @@ writer(broken_accessors) do |out, status, dir|
 end
 
 # A missing source file is not "zero services" either.
-out, status = gate ->(f) { f.delete(SWIFT_ACCESSORS) }
+out, status = gate ->(f) { f.delete(SWIFT_ACCESSOR_FILE) }
 expect_fail(failures, "a deleted accessor file", out, status,
             "missing #{SWIFT_ACCESSORS}")
 

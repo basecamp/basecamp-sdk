@@ -18,7 +18,7 @@
 #   @account-scoped-services
 #                         the generated AccountClient accessors, by name
 #                           (kotlin .../generated/ServiceAccessors.kt and
-#                            swift .../Generated/AccountClient+Services.swift,
+#                            swift .../Generated/Accessors/*.swift,
 #                            which must agree)
 #
 # The fixture rosters are the same shape as @assertion-types one level out: a table
@@ -370,20 +370,25 @@ end
 # account-scoped tier at all), so a roster derived from any one of them would
 # assert that SDK's gaps as the canonical surface.
 KOTLIN_ACCESSORS = "kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/ServiceAccessors.kt"
-SWIFT_ACCESSORS  = "swift/Sources/Basecamp/Generated/AccountClient+Services.swift"
+# Swift's accessors are one generated file per service target (each lives in
+# that service's module), so the Swift source is the directory, read whole.
+SWIFT_ACCESSORS  = "swift/Sources/Basecamp/Generated/Accessors"
 
 KOTLIN_ACCESSOR_RE = /^val AccountClient\.([A-Za-z][A-Za-z0-9_]*)\s*:/
 SWIFT_ACCESSOR_RE  = /^\s*public var ([A-Za-z][A-Za-z0-9_]*)\s*:\s*[A-Za-z0-9_]+Service\b/
 
 def read_accessors(relative, pattern)
   path = File.join(ROOT, relative)
-  unless File.exist?(path)
+  # A directory is read whole, its .swift files in name order. An empty one is as
+  # missing as an absent file: it vouches for nothing.
+  files = File.directory?(path) ? Dir.children(path).select { |f| f.end_with?(".swift") }.sort.map { |f| File.join(path, f) } : [path].select { |p| File.file?(p) }
+  if files.empty?
     raise Failure, "missing #{relative}, which is where the account-scoped service surface is " \
                    "derived from — regenerate it, or the roster in the marked block is vouched " \
                    "for by nothing"
   end
 
-  File.read(path, encoding: UTF8).scan(pattern).flatten
+  files.flat_map { |file| File.read(file, encoding: UTF8).scan(pattern).flatten }
 end
 
 # Both accessor files, REQUIRED TO AGREE.

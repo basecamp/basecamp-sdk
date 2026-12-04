@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 /// One of "doc", "sheet", "slide", "other". Values from bc3
 /// app/models/google_document.rb (`enum :document_type`). On the way in an

@@ -1,6 +1,7 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Reading any recording by id. Bodies are the shared fixtures in
 /// `spec/fixtures/recordings/`, read relative to this file.

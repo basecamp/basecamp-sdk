@@ -13,6 +13,11 @@ func usage() -> Never {
           --behavior <path>   Behavior model (default: ../behavior-model.json)
           --verbs <path>      Generated-verb declaration (default: ../spec/generated-verbs.json)
           --output <path>     Output directory (default: Sources/Basecamp/Generated)
+          --sources <path>    Library source root the targets are planned over (default:
+                              Sources/Basecamp)
+          --manifest <path>   Package manifest whose target table to rewrite (repeatable;
+                              none by default, so a run into a scratch --output never
+                              touches the committed manifests)
 
         """)
     exit(1)
@@ -25,6 +30,8 @@ func run() throws {
     var behaviorPath = "../behavior-model.json"
     var verbsPath = "../spec/generated-verbs.json"
     var outputDir = "Sources/Basecamp/Generated"
+    var manifestPaths: [String] = []
+    var sourcesDir: String?
 
     var i = 1
     while i < args.count {
@@ -41,6 +48,14 @@ func run() throws {
             i += 1
             guard i < args.count else { usage() }
             verbsPath = args[i]
+        case "--sources":
+            i += 1
+            guard i < args.count else { usage() }
+            sourcesDir = args[i]
+        case "--manifest":
+            i += 1
+            guard i < args.count else { usage() }
+            manifestPaths.append(args[i])
         case "--output":
             i += 1
             guard i < args.count else { usage() }
@@ -111,9 +126,25 @@ func run() throws {
 
     let modelsDir = resolvedOutput + "/Models"
     let servicesDir = resolvedOutput + "/Services"
+    let accessorsDir = resolvedOutput + "/Accessors"
+    // The library root every target's sources are relative to (Sources/Basecamp).
+    // Generated paths are named relative to it as if --output sat at its
+    // Generated/, so a drift check emitting elsewhere plans the same table.
+    let sourceRoot = BasecampGenerator.sourceRoot(sources: sourcesDir, resolve: resolvePath)
+    let generatedPrefix = "Generated/"
+    func relative(_ path: String) -> String { generatedPrefix + String(path.dropFirst(resolvedOutput.count + 1)) }
 
-    // path -> content, in emission order.
-    var rendered: [(path: String, code: String)] = []
+    // type name -> (absolute path, code), before imports are settled.
+    var registry = ModelRegistry()
+    func addModel(_ typeName: String, schema: String, _ path: String, _ code: String) {
+        do {
+            try registry.add(typeName, schema: schema, path: path, code: code)
+        } catch {
+            // Nothing is deleted or written yet.
+            printError("Error: \(error)\n")
+            exit(1)
+        }
+    }
 
     var entityCount = 0
     var emittedEntities = Set<String>()
@@ -124,8 +155,8 @@ func run() throws {
             schemaName: schemaName, schemas: schemas,
             typedDates: responseReachable.contains(schemaName), strictOpenEnums: strictOpenEnums)
         if code.isEmpty { continue }
-        let typeName = typeAliases[schemaName]?.name ?? schemaName
-        rendered.append((modelsDir + "/\(typeName).swift", code))
+        let typeName = swiftTypeName(schemaName)
+        addModel(typeName, schema: schemaName, modelsDir + "/\(typeName).swift", code)
         emittedEntities.insert(schemaName)
         entityCount += 1
     }
@@ -142,7 +173,7 @@ func run() throws {
         if !typeName.hasSuffix("Request") && !typeName.hasSuffix("Payload") {
             typeName += "Request"
         }
-        rendered.append((modelsDir + "/\(typeName).swift", code))
+        addModel(typeName, schema: schemaName, modelsDir + "/\(typeName).swift", code)
         requestCount += 1
     }
     print("Generated \(requestCount) request models")
@@ -163,7 +194,7 @@ func run() throws {
             problem = "target is not an object model"
         } else if !emittedEntities.contains(target) {
             problem = "target model was not emitted (it is not an entity model)"
-        } else if rendered.contains(where: { $0.path.lowercased() == aliasPath.lowercased() }) {
+        } else if registry.models.values.contains(where: { $0.path.lowercased() == aliasPath.lowercased() }) {
             // Case-insensitively: on macOS Answer.swift and answer.swift are one file.
             problem = "\(alias) collides with an existing model"
         }
@@ -171,7 +202,7 @@ func run() throws {
             printError("Error: deprecated alias \(alias) -> \(target): \(problem)\n")
             exit(1)
         }
-        rendered.append((aliasPath, emitDeprecatedAliasModel(alias: alias, target: target, schemas: schemas)))
+        addModel(alias, schema: alias, aliasPath, emitDeprecatedAliasModel(alias: alias, target: target, schemas: schemas))
         print("Generated deprecated alias \(alias) = \(target)")
     }
 
@@ -198,43 +229,90 @@ func run() throws {
         exit(1)
     }
 
-    for (_, service) in services.sorted(by: { $0.key < $1.key }) {
-        rendered.append((servicesDir + "/\(service.className).swift", emitService(service, schemas: schemas)))
+    var serviceSources: [String: (service: (path: String, code: String), accessor: (path: String, code: String))] = [:]
+    for (name, service) in services.sorted(by: { $0.key < $1.key }) {
+        serviceSources[name] = (
+            (servicesDir + "/\(service.className).swift", emitService(service, schemas: schemas)),
+            (accessorsDir + "/AccountClient+\(name).swift",
+             emitAccountClientAccessor(serviceName: name, className: service.className)))
         print("Generated \(service.className) (\(service.operations.count) operations)")
     }
 
-    rendered.append((resolvedOutput + "/AccountClient+Services.swift",
-                     emitAccountClientExtension(services: services)))
-    print("Generated AccountClient+Services.swift")
-
-    rendered.append((resolvedOutput + "/Metadata.swift", emitMetadata(configs: retryConfigs)))
-    print("Generated Metadata.swift")
-
-    rendered.append((resolvedOutput + "/Links.swift", emitLinksFile(operations: operations, schemas: schemas)))
-    print("Generated Links.swift")
-
+    let metadataPath = resolvedOutput + "/Metadata.swift"
+    let queryStringPath = resolvedOutput + "/QueryString.swift"
+    let exportsPath = resolvedOutput + "/Exports.swift"
+    let linksPath = resolvedOutput + "/Links.swift"
     let queryStringHelper = """
     // @generated from OpenAPI spec \u{2014} do not edit directly
     import Foundation
 
     /// Builds a URL query string from an array of URLQueryItem.
-    func queryString(_ items: [URLQueryItem]) -> String {
+    package func queryString(_ items: [URLQueryItem]) -> String {
         guard !items.isEmpty else { return "" }
         var components = URLComponents()
         components.queryItems = items
         return "?" + (components.query ?? "")
     }
     """
-    rendered.append((resolvedOutput + "/QueryString.swift", queryStringHelper))
+
+    // MARK: - Place every source in a target
+
+    let handWritten = try handWrittenSources(root: sourceRoot, output: resolvedOutput)
+
+    let targets: [PlannedTarget]
+    do {
+        targets = try planTargets(
+            models: registry.models.mapValues { (relative($0.path), $0.code) },
+            services: serviceSources.mapValues { ((relative($0.service.path), $0.service.code),
+                                                  (relative($0.accessor.path), $0.accessor.code)) },
+            handWritten: handWritten,
+            generatedCore: [relative(metadataPath), relative(queryStringPath), relative(linksPath)],
+            exports: relative(exportsPath))
+    } catch {
+        printError("Error: \(error)\n")
+        exit(1)
+    }
+    let homes = modelHomes(targets)
+
+    // path -> content, in emission order.
+    var rendered: [(path: String, code: String)] = []
+    for (typeName, model) in registry.models.sorted(by: { $0.key < $1.key }) {
+        rendered.append((model.path, homes[typeName] == coreTargetName ? model.code : importingCore(model.code)))
+    }
+    for (_, source) in serviceSources.sorted(by: { $0.key < $1.key }) {
+        rendered.append((source.service.path, importingCore(source.service.code)))
+        rendered.append(source.accessor)
+    }
+    rendered.append((metadataPath, emitMetadata(configs: retryConfigs)))
+    rendered.append((linksPath, emitLinksFile(operations: operations, schemas: schemas)))
+    rendered.append((queryStringPath, queryStringHelper))
+    rendered.append((exportsPath, emitUmbrellaExports(targets)))
+    print("Placed \(registry.models.count) models: \(homes.values.filter { $0 == coreTargetName }.count) in \(coreTargetName), the rest in \(targets.count - 2) service and composite targets")
+
+    let block = renderManifestBlock(targets)
+    var manifests: [(path: String, code: String)] = []
+    for manifest in manifestPaths.map(resolvePath) {
+        do {
+            let current = try String(contentsOfFile: manifest, encoding: .utf8)
+            manifests.append((manifest, try replacingManifestBlock(in: current, with: block)))
+        } catch {
+            printError("Error: \(manifest): \(error)\n")
+            exit(1)
+        }
+    }
 
     // Everything is rendered. ONLY NOW is anything destroyed.
-    for dir in [modelsDir, servicesDir] where fm.fileExists(atPath: dir) {
+    for dir in [modelsDir, servicesDir, accessorsDir] where fm.fileExists(atPath: dir) {
         try fm.removeItem(atPath: dir)
     }
-    try fm.createDirectory(atPath: modelsDir, withIntermediateDirectories: true)
-    try fm.createDirectory(atPath: servicesDir, withIntermediateDirectories: true)
+    // Retired by the per-target accessors.
+    let retiredAccessors = resolvedOutput + "/AccountClient+Services.swift"
+    if fm.fileExists(atPath: retiredAccessors) { try fm.removeItem(atPath: retiredAccessors) }
+    for dir in [modelsDir, servicesDir, accessorsDir] {
+        try fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    }
 
-    for (path, code) in rendered {
+    for (path, code) in rendered + manifests {
         try code.write(toFile: path, atomically: true, encoding: .utf8)
     }
 

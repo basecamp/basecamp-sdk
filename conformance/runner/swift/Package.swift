@@ -2,8 +2,9 @@
 import PackageDescription
 
 // Development-only conformance runner. Depends on the Swift SDK via the ROOT
-// distribution manifest (../../../Package.swift), whose Basecamp target builds
-// the same swift/Sources/Basecamp sources as the development manifest.
+// distribution manifest (../../../Package.swift), whose Basecamp product (the
+// umbrella over every target) builds the same swift/Sources/Basecamp sources as
+// the development manifest.
 //
 // Why not swift/Package.swift directly: SwiftPM derives package identity from
 // the directory name, so a path dependency on ".../swift" collides with this

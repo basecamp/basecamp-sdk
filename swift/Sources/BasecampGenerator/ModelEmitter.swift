@@ -182,7 +182,7 @@ func deprecatedAliasSchemas(schemas: [String: Any], deprecated: Set<String>) -> 
 /// compiling warning-free — including under warnings-as-errors.
 func emitDeprecatedAliasModel(alias: String, target: String, schemas: [String: Any]) -> String {
     guard let schema = schemas[alias] as? [String: Any] else { return "" }
-    let targetName = typeAliases[target]?.name ?? target
+    let targetName = swiftTypeName(target)
     var lines: [String] = []
     lines.append("// @generated from OpenAPI spec \u{2014} do not edit directly")
     lines.append("import Foundation")
@@ -202,7 +202,7 @@ func emitDeprecatedAliasModel(alias: String, target: String, schemas: [String: A
 func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Bool = true, strictOpenEnums: Set<String>? = nil) -> String {
     guard let schema = schemas[schemaName] as? [String: Any] else { return "" }
 
-    let typeName = typeAliases[schemaName]?.name ?? schemaName
+    let typeName = swiftTypeName(schemaName)
 
     // String enum schemas are open (SPEC §10, Open Enums).
     if (schema["type"] as? String) == "string",
@@ -486,7 +486,7 @@ private func emitZeroPerson(typeName: String, orderedProps: [String], properties
     return [
         "",
         "extension \(typeName): ZeroPerson {",
-        "    static var zero: \(typeName) { \(typeName)(\(args.joined(separator: ", "))) }",
+        "    package static var zero: \(typeName) { \(typeName)(\(args.joined(separator: ", "))) }",
         "}",
     ]
 }
