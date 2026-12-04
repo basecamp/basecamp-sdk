@@ -157,7 +157,11 @@ func (c *Client) authenticate(ctx context.Context, req *http.Request) error {
 		}
 	}
 	if len(touched) > 0 {
-		*req = *req.WithContext(context.WithValue(req.Context(), authTouchedKey{}, touched))
+		// Annotate the request's own context, not ctx: the mark must ride
+		// whatever the request already carries (its cancellation, the
+		// download marker), and CheckRedirect reads it from the request.
+		*req = *req.WithContext(context.WithValue(req.Context(), authTouchedKey{}, touched)) //nolint:contextcheck // the request's context is the one to extend
+
 	}
 	return nil
 }
