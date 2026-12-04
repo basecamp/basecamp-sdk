@@ -2449,6 +2449,14 @@ one request wide:
 | cacheOnly | `only-if-cached` | Answer from the store without sending anything; no entry is ⊥ `cache_miss` (§6), the analogue of the 504 RFC 9111 prescribes. |
 | networkOnly | `no-cache` | Go to the origin before using anything stored, as RFC 9111 §5.2.1.4 says: validators may be sent and a 304 confirms what is stored; store what comes back. For a caller that must not be answered from storage without the origin's word. |
 
+The SDK store keys an entry on the URL and the credential headers the auth strategy set, and keeps the
+response's `Link`, `X-Total-Count` and final URL with it, so a walk answered from the store
+resolves its pages as the network walk would. It steps aside entirely (no lookup, no validator,
+nothing stored) for a call that carries `configure` or any caller header, conditional headers
+included, since either can change what the response is for; such a call under cacheOnly is
+`cache_miss` without sending anything, because nothing local can answer it. An entry is removed
+on 401, 403, 404 and 410.
+
 A value that is not one of these (a caller's own type under the key in a dynamically
 typed language) is treated as default. The policy has no effect on a request that is not
 a GET. Nor does it reach an executor on one: on a non-GET request the SDK replaces the
