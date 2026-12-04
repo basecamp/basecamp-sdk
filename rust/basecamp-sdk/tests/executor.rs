@@ -172,6 +172,40 @@ async fn a_status_outside_200_to_599_is_a_usage_error_and_ends_its_request() {
 }
 
 #[tokio::test]
+async fn a_wrapped_default_executor_retries_download_hop_one_by_the_download_set() {
+    // SPEC §14: hop 1 retries {429, 502, 503, 504}, never a 500, even when an app
+    // wraps the default stack.
+    let script = support::Scripted::new(vec![support::Answer::Status(500, vec![], "{}")]);
+    let base = Client::builder(config())
+        .access_token("t")
+        .http_client(script.clone())
+        .build()
+        .unwrap();
+    let counted = Arc::new(Counting {
+        inner: base.default_executor().unwrap(),
+        calls: AtomicUsize::new(0),
+    });
+    let error = Client::builder(config())
+        .executor(counted.clone())
+        .build()
+        .unwrap()
+        .for_account("999")
+        .download_url("https://3.basecampapi.com/999/blobs/abc/download/file.bin")
+        .await
+        .unwrap_err();
+    assert_eq!(error.http_status(), Some(500));
+    assert_eq!(script.sent_count(), 1, "a 500 on hop 1 is not retried");
+
+    let executor = AppExecutor::new(vec![Outcome::Status(200, vec![], "x")]);
+    let _ = account_on(executor.clone())
+        .download_url("https://3.basecampapi.com/999/blobs/abc/download/file.bin")
+        .await;
+    let mut set = executor.seen(0).retry_policy().retry_on.to_vec();
+    set.sort_unstable();
+    assert_eq!(set, [429, 502, 503, 504]);
+}
+
+#[tokio::test]
 async fn a_503_get_is_one_execute_whatever_the_retry_policy() {
     let executor = AppExecutor::new(vec![Outcome::Status(503, vec![], "")]);
     let error = account_on(executor.clone())

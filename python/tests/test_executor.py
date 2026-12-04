@@ -462,6 +462,44 @@ class TestDefaultStackCacheMiss:
         assert len(calls) == 1
 
 
+class TestDefaultExecutorDownloadHopRetrySet:
+    """Hop 1 through the default executor retries SPEC section 14's set, not the GET set."""
+
+    def _hop1(self, client):
+        return client.http.execute(
+            ExecutorRequest(
+                method="GET",
+                url=f"{BASE}/999/blobs/abc/download/x.txt",
+                headers={"User-Agent": "u"},
+                operation_id="DownloadURL",
+                idempotent=True,
+            )
+        )
+
+    def _client(self, answers, calls):
+        def handler(request):
+            calls.append(request)
+            return answers.pop(0)
+
+        return Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+
+    def test_a_500_is_sent_once(self):
+        calls = []
+        assert self._hop1(self._client([httpx.Response(500)], calls)).status_code == 500
+        assert len(calls) == 1
+
+    def test_a_503_is_retried_and_the_302_comes_back(self):
+        calls = []
+        answers = [httpx.Response(503), httpx.Response(302, headers={"Location": "https://s.example/x"})]
+        assert self._hop1(self._client(answers, calls)).status_code == 302
+        assert len(calls) == 2
+
+    def test_an_app_executor_sees_the_download_set(self):
+        ex = Recording(ExecutorResponse(status=200, body=b"x"))
+        account(ex).download_url(f"{BASE}/999/blobs/abc/download/x.txt")
+        assert ex.requests[0].retry_policy.retry_on == frozenset({429, 502, 503, 504})
+
+
 class TestDefaultExecutorHonoursIdempotent:
     """The default executor retries only what ``ExecutorRequest.idempotent`` allows."""
 

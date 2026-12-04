@@ -1180,6 +1180,27 @@ class ExecutorTest < Minitest::Test
     assert_match(/never called on_progress/, report["streaming-body"].message)
   end
 
+  def test_a_wrapped_default_executor_retries_download_hop_one_by_the_download_set
+    hop1 = "#{BASE_URL}/#{ACCOUNT_ID}/blobs/abc/download/f.pdf"
+    stub_request(:get, hop1).to_return(status: 500, body: "{}")
+    inner = Basecamp::DefaultExecutor.new(config: Basecamp::Config.new(base_url: BASE_URL, max_retries: 3, base_delay: 0.001),
+      token_provider: token_provider)
+    seen = []
+    wrapper = ->(request) { seen << request; inner.call(request) }
+
+    assert_raises(Basecamp::ApiError) { account_on(wrapper).download_url(hop1) }
+    assert_requested :get, hop1, times: 1
+    assert_equal [ 429, 502, 503, 504 ], seen.first.retry_policy.retry_on.sort
+
+    WebMock.reset!
+    signed = "https://storage.example.com/f.pdf?sig=x"
+    stub_request(:get, hop1).to_return({ status: 503, body: "" }, { status: 302, headers: { "Location" => signed } })
+    stub_request(:get, signed).to_return(status: 200, body: "PDF")
+
+    assert_equal "PDF", account_on(wrapper).download_url(hop1).body
+    assert_requested :get, hop1, times: 2
+  end
+
   def test_upload_progress_capability
     assert Basecamp::DefaultExecutor.new(config: config, token_provider: token_provider).supports_upload_progress?
     assert create_client.supports_upload_progress?, "the default stack reports progress"
