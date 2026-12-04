@@ -12,7 +12,7 @@ import metadata from "./generated/metadata.js";
 import { PATH_TO_OPERATION } from "./generated/path-mapping.js";
 import type { BasecampHooks, OperationInfo, RequestResult } from "./hooks.js";
 import { BasecampError, noteCacheDirective } from "./errors.js";
-import { isLocalhost, requireSameOrigin } from "./security.js";
+import { assertCredentialBaseUrl, assertRequestTimeoutMs, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
@@ -120,13 +120,6 @@ import { AuthorizationService } from "./services/authorization.js";
 
 // Re-export types for consumer convenience
 export type { paths };
-
-/**
- * Largest delay `AbortSignal.timeout` schedules faithfully: Node's timers are
- * backed by a signed 32-bit int, and anything above this is clamped to 1ms with
- * a TimeoutOverflowWarning rather than honored.
- */
-const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /**
  * Raw client type from openapi-fetch.
@@ -434,24 +427,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     throw new BasecampError("usage", "Either 'auth' or 'accessToken' is required");
   }
 
-  // AbortSignal.timeout accepts only a non-negative integer that fits a signed
-  // 32-bit timer. Outside that range Node either throws a bare RangeError
-  // (fractional, negative, or > 2^32-1) or — worse — silently clamps to 1ms with
-  // a TimeoutOverflowWarning (2^31 .. 2^32-1), which would abort every request
-  // almost immediately. Both would surface per request, far from the call that
-  // misconfigured it, and both are behavior changes from the old setTimeout,
-  // which coerced such values to 0. Fail fast at construction instead, like the
-  // other config checks.
-  if (
-    !Number.isInteger(requestTimeoutMs) ||
-    requestTimeoutMs < 0 ||
-    requestTimeoutMs > MAX_TIMEOUT_MS
-  ) {
-    throw new BasecampError(
-      "usage",
-      `'requestTimeoutMs' must be an integer between 0 and ${MAX_TIMEOUT_MS}, got ${requestTimeoutMs}`
-    );
-  }
+  // A timeout AbortSignal.timeout cannot carry fails here, not per request.
+  assertRequestTimeoutMs(requestTimeoutMs);
 
   // The cap the standalone helpers validate is the same cap the config carries,
   // and this is the wider door: `maxPages` here is handed to every service and
@@ -488,17 +465,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     customFetch ?? createDefaultTransport(undefined, undefined, credentialHeaders);
 
   // Validate configuration (skip HTTPS check for localhost in dev/test)
-  if (baseUrl) {
-    try {
-      const parsed = new URL(baseUrl);
-      if (parsed.protocol !== "https:" && !isLocalhost(parsed.hostname)) {
-        throw new BasecampError("usage", `Base URL must use HTTPS: ${baseUrl}`);
-      }
-    } catch (err) {
-      if (err instanceof BasecampError) throw err;
-      throw new BasecampError("usage", `Invalid base URL: ${baseUrl}`);
-    }
-  }
+  if (baseUrl) assertCredentialBaseUrl(baseUrl);
 
   // One lifecycle, shared between the retrying fetch and the lifecycle
   // middleware: the fetch owns every attempt's start and each abandoned
