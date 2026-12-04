@@ -518,6 +518,58 @@ The three-method surface:
 
 Conformance: `conformance/tests/schedule_entries_write.json`, 11 cases. Nine cover this surface: `replace-omission-clears`, `replace-clears-carve-outs`, `replace-single-request`, `update-merge`, `update-addresses-carve-outs`, `update-clears-carve-outs`, `edit-clear`, `edit-untouched-carve-outs`, `edit-touched-carve-outs`. The other two, `create-join-link` and `create-omits-unset`, do not: `CreateScheduleEntry` is a plain wire write with no read-back and nothing to preserve, and the pair pins that `url`, `highlighted` and `status` (#641) reach the wire when the caller sets them and stay off it when they are unset — the same absent-versus-zero-value distinction as the carve-outs, one operation earlier. They share the file because they share the fixture's entry shapes, not because create is merge-safe.
 
+### Internal Operations
+
+Some operations exist only for Basecamp's own apps. They are part of the SDK
+like every other operation, and generated like them, but they belong to one
+service and carry a different promise.
+
+**The trait and the extension.** `basecampVisibility` (`spec/basecamp-traits.smithy`)
+marks an operation `@basecampVisibility("internal")`, which smithy-openapi emits
+as the operation extension `x-basecamp-visibility: "internal"`. `"internal"` is the
+only value. An operation without the extension is public; there is no
+`"public"` spelling to forget.
+
+**The namespace rule.** Every internal operation is tagged `Internal`
+(`spec/overlays/tags.smithy`) and generates into one service, `Internal`, in
+every SDK: `client.internal` in TypeScript, `account.internal` in Ruby and
+Python, `internal` on the account client in Kotlin, Swift and Rust, and
+`AccountClient.Internal()` in Go. Nothing public lives there, and no internal
+operation lives anywhere else, so a caller can tell from the accessor alone what
+it is depending on.
+
+**Fail closed.** Each of the six service generators refuses to generate, naming
+the operation, when a marked operation would land outside `Internal`, when an
+unmarked operation would land inside it, or when the extension holds any value
+but `"internal"`; a typo must not publish an operation. The refusal happens
+before anything is written. `scripts/test-compiled-generator-refusal` (TypeScript,
+Kotlin, Swift, Rust) and `scripts/test-generator-verb-inversion.rb` (Ruby,
+Python) drive each refusal. Go's wrappers are hand-written, so
+`make check-internal-visibility` reads `openapi.json` and `go/pkg/basecamp`:
+marked operations are tagged `Internal` only, every `Internal`-tagged operation
+is marked, and each internal operation's generated method is called from
+`internal.go` and nowhere else.
+
+**The server-side gate.** BC3 answers 404 to any other OAuth client: the
+controllers behind internal operations refuse every signed-in caller that is not
+one of Basecamp's own apps, as an endpoint that does not exist for them. The SDK
+does not try to enforce this; it cannot know which client it runs as. It states
+it, on the `Internal` service and on every internal method:
+
+> Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+
+**The stability promise.** None. An internal operation may change shape, move or
+disappear in any release, without a major version and without a deprecation
+window. The release classification (AGENTS.md, "Debounced release of spec
+merges") does not tell them apart, so dropping one still reads as a dropped
+operation there; the promise is to callers, and callers outside Basecamp's own
+apps have no contract to break.
+
+**Rosters and counts include them.** Internal operations are operations: the
+operation count, the service roster above, `behavior-model.json`, the route
+tables, conformance and every per-SDK test suite include them, under the same
+completeness bar as public ones. Only the namespace and the promise differ.
+
 ### Known Gaps (informational, not prescriptive)
 
 - Go implements `clientVisibility` on `RecordingsService` (not a separate service); uses singular `Timesheet` vs `timesheets`
@@ -5353,6 +5405,14 @@ account, attachments, bookmarks, boosts, bubbleUps, calendars, campfires, cardCo
 | 4A.1 | §21 | Smithy → OpenAPI freshness check |
 | 4B.5 | External governance (AGENTS.md) | Tests for every operation |
 | 4C.4 | External governance (AGENTS.md) | Release workflows idempotent |
+
+Internal operations (§5 "Internal Operations") are scored like any other: every
+criterion above applies to them, and a rubric count of operations or services
+includes them. What the rubric should additionally look for is the boundary,
+not the operations: an internal operation reachable from a public service, or a
+public one inside `Internal`, fails 1A.6's generated-surface intent even when
+every wire call is generated, and the fail-closed generators plus
+`make check-internal-visibility` are the evidence that it cannot happen.
 
 ---
 

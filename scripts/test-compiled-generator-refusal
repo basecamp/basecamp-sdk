@@ -380,6 +380,39 @@ else
     AliasOfRequest CreateCardStepRequestContent "target model was not emitted"
 fi
 
+# Scenarios 5-7: visibility fails closed (SPEC.md section 5, "Internal
+# Operations"). A public operation marked internal must not generate into a
+# public service, an internal operation that lost its mark must not stay in
+# Internal, and a value other than "internal" must not be read as public. Each
+# is derived from the committed spec: GetProject is public, and the first
+# operation tagged Internal is internal.
+INTERNAL_OPERATION="$(jq -r \
+  'first(.paths[][] | objects | select((.tags // [])[0] == "Internal") | .operationId)' \
+  "$ROOT_DIR/openapi.json")"
+if [[ -z "$INTERNAL_OPERATION" || "$INTERNAL_OPERATION" == "null" ]]; then
+  echo "FAIL: openapi.json has no operation tagged Internal; adjust this test" >&2
+  exit 1
+fi
+jq --arg p "$PATH_KEY" '.paths[$p].get["x-basecamp-visibility"] = "internal"' \
+  "$ROOT_DIR/openapi.json" > "$TMP/openapi-marked-public.json"
+run_scenario "$OPERATION marked internal outside the Internal service is refused" \
+  "$TMP/openapi-marked-public.json" "$ROOT_DIR/spec/generated-verbs.json" \
+  "x-basecamp-visibility" "$OPERATION"
+
+jq --arg op "$INTERNAL_OPERATION" \
+  '(.paths[][] | objects | select(.operationId == $op)) |= del(.["x-basecamp-visibility"])' \
+  "$ROOT_DIR/openapi.json" > "$TMP/openapi-unmarked-internal.json"
+run_scenario "$INTERNAL_OPERATION tagged Internal without the mark is refused" \
+  "$TMP/openapi-unmarked-internal.json" "$ROOT_DIR/spec/generated-verbs.json" \
+  "x-basecamp-visibility" "$INTERNAL_OPERATION"
+
+jq --arg op "$INTERNAL_OPERATION" \
+  '(.paths[][] | objects | select(.operationId == $op))["x-basecamp-visibility"] = "Internal"' \
+  "$ROOT_DIR/openapi.json" > "$TMP/openapi-bad-visibility.json"
+run_scenario "$INTERNAL_OPERATION with a visibility other than \"internal\" is refused" \
+  "$TMP/openapi-bad-visibility.json" "$ROOT_DIR/spec/generated-verbs.json" \
+  "x-basecamp-visibility" "$INTERNAL_OPERATION"
+
 # Scenario 9 (TypeScript only): the pipeline's FIRST WRITE refuses first.
 #
 # The other scenarios drive `generate-services.ts`, which validates before it

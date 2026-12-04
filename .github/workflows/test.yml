@@ -258,6 +258,13 @@ jobs:
         env:
           LC_ALL: C
 
+      # Internal operations stay in the Internal service: openapi.json's tags
+      # and Go's hand-written wrappers, which no generator's refusal covers.
+      - name: Internal operations stay internal
+        run: make check-internal-visibility test-check-internal-visibility
+        env:
+          LC_ALL: C
+
       # The sibling of the two steps above and a different invariant: not which
       # services exist, but which service each OPERATION hangs off. An operation
       # routed to a different but already-existing service in ONE generator's
