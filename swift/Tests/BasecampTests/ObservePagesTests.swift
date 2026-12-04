@@ -186,9 +186,13 @@ final class ObservePagesTests: XCTestCase {
             return ExecutorResponse(status: 200, body: projects([1]))
         }
         let account = try makeExecutorClient(executor).forAccount("1")
-        let stream = observe(account)
-
-        let consumer = Task { await Self.collect(stream) }
+        // Built inside the task and returning Sendable Int, as ObserveTests
+        // does: an older toolchain refuses to send a stream made out here.
+        let consumer = Task { @Sendable () async -> Int in
+            await Self.collect(account.observePages { continuation, options in
+                try await account.projects.listPage(continuation: continuation, requestOptions: options)
+            }).0.count
+        }
         for _ in 0..<500 where !started.value { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertTrue(started.value)
         consumer.cancel()
