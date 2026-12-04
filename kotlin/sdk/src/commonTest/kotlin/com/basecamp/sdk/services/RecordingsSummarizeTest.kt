@@ -2,6 +2,8 @@ package com.basecamp.sdk.services
 
 import com.basecamp.sdk.BasecampClient
 import com.basecamp.sdk.BasecampException
+import com.basecamp.sdk.CachePolicy
+import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.models.Person
 import com.basecamp.sdk.generated.recordings
 import com.basecamp.sdk.testBasecampClient
@@ -234,6 +236,30 @@ class RecordingsSummarizeTest {
     }
 
     // --- Chat-line discovery --------------------------------------------------
+
+    @Test
+    fun aCallUnderAnotherCachePolicyNeitherReadsNorFillsTheSharedIndex() = runTest {
+        val client = client { path ->
+            when {
+                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/chats/77/lines/$LINE" -> ok(lineJson())
+                else -> notFound()
+            }
+        }
+        val recordings = client.forAccount("999").recordings
+        val ref = RecordingRef(BUCKET, LINE, eventType = "chat.line.created")
+        val networkOnly = RequestOptions.with(CachePolicy.Key, CachePolicy.NetworkOnly)
+        recordings.summarize(ref)
+        recordings.summarize(ref, networkOnly)
+        recordings.summarize(ref)
+        recordings.summarize(ref, networkOnly)
+        assertEquals(
+            3,
+            recordedPaths.count { it == "/999/projects/$BUCKET" },
+            "the default calls share one dock read; each network-only call reads its own",
+        )
+        client.close()
+    }
 
     @Test
     fun readsTheLineUnderTheProjectDockCampfireFirst() = runTest {

@@ -16,7 +16,8 @@ import kotlin.test.assertEquals
 /**
  * onOperationStart and onOperationEnd fire exactly once per call, on the
  * default stack and on an app executor, whether the call succeeds, answers an
- * HTTP error, fails in transport, or is cancelled.
+ * HTTP error, fails in transport, or is cancelled; and so do
+ * onRequestStart and onRequestEnd for the call's one request.
  */
 class OperationHookCountTest {
 
@@ -26,8 +27,12 @@ class OperationHookCountTest {
     private class Counting : BasecampHooks {
         var starts = 0
         var ends = 0
+        var requestStarts = 0
+        var requestEnds = 0
         override fun onOperationStart(info: OperationInfo) { starts++ }
         override fun onOperationEnd(info: OperationInfo, result: OperationResult) { ends++ }
+        override fun onRequestStart(info: RequestInfo) { requestStarts++ }
+        override fun onRequestEnd(info: RequestInfo, result: RequestResult) { requestEnds++ }
     }
 
     private enum class Outcome { Success, HttpError, Transport, Cancelled }
@@ -88,7 +93,31 @@ class OperationHookCountTest {
                 val call = (if (single) "get" else "list") + " / $outcome"
                 assertEquals(1, hooks.starts, "$call: onOperationStart")
                 assertEquals(1, hooks.ends, "$call: onOperationEnd")
+                assertEquals(1, hooks.requestStarts, "$call: onRequestStart")
+                assertEquals(1, hooks.requestEnds, "$call: onRequestEnd")
             }
+        }
+    }
+
+    @Test
+    fun aCancelledDownloadEndsItsRequest() = runTest {
+        for (onExecutor in listOf(false, true)) {
+            val hooks = Counting()
+            val started = CompletableDeferred<Unit>()
+            val client = if (onExecutor) {
+                onExecutor(hooks, Outcome.Cancelled, started, true)
+            } else {
+                defaultStack(hooks, Outcome.Cancelled, started, true)
+            }
+            val job = launch {
+                client.forAccount("12345").downloadURL("https://3.basecampapi.com/12345/attachments/a/download/f.pdf")
+            }
+            started.await()
+            job.cancel()
+            job.join()
+            client.close()
+            assertEquals(1, hooks.requestStarts, "executor=$onExecutor: onRequestStart")
+            assertEquals(1, hooks.requestEnds, "executor=$onExecutor: onRequestEnd")
         }
     }
 

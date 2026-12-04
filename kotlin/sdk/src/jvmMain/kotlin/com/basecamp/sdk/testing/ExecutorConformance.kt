@@ -241,7 +241,7 @@ object ExecutorConformance {
         expect(seen.query == "a=1&b=two%20words") { "query: expected a=1&b=two%20words, got ${seen.query}" }
         expect(seen.header("X-Conformance") == "as-given") { "X-Conformance: got ${seen.header("X-Conformance")}" }
         expect(seen.header("Accept") == "application/json") { "Accept: got ${seen.header("Accept")}" }
-        expect(seen.header("Content-Type")?.substringBefore(';')?.trim() == "application/json") {
+        expect(seen.header("Content-Type") == "application/json") {
             "Content-Type: got ${seen.header("Content-Type")}"
         }
         // The executor may replace User-Agent with the app's own (ideally with

@@ -322,4 +322,79 @@ class SameOriginTest {
         assertEquals(listOf("session=s3cret", "session=s3cret"), seen.map { it[HttpHeaders.Cookie] })
         client.close()
     }
+
+    /** An app executor that wraps the SDK's own stack, editing the request's headers on the way. */
+    private fun wrapping(stack: DefaultExecutor, edit: HeadersBuilder.() -> Unit) = testBasecampClient {
+        executor = RequestExecutor { r ->
+            stack.execute(
+                ExecutorRequest(
+                    r.operation, r.method, r.url, Headers.build { appendAll(r.headers); edit() },
+                    r.body, r.idempotent, r.requestOptions, r.retryPolicy,
+                ),
+            )
+        }
+    }
+
+    /** A hop off the first hop's origin carries an allowlist: a wrapper's header never leaves. */
+    @Test fun aWrappersHeaderNeverLeavesTheOriginOnARedirect() = runTest {
+        val seen = mutableListOf<Pair<String, Headers>>()
+        val stack = DefaultExecutor {
+            accessToken("secret-token"); baseUrl = "https://3.basecampapi.com"; enableRetry = false
+            engine = MockEngine { req ->
+                seen += req.url.host to req.headers
+                if (req.url.host == "3.basecampapi.com") {
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://files.example/blob"))
+                } else {
+                    respond("[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
+            }
+        }
+        val client = wrapping(stack) { append("X-App-Session", "s3cret") }
+        client.forAccount("12345").projects.list(
+            requestOptions = RequestOptions.Default.withHeader("X-Request-Tag", "t"),
+        )
+        assertEquals(listOf("3.basecampapi.com", "files.example"), seen.map { it.first })
+        assertEquals("s3cret", seen[0].second["X-App-Session"], "the first hop carries it")
+        val offOrigin = seen[1].second.names().map { it.lowercase() }.toSet()
+        assertTrue(offOrigin.all { it in setOf("user-agent", "accept") }, "off-origin hop carried $offOrigin")
+        assertTrue("user-agent" in offOrigin, "User-Agent still goes")
+        client.close(); stack.close()
+    }
+
+    /** An allowlisted header the auth strategy set does not leave the origin either. */
+    @Test fun anAllowlistedHeaderTheStrategySetIsDroppedOffOrigin() = runTest {
+        val seen = mutableListOf<Headers>()
+        val client = testBasecampClient {
+            auth(AuthStrategy { it.headers[HttpHeaders.Accept] = "application/vnd.s3cret+json" })
+            baseUrl = "https://3.basecampapi.com"; enableRetry = false
+            engine = MockEngine { req ->
+                seen += req.headers
+                if (req.url.host == "3.basecampapi.com") {
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://files.example/blob"))
+                } else {
+                    respondOk("[]")
+                }
+            }
+        }
+        client.forAccount("12345").httpClient.requestWithRetry(HttpMethod.Get, "https://3.basecampapi.com/12345/projects.json")
+        assertEquals(2, seen.size)
+        assertFalse(seen[1].getAll(HttpHeaders.Accept).orEmpty().any { "s3cret" in it }, "${seen[1]}")
+        client.close()
+    }
+
+    /** A wrapper that replaces a caller's header is what goes out: the stack does not apply the caller's again. */
+    @Test fun aWrappersReplacementOfACallersHeaderIsWhatIsSent() = runTest {
+        val sent = mutableListOf<String?>()
+        val stack = DefaultExecutor {
+            accessToken("secret-token"); baseUrl = "https://3.basecampapi.com"; enableRetry = false
+            engine = MockEngine { req ->
+                sent += req.headers["X-Trace"]
+                respond("[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+        val client = wrapping(stack) { set("X-Trace", "app") }
+        client.forAccount("12345").projects.list(requestOptions = RequestOptions.Default.withHeader("X-Trace", "caller"))
+        assertEquals(listOf<String?>("app"), sent)
+        client.close(); stack.close()
+    }
 }

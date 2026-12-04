@@ -2,6 +2,7 @@ package com.basecamp.sdk.services
 
 import com.basecamp.sdk.AccountClient
 import com.basecamp.sdk.BasecampException
+import com.basecamp.sdk.CachePolicy
 import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.campfires
 import com.basecamp.sdk.generated.cardColumns
@@ -83,7 +84,18 @@ class RecordingsService(private val account: AccountClient) :
         ref: RecordingRef,
         requestOptions: RequestOptions = RequestOptions.Default,
     ): RecordingSummary =
-        summarize(ref, account.parent.campfireIndex, requestOptions)
+        // The shared index holds what default reads saw. A call under another
+        // cache policy (observe's cache-only pass, then its network-only pass)
+        // gets an index of its own, so neither pass is served the other's dock.
+        summarize(
+            ref,
+            if ((requestOptions[CachePolicy.Key] ?: CachePolicy.Default) == CachePolicy.Default) {
+                account.parent.campfireIndex
+            } else {
+                CampfireIndex()
+            },
+            requestOptions,
+        )
 
     /**
      * [summarize] against a given discovery index.
