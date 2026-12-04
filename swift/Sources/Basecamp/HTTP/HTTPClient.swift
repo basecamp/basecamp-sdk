@@ -400,8 +400,13 @@ package final class HTTPClient: Sendable {
         }
         // A caller If-None-Match is its own conditional GET: the store is
         // neither read nor written (SPEC §13, §17 step 3).
-        guard !requestOptions.hasConditionalHeader,
-              let partition = partition(for: request) else { return .bypass }
+        guard !requestOptions.hasConditionalHeader else { return .bypass }
+        guard let partition = partition(for: request) else {
+            // Nothing tells identities apart, so the store is never read; a
+            // cache-only read still sends nothing.
+            if policy == .cacheOnly { throw Self.cacheMiss(url) }
+            return .bypass
+        }
 
         let entry = readEntry(store, partition: partition, url: url)
         switch policy {

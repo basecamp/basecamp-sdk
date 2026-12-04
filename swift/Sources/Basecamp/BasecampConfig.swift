@@ -26,7 +26,8 @@ public struct BasecampConfig: Sendable {
     /// The partition this client's cache entries live in — a user id, an
     /// account-and-user pair. Nil derives one from the credential, which a
     /// refreshed token changes. Required with a persistent store; must be
-    /// non-empty and must not begin with `credential:`.
+    /// non-empty and must not begin with `credential:`. A violation is a
+    /// usage error the client initializer traps on (it does not throw).
     public let cacheIdentity: String?
 
     /// Maximum number of pages to follow during pagination (safety cap).

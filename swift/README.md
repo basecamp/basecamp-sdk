@@ -416,7 +416,8 @@ try store.clearAll()                        // everything
 `FileCache` keeps one file per entry (names are SHA-256 hashes, written
 atomically; a corrupt file is a miss and is deleted). A persistent store
 without `cacheIdentity`, an empty identity, or one starting with `credential:`
-is a usage error at construction. Supply your own store (SQLite, keychain) by
+is a usage error the client initializer traps on (`preconditionFailure`,
+as with a non-HTTPS base URL). Supply your own store (SQLite, keychain) by
 conforming to `ResponseCache`. A stored body that no longer decodes is treated
 as a miss: removed and refetched, never surfaced as a decode error.
 

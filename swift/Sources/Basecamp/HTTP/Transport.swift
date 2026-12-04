@@ -18,7 +18,8 @@ public protocol Transport: Sendable {
     /// attempt and every page of a walk — with the same options. The caller's
     /// headers and `configure` hook have already been applied to `request`;
     /// the options' values are here for a transport that understands them
-    /// (a cache policy, a tracing tag) and are never read by the SDK.
+    /// (a cache policy, a tracing tag) and are never read by the SDK, except
+    /// its own `CachePolicy.Key` (SPEC §17).
     ///
     /// The default implementation ignores the options and forwards to
     /// `data(for:)`, so a transport that has no use for them needs no change.

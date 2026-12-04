@@ -219,6 +219,48 @@ final class ResponseCacheBehaviorTests: XCTestCase {
         XCTAssertEqual(spy.requestEnds.map(\.statusCode), [200, 200])
     }
 
+    func test304HeadersReplaceTheirStoredNamesakes() async throws {
+        let transport = server { n, _ in
+            switch n {
+            case 1: return (200, Self.projects(["a"], from: 1), ["ETag": "\"v1\"", "X-Total-Count": "1"])
+            case 2: return (304, Data(), ["ETag": "\"v2\"", "X-Total-Count": "9"])
+            default: return (304, Data(), [:])
+            }
+        }
+        let account = client(transport)
+        _ = try await account.projects.list()
+        let second = try await account.projects.list()
+        let third = try await account.projects.list()
+
+        XCTAssertEqual(second.meta.totalCount, 9)
+        XCTAssertEqual(third.meta.totalCount, 9, "the 304's header was stored")
+        XCTAssertEqual(header(transport, 2, "If-None-Match"), "\"v2\"", "the 304's validator was stored")
+    }
+
+    func testNotModifiedOnlyWhenEveryPageIs304() async throws {
+        for secondPage in [304, 200] {
+            let transport = server { n, _ in
+                switch n {
+                case 1: return (200, Self.projects(["a"], from: 1), ["ETag": "\"p1\"", "Link": "<\(Self.page2URL)>; rel=\"next\""])
+                case 2: return (200, Self.projects(["b"], from: 2), ["ETag": "\"p2\""])
+                case 3: return (304, Data(), [:])
+                default: return secondPage == 304 ? (304, Data(), [:]) : (200, Self.projects(["c"], from: 2), ["ETag": "\"p2b\""])
+                }
+            }
+            let account = client(transport)
+            _ = try await account.projects.list()
+
+            let (emissions, error) = await Self.collect(account.observe { options in
+                Array(try await account.projects.list(requestOptions: options))
+            })
+
+            XCTAssertNil(error)
+            XCTAssertEqual(emissions.map(\.source), [.cache, .network])
+            XCTAssertEqual(emissions.last?.notModified, secondPage == 304, "page 2 answered \(secondPage)")
+            XCTAssertEqual(transport.requests.count, 4)
+        }
+    }
+
     func testLastModifiedAloneRevalidatesWithIfModifiedSince() async throws {
         let transport = server { n, _ in
             n == 1 ? (200, Self.project("stored"), ["Last-Modified": "Wed, 01 Jan 2025 00:00:00 GMT"]) : (304, Data(), [:])
@@ -346,6 +388,16 @@ final class ResponseCacheBehaviorTests: XCTestCase {
 
         XCTAssertEqual(store.count, 0)
         XCTAssertNil(header(transport, 1, "If-None-Match"))
+
+        // Still nothing is sent under cacheOnly, so observe makes one request
+        // and one network emission, never a "cache" emission from the wire.
+        await assertCacheMiss { _ = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+        XCTAssertEqual(transport.requests.count, 2)
+        let (emissions, _) = await Self.collect(account.observe { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        })
+        XCTAssertEqual(emissions.map(\.source), [.network])
+        XCTAssertEqual(transport.requests.count, 3)
     }
 
     // MARK: - (4) stale on error
@@ -536,6 +588,23 @@ final class ResponseCacheBehaviorTests: XCTestCase {
         XCTAssertEqual(list.map(\.name), ["a", "b"])
         XCTAssertEqual(transport.requests.map { $0.request.url!.absoluteString }, [Self.listURL, Self.page2URL, Self.page2URL])
         XCTAssertNil(header(transport, 2, "If-None-Match"))
+    }
+
+    func testCorruptStoredWrapperIsRefetched() async throws {
+        let store = InMemoryCache()
+        let url = "https://3.basecampapi.com/999999999/reports/users/progress/7.json"
+        // The items decode; the wrapper's person does not.
+        store.set(partition: "me", url: url, response: CachedResponse(
+            etag: "\"bad\"", lastModified: nil, body: Data(#"{"events": [], "person": "nope"}"#.utf8)))
+        let good = Data(#"{"events": [], "person": {"id": 7, "name": "Victor Cooper", "personable_type": "User"}}"#.utf8)
+        let transport = server { n, _ in n == 1 ? (304, Data(), [:]) : (200, good, ["ETag": "\"good\""]) }
+        let account = client(transport, store: store, identity: "me")
+
+        let result = try await account.reports.personProgress(personId: 7)
+
+        XCTAssertEqual(result.person.name, "Victor Cooper")
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertNil(header(transport, 1, "If-None-Match"))
     }
 
     func testEntryWithoutValidatorsOrAThrowingStoreIsAMiss() async throws {
