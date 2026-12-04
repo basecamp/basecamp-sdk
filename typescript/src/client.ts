@@ -1194,15 +1194,21 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
   // not the store's to answer, even if an entry was stored meanwhile.
   const settle = async (key: string, entry: CacheEntry | undefined, response: Response, url: string): Promise<Response> => {
     if (response.status === 304 && entry) {
-      // A 304 that changed the ETag, Link or X-Total-Count is stored back, so
+      // A 304 that changed the ETag, Link, X-Total-Count or final URL is stored back, so
       // a later 304 restores the latest continuation, not the first 200's;
       // only over the entry revalidated, by identity (every store is a new
       // object), so a 200 or 304 stored since keeps its place.
       const etag = response.headers.get("ETag") || entry.etag;
       const link = response.headers.get("Link") ?? entry.link;
       const totalCount = response.headers.get("X-Total-Count") ?? entry.totalCount;
-      if (cache.get(key) === entry && (etag !== entry.etag || link !== entry.link || totalCount !== entry.totalCount)) {
-        cache.set(key, { ...entry, etag, link, totalCount });
+      // Its final URL goes with its Link: a stored relative Link resolves
+      // against the URL that answered with it.
+      const finalUrl = response.url || entry.url;
+      if (
+        cache.get(key) === entry &&
+        (etag !== entry.etag || link !== entry.link || totalCount !== entry.totalCount || finalUrl !== entry.url)
+      ) {
+        cache.set(key, { ...entry, etag, link, totalCount, url: finalUrl });
       }
       return stored(entry, response);
     }
