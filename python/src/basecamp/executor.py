@@ -344,7 +344,10 @@ class ExecutorRequest:
     operation_id: str | None = None
     request_options: RequestOptions = field(default_factory=RequestOptions)
     #: The operation's own retry policy; the SDK never retries under an app executor.
-    retry_policy: RetryPolicy = field(default_factory=RetryPolicy)
+    #: The SDK always sets it. Left ``None`` on a request built by hand, the
+    #: default executor applies the operation's declared policy (SPEC section 13);
+    #: to send once, give ``RetryPolicy(max_attempts=1)``.
+    retry_policy: RetryPolicy | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.headers, MappingProxyType):

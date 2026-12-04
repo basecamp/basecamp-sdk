@@ -8,7 +8,7 @@ import httpx
 
 from basecamp import _security
 from basecamp import request_options as _request_options
-from basecamp._executor_http import build_api_url
+from basecamp._executor_http import build_api_url, retry_policy_for
 from basecamp._version import API_VERSION, VERSION
 from basecamp.config import saturating_backoff
 from basecamp.errors import (
@@ -21,7 +21,7 @@ from basecamp.errors import (
     error_from_response,
     only_if_cached,
 )
-from basecamp.executor import ExecutorRequest, RequestBody
+from basecamp.executor import ExecutorRequest, RequestBody, RetryPolicy
 from basecamp.hooks import BasecampHooks, RequestInfo, RequestResult, safe_hook
 from basecamp.request_options import RequestOptions
 
@@ -216,6 +216,12 @@ class AsyncHttpClient:
         }
         method = request.method.upper()
         operation = request.operation_id
+        # SPEC section 13: the default executor honours the whole policy it is
+        # handed; a request built by hand without one gets the operation's.
+        policy = request.retry_policy
+        if policy is None and (operation or download):
+            meta = {} if download else (self._metadata.get(operation) or {})
+            policy = retry_policy_for(meta, method, download=download, cap=self._config.max_retries)
         try:
             # ``idempotent`` is the request's word on whether a resend is safe:
             # a request marked otherwise is sent once, whatever its method.
@@ -227,6 +233,7 @@ class AsyncHttpClient:
                     request.url,
                     operation=None if download else operation,
                     retry_on=self.DOWNLOAD_RETRY_ON if download else None,
+                    policy=policy,
                     **kwargs,
                 )
             return await self._single_request(method, request.url, **kwargs)
@@ -270,6 +277,7 @@ class AsyncHttpClient:
         allow_cross_origin: bool = False,
         operation: str | None = None,
         retry_on: frozenset[int] | None = None,
+        policy: RetryPolicy | None = None,
         accept: str | None = "application/json",
         download: bool = False,
         request_options: RequestOptions | None = None,
@@ -279,6 +287,11 @@ class AsyncHttpClient:
         # attempt with no retry.
         max_attempts = self._config.max_retries if self._config.max_retries > 0 else 1
         max_attempts = self._apply_operation_retry_max(operation, max_attempts)
+        if policy is not None:
+            # An executor request's own policy (SPEC section 13), which the SDK
+            # filled under this cap and a wrapper may have narrowed.
+            max_attempts = min(max_attempts, max(policy.max_attempts, 1))
+            retry_on = policy.retry_on
         attempt = 0
         refreshed_once = False
         last_error: BasecampError | None = None

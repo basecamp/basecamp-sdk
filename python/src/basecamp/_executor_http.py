@@ -75,7 +75,9 @@ _DEFAULT_BACKOFF = "exponential"
 _DOWNLOAD_RETRY_ON = frozenset({429, 502, 503, 504})
 
 
-def retry_policy_for(op_meta: Mapping[str, Any], method: str, *, download: bool = False) -> RetryPolicy:
+def retry_policy_for(
+    op_meta: Mapping[str, Any], method: str, *, download: bool = False, cap: int | None = None
+) -> RetryPolicy:
     """The operation's own retry policy, from the metadata the default stack reads.
 
     Retry-eligible exactly as the default stack decides: a GET (every GET takes
@@ -85,7 +87,9 @@ def retry_policy_for(op_meta: Mapping[str, Any], method: str, *, download: bool 
     retry = op_meta.get("retry") or {}
     eligible = method.upper() == "GET" or bool(op_meta.get("idempotent", False))
     declared_max = retry.get("max")
-    max_attempts = declared_max if isinstance(declared_max, int) and declared_max > 0 else _DEFAULT_RETRY_MAX
+    # Under the client's cap (SPEC section 13): the declared ceiling only lowers it.
+    limit = max(cap, 1) if isinstance(cap, int) else _DEFAULT_RETRY_MAX
+    max_attempts = min(limit, declared_max) if isinstance(declared_max, int) and declared_max > 0 else limit
     statuses = retry.get("retry_on")
     if download:
         retry_on = _DOWNLOAD_RETRY_ON
@@ -266,7 +270,7 @@ class _ExecutorHttpBase:
                 headers[name] = value
         op_meta = (self._metadata.get(operation) or {}) if operation else {}
         idempotent = method.upper() in _IDEMPOTENT_METHODS or bool(op_meta.get("idempotent", False))
-        retry_policy = retry_policy_for(op_meta, method, download=download)
+        retry_policy = retry_policy_for(op_meta, method, download=download, cap=self._config.max_retries)
         full_url = str(built.url)
         request = ExecutorRequest(
             method=method,

@@ -500,6 +500,59 @@ class TestDefaultExecutorDownloadHopRetrySet:
         assert ex.requests[0].retry_policy.retry_on == frozenset({429, 502, 503, 504})
 
 
+class TestDefaultExecutorHonoursTheWholePolicy:
+    """SPEC section 13: the default executor honours the retry policy it is handed."""
+
+    def _send(self, policy, client_cls=Client):
+        calls = []
+        client = client_cls(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        request = ExecutorRequest(
+            method="GET",
+            url=f"{BASE}/999/projects.json",
+            headers={"User-Agent": "u"},
+            operation_id="ListProjects",
+            idempotent=True,
+            retry_policy=policy,
+        )
+        return client, request, calls
+
+    def test_a_capped_policy_sends_once(self):
+        client, request, calls = self._send(RetryPolicy(max_attempts=1, retry_on=frozenset({503})))
+        assert client.http.execute(request).status_code == 503
+        assert len(calls) == 1
+
+    def test_a_narrowed_set_sends_once(self):
+        client, request, calls = self._send(RetryPolicy(max_attempts=3, retry_on=frozenset({429})))
+        assert client.http.execute(request).status_code == 503
+        assert len(calls) == 1
+
+    def test_no_policy_gets_the_operations(self):
+        client, request, calls = self._send(None)
+        assert client.http.execute(request).status_code == 503
+        assert len(calls) == FAST.max_retries
+
+    def test_an_unwrapped_get_still_retries(self):
+        calls = []
+        client = Client(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        with pytest.raises(ApiError):
+            client.for_account("999").projects.get(project_id=1)
+        assert len(calls) == FAST.max_retries
+
+    @pytest.mark.asyncio
+    async def test_async_a_capped_policy_sends_once(self):
+        client, request, calls = self._send(RetryPolicy(max_attempts=1, retry_on=frozenset({503})), AsyncClient)
+        assert (await client.http.execute(request)).status_code == 503
+        assert len(calls) == 1
+
+
 class TestDefaultExecutorHonoursIdempotent:
     """The default executor retries only what ``ExecutorRequest.idempotent`` allows."""
 
