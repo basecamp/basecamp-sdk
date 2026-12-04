@@ -671,9 +671,11 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 		return nil, false, fmt.Errorf("failed to resolve Link header URL %q against %q", nextLink, baseURL)
 	}
 
-	// Validate same-origin for the FIRST Link header before making any request.
-	// This prevents the first Link header from redirecting to a malicious origin.
-	if !isSameOrigin(baseURL, nextURL) {
+	// Validate the FIRST Link header before making any request. A link must be
+	// on the API origin (the configured base URL), never merely on the origin
+	// the first page came from: a redirect or an executor may report a final
+	// URL elsewhere (SPEC §8), and relative links resolve against that URL.
+	if !isSameOrigin(c.cfg.BaseURL, nextURL) {
 		return nil, false, fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
 	}
 
@@ -721,8 +723,8 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 		}
 		nextURL = resolveURL(currentPageURL, nextLink)
 
-		// Validate same-origin against original request
-		if !isSameOrigin(baseURL, nextURL) {
+		// Validate same-origin against the API origin
+		if !isSameOrigin(c.cfg.BaseURL, nextURL) {
 			return nil, false, fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
 		}
 	}
