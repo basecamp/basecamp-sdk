@@ -10,6 +10,7 @@ import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
+import type { BookmarkLink } from "../links.js";
 
 // =============================================================================
 // Types
@@ -59,7 +60,7 @@ export class BookmarksService extends BaseService {
    * ```
    */
   async listMyBookmarks(options?: ListMyBookmarksBookmarkOptions, requestOptions?: RequestOptions): Promise<ListResult<Bookmark>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Bookmark>(
       {
         service: "Bookmarks",
         operation: "ListMyBookmarks",
@@ -120,6 +121,63 @@ export class BookmarksService extends BaseService {
   }
 
   /**
+   * Bookmark a readable (a recording or a project) for the current user, by
+   * @param readableSgid - The readable's signed global id (`readable_sgid`).
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * await client.bookmarks.bookmarkReadable("example");
+   * ```
+   */
+  async bookmarkReadable(readableSgid: string, requestOptions?: RequestOptions): Promise<void> {
+    await this.request(
+      {
+        service: "Bookmarks",
+        operation: "BookmarkReadable",
+        resourceType: "resource",
+        isMutation: true,
+      },
+      (init) =>
+        this.client.PUT("/my/bookmarks/{readableSgid}", {
+          ...init,
+          params: {
+            path: { readableSgid },
+          },
+        })
+      , requestOptions
+    );
+  }
+
+  /**
+   * Bookmark a readable (a recording or a project) for the current user, by
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Bookmark link.
+   * @param link - A BookmarkLink read from a model, or rebuilt with `bookmarkLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Bookmark link of this client's origin and account
+   */
+  async bookmarkReadableByLink(link: BookmarkLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "Bookmark", "my/bookmarks/*");
+    const info = {
+      service: "Bookmarks",
+      operation: "BookmarkReadable",
+      resourceType: "resource",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("PUT", info, url, init),
+      requestOptions,
+    );
+  }
+
+  /**
    * Report whether the current user has bookmarked the recording.
    * @param recordingId - The recording ID
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -132,7 +190,7 @@ export class BookmarksService extends BaseService {
    * ```
    */
   async getBookmark(recordingId: number, requestOptions?: RequestOptions): Promise<BookmarkStatus> {
-    const response = await this.request(
+    const response = await this.request<BookmarkStatus>(
       {
         service: "Bookmarks",
         operation: "GetBookmark",
@@ -153,6 +211,33 @@ export class BookmarksService extends BaseService {
   }
 
   /**
+   * Report whether the current user has bookmarked the recording.
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Bookmark link.
+   * @param link - A BookmarkLink read from a model, or rebuilt with `bookmarkLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns What {@link getBookmark} returns
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Bookmark link of this client's origin and account
+   */
+  async getBookmarkByLink(link: BookmarkLink, requestOptions?: RequestOptions): Promise<BookmarkStatus> {
+    const url = this.resolveLink(link, "Bookmark", "my/bookmarks/*");
+    const info = {
+      service: "Bookmarks",
+      operation: "GetBookmark",
+      resourceType: "bookmark",
+      isMutation: false,
+    };
+    const response = await this.request<BookmarkStatus>(
+      info,
+      (init) => this.sendLink<BookmarkStatus>("GET", info, url, init),
+      requestOptions,
+    );
+    return response;
+  }
+
+  /**
    * Bookmark a recording for the current user.
    * @param recordingId - The recording ID
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -165,7 +250,7 @@ export class BookmarksService extends BaseService {
    * ```
    */
   async createBookmark(recordingId: number, requestOptions?: RequestOptions): Promise<Bookmark> {
-    const response = await this.request(
+    const response = await this.request<Bookmark>(
       {
         service: "Bookmarks",
         operation: "CreateBookmark",
@@ -214,6 +299,32 @@ export class BookmarksService extends BaseService {
           },
         })
       , requestOptions
+    );
+  }
+
+  /**
+   * Remove the current user's bookmark from a recording.
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Bookmark link.
+   * @param link - A BookmarkLink read from a model, or rebuilt with `bookmarkLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Bookmark link of this client's origin and account
+   */
+  async deleteBookmarkByLink(link: BookmarkLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "Bookmark", "my/bookmarks/*");
+    const info = {
+      service: "Bookmarks",
+      operation: "DeleteBookmark",
+      resourceType: "bookmark",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("DELETE", info, url, init),
+      requestOptions,
     );
   }
 }
