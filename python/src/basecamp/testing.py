@@ -70,6 +70,8 @@ STATUS_CODES = {
 
 _ACCOUNT = "1"
 _CACHE_PROJECT = 7
+#: How long cancellation waits for the held request to reach the server.
+_HOLD_WAIT_S = 10.0
 _CACHE_PATH = f"/{_ACCOUNT}/projects/{_CACHE_PROJECT}"
 _HOLD_PROJECT = 9
 #: The project revalidation reads: 200 with ETag "v1", 304 to If-None-Match "v1".
@@ -298,10 +300,17 @@ def _check_sends(state: _State, request: ExecutorRequest, response: ExecutorResp
     for name in ("user-agent", "accept", "content-type"):
         count = sum(1 for k, _ in seen["headers"] if k.lower() == name)
         _check(count == 1, f"header {name} arrived {count} times, not exactly once")
+    _check(state.count("/sends") == 1, f"the request reached the server {state.count('/sends')} times, not once")
+    # The one header an executor may replace with the app's own (ideally with
+    # the SDK's token kept): it must still be one non-empty agent, not two
+    # folded into one comma-joined line.
+    agent = received.get("user-agent", "")
+    _check(
+        agent.strip() != "" and not _is_joined_list(agent),
+        f"User-Agent should arrive as one non-empty agent, arrived as {agent!r}",
+    )
     for name, value in request.headers.items():
         if name.lower() == "user-agent":
-            # The one header an executor may replace with the app's own (ideally
-            # with the SDK's token appended); it must still arrive exactly once.
             continue
         _check(received.get(name.lower()) == value, f"header {name} arrived as {received.get(name.lower())!r}")
     _check(seen["body"] == (request.body.data if request.body else b""), "the body arrived changed")
@@ -312,17 +321,39 @@ def _check_sends(state: _State, request: ExecutorRequest, response: ExecutorResp
     _check(bytes(response.body) == _ECHO_BODY, "response body came back changed")
 
 
+def _is_joined_list(value: str) -> bool:
+    """A comma outside a parenthesised comment (RFC 9110 section 5.6.5), where a
+    User-Agent's product comments may carry their own: two values folded into one
+    line. A line break is a folded line too."""
+    if "\r" in value or "\n" in value:
+        return True
+    depth = 0
+    escaped = False
+    for char in value:
+        if escaped:
+            escaped = False
+        elif char == "\\" and depth:
+            escaped = True
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(0, depth - 1)
+        elif char == "," and depth == 0:
+            return True
+    return False
+
+
 def _headers(response: ExecutorResponse) -> dict[str, str]:
     items = response.headers.items() if hasattr(response.headers, "items") else response.headers
     return {k.lower(): v for k, v in items}
 
 
-def _get(base: str, path: str, headers: dict[str, str] | None = None) -> ExecutorRequest:
+def _get(base: str, path: str, headers: dict[str, str] | None = None, *, idempotent: bool = True) -> ExecutorRequest:
     return ExecutorRequest(
         method="GET",
         url=f"{base}{path}",
         headers={"User-Agent": "basecamp-executor-conformance", "Accept": "application/json", **(headers or {})},
-        idempotent=True,
+        idempotent=idempotent,
     )
 
 
@@ -339,6 +370,7 @@ def _check_mapped(code: int, error: BaseException | None) -> None:
     if not isinstance(error, BasecampError):
         raise _Failed(f"{code}: the client raised {error!r}, not a BasecampError")
     _check(error.code == expected, f"{code}: the client mapped it to {error.code!r}, not {expected!r}")
+    _check(error.http_status == code, f"{code}: the client's error carries http_status {error.http_status!r}")
     if code == 429:
         _check(error.retry_after == 1, f"429: retry_after {error.retry_after!r}, not 1")
 
@@ -394,7 +426,9 @@ def _check_stream(
 
 
 def _config(base: str) -> Config:
-    return Config(base_url=base, max_retries=1)
+    # The default retry budget: a client that retried under an executor would
+    # show it in non-idempotent-once's execute count, which max_retries=1 hides.
+    return Config(base_url=base)
 
 
 class _CountingSync:
@@ -443,7 +477,7 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
 
         def statuses() -> None:
             for code in STATUS_CODES:
-                _check_status_response(code, executor.execute(_get(base, f"/status/{code}")))
+                _check_status_response(code, executor.execute(_get(base, f"/status/{code}", idempotent=False)))
             for code in STATUS_CODES:
                 error: BaseException | None = None
                 try:
@@ -465,9 +499,16 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 executor.execute(request)
             _check(state.count(path) == 1, f"a non-idempotent 503 reached the server {state.count(path)} times")
             counting = _CountingSync(executor)
-            with contextlib.suppress(BasecampError):
+            failure: BaseException | None = None
+            try:
                 account(counting).projects.get(project_id=503)
+            except Exception as e:  # noqa: BLE001
+                failure = e
             _check(counting.calls == 1, f"the client called execute {counting.calls} times for one call")
+            _check(
+                isinstance(failure, BasecampError) and failure.code == "api_error" and failure.http_status == 503,
+                f"the client's call surfaced {failure!r}, not api_error 503",
+            )
 
         def cache_miss() -> None:
             path = f"/cache/{uuid.uuid4().hex}"
@@ -499,6 +540,7 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 isinstance(error, BasecampError) and error.code == "cache_miss",
                 f"the client surfaced {error!r}, not cache_miss",
             )
+            _check(not getattr(error, "retryable", True), "the client's cache_miss is retryable; a miss is final")
 
         def streaming() -> None:
             data = _stream_data()
@@ -565,7 +607,7 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
 
         async def statuses() -> None:
             for code in STATUS_CODES:
-                _check_status_response(code, await executor.execute(_get(base, f"/status/{code}")))
+                _check_status_response(code, await executor.execute(_get(base, f"/status/{code}", idempotent=False)))
             for code in STATUS_CODES:
                 error: BaseException | None = None
                 try:
@@ -587,9 +629,16 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                 await executor.execute(request)
             _check(state.count(path) == 1, f"a non-idempotent 503 reached the server {state.count(path)} times")
             counting = _CountingAsync(executor)
-            with contextlib.suppress(BasecampError):
+            failure: BaseException | None = None
+            try:
                 await account(counting).projects.get(project_id=503)
+            except Exception as e:  # noqa: BLE001
+                failure = e
             _check(counting.calls == 1, f"the client called execute {counting.calls} times for one call")
+            _check(
+                isinstance(failure, BasecampError) and failure.code == "api_error" and failure.http_status == 503,
+                f"the client's call surfaced {failure!r}, not api_error 503",
+            )
 
         async def cache_miss() -> None:
             path = f"/cache/{uuid.uuid4().hex}"
@@ -621,6 +670,7 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                 isinstance(error, BasecampError) and error.code == "cache_miss",
                 f"the client surfaced {error!r}, not cache_miss",
             )
+            _check(not getattr(error, "retryable", True), "the client's cache_miss is retryable; a miss is final")
 
         async def streaming() -> None:
             data = _stream_data()
@@ -631,8 +681,13 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
         async def cancellation() -> None:
             task = asyncio.ensure_future(account(executor).projects.get(project_id=_HOLD_PROJECT))
             loop = asyncio.get_running_loop()
-            held = await loop.run_in_executor(None, state.held.wait, 10)
-            _check(held, "the held request never reached the server")
+            held = await loop.run_in_executor(None, state.held.wait, _HOLD_WAIT_S)
+            if not held:
+                # Never leave the call running past the case.
+                task.cancel()
+                with contextlib.suppress(BaseException):
+                    await task
+                raise _Failed("the held request never reached the server")
             _check(not task.done(), "the call finished while the server held its response")
             task.cancel()
             outcome: BaseException | None = None

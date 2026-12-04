@@ -1407,3 +1407,227 @@ class TestDownloadOperationHooksOncePerCall:
         with pytest.raises(asyncio.CancelledError):
             await task
         assert (hooks.starts, hooks.ends) == (1, ["CancelledError"])
+
+
+# -- round 4: the conformance suite's own checks, request hooks on cancellation --
+
+from basecamp import testing as _conformance  # noqa: E402
+from basecamp.errors import BasecampError  # noqa: E402
+
+
+class _Wrap:
+    """A sync executor over the default one, with one behaviour changed."""
+
+    def __init__(self, change):
+        self.inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+        self.change = change
+        self.requests = []
+
+    def execute(self, request):
+        self.requests.append(request)
+        return self.change(self.inner, request)
+
+
+def _with_agent(agent):
+    def change(inner, request):
+        headers = [(k, v) for k, v in request.headers.items() if k.lower() != "user-agent"] + [("User-Agent", agent)]
+        return inner.execute(
+            ExecutorRequest(
+                method=request.method,
+                url=request.url,
+                headers=headers,
+                body=request.body,
+                idempotent=request.idempotent,
+                operation=request.operation,
+                operation_id=request.operation_id,
+                request_options=request.request_options,
+                retry_policy=request.retry_policy,
+            )
+        )
+
+    return change
+
+
+class TestConformanceRound4:
+    def test_the_client_config_keeps_the_default_retries(self):
+        assert _conformance._config("http://127.0.0.1:1").max_retries == Config().max_retries
+
+    def test_a_raised_503_fails_non_idempotent_once(self):
+        def change(inner, request):
+            if request.url.endswith("/projects/503"):
+                raise ConnectionError("dropped")
+            return inner.execute(request)
+
+        case = run_executor_conformance(_Wrap(change)).case("non-idempotent-once")
+        assert case.status == FAILED
+        assert "not api_error 503" in case.detail
+
+    @pytest.mark.parametrize(
+        ("agent", "status"),
+        [
+            ("", FAILED),
+            ("MyApp/2.1, basecamp-executor-conformance", FAILED),
+            ("MyApp/2.1 (linux; x64, arm) basecamp-executor-conformance", PASSED),
+            ("MyApp/2.1 (a \\) , b) basecamp-executor-conformance", PASSED),
+        ],
+    )
+    def test_the_user_agent_value(self, agent, status):
+        report = run_executor_conformance(_Wrap(_with_agent(agent)))
+        assert report.case("sends-as-given").status == status, str(report)
+
+    def test_a_folded_user_agent_is_a_joined_list(self):
+        assert _conformance._is_joined_list("MyApp/2.1\r\n basecamp")
+        assert not _conformance._is_joined_list("MyApp/2.1 (a, b) basecamp")
+
+    def test_sending_twice_fails_sends_as_given(self):
+        def change(inner, request):
+            if request.url.split("?")[0].endswith("/sends"):
+                inner.execute(request)
+            return inner.execute(request)
+
+        case = run_executor_conformance(_Wrap(change)).case("sends-as-given")
+        assert case.status == FAILED
+        assert "2 times" in case.detail
+
+    def test_direct_statuses_are_not_marked_idempotent(self):
+        wrap = _Wrap(lambda inner, request: inner.execute(request))
+        assert run_executor_conformance(wrap).passed
+        direct = [r for r in wrap.requests if "/status/" in r.url]
+        assert len(direct) == len(_conformance.STATUS_CODES)
+        assert not any(r.idempotent for r in direct)
+
+    def test_a_mapped_error_without_its_status_fails(self):
+        with pytest.raises(_conformance._Failed, match="http_status"):
+            _conformance._check_mapped(503, ApiError("x", http_status=500))
+
+    def test_a_retryable_cache_miss_fails(self):
+        def change(inner, request):
+            if request.url.endswith(f"/projects/{_conformance._CACHE_PROJECT}"):
+                raise BasecampError("miss", code="cache_miss", retryable=True)
+            return inner.execute(request)
+
+        case = run_executor_conformance(_Wrap(change)).case("cache-miss")
+        assert case.status == FAILED
+        assert "retryable" in case.detail
+
+    @pytest.mark.asyncio
+    async def test_a_held_wait_that_times_out_cancels_the_call(self, monkeypatch):
+        monkeypatch.setattr(_conformance, "_HOLD_WAIT_S", 0.2)
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+        outcome = []
+
+        class NeverSends:
+            async def execute(self, request):
+                if request.url.endswith(f"/projects/{_conformance._HOLD_PROJECT}"):
+                    try:
+                        await asyncio.Event().wait()
+                    except asyncio.CancelledError:
+                        outcome.append("cancelled")
+                        raise
+                return await inner.execute(request)
+
+        report = await run_executor_conformance_async(NeverSends())
+        assert report.case("cancellation").status == FAILED
+        assert outcome == ["cancelled"]
+
+
+class _ReqCounts(BasecampHooks):
+    def __init__(self):
+        self.starts = 0
+        self.ends = []
+
+    def on_request_start(self, info):
+        self.starts += 1
+
+    def on_request_end(self, info, result):
+        self.ends.append(type(result.error).__name__ if result.error else None)
+
+
+class TestRequestHooksOnCancellation:
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_default_stack_interrupt(self, call):
+        def interrupt(request):
+            raise KeyboardInterrupt
+
+        hooks = _ReqCounts()
+        a = Client(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(interrupt)).for_account(
+            "999"
+        )
+        with pytest.raises(KeyboardInterrupt):
+            call(a)
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_app_executor_interrupt(self, call):
+        hooks = _ReqCounts()
+        a = Client(executor=Recording(KeyboardInterrupt()), config=FAST, hooks=hooks).for_account("999")
+        with pytest.raises(KeyboardInterrupt):
+            call(a)
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+
+    async def _cancel(self, a, call, started):
+        task = asyncio.ensure_future(call(a))
+        await asyncio.wait_for(started.wait(), 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_default_stack_cancellation(self, call):
+        started = asyncio.Event()
+
+        async def hold(request):
+            started.set()
+            await asyncio.Event().wait()
+
+        hooks = _ReqCounts()
+        a = AsyncClient(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(hold)).for_account(
+            "999"
+        )
+        await self._cancel(a, call, started)
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_app_executor_cancellation(self, call):
+        started = asyncio.Event()
+
+        class Holding:
+            async def execute(self, request):
+                started.set()
+                await asyncio.Event().wait()
+
+        hooks = _ReqCounts()
+        a = AsyncClient(executor=Holding(), config=FAST, hooks=hooks).for_account("999")
+        await self._cancel(a, call, started)
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+
+
+class TestDefaultExecutorSendsHeadersAsGiven:
+    """The ExecutorRequest's headers are final: the caller's request_options
+    headers are not applied a second time over what an app changed."""
+
+    def _sent(self, headers, options):
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            return httpx.Response(200, json={})
+
+        client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+        client.http.execute(
+            ExecutorRequest(method="GET", url=f"{BASE}/999/x", headers=headers, request_options=options)
+        )
+        assert len(seen) == 1
+        return seen[0].headers
+
+    def test_an_executor_changed_caller_header_is_not_reapplied(self):
+        sent = self._sent(
+            {"User-Agent": "u", "X-Caller": "changed-by-app"}, RequestOptions(headers={"X-Caller": "original"})
+        )
+        assert sent.get_list("x-caller") == ["changed-by-app"]
+
+    def test_an_executor_dropped_caller_header_stays_dropped(self):
+        sent = self._sent({"User-Agent": "u"}, RequestOptions(headers={"X-Caller": "original"}))
+        assert "x-caller" not in sent
