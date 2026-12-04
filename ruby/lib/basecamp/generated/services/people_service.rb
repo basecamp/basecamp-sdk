@@ -25,7 +25,7 @@ module Basecamp
       # @return [void]
       def update_my_avatar(io:, filename:, content_type:, request_options: nil)
         with_operation(service: "people", operation: "update_my_avatar", is_mutation: true) do
-          http_put_multipart("/my/avatar.json", io: io, filename: filename, content_type: content_type, field: "avatar", request_options: request_options)
+          http_put_multipart("/my/avatar.json", io: io, filename: filename, content_type: content_type, field: "avatar", request_options: request_options, operation: "UpdateMyAvatar")
           nil
         end
       end
@@ -35,7 +35,7 @@ module Basecamp
       # @return [void]
       def delete_my_avatar(request_options: nil)
         with_operation(service: "people", operation: "delete_my_avatar", is_mutation: true) do
-          http_delete("/my/avatar.json", request_options: request_options)
+          http_delete("/my/avatar.json", request_options: request_options, operation: "DeleteMyAvatar")
           nil
         end
       end
@@ -55,7 +55,7 @@ module Basecamp
       # @return [Hash] response data
       def update_my_preferences(person:, request_options: nil)
         with_operation(service: "people", operation: "update_my_preferences", is_mutation: true) do
-          http_put("/my/preferences.json", body: compact_params(person: person), request_options: request_options).json(operation: "UpdateMyPreferences")
+          http_put("/my/preferences.json", body: compact_params(person: person), operation: "UpdateMyPreferences", request_options: request_options).json(operation: "UpdateMyPreferences")
         end
       end
 
@@ -81,7 +81,7 @@ module Basecamp
       # @return [void]
       def update_my_profile(name: nil, email_address: nil, title: nil, bio: nil, location: nil, time_zone_name: nil, first_week_day: nil, time_format: nil, request_options: nil)
         with_operation(service: "people", operation: "update_my_profile", is_mutation: true) do
-          http_put("/my/profile.json", body: compact_params(name: name, email_address: email_address, title: title, bio: bio, location: location, time_zone_name: time_zone_name, first_week_day: first_week_day, time_format: time_format), request_options: request_options)
+          http_put("/my/profile.json", body: compact_params(name: name, email_address: email_address, title: title, bio: bio, location: location, time_zone_name: time_zone_name, first_week_day: first_week_day, time_format: time_format), request_options: request_options, operation: "UpdateMyProfile")
           nil
         end
       end
@@ -125,7 +125,7 @@ module Basecamp
       # @return [Hash] response data
       def enable_out_of_office(person_id:, out_of_office:, request_options: nil)
         with_operation(service: "people", operation: "enable_out_of_office", is_mutation: true, resource_id: person_id) do
-          http_post("/people/#{person_id}/out_of_office.json", body: compact_params(out_of_office: out_of_office), request_options: request_options).json(operation: "EnableOutOfOffice")
+          http_post("/people/#{person_id}/out_of_office.json", body: compact_params(out_of_office: out_of_office), operation: "EnableOutOfOffice", request_options: request_options).json(operation: "EnableOutOfOffice")
         end
       end
 
@@ -135,7 +135,7 @@ module Basecamp
       # @return [void]
       def disable_out_of_office(person_id:, request_options: nil)
         with_operation(service: "people", operation: "disable_out_of_office", is_mutation: true, resource_id: person_id) do
-          http_delete("/people/#{person_id}/out_of_office.json", request_options: request_options)
+          http_delete("/people/#{person_id}/out_of_office.json", request_options: request_options, operation: "DisableOutOfOffice")
           nil
         end
       end
@@ -146,7 +146,7 @@ module Basecamp
       # @return [Hash] response data
       def enable_project_clients(project_id:, request_options: nil)
         with_operation(service: "people", operation: "enable_project_clients", is_mutation: true, project_id: project_id) do
-          http_post("/projects/#{project_id}/client_enablement.json", request_options: request_options).json(operation: "EnableProjectClients")
+          http_post("/projects/#{project_id}/client_enablement.json", operation: "EnableProjectClients", request_options: request_options).json(operation: "EnableProjectClients")
         end
       end
 
@@ -156,7 +156,7 @@ module Basecamp
       # @return [Hash] response data
       def disable_project_clients(project_id:, request_options: nil)
         with_operation(service: "people", operation: "disable_project_clients", is_mutation: true, project_id: project_id) do
-          http_delete("/projects/#{project_id}/client_enablement.json", request_options: request_options).json(operation: "DisableProjectClients")
+          http_delete("/projects/#{project_id}/client_enablement.json", operation: "DisableProjectClients", request_options: request_options).json(operation: "DisableProjectClients")
         end
       end
 
@@ -182,7 +182,7 @@ module Basecamp
       # @return [Hash] response data
       def update_project_client_access(project_id:, grant: nil, revoke: nil, create: nil, request_options: nil)
         with_operation(service: "people", operation: "update_project_client_access", is_mutation: true, project_id: project_id) do
-          http_put("/projects/#{project_id}/people/client_users.json", body: compact_params(grant: grant, revoke: revoke, create: create), request_options: request_options).json(operation: "UpdateProjectClientAccess")
+          http_put("/projects/#{project_id}/people/client_users.json", body: compact_params(grant: grant, revoke: revoke, create: create), operation: "UpdateProjectClientAccess", request_options: request_options).json(operation: "UpdateProjectClientAccess")
         end
       end
 
@@ -195,7 +195,7 @@ module Basecamp
       # @return [Hash] response data
       def update_project_access(project_id:, grant: nil, revoke: nil, create: nil, request_options: nil)
         with_operation(service: "people", operation: "update_project_access", is_mutation: true, project_id: project_id) do
-          http_put("/projects/#{project_id}/people/users.json", body: compact_params(grant: grant, revoke: revoke, create: create), request_options: request_options).json(operation: "UpdateProjectAccess")
+          http_put("/projects/#{project_id}/people/users.json", body: compact_params(grant: grant, revoke: revoke, create: create), operation: "UpdateProjectAccess", request_options: request_options).json(operation: "UpdateProjectAccess")
         end
       end
 

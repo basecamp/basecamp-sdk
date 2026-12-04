@@ -42,7 +42,7 @@ module Basecamp
       # @return [void]
       def mark_as_read(readables:, request_options: nil)
         with_operation(service: "mynotifications", operation: "mark_as_read", is_mutation: true) do
-          http_put("/my/unreads.json", body: compact_params(readables: readables), request_options: request_options)
+          http_put("/my/unreads.json", body: compact_params(readables: readables), request_options: request_options, operation: "MarkAsRead")
           nil
         end
       end

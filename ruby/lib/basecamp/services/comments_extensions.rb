@@ -34,7 +34,8 @@ module Basecamp
       # @param person_ids [Array<Integer>, nil] people to mention
       # @return [String] the content with the mentions placed
       # @raise [Basecamp::UsageError] on a non-positive person id
-      def expand_mentions(content:, person_ids: nil)
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
+      def expand_mentions(content:, person_ids: nil, request_options: nil)
         content = require_content(content)
         person_ids = Array(person_ids)
         return content if person_ids.empty?
@@ -53,7 +54,7 @@ module Basecamp
           # mention and let the comment post without it — the exact opposite of
           # what this method's own doc promises, and a defect a comment saying
           # "nothing is posted on a partial mention list" made harder to see.
-          people << read_person(id, @client.people.get(person_id: id))
+          people << read_person(id, @client.people.get(person_id: id, request_options: request_options))
         end
 
         Mentions.with_mentions(content, people)
@@ -69,7 +70,8 @@ module Basecamp
       # @return [Hash] the created comment
       # @raise [Basecamp::UsageError] when the content is empty, or on a
       #   non-positive person id
-      def create_with_mentions(recording_id:, content:, person_ids: nil)
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
+      def create_with_mentions(recording_id:, content:, person_ids: nil, request_options: nil)
         # Checked as a STRING, not as `content.to_s.empty?`. That validated a
         # coerced copy and then handed the ORIGINAL to create, so a Hash was
         # posted as a JSON object when no mentions were requested and was
@@ -87,7 +89,9 @@ module Basecamp
         # negative goes to the wire and comes back a 404, as it does there.
         recording_id = Ids.integer(recording_id, "recording id")
 
-        create(recording_id: recording_id, content: expand_mentions(content: content, person_ids: person_ids))
+        create(recording_id: recording_id, \
+          content: expand_mentions(content: content, person_ids: person_ids, request_options: request_options), \
+          request_options: request_options)
       end
 
       private

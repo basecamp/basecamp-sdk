@@ -37,7 +37,7 @@ module Basecamp
       # @return [void]
       def update_answer(answer_id:, content:, group_on: nil, request_options: nil)
         with_operation(service: "checkins", operation: "update_answer", is_mutation: true, resource_id: answer_id) do
-          http_put("/question_answers/#{answer_id}", body: compact_params(content: content, group_on: group_on), request_options: request_options)
+          http_put("/question_answers/#{answer_id}", body: compact_params(content: content, group_on: group_on), request_options: request_options, operation: "UpdateAnswer")
           nil
         end
       end
@@ -74,7 +74,7 @@ module Basecamp
       # @return [Hash] response data
       def create_question(questionnaire_id:, title:, schedule:, visible_to_clients: nil, request_options: nil)
         with_operation(service: "checkins", operation: "create_question", is_mutation: true, resource_id: questionnaire_id) do
-          http_post("/questionnaires/#{questionnaire_id}/questions.json", body: compact_params(title: title, schedule: schedule, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "CreateQuestion")
+          http_post("/questionnaires/#{questionnaire_id}/questions.json", body: compact_params(title: title, schedule: schedule, visible_to_clients: visible_to_clients), operation: "CreateQuestion", request_options: request_options).json(operation: "CreateQuestion")
         end
       end
 
@@ -96,7 +96,7 @@ module Basecamp
       # @return [Hash] response data
       def update_question(question_id:, title: nil, schedule: nil, request_options: nil)
         with_operation(service: "checkins", operation: "update_question", is_mutation: true, resource_id: question_id) do
-          http_put("/questions/#{question_id}", body: compact_params(title: title, schedule: schedule), request_options: request_options).json(operation: "UpdateQuestion")
+          http_put("/questions/#{question_id}", body: compact_params(title: title, schedule: schedule), operation: "UpdateQuestion", request_options: request_options).json(operation: "UpdateQuestion")
         end
       end
 
@@ -121,7 +121,7 @@ module Basecamp
       # @return [Hash] response data
       def create_answer(question_id:, content:, group_on: nil, request_options: nil)
         with_operation(service: "checkins", operation: "create_answer", is_mutation: true, resource_id: question_id) do
-          http_post("/questions/#{question_id}/answers.json", body: compact_params(content: content, group_on: group_on), request_options: request_options).json(operation: "CreateAnswer")
+          http_post("/questions/#{question_id}/answers.json", body: compact_params(content: content, group_on: group_on), operation: "CreateAnswer", request_options: request_options).json(operation: "CreateAnswer")
         end
       end
 
@@ -159,7 +159,7 @@ module Basecamp
       # @return [Hash] response data
       def update_notification_settings(question_id:, responding: nil, subscribed: nil, request_options: nil)
         with_operation(service: "checkins", operation: "update_notification_settings", is_mutation: true, resource_id: question_id) do
-          http_put("/questions/#{question_id}/notification_settings.json", body: compact_params(responding: responding, subscribed: subscribed), request_options: request_options).json(operation: "UpdateQuestionNotificationSettings")
+          http_put("/questions/#{question_id}/notification_settings.json", body: compact_params(responding: responding, subscribed: subscribed), operation: "UpdateQuestionNotificationSettings", request_options: request_options).json(operation: "UpdateQuestionNotificationSettings")
         end
       end
 
@@ -169,7 +169,7 @@ module Basecamp
       # @return [Hash] response data
       def pause(question_id:, request_options: nil)
         with_operation(service: "checkins", operation: "pause", is_mutation: true, resource_id: question_id) do
-          http_post("/questions/#{question_id}/pause.json", request_options: request_options).json(operation: "PauseQuestion")
+          http_post("/questions/#{question_id}/pause.json", operation: "PauseQuestion", request_options: request_options).json(operation: "PauseQuestion")
         end
       end
 
@@ -179,7 +179,7 @@ module Basecamp
       # @return [Hash] response data
       def resume(question_id:, request_options: nil)
         with_operation(service: "checkins", operation: "resume", is_mutation: true, resource_id: question_id) do
-          http_delete("/questions/#{question_id}/pause.json", request_options: request_options).json(operation: "ResumeQuestion")
+          http_delete("/questions/#{question_id}/pause.json", operation: "ResumeQuestion", request_options: request_options).json(operation: "ResumeQuestion")
         end
       end
     end

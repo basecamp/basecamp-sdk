@@ -49,7 +49,7 @@ module Basecamp
       # @return [Hash] response data
       def create(name:, description: nil, color: nil, purpose: nil, admissions: nil, timesheet_enabled: nil, wallpaper_mode: nil, request_options: nil)
         with_operation(service: "projects", operation: "create", is_mutation: true) do
-          http_post("/projects.json", body: compact_params(name: name, description: description, color: color, purpose: purpose, admissions: admissions, timesheet_enabled: timesheet_enabled, wallpaper_mode: wallpaper_mode), request_options: request_options).json(operation: "CreateProject")
+          http_post("/projects.json", body: compact_params(name: name, description: description, color: color, purpose: purpose, admissions: admissions, timesheet_enabled: timesheet_enabled, wallpaper_mode: wallpaper_mode), operation: "CreateProject", request_options: request_options).json(operation: "CreateProject")
         end
       end
 
@@ -90,7 +90,7 @@ module Basecamp
       # @return [Hash] response data
       def update(project_id:, name:, description: nil, admissions: nil, schedule_attributes: nil, wallpaper_mode: nil, color: nil, purpose: nil, timesheet_enabled: nil, request_options: nil)
         with_operation(service: "projects", operation: "update", is_mutation: true, project_id: project_id) do
-          http_put("/projects/#{project_id}", body: compact_params(name: name, description: description, admissions: admissions, schedule_attributes: schedule_attributes, wallpaper_mode: wallpaper_mode, color: color, purpose: purpose, timesheet_enabled: timesheet_enabled), request_options: request_options).json(operation: "UpdateProject")
+          http_put("/projects/#{project_id}", body: compact_params(name: name, description: description, admissions: admissions, schedule_attributes: schedule_attributes, wallpaper_mode: wallpaper_mode, color: color, purpose: purpose, timesheet_enabled: timesheet_enabled), operation: "UpdateProject", request_options: request_options).json(operation: "UpdateProject")
         end
       end
 
@@ -100,7 +100,7 @@ module Basecamp
       # @return [void]
       def trash(project_id:, request_options: nil)
         with_operation(service: "projects", operation: "trash", is_mutation: true, project_id: project_id) do
-          http_delete("/projects/#{project_id}", request_options: request_options)
+          http_delete("/projects/#{project_id}", request_options: request_options, operation: "TrashProject")
           nil
         end
       end
@@ -114,7 +114,7 @@ module Basecamp
       # @return [void]
       def update_project_logo(project_id:, io:, filename:, content_type:, request_options: nil)
         with_operation(service: "projects", operation: "update_project_logo", is_mutation: true, project_id: project_id) do
-          http_put_multipart("/projects/#{project_id}/logo.json", io: io, filename: filename, content_type: content_type, field: "logo", request_options: request_options)
+          http_put_multipart("/projects/#{project_id}/logo.json", io: io, filename: filename, content_type: content_type, field: "logo", request_options: request_options, operation: "UpdateProjectLogo")
           nil
         end
       end
@@ -125,7 +125,7 @@ module Basecamp
       # @return [void]
       def remove_project_logo(project_id:, request_options: nil)
         with_operation(service: "projects", operation: "remove_project_logo", is_mutation: true, project_id: project_id) do
-          http_delete("/projects/#{project_id}/logo.json", request_options: request_options)
+          http_delete("/projects/#{project_id}/logo.json", request_options: request_options, operation: "RemoveProjectLogo")
           nil
         end
       end
@@ -136,7 +136,7 @@ module Basecamp
       # @return [void]
       def record_project_visit(project_id:, request_options: nil)
         with_operation(service: "projects", operation: "record_project_visit", is_mutation: true, project_id: project_id) do
-          http_post("/projects/#{project_id}/recent_visit.json", request_options: request_options)
+          http_post("/projects/#{project_id}/recent_visit.json", request_options: request_options, operation: "RecordProjectVisit")
           nil
         end
       end
@@ -147,7 +147,7 @@ module Basecamp
       # @return [void]
       def unarchive(project_id:, request_options: nil)
         with_operation(service: "projects", operation: "unarchive", is_mutation: true, project_id: project_id) do
-          http_put("/projects/#{project_id}/status/active.json", request_options: request_options)
+          http_put("/projects/#{project_id}/status/active.json", request_options: request_options, operation: "UnarchiveProject")
           nil
         end
       end
@@ -158,7 +158,7 @@ module Basecamp
       # @return [void]
       def archive(project_id:, request_options: nil)
         with_operation(service: "projects", operation: "archive", is_mutation: true, project_id: project_id) do
-          http_put("/projects/#{project_id}/status/archived.json", request_options: request_options)
+          http_put("/projects/#{project_id}/status/archived.json", request_options: request_options, operation: "ArchiveProject")
           nil
         end
       end
@@ -173,7 +173,7 @@ module Basecamp
       # @return [void]
       def update_project_wallpaper(project_id:, io:, filename:, content_type:, mode: nil, request_options: nil)
         with_operation(service: "projects", operation: "update_project_wallpaper", is_mutation: true, project_id: project_id) do
-          http_put_multipart("/projects/#{project_id}/wallpaper.json", io: io, filename: filename, content_type: content_type, field: "wallpaper", params: compact_query_params(mode: mode), request_options: request_options)
+          http_put_multipart("/projects/#{project_id}/wallpaper.json", io: io, filename: filename, content_type: content_type, field: "wallpaper", params: compact_query_params(mode: mode), request_options: request_options, operation: "UpdateProjectWallpaper")
           nil
         end
       end
@@ -184,7 +184,7 @@ module Basecamp
       # @return [void]
       def remove_project_wallpaper(project_id:, request_options: nil)
         with_operation(service: "projects", operation: "remove_project_wallpaper", is_mutation: true, project_id: project_id) do
-          http_delete("/projects/#{project_id}/wallpaper.json", request_options: request_options)
+          http_delete("/projects/#{project_id}/wallpaper.json", request_options: request_options, operation: "RemoveProjectWallpaper")
           nil
         end
       end

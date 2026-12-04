@@ -16,7 +16,7 @@ module Basecamp
       # @return [Hash] response data
       def create(bucket_id:, tool_type:, title: nil, visible_to_clients: nil, request_options: nil)
         with_operation(service: "tools", operation: "create", is_mutation: true, project_id: bucket_id) do
-          http_post("/buckets/#{bucket_id}/dock/tools.json", body: compact_params(tool_type: tool_type, title: title, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "CreateTool")
+          http_post("/buckets/#{bucket_id}/dock/tools.json", body: compact_params(tool_type: tool_type, title: title, visible_to_clients: visible_to_clients), operation: "CreateTool", request_options: request_options).json(operation: "CreateTool")
         end
       end
 
@@ -37,7 +37,7 @@ module Basecamp
       # @return [Hash] response data
       def update(tool_id:, title:, request_options: nil)
         with_operation(service: "tools", operation: "update", is_mutation: true, resource_id: tool_id) do
-          http_put("/dock/tools/#{tool_id}", body: compact_params(title: title), request_options: request_options).json(operation: "UpdateTool")
+          http_put("/dock/tools/#{tool_id}", body: compact_params(title: title), operation: "UpdateTool", request_options: request_options).json(operation: "UpdateTool")
         end
       end
 
@@ -47,7 +47,7 @@ module Basecamp
       # @return [void]
       def delete(tool_id:, request_options: nil)
         with_operation(service: "tools", operation: "delete", is_mutation: true, resource_id: tool_id) do
-          http_delete("/dock/tools/#{tool_id}", request_options: request_options)
+          http_delete("/dock/tools/#{tool_id}", request_options: request_options, operation: "DeleteTool")
           nil
         end
       end
@@ -58,7 +58,7 @@ module Basecamp
       # @return [void]
       def enable(tool_id:, request_options: nil)
         with_operation(service: "tools", operation: "enable", is_mutation: true, resource_id: tool_id) do
-          http_post("/recordings/#{tool_id}/position.json", request_options: request_options)
+          http_post("/recordings/#{tool_id}/position.json", request_options: request_options, operation: "EnableTool")
           nil
         end
       end
@@ -70,7 +70,7 @@ module Basecamp
       # @return [void]
       def reposition(tool_id:, position:, request_options: nil)
         with_operation(service: "tools", operation: "reposition", is_mutation: true, resource_id: tool_id) do
-          http_put("/recordings/#{tool_id}/position.json", body: compact_params(position: position), request_options: request_options)
+          http_put("/recordings/#{tool_id}/position.json", body: compact_params(position: position), request_options: request_options, operation: "RepositionTool")
           nil
         end
       end
@@ -81,7 +81,7 @@ module Basecamp
       # @return [void]
       def disable(tool_id:, request_options: nil)
         with_operation(service: "tools", operation: "disable", is_mutation: true, resource_id: tool_id) do
-          http_delete("/recordings/#{tool_id}/position.json", request_options: request_options)
+          http_delete("/recordings/#{tool_id}/position.json", request_options: request_options, operation: "DisableTool")
           nil
         end
       end

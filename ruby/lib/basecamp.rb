@@ -94,6 +94,8 @@ module Basecamp
   # @param faraday [#call, nil] the app's transport seam, as {Client#initialize}
   #   takes it: called with the API Faraday::Connection to install middleware
   #   or an adapter
+  # @param executor [#call, nil] the app's request executor, as {Client#initialize}
+  #   takes it; with one, no access_token or auth is needed
   # @return [Client, AccountClient] Client if no account_id, AccountClient if account_id provided
   #
   # @example With access token
@@ -108,18 +110,21 @@ module Basecamp
     account_id: nil,
     base_url: Config::DEFAULT_BASE_URL,
     hooks: nil,
-    faraday: nil
+    faraday: nil,
+    executor: nil
   )
     raise ArgumentError, "provide either access_token or auth, not both" if access_token && auth
-    raise ArgumentError, "provide access_token or auth" if !access_token && !auth
+    raise ArgumentError, "provide access_token or auth" if !access_token && !auth && !executor
 
     config = Config.new(base_url: base_url)
 
     client = if auth
-      Client.new(config: config, auth_strategy: auth, hooks: hooks, faraday: faraday)
-    else
+      Client.new(config: config, auth_strategy: auth, hooks: hooks, faraday: faraday, executor: executor)
+    elsif access_token
       token_provider = StaticTokenProvider.new(access_token)
-      Client.new(config: config, token_provider: token_provider, hooks: hooks, faraday: faraday)
+      Client.new(config: config, token_provider: token_provider, hooks: hooks, faraday: faraday, executor: executor)
+    else
+      Client.new(config: config, hooks: hooks, faraday: faraday, executor: executor)
     end
 
     account_id ? client.for_account(account_id) : client
@@ -131,7 +136,7 @@ module Basecamp
   # @param body [String, nil] response body (will attempt JSON parse)
   # @param retry_after [Integer, nil] Retry-After header value
   # @return [Error]
-  def self.error_from_response(status, body = nil, retry_after: nil)
+  def self.error_from_response(status, body = nil, retry_after: nil, cache_only: false)
     # SPEC §6 step 3: a body's error_description becomes the hint. Step 5:
     # with no body message, the else arm falls back (via from_status) to the
     # fixed code-bearing phrase, never a reason phrase.
@@ -140,6 +145,9 @@ module Basecamp
     message = server_message || "Request failed"
 
     err = case status
+    when ->(code) { code == 504 && cache_only }
+      # SPEC §6 step 10: a 504 answering only-if-cached is the cache's miss.
+      CacheMissError.new(http_status: 504)
     when 400, 422
       field_errors = parse_field_errors(body)
       message = Security.truncate(compose_validation_message(server_message, field_errors) || "Request failed")

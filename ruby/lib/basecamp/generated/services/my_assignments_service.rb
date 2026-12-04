@@ -42,7 +42,7 @@ module Basecamp
       # @return [void]
       def prioritize_assignment(id:, request_options: nil)
         with_operation(service: "myassignments", operation: "prioritize_assignment", is_mutation: true) do
-          http_post("/my/priorities.json", body: compact_params(id: id), request_options: request_options)
+          http_post("/my/priorities.json", body: compact_params(id: id), request_options: request_options, operation: "PrioritizeAssignment")
           nil
         end
       end
@@ -53,7 +53,7 @@ module Basecamp
       # @return [void]
       def deprioritize_assignment(recording_id:, request_options: nil)
         with_operation(service: "myassignments", operation: "deprioritize_assignment", is_mutation: true, resource_id: recording_id) do
-          http_delete("/my/priorities/#{recording_id}", request_options: request_options)
+          http_delete("/my/priorities/#{recording_id}", request_options: request_options, operation: "DeprioritizeAssignment")
           nil
         end
       end
@@ -65,7 +65,7 @@ module Basecamp
       # @return [void]
       def reorder_up_next(source_id:, position:, request_options: nil)
         with_operation(service: "myassignments", operation: "reorder_up_next", is_mutation: true) do
-          http_post("/my/priority_moves.json", body: compact_params(source_id: source_id, position: position), request_options: request_options)
+          http_post("/my/priority_moves.json", body: compact_params(source_id: source_id, position: position), request_options: request_options, operation: "ReorderUpNext")
           nil
         end
       end

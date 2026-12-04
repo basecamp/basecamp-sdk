@@ -21,7 +21,7 @@ module Basecamp
       # @return [Hash] response data
       def create_todoset_todo(bucket_id:, todoset_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
         with_operation(service: "todos", operation: "create_todoset_todo", is_mutation: true, project_id: bucket_id, resource_id: todoset_id) do
-          http_post("/buckets/#{bucket_id}/todosets/#{todoset_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), request_options: request_options).json(operation: "CreateTodosetTodo")
+          http_post("/buckets/#{bucket_id}/todosets/#{todoset_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), operation: "CreateTodosetTodo", request_options: request_options).json(operation: "CreateTodosetTodo")
         end
       end
 
@@ -53,7 +53,7 @@ module Basecamp
       # @return [Hash] response data
       def create(todolist_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
         with_operation(service: "todos", operation: "create", is_mutation: true, resource_id: todolist_id) do
-          http_post("/todolists/#{todolist_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), request_options: request_options).json(operation: "CreateTodo")
+          http_post("/todolists/#{todolist_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), operation: "CreateTodo", request_options: request_options).json(operation: "CreateTodo")
         end
       end
 
@@ -80,7 +80,7 @@ module Basecamp
       # @return [Hash] response data
       def replace(todo_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
         with_operation(service: "todos", operation: "replace", is_mutation: true, resource_id: todo_id) do
-          http_put("/todos/#{todo_id}", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), request_options: request_options).json(operation: "ReplaceTodo")
+          http_put("/todos/#{todo_id}", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), operation: "ReplaceTodo", request_options: request_options).json(operation: "ReplaceTodo")
         end
       end
 
@@ -90,7 +90,7 @@ module Basecamp
       # @return [void]
       def complete(todo_id:, request_options: nil)
         with_operation(service: "todos", operation: "complete", is_mutation: true, resource_id: todo_id) do
-          http_post("/todos/#{todo_id}/completion.json", request_options: request_options)
+          http_post("/todos/#{todo_id}/completion.json", request_options: request_options, operation: "CompleteTodo")
           nil
         end
       end
@@ -101,7 +101,7 @@ module Basecamp
       # @return [void]
       def uncomplete(todo_id:, request_options: nil)
         with_operation(service: "todos", operation: "uncomplete", is_mutation: true, resource_id: todo_id) do
-          http_delete("/todos/#{todo_id}/completion.json", request_options: request_options)
+          http_delete("/todos/#{todo_id}/completion.json", request_options: request_options, operation: "UncompleteTodo")
           nil
         end
       end
@@ -115,7 +115,7 @@ module Basecamp
       # @return [void]
       def reposition(todo_id:, position:, parent_id: nil, request_options: nil)
         with_operation(service: "todos", operation: "reposition", is_mutation: true, resource_id: todo_id) do
-          http_put("/todos/#{todo_id}/position.json", body: compact_params(position: position, parent_id: parent_id), request_options: request_options)
+          http_put("/todos/#{todo_id}/position.json", body: compact_params(position: position, parent_id: parent_id), request_options: request_options, operation: "RepositionTodo")
           nil
         end
       end

@@ -27,7 +27,7 @@ module Basecamp
       # @return [Hash] response data
       def create(bucket_id:, door:, visible_to_clients: nil, request_options: nil)
         with_operation(service: "doors", operation: "create", is_mutation: true, project_id: bucket_id) do
-          http_post("/buckets/#{bucket_id}/dock/doors.json", body: compact_params(door: door, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "CreateDoor")
+          http_post("/buckets/#{bucket_id}/dock/doors.json", body: compact_params(door: door, visible_to_clients: visible_to_clients), operation: "CreateDoor", request_options: request_options).json(operation: "CreateDoor")
         end
       end
 
@@ -50,7 +50,7 @@ module Basecamp
       # @return [Hash] response data
       def update(door_id:, door: nil, visible_to_clients: nil, request_options: nil)
         with_operation(service: "doors", operation: "update", is_mutation: true, resource_id: door_id) do
-          http_put("/dock/doors/#{door_id}", body: compact_params(door: door, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "UpdateDoor")
+          http_put("/dock/doors/#{door_id}", body: compact_params(door: door, visible_to_clients: visible_to_clients), operation: "UpdateDoor", request_options: request_options).json(operation: "UpdateDoor")
         end
       end
 
@@ -60,7 +60,7 @@ module Basecamp
       # @return [void]
       def delete(door_id:, request_options: nil)
         with_operation(service: "doors", operation: "delete", is_mutation: true, resource_id: door_id) do
-          http_delete("/dock/doors/#{door_id}", request_options: request_options)
+          http_delete("/dock/doors/#{door_id}", request_options: request_options, operation: "DeleteDoor")
           nil
         end
       end
