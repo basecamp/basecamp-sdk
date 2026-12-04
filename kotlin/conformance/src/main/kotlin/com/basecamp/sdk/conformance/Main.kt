@@ -200,7 +200,7 @@ private fun summarizeCardTable(cardTable: CardTable): JsonElement = buildJsonObj
 
 private fun summarizeTemplateLibraryCopy(copy: TemplateLibraryCopy): JsonElement = buildJsonObject {
     put("id", copy.id)
-    put("status", copy.status)
+    put("status", copy.status.value)
     copy.destinationTodolist?.let { put("destination_todolist_id", it.id) }
     copy.destinationCardTable?.let { put("destination_card_table_id", it.id) }
 }
@@ -215,7 +215,7 @@ private fun summarizeTemplateLibraryCopy(copy: TemplateLibraryCopy): JsonElement
  */
 private fun summarizeTemplatification(templatification: Templatification): JsonElement = buildJsonObject {
     put("id", templatification.id)
-    put("status", templatification.status)
+    put("status", templatification.status.value)
     templatification.destinationTodolist?.let { put("destination_todolist_id", it.id) }
     templatification.destinationCardTable?.let { put("destination_card_table_id", it.id) }
 }

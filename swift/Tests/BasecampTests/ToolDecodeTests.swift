@@ -72,7 +72,7 @@ final class ToolDecodeTests: XCTestCase {
 
         XCTAssertEqual(tool.id, 1069479832)
         XCTAssertEqual(tool.title, "Chat")
-        XCTAssertEqual(tool.status, "active")
+        XCTAssertEqual(tool.status?.rawValue, "active")
         XCTAssertEqual(tool.position, 5)
         XCTAssertEqual(tool.bucket?.name, "The Leto Laptop")
     }
@@ -175,6 +175,6 @@ final class ToolDecodeTests: XCTestCase {
 
         XCTAssertEqual(tool.parent?.id, 1069479343)
         XCTAssertEqual(tool.parent?.title, "Docs & Files")
-        XCTAssertEqual(tool.parent?.type, "Vault")
+        XCTAssertEqual(tool.parent?.type.rawValue, "Vault")
     }
 }

@@ -20,6 +20,7 @@ import com.basecamp.sdk.generated.messages
 import com.basecamp.sdk.generated.models.CampfireLine
 import com.basecamp.sdk.generated.models.Person
 import com.basecamp.sdk.generated.models.RecordingParent
+import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.models.TodoBucket
 import com.basecamp.sdk.generated.schedules
 import com.basecamp.sdk.generated.todolists
@@ -32,6 +33,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlin.time.Instant
 
 /**
  * `RecordingsService` with [summarize] on top of the generated surface (`list`,
@@ -346,7 +348,9 @@ class RecordingsService(private val account: AccountClient) :
             body.creator,
             null,
             body.description.orEmpty(),
-            body.updatedAt,
+            // Absent projects as Go's zero time.Time, as an absent status
+            // projects as its zero "": the reference unmarshals into a struct.
+            body.updatedAt ?: GO_ZERO_TIME,
         )
     }
 
@@ -359,16 +363,21 @@ class RecordingsService(private val account: AccountClient) :
     @Serializable
     private data class UntypedRecording(
         val id: Long = 0,
-        val status: String = "",
+        val status: RecordingStatus = RecordingStatus(""),
         val type: String = "",
         val title: String = "",
         @SerialName("app_url") val appUrl: String = "",
-        @SerialName("updated_at") val updatedAt: String = "",
+        @SerialName("updated_at") val updatedAt: Instant? = null,
         val description: String? = null,
         val parent: RecordingParent? = null,
         val bucket: TodoBucket? = null,
         val creator: Person? = null,
     )
+
+    private companion object {
+        /** Go's zero `time.Time`, what the reference projects an absent `updated_at` as. */
+        val GO_ZERO_TIME: Instant = Instant.parse("0001-01-01T00:00:00Z")
+    }
 
     // --- Campfire discovery for chat lines ------------------------------------
     //

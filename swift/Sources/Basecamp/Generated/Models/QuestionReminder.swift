@@ -2,15 +2,15 @@
 import Foundation
 
 public struct QuestionReminder: Codable, Sendable {
-    public var groupOn: String?
+    public var groupOn: CalendarDate?
     public var question: Question?
-    public var remindAt: String?
+    public var remindAt: Timestamp?
     public var reminderId: Int?
 
     public init(
-        groupOn: String? = nil,
+        groupOn: CalendarDate? = nil,
         question: Question? = nil,
-        remindAt: String? = nil,
+        remindAt: Timestamp? = nil,
         reminderId: Int? = nil
     ) {
         self.groupOn = groupOn

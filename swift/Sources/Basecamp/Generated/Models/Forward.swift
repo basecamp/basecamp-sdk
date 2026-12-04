@@ -5,16 +5,16 @@ public struct Forward: Codable, Sendable {
     public let appUrl: String
     public let bucket: TodoBucket
     public let contentAttachments: [RichTextAttachment]
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: Person
     public let id: Int
     public let inheritsStatus: Bool
     public let parent: RecordingParent
-    public let status: String
+    public let status: RecordingStatus
     public let subject: String
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
@@ -28,16 +28,16 @@ public struct Forward: Codable, Sendable {
         appUrl: String,
         bucket: TodoBucket,
         contentAttachments: [RichTextAttachment],
-        createdAt: String,
+        createdAt: Timestamp,
         creator: Person,
         id: Int,
         inheritsStatus: Bool,
         parent: RecordingParent,
-        status: String,
+        status: RecordingStatus,
         subject: String,
         title: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         url: String,
         visibleToClients: Bool,
         bookmarkUrl: String? = nil,

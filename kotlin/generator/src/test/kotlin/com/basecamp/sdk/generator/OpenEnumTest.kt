@@ -1,0 +1,78 @@
+package com.basecamp.sdk.generator
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.*
+
+/**
+ * Open enums (SPEC.md §10): the identifier mapping, the collision refusal, and
+ * the refusal of an enum the spec did not mark open.
+ */
+class OpenEnumTest {
+
+    private fun api(vararg enums: Pair<String, JsonObject>) = OpenApiParser(
+        buildJsonObject {
+            putJsonObject("components") {
+                putJsonObject("schemas") { enums.forEach { (n, s) -> put(n, s) } }
+            }
+            putJsonObject("paths") {}
+        }
+    )
+
+    private fun enumSchema(vararg values: String, open: Boolean = true) = buildJsonObject {
+        put("type", "string")
+        putJsonArray("enum") { values.forEach { add(it) } }
+        if (open) put("x-basecamp-open-enum", true)
+    }
+
+    @Test
+    fun constantNames() {
+        assertEquals("ACTIVE", enumConstantName("active"))
+        assertEquals("COMPANY_HQ", enumConstantName("company_hq"))
+        assertEquals("NOT_FOUND", enumConstantName("not_found"))
+        assertEquals("CHAT_LINES_TEXT", enumConstantName("Chat::Lines::Text"))
+        assertEquals("CHAT_LINES_RICH_TEXT", enumConstantName("Chat::Lines::RichText"))
+        assertEquals("KANBAN_CARD", enumConstantName("Kanban::Card"))
+        assertEquals("CLIENT_APPROVAL_RESPONSE", enumConstantName("Client::Approval::Response"))
+        assertEquals("AUTOLINKED_IMAGE", enumConstantName("AutolinkedImage"))
+        assertEquals("SUNDAY", enumConstantName("Sunday"))
+        assertEquals("_2FA", enumConstantName("2fa"))
+    }
+
+    @Test
+    fun collidingIdentifiersAreRefused() {
+        val a = api("Clash" to enumSchema("Kanban::Card", "kanban_card"))
+        val (name, values) = a.openEnumSchemas().single()
+        val e = assertFailsWith<IllegalArgumentException> { EnumEmitter(a).generateEnum(name, values) }
+        assertTrue("KANBAN_CARD" in e.message!!)
+    }
+
+    @Test
+    fun anEnumNotMarkedOpenIsRefused() {
+        val a = api("Closed" to enumSchema("a", "b", open = false))
+        assertFailsWith<IllegalArgumentException> { a.openEnumSchemas() }
+    }
+
+    @Test
+    fun emitsAValueClassWithEveryValueAndRawStringLiterals() {
+        val a = api("RecordingType" to enumSchema("Chat::Lines::Text", "Kanban::Card", "Price\$"))
+        val src = EnumEmitter(a).generateEnum("RecordingType", a.openEnumSchemas().single().second)
+        assertTrue("value class RecordingType(val value: String)" in src)
+        assertTrue("val CHAT_LINES_TEXT: RecordingType = RecordingType(\"Chat::Lines::Text\")" in src)
+        assertTrue("val KANBAN_CARD: RecordingType = RecordingType(\"Kanban::Card\")" in src)
+        // A '$' in a value is escaped, not read as a Kotlin template.
+        assertTrue("RecordingType(\"Price\\\$\")" in src)
+        assertTrue(Regex("entries: List<RecordingType> = listOf\\(\\s*CHAT_LINES_TEXT,\\s*KANBAN_CARD,\\s*PRICE\\s*\\)").containsMatchIn(src))
+    }
+
+    @Test
+    fun stringFormatsMapToDateTypesAndEnumRefsToTheirClass() {
+        val a = api("ProjectStatus" to enumSchema("active"))
+        assertEquals("Instant", a.stringFormatType(buildJsonObject { put("type", "string"); put("format", "date-time") }))
+        assertEquals("LocalDate", a.stringFormatType(buildJsonObject { put("type", "string"); put("format", "date") }))
+        assertEquals("String", a.stringFormatType(buildJsonObject { put("type", "string"); put("x-basecamp-date-or-date-time", true) }))
+        assertEquals("ProjectStatus", a.schemaToKotlinType(buildJsonObject { put("\$ref", "#/components/schemas/ProjectStatus") }))
+    }
+}

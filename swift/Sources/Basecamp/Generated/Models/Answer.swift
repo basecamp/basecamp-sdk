@@ -6,15 +6,15 @@ public struct Answer: Codable, Sendable {
     public let bucket: RecordingBucket
     public let content: String
     public let contentAttachments: [RichTextAttachment]
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: Person
     public let id: Int
     public let inheritsStatus: Bool
     public let parent: RecordingParent
-    public let status: String
+    public let status: RecordingStatus
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
@@ -22,7 +22,7 @@ public struct Answer: Codable, Sendable {
     public var boostsUrl: String?
     public var commentsCount: Int32?
     public var commentsUrl: String?
-    public var groupOn: String?
+    public var groupOn: CalendarDate?
     public var subscriptionUrl: String?
 
     public init(
@@ -30,15 +30,15 @@ public struct Answer: Codable, Sendable {
         bucket: RecordingBucket,
         content: String,
         contentAttachments: [RichTextAttachment],
-        createdAt: String,
+        createdAt: Timestamp,
         creator: Person,
         id: Int,
         inheritsStatus: Bool,
         parent: RecordingParent,
-        status: String,
+        status: RecordingStatus,
         title: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         url: String,
         visibleToClients: Bool,
         bookmarkUrl: String? = nil,
@@ -46,7 +46,7 @@ public struct Answer: Codable, Sendable {
         boostsUrl: String? = nil,
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
-        groupOn: String? = nil,
+        groupOn: CalendarDate? = nil,
         subscriptionUrl: String? = nil
     ) {
         self.appUrl = appUrl

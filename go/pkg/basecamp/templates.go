@@ -26,23 +26,23 @@ type TemplateListOptions struct {
 
 // Template represents a Basecamp project template.
 type Template struct {
-	ID          int64      `json:"id"`
-	Status      string     `json:"status"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	Name        string     `json:"name"`
-	Description string     `json:"description"`
-	URL         string     `json:"url,omitempty"`
-	AppURL      string     `json:"app_url,omitempty"`
-	Dock        []DockItem `json:"dock,omitzero"`
+	ID          int64         `json:"id"`
+	Status      ProjectStatus `json:"status"`
+	CreatedAt   time.Time     `json:"created_at"`
+	UpdatedAt   time.Time     `json:"updated_at"`
+	Name        string        `json:"name"`
+	Description string        `json:"description"`
+	URL         string        `json:"url,omitempty"`
+	AppURL      string        `json:"app_url,omitempty"`
+	Dock        []DockItem    `json:"dock,omitzero"`
 }
 
 // ProjectConstruction represents the status of a project being created from a template.
 type ProjectConstruction struct {
-	ID      int64    `json:"id"`
-	Status  string   `json:"status"`
-	URL     string   `json:"url"`
-	Project *Project `json:"project,omitempty"`
+	ID      int64                     `json:"id"`
+	Status  ProjectConstructionStatus `json:"status"`
+	URL     string                    `json:"url"`
+	Project *Project                  `json:"project,omitempty"`
 }
 
 // CreateProjectOptions specifies optional parameters for creating a project from a template.
@@ -55,7 +55,7 @@ type CreateProjectOptions struct {
 	// "team"). Empty keeps Basecamp's default. Basecamp applies it when it
 	// builds the project, so an unknown value fails the construction rather
 	// than the request.
-	Admissions string
+	Admissions AdmissionsPolicy
 	// TimesheetEnabled turns on the new project's timesheet. nil or false
 	// leaves it off. Basecamp ignores it when the caller can't use timesheets.
 	TimesheetEnabled *bool
@@ -85,11 +85,11 @@ type TemplateLibraryConfirmationPerson struct {
 
 // TemplateLibraryCopy represents the current state of an asynchronous template copy.
 type TemplateLibraryCopy struct {
-	ID                  int64  `json:"id"`
-	Status              string `json:"status"`
-	SourceRecordingID   int64  `json:"source_recording_id"`
-	DestinationParentID int64  `json:"destination_parent_id"`
-	URL                 string `json:"url"`
+	ID                  int64        `json:"id"`
+	Status              FilingStatus `json:"status"`
+	SourceRecordingID   int64        `json:"source_recording_id"`
+	DestinationParentID int64        `json:"destination_parent_id"`
+	URL                 string       `json:"url"`
 	// Exactly one destination is set once the copy completes, and neither before.
 	DestinationTodolist  *Todolist  `json:"destination_todolist,omitempty"`
 	DestinationCardTable *CardTable `json:"destination_card_table,omitempty"`
@@ -99,10 +99,10 @@ type TemplateLibraryCopy struct {
 // library. It carries no destination parent, unlike a template copy: the
 // destination is always the account's library and the caller never names it.
 type Templatification struct {
-	ID                int64  `json:"id"`
-	Status            string `json:"status"`
-	SourceRecordingID int64  `json:"source_recording_id"`
-	URL               string `json:"url"`
+	ID                int64        `json:"id"`
+	Status            FilingStatus `json:"status"`
+	SourceRecordingID int64        `json:"source_recording_id"`
+	URL               string       `json:"url"`
 	// DestinationTodolist is the template that was made, set when the templatification
 	// completed and the source was a to-do list.
 	DestinationTodolist *Todolist `json:"destination_todolist,omitempty"`
@@ -461,7 +461,9 @@ func (s *TemplatesService) CreateProject(ctx context.Context, templateID int64, 
 		},
 	}
 	if len(opts) > 0 && opts[0] != nil {
-		body.Project.StartDate = omitzero(opts[0].StartDate)
+		if body.Project.StartDate, err = optionalRequestDate("start_date", opts[0].StartDate); err != nil {
+			return nil, err
+		}
 		body.Project.Admissions = omitzero(opts[0].Admissions)
 		body.Project.TimesheetEnabled = opts[0].TimesheetEnabled
 	}

@@ -7,15 +7,15 @@ public struct ClientApprovalResponse: Codable, Sendable {
     public var bookmarkUrl: String?
     public var bucket: RecordingBucket?
     public var content: String?
-    public var createdAt: String?
+    public var createdAt: Timestamp?
     public var creator: Person?
     public var id: Int?
     public var inheritsStatus: Bool?
     public var parent: RecordingParent?
-    public var status: String?
+    public var status: RecordingStatus?
     public var title: String?
     public var type: String?
-    public var updatedAt: String?
+    public var updatedAt: Timestamp?
     public var visibleToClients: Bool?
 
     public init(
@@ -24,15 +24,15 @@ public struct ClientApprovalResponse: Codable, Sendable {
         bookmarkUrl: String? = nil,
         bucket: RecordingBucket? = nil,
         content: String? = nil,
-        createdAt: String? = nil,
+        createdAt: Timestamp? = nil,
         creator: Person? = nil,
         id: Int? = nil,
         inheritsStatus: Bool? = nil,
         parent: RecordingParent? = nil,
-        status: String? = nil,
+        status: RecordingStatus? = nil,
         title: String? = nil,
         type: String? = nil,
-        updatedAt: String? = nil,
+        updatedAt: Timestamp? = nil,
         visibleToClients: Bool? = nil
     ) {
         self.appUrl = appUrl

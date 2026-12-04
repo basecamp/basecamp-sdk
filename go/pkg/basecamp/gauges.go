@@ -24,7 +24,7 @@ type Gauge struct {
 	// (RichTextAttachment.UnmarshalJSON runs per element). See RichTextAttachment.
 	DescriptionAttachments *[]RichTextAttachment `json:"description_attachments,omitempty"`
 	Enabled                bool                  `json:"enabled,omitempty"`
-	Status                 string                `json:"status,omitempty"`
+	Status                 RecordingStatus       `json:"status,omitempty"`
 	LastNeedleColor        string                `json:"last_needle_color,omitempty"`
 	LastNeedlePosition     int32                 `json:"last_needle_position,omitempty"`
 	// PreviousNeedlePosition is the position the needle moved from. BC3 emits
@@ -60,7 +60,7 @@ type GaugeNeedle struct {
 	DescriptionAttachments []RichTextAttachment `json:"description_attachments"`
 	Position               int32                `json:"position,omitempty"`
 	Color                  string               `json:"color,omitempty"`
-	Status                 string               `json:"status,omitempty"`
+	Status                 RecordingStatus      `json:"status,omitempty"`
 	InheritsStatus         bool                 `json:"inherits_status,omitempty"`
 	VisibleToClients       bool                 `json:"visible_to_clients,omitempty"`
 	CommentsCount          int32                `json:"comments_count,omitempty"`

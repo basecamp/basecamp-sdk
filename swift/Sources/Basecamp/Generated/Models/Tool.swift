@@ -2,13 +2,13 @@
 import Foundation
 
 public struct Tool: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: Person
     public let id: Int
     public let inheritsStatus: Bool
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public let visibleToClients: Bool
     public var appUrl: String?
     public var bookmarkUrl: String?
@@ -17,18 +17,18 @@ public struct Tool: Codable, Sendable {
     public var name: String?
     public var parent: RecordingParent?
     public var position: Int32?
-    public var status: String?
+    public var status: RecordingStatus?
     public var subscriptionUrl: String?
     public var url: String?
 
     public init(
-        createdAt: String,
+        createdAt: Timestamp,
         creator: Person,
         id: Int,
         inheritsStatus: Bool,
         title: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         visibleToClients: Bool,
         appUrl: String? = nil,
         bookmarkUrl: String? = nil,
@@ -37,7 +37,7 @@ public struct Tool: Codable, Sendable {
         name: String? = nil,
         parent: RecordingParent? = nil,
         position: Int32? = nil,
-        status: String? = nil,
+        status: RecordingStatus? = nil,
         subscriptionUrl: String? = nil,
         url: String? = nil
     ) {

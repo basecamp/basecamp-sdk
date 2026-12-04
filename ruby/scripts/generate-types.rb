@@ -9,7 +9,7 @@
 require 'json'
 require 'set'
 require 'time'
-require_relative 'go_type_spellings'
+require_relative 'wire_formats'
 
 # Schemas to skip (internal/generated response wrappers)
 SKIP_PATTERNS = [
@@ -155,6 +155,65 @@ end
 # Constants Basecamp::Types already holds besides the generated classes.
 RESERVED_TYPE_CONSTANTS = %w[TypeHelpers].freeze
 
+# Every open enum (SPEC.md §10, Open Enums) as [name, schema], sorted by name.
+# Each becomes a module of String constants; the values themselves stay
+# Strings on every model, so a value BC3 adds later reads and re-encodes as
+# sent. Aborts on an enum this generator cannot place: one not marked open
+# (every enum the spec emits is), one whose values are not all Strings, two
+# values that spell the same constant, or a value whose constant would shadow
+# the generated ALL list.
+def open_enums(schemas)
+  schemas.keys.sort.filter_map do |name|
+    schema = schemas[name]
+    next unless WireFormats.enum_schema?(schema)
+
+    problem =
+      if schema['x-basecamp-open-enum'] != true
+        'not marked x-basecamp-open-enum; every enum is open (SPEC.md §10, Open Enums)'
+      elsif schema['type'] != 'string' || !schema['enum'].all?(String)
+        'only string enums are supported'
+      elsif RESERVED_TYPE_CONSTANTS.include?(name)
+        "#{name} collides with an existing constant in Basecamp::Types"
+      else
+        constants = schema['enum'].map { |v| WireFormats.enum_constant_name(v) }
+        dupes = constants.tally.select { |_, n| n > 1 }.keys
+        if dupes.any?
+          "values spell the same constant: #{dupes.join(', ')}"
+        elsif constants.include?(WireFormats::ENUM_ALL_CONSTANT)
+          "a value spells the reserved constant #{WireFormats::ENUM_ALL_CONSTANT}"
+        end
+      end
+    abort "Error: enum #{name}: #{problem}" if problem
+
+    [ name, schema ]
+  end
+end
+
+def ruby_attr_name(prop_name)
+  prop_name.gsub(/([A-Z])/, '_\1').downcase.gsub(/^_/, '')
+end
+
+# The YARD @return line for a member whose Ruby value is not what its JSON type
+# alone says: an open-enum String, an instant parsed to Time, or a date kept as
+# its wire String. nil for every other member.
+def typed_member_doc(prop_schema, schemas, required:)
+  nullable = prop_schema['type'].is_a?(Array) && prop_schema['type'].include?('null')
+  suffix = nullable || !required ? ', nil' : ''
+  if (enum_name = WireFormats.enum_ref_name(prop_schema, schemas))
+    "@return [String#{suffix}] one of Basecamp::Types::#{enum_name}::ALL, or a value BC3 added " \
+      'since (open enum: kept as sent)'
+  else
+    case WireFormats.wire_format(prop_schema)
+    when :date_time
+      "@return [Time#{suffix}] instant (format: date-time, RFC 3339 on the wire)"
+    when :date
+      "@return [String#{suffix}] calendar date as sent, YYYY-MM-DD (format: date)"
+    when :date_or_date_time
+      "@return [String#{suffix}] YYYY-MM-DD for an all-day entry, else an RFC 3339 instant; kept verbatim"
+    end
+  end
+end
+
 # Every deprecated alias as [alias, target], sorted by alias. Aborts on one this
 # generator cannot place, the same cases every SDK generator refuses: a missing
 # target, an alias of an alias (rejected, not resolved), a target that is not an
@@ -200,6 +259,7 @@ if __FILE__ == $PROGRAM_NAME
   # Validated before the first line is printed, so a refusal leaves no partial
   # types.rb on stdout.
   aliases = deprecated_aliases(schemas)
+  enums = open_enums(schemas)
 
   puts header
   puts generate_helpers
@@ -207,6 +267,25 @@ if __FILE__ == $PROGRAM_NAME
   puts 'module Basecamp'
   puts '  module Types'
   puts '    include TypeHelpers'
+
+  # Open enums first: plain constant modules, referenced by the models' docs.
+  enums.each do |name, schema|
+    puts ''
+    puts "    # #{name}: open enum (SPEC.md §10, Open Enums). Values are plain Strings;"
+    puts '    # a model keeps one BC3 added after this SDK was built exactly as sent.'
+    puts "    module #{name}"
+    schema['enum'].each do |value|
+      puts "      #{WireFormats.enum_constant_name(value)} = #{value.dump}"
+    end
+    puts ''
+    puts '      # Every value this SDK knows, in spec order.'
+    puts "      #{WireFormats::ENUM_ALL_CONSTANT} = ["
+    schema['enum'].each do |value|
+      puts "        #{WireFormats.enum_constant_name(value)},"
+    end
+    puts '      ].freeze'
+    puts '    end'
+  end
 
   sorted.each do |name|
     schema = schemas[name]
@@ -237,16 +316,20 @@ if __FILE__ == $PROGRAM_NAME
     has_flexible = ordered_props.any? { |k| properties[k]['x-go-type']&.include?('FlexibleInt64') }
     attr_names << 'system_label' if has_flexible
 
-    # Per-attribute deprecation. The accessors are declared in one grouped
-    # attr_accessor, so a bare comment would wrongly document every attribute;
-    # a YARD @!attribute directive scopes the @deprecated tag to just this one.
+    # Per-attribute docs: a wire format or open enum, and deprecation. The
+    # accessors are declared in one grouped attr_accessor, so a bare comment
+    # would wrongly document every attribute; a YARD @!attribute directive
+    # scopes the tags to just this one.
     ordered_props.each do |k|
       ps = properties[k]
-      next unless ps['deprecated']
+      typed_doc = typed_member_doc(ps, schemas, required: required_set.include?(k))
+      next unless typed_doc || ps['deprecated']
 
-      ruby_name = k.gsub(/([A-Z])/, '_\1').downcase.gsub(/^_/, '')
-      puts "      # @!attribute [rw] #{ruby_name}"
-      puts deprecation_doc_lines(ps['x-deprecated-reason'] || 'deprecated', indent: '      ', tag_prefix: '  ')
+      puts "      # @!attribute [rw] #{ruby_attr_name(k)}"
+      puts "      #   #{typed_doc}" if typed_doc
+      if ps['deprecated']
+        puts deprecation_doc_lines(ps['x-deprecated-reason'] || 'deprecated', indent: '      ', tag_prefix: '  ')
+      end
     end
 
     puts "      attr_accessor #{attr_names.map { |n| ":#{n}" }.join(", ")}"
@@ -267,7 +350,12 @@ if __FILE__ == $PROGRAM_NAME
       prop_schema = properties[prop_name]
       attr_name = prop_name.gsub(/([A-Z])/, '_\1').downcase.gsub(/^_/, '')
 
-      converter = if prop_schema['$ref']
+      # An open-enum member keeps the raw String (SPEC.md §10, Open Enums);
+      # only object refs become model instances. Instants key off the
+      # OpenAPI format, never the member name or a Go type spelling.
+      converter = if WireFormats.enum_ref_name(prop_schema, schemas)
+                    "data[\"#{prop_name}\"]"
+      elsif prop_schema['$ref']
                     ref_name = prop_schema['$ref'].split('/').last
                     "parse_type(data[\"#{prop_name}\"], \"#{ref_name}\")"
       elsif prop_schema['type'] == 'array' && prop_schema.dig('items', '$ref')
@@ -281,7 +369,7 @@ if __FILE__ == $PROGRAM_NAME
                     "parse_float(data[\"#{prop_name}\"])"
       elsif prop_schema['type'] == 'boolean'
                     "parse_boolean(data[\"#{prop_name}\"])"
-      elsif GoTypeSpellings.timestamp_go_type?(prop_schema['x-go-type'])
+      elsif WireFormats.wire_format(prop_schema) == :date_time
                     "parse_datetime(data[\"#{prop_name}\"])"
       else
                     "data[\"#{prop_name}\"]"

@@ -10,23 +10,23 @@ import (
 
 // MessageBoard represents a Basecamp message board in a project.
 type MessageBoard struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Position         int       `json:"position,omitempty"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url,omitempty"`
-	MessagesCount    int       `json:"messages_count"`
-	MessagesURL      string    `json:"messages_url"`
-	AppMessagesURL   string    `json:"app_messages_url,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Position         int             `json:"position,omitempty"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url,omitempty"`
+	MessagesCount    int             `json:"messages_count"`
+	MessagesURL      string          `json:"messages_url"`
+	AppMessagesURL   string          `json:"app_messages_url,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
 }
 
 // MessageBoardsService handles message board operations.

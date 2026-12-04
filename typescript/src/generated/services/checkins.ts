@@ -55,7 +55,8 @@ export interface ListQuestionsCheckinOptions extends PaginationOptions {
 export interface CreateQuestionCheckinRequest {
   /** Title */
   title: string;
-  /** Schedule */
+  /** The schedule a question is created or updated with. BC3 reads the time of
+day as a string ("5:00pm"); hour and minute appear only in responses. */
   schedule: components["schemas"]["QuestionScheduleInput"];
   /** Visible to clients */
   visibleToClients?: boolean;
@@ -67,7 +68,8 @@ export interface CreateQuestionCheckinRequest {
 export interface UpdateQuestionCheckinRequest {
   /** The question text. An update carries a title, a schedule or both. */
   title?: string;
-  /** Schedule */
+  /** The schedule a question is created or updated with. BC3 reads the time of
+day as a string ("5:00pm"); hour and minute appear only in responses. */
   schedule?: components["schemas"]["QuestionScheduleInput"];
 }
 

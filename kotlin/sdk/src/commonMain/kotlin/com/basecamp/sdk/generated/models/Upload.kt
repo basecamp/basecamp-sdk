@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
 import com.basecamp.sdk.serialization.FlexibleIntSerializer
 
 /**
@@ -14,10 +15,10 @@ import com.basecamp.sdk.serialization.FlexibleIntSerializer
 @Serializable
 data class Upload(
     val id: Long,
-    val status: String,
+    val status: RecordingStatus,
     @SerialName("visible_to_clients") val visibleToClients: Boolean,
-    @SerialName("created_at") val createdAt: String,
-    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("created_at") val createdAt: Instant,
+    @SerialName("updated_at") val updatedAt: Instant,
     val title: String,
     @SerialName("inherits_status") val inheritsStatus: Boolean,
     val type: String,

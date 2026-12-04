@@ -58,6 +58,17 @@ class ModelEmitter(private val api: OpenApiParser) {
         lines += "import kotlinx.serialization.json.JsonElement"
         lines += "import kotlinx.serialization.json.JsonObject"
 
+        // Typed dates (SPEC.md §10, Date/Time Fields): the instant and calendar
+        // date types decode through their own default serializers, so a consumer
+        // re-decoding a cached model with its own Json gets the same values.
+        val resolvedTypes = properties.map { (name, ps) -> resolvePropertyType(ps.jsonObject, name in requiredFields) }
+        if (resolvedTypes.any { Regex("\\bInstant\\b").containsMatchIn(it) }) {
+            lines += "import kotlin.time.Instant"
+        }
+        if (resolvedTypes.any { Regex("\\bLocalDate\\b").containsMatchIn(it) }) {
+            lines += "import kotlinx.datetime.LocalDate"
+        }
+
         // Check if any property needs FlexibleLongSerializer
         val hasFlexible = properties.any { (_, propSchema) ->
             propSchema.jsonObject["x-go-type"]?.jsonPrimitive?.content?.contains("FlexibleInt64") == true
@@ -162,6 +173,8 @@ class ModelEmitter(private val api: OpenApiParser) {
         val ref = schema["\$ref"]?.jsonPrimitive?.content
         if (ref != null) {
             val refName = api.resolveRef(ref)
+            // An open enum: a value class over the raw string (EnumEmitter).
+            if (api.isOpenEnum(refName)) return if (isRequired) refName else "$refName?"
             // Use TYPE_ALIASES for mapped names, fall back to schema name for supporting types.
             // Only use the schema name if it's a generatable object (has properties).
             val typeName = TYPE_ALIASES[refName] ?: run {
@@ -214,7 +227,7 @@ class ModelEmitter(private val api: OpenApiParser) {
                 "integer" -> if (schema["format"]?.jsonPrimitive?.content == "int64") "Long?" else "Int?"
                 "boolean" -> "Boolean?"
                 "number" -> "Double?"
-                "string" -> "String?"
+                "string" -> "${api.stringFormatType(schema)}?"
                 "array" -> {
                     val itemType = resolveArrayItemType(schema["items"]?.jsonObject)
                     "List<$itemType>?"
@@ -236,7 +249,7 @@ class ModelEmitter(private val api: OpenApiParser) {
             }
             "boolean" -> if (isRequired) "Boolean" else "Boolean?"
             "number" -> if (isRequired) "Double" else "Double?"
-            "string" -> if (isRequired) "String" else "String?"
+            "string" -> api.stringFormatType(schema).let { if (isRequired) it else "$it?" }
             "array" -> {
                 val itemType = resolveArrayItemType(schema["items"]?.jsonObject)
                 // Every OPTIONAL array is nullable (`List<X>? = null`) so an
@@ -277,6 +290,7 @@ class ModelEmitter(private val api: OpenApiParser) {
         val ref = items["\$ref"]?.jsonPrimitive?.content
         if (ref != null) {
             val refName = api.resolveRef(ref)
+            if (api.isOpenEnum(refName)) return refName
             return TYPE_ALIASES[refName] ?: run {
                 val refSchema = api.getSchema(refName)
                 val hasProperties = refSchema?.get("properties")?.jsonObject?.isNotEmpty() == true
@@ -289,7 +303,7 @@ class ModelEmitter(private val api: OpenApiParser) {
                 else -> "Int"
             }
             "boolean" -> "Boolean"
-            "string" -> "String"
+            "string" -> api.stringFormatType(items)
             else -> "JsonElement"
         }
     }

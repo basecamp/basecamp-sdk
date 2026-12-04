@@ -30,7 +30,10 @@ internal fun orderOptionsParams(pinned: List<String>, natural: List<String>): Li
  * @param paramOrder shipped constructor order per options class, from
  *   `options-param-order.json`. See [orderOptionsParams].
  */
-class TypeEmitter(private val paramOrder: Map<String, List<String>> = emptyMap()) {
+class TypeEmitter(
+    private val paramOrder: Map<String, List<String>> = emptyMap(),
+    private val openEnums: Set<String> = emptySet(),
+) {
 
     private val emittedParamOrder = linkedMapOf<String, List<String>>()
 
@@ -50,6 +53,12 @@ class TypeEmitter(private val paramOrder: Map<String, List<String>> = emptyMap()
         sb.appendLine("package com.basecamp.sdk.generated.services")
         sb.appendLine()
         sb.appendLine("import com.basecamp.sdk.PaginationOptions")
+        // Open enums a request body names (ProjectPurpose, FirstWeekDay, ...).
+        val enumImports = services.values
+            .flatMap { s -> s.operations.flatMap { op -> op.bodyProperties.map { it.type } } }
+            .filter { it in openEnums }
+            .toSortedSet()
+        for (e in enumImports) sb.appendLine("import com.basecamp.sdk.generated.models.$e")
         sb.appendLine("import kotlinx.serialization.Serializable")
         sb.appendLine("import kotlinx.serialization.json.JsonObject")
         sb.appendLine()
@@ -191,6 +200,7 @@ class TypeEmitter(private val paramOrder: Map<String, List<String>> = emptyMap()
         "List<JsonObject>" -> "List<JsonObject>"
         else -> {
             if (p.type.startsWith("List<")) p.type
+            else if (p.type in openEnums) p.type
             else "String"
         }
     }

@@ -59,8 +59,10 @@ public struct TodoFields: Sendable {
         description = todo.description ?? ""
         assigneeIds = (todo.assignees ?? []).map { $0.id.value }
         completionSubscriberIds = (todo.completionSubscribers ?? []).map { $0.id.value }
-        dueOn = todo.dueOn ?? ""
-        startsOn = todo.startsOn ?? ""
+        // A `CalendarDate` re-renders exactly the YYYY-MM-DD it decoded, so
+        // the date this composite resends is byte-identical to the one read.
+        dueOn = todo.dueOn?.description ?? ""
+        startsOn = todo.startsOn?.description ?? ""
         notify = false
     }
 }

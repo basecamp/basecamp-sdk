@@ -3,7 +3,7 @@ import Foundation
 
 public struct UploadVersion: Codable, Sendable {
     public let action: String
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: Person
     public let id: Int
     public let recordingId: Int
@@ -14,7 +14,7 @@ public struct UploadVersion: Codable, Sendable {
 
     public init(
         action: String,
-        createdAt: String,
+        createdAt: Timestamp,
         creator: Person,
         id: Int,
         recordingId: Int,

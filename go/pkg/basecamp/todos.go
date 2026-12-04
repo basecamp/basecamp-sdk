@@ -15,24 +15,24 @@ const DefaultTodoLimit = 100
 
 // Todo represents a Basecamp todo item.
 type Todo struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleTo        []int64   `json:"visible_to"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsVis      bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	SubscriptionURL  string    `json:"subscription_url,omitempty"`
-	Parent           *Parent   `json:"parent,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	Content          string    `json:"content"`
-	Description      string    `json:"description"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleTo        []int64         `json:"visible_to"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsVis      bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	SubscriptionURL  string          `json:"subscription_url,omitempty"`
+	Parent           *Parent         `json:"parent,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	Content          string          `json:"content"`
+	Description      string          `json:"description"`
 	// DescriptionAttachments holds structured metadata for the downloadable files
 	// embedded in the rich text Description. @required — the API always sends this
 	// array (empty when the description has no inline files). No omitempty, so on
@@ -130,11 +130,11 @@ type PersonCompany struct {
 
 // Parent represents the parent object of a todo.
 type Parent struct {
-	ID     int64  `json:"id"`
-	Title  string `json:"title"`
-	Type   string `json:"type"`
-	URL    string `json:"url"`
-	AppURL string `json:"app_url"`
+	ID     int64         `json:"id"`
+	Title  string        `json:"title"`
+	Type   RecordingType `json:"type"`
+	URL    string        `json:"url"`
+	AppURL string        `json:"app_url"`
 	// Bucket is optional project context: nil for a recording's parent reference
 	// (same bucket as the recording), populated when a boost feed embeds the
 	// boosted recording (my/boosts).

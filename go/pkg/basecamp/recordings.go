@@ -11,40 +11,21 @@ import (
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
 
-// RecordingType represents a type of recording in Basecamp.
-type RecordingType string
-
-// Recording types supported by the Basecamp API.
-const (
-	RecordingTypeComment        RecordingType = "Comment"
-	RecordingTypeDocument       RecordingType = "Document"
-	RecordingTypeDoor           RecordingType = "Door"
-	RecordingTypeKanbanCard     RecordingType = "Kanban::Card"
-	RecordingTypeKanbanStep     RecordingType = "Kanban::Step"
-	RecordingTypeMessage        RecordingType = "Message"
-	RecordingTypeQuestionAnswer RecordingType = "Question::Answer"
-	RecordingTypeScheduleEntry  RecordingType = "Schedule::Entry"
-	RecordingTypeTodo           RecordingType = "Todo"
-	RecordingTypeTodolist       RecordingType = "Todolist"
-	RecordingTypeUpload         RecordingType = "Upload"
-	RecordingTypeVault          RecordingType = "Vault"
-)
-
 // Recording represents a generic Basecamp recording.
 // Recordings are the base type for most content in Basecamp including
 // messages, todos, comments, documents, and more.
 type Recording struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             RecordingType   `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
 	// BubbleUpURL is the URL of the Bubble Up record for this recording. Optional
 	// on this polymorphic projection: recordings/_recording.json.jbuilder emits
 	// the key only when the caller passes bubbleupable, and todolists/_todolist
@@ -516,17 +497,6 @@ func (s *RecordingsService) MoveToVault(ctx context.Context, recordingID, vaultI
 	return checkResponse(resp.HTTPResponse, resp.Body)
 }
 
-// FilingStatus is the state of a move or copy.
-type FilingStatus string
-
-// A filing is pending or processing while the work runs, and ends completed or failed.
-const (
-	FilingPending    FilingStatus = "pending"
-	FilingProcessing FilingStatus = "processing"
-	FilingCompleted  FilingStatus = "completed"
-	FilingFailed     FilingStatus = "failed"
-)
-
 // FilingType says whether a filing is a move or a copy.
 type FilingType string
 
@@ -553,9 +523,9 @@ type Filing struct {
 type FilingDestinationRecording struct {
 	ID int64 `json:"id"`
 	// Type is the recordable type, such as "Kanban::Card", "Todo" or "Message".
-	Type   string `json:"type"`
-	URL    string `json:"url"`
-	AppURL string `json:"app_url"`
+	Type   RecordingType `json:"type"`
+	URL    string        `json:"url"`
+	AppURL string        `json:"app_url"`
 }
 
 // MoveRecordingRequest names where to move a recording. Set FilingDestinationID,
@@ -869,7 +839,7 @@ func recordingFromGenerated(gr generated.Recording) Recording {
 func filingFromGenerated(gf generated.Filing) Filing {
 	filing := Filing{
 		ID:                gf.Id,
-		Status:            FilingStatus(gf.Status),
+		Status:            gf.Status,
 		Type:              FilingType(gf.Type),
 		SourceRecordingID: gf.SourceRecordingId,
 		URL:               gf.Url,

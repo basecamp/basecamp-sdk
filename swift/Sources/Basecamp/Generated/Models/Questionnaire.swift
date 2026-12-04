@@ -4,15 +4,15 @@ import Foundation
 public struct Questionnaire: Codable, Sendable {
     public let appUrl: String
     public let bucket: RecordingBucket
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: Person
     public let id: Int
     public let inheritsStatus: Bool
     public let name: String
-    public let status: String
+    public let status: RecordingStatus
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
@@ -22,15 +22,15 @@ public struct Questionnaire: Codable, Sendable {
     public init(
         appUrl: String,
         bucket: RecordingBucket,
-        createdAt: String,
+        createdAt: Timestamp,
         creator: Person,
         id: Int,
         inheritsStatus: Bool,
         name: String,
-        status: String,
+        status: RecordingStatus,
         title: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         url: String,
         visibleToClients: Bool,
         bookmarkUrl: String? = nil,

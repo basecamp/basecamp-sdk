@@ -30,6 +30,10 @@ kotlin {
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
             api(libs.kotlinx.serialization.json)
+            // LocalDate for `format: date` fields (SPEC.md §10, Date/Time
+            // Fields). Instants are the stdlib's kotlin.time.Instant. `api`
+            // because the generated models expose it.
+            api(libs.kotlinx.datetime)
             implementation(libs.kotlinx.coroutines.core)
         }
         jvmMain.dependencies {

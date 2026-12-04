@@ -102,7 +102,7 @@ class PeopleService(BaseService):
         bio: str | None = None,
         location: str | None = None,
         time_zone_name: str | None = None,
-        first_week_day: dict | None = None,
+        first_week_day: str | None = None,
         time_format: str | None = None,
     ) -> None:
         """Update the current authenticated user's profile (returns 204 No Content).
@@ -442,7 +442,7 @@ class AsyncPeopleService(AsyncBaseService):
         bio: str | None = None,
         location: str | None = None,
         time_zone_name: str | None = None,
-        first_week_day: dict | None = None,
+        first_week_day: str | None = None,
         time_format: str | None = None,
     ) -> None:
         """Update the current authenticated user's profile (returns 204 No Content).

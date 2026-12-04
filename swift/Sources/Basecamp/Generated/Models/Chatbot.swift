@@ -2,20 +2,20 @@
 import Foundation
 
 public struct Chatbot: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let id: Int
     public let serviceName: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public var appUrl: String?
     public var commandUrl: String?
     public var linesUrl: String?
     public var url: String?
 
     public init(
-        createdAt: String,
+        createdAt: Timestamp,
         id: Int,
         serviceName: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         appUrl: String? = nil,
         commandUrl: String? = nil,
         linesUrl: String? = nil,

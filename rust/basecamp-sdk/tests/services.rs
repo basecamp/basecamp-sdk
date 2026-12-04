@@ -10,8 +10,8 @@ mod support;
 use basecamp_sdk::models::{
     CopyRecordingRequestContent, CreateDoorPayload, CreateDoorRequestContent,
     CreateHillChartVersionRequestContent, HillChartDotPosition, MoveRecordingRequestContent,
-    UpdateCardRequestContent, UpdateCardStepRequestContent, UpdateDoorRequestContent,
-    UpdateSubtaskRequestContent,
+    RecordingType, UpdateCardRequestContent, UpdateCardStepRequestContent,
+    UpdateDoorRequestContent, UpdateSubtaskRequestContent,
 };
 use basecamp_sdk::{Date, DateChange};
 use support::account;
@@ -1172,7 +1172,7 @@ async fn recordings_get_reads_a_dock_tool_without_a_parent() {
         .get(1_069_479_338)
         .await
         .unwrap();
-    assert_eq!(recording.r#type, "Message::Board");
+    assert_eq!(recording.r#type, RecordingType::MessageBoard);
     assert!(recording.parent.is_none());
 }
 

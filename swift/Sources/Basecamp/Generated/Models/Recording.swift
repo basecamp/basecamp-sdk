@@ -4,14 +4,14 @@ import Foundation
 public struct Recording: Codable, Sendable {
     public let appUrl: String
     public let bucket: RecordingBucket
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: Person
     public let id: Int
     public let inheritsStatus: Bool
-    public let status: String
+    public let status: RecordingStatus
     public let title: String
-    public let type: String
-    public let updatedAt: String
+    public let type: RecordingType
+    public let updatedAt: Timestamp
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
@@ -26,7 +26,7 @@ public struct Recording: Codable, Sendable {
     public var description: String?
     public var descriptionAttachments: [RichTextAttachment]?
     public var from: String?
-    public var groupOn: String?
+    public var groupOn: CalendarDate?
     public var parent: RecordingParent?
     public var position: Int32?
     public var repliesCount: Int32?
@@ -41,14 +41,14 @@ public struct Recording: Codable, Sendable {
     public init(
         appUrl: String,
         bucket: RecordingBucket,
-        createdAt: String,
+        createdAt: Timestamp,
         creator: Person,
         id: Int,
         inheritsStatus: Bool,
-        status: String,
+        status: RecordingStatus,
         title: String,
-        type: String,
-        updatedAt: String,
+        type: RecordingType,
+        updatedAt: Timestamp,
         url: String,
         visibleToClients: Bool,
         bookmarkUrl: String? = nil,
@@ -63,7 +63,7 @@ public struct Recording: Codable, Sendable {
         description: String? = nil,
         descriptionAttachments: [RichTextAttachment]? = nil,
         from: String? = nil,
-        groupOn: String? = nil,
+        groupOn: CalendarDate? = nil,
         parent: RecordingParent? = nil,
         position: Int32? = nil,
         repliesCount: Int32? = nil,

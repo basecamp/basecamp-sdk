@@ -14,7 +14,7 @@ public struct TimelineAttachment: Codable, Sendable {
     public var commentsCount: Int32?
     public var commentsUrl: String?
     public var contentType: String?
-    public var createdAt: String?
+    public var createdAt: Timestamp?
     public var creator: Person?
     public var description: String?
     public var descriptionAttachments: [RichTextAttachment]?
@@ -35,7 +35,7 @@ public struct TimelineAttachment: Codable, Sendable {
     public var thumbnailUrl: String?
     public var title: String?
     public var type: String?
-    public var updatedAt: String?
+    public var updatedAt: Timestamp?
     public var url: String?
     public var visibleToClients: Bool?
     public var width: Int32?
@@ -53,7 +53,7 @@ public struct TimelineAttachment: Codable, Sendable {
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
         contentType: String? = nil,
-        createdAt: String? = nil,
+        createdAt: Timestamp? = nil,
         creator: Person? = nil,
         description: String? = nil,
         descriptionAttachments: [RichTextAttachment]? = nil,
@@ -74,7 +74,7 @@ public struct TimelineAttachment: Codable, Sendable {
         thumbnailUrl: String? = nil,
         title: String? = nil,
         type: String? = nil,
-        updatedAt: String? = nil,
+        updatedAt: Timestamp? = nil,
         url: String? = nil,
         visibleToClients: Bool? = nil,
         width: Int32? = nil

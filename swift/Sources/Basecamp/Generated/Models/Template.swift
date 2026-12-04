@@ -2,25 +2,25 @@
 import Foundation
 
 public struct Template: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let id: Int
     public let name: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public var appUrl: String?
     public var description: String?
     public var dock: [DockItem]?
-    public var status: String?
+    public var status: ProjectStatus?
     public var url: String?
 
     public init(
-        createdAt: String,
+        createdAt: Timestamp,
         id: Int,
         name: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         appUrl: String? = nil,
         description: String? = nil,
         dock: [DockItem]? = nil,
-        status: String? = nil,
+        status: ProjectStatus? = nil,
         url: String? = nil
     ) {
         self.createdAt = createdAt

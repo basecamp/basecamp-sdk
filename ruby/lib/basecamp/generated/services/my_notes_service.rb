@@ -16,7 +16,8 @@ module Basecamp
       end
 
       # Replace the note's content, recording a new revision server-side.
-      # @param note [Hash] note
+      # @param note [Hash] The writable note payload — the wire body is the nested {note: {content}}
+      #   envelope, the ProjectConstructionAttributes treatment.
       # @return [Hash] response data
       def update_my_note(note:)
         with_operation(service: "mynotes", operation: "update_my_note", is_mutation: true) do

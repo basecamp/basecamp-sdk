@@ -3,7 +3,7 @@ import Foundation
 
 public struct WebhookEvent: Codable, Sendable {
     public var copy: WebhookCopy?
-    public var createdAt: String?
+    public var createdAt: Timestamp?
     public var creator: Person?
     public var details: JSONValue?
     public var id: Int?
@@ -13,7 +13,7 @@ public struct WebhookEvent: Codable, Sendable {
 
     public init(
         copy: WebhookCopy? = nil,
-        createdAt: String? = nil,
+        createdAt: Timestamp? = nil,
         creator: Person? = nil,
         details: JSONValue? = nil,
         id: Int? = nil,

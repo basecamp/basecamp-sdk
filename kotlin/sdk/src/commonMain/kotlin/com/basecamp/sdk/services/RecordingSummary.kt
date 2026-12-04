@@ -4,11 +4,13 @@ import com.basecamp.sdk.BasecampException
 import com.basecamp.sdk.generated.models.Person
 import com.basecamp.sdk.generated.models.RecordingBucket
 import com.basecamp.sdk.generated.models.RecordingParent
+import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.models.TodoBucket
 import com.basecamp.sdk.generated.models.TodoParent
 import com.basecamp.sdk.mentionedPersonIds
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.time.Instant
 
 /**
  * Points at one recording the way an event feed row does.
@@ -80,7 +82,7 @@ data class RecordingRef(
 @Serializable
 data class RecordingSummary(
     val id: Long,
-    val status: String,
+    val status: RecordingStatus,
     val type: String,
     val title: String,
     @SerialName("app_url") val appUrl: String,
@@ -90,7 +92,7 @@ data class RecordingSummary(
     val assignees: List<Person>? = null,
     @SerialName("mentioned_person_ids") val mentionedPersonIds: List<Long>,
     val content: String,
-    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("updated_at") val updatedAt: Instant,
     @SerialName("campfire_id") val campfireId: Long? = null,
 )
 
@@ -263,7 +265,7 @@ internal fun firstNonEmpty(vararg values: String?): String = values.firstOrNull 
 @Suppress("LongParameterList")
 internal fun summaryOf(
     id: Long,
-    status: String,
+    status: RecordingStatus,
     type: String,
     title: String,
     appUrl: String,
@@ -272,7 +274,7 @@ internal fun summaryOf(
     creator: Person?,
     assignees: List<Person>?,
     content: String,
-    updatedAt: String,
+    updatedAt: Instant,
     campfireId: Long? = null,
     mentions: List<Long> = mentionedPersonIds(content),
 ): RecordingSummary = RecordingSummary(

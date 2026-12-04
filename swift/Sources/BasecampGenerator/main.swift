@@ -117,8 +117,11 @@ func run() throws {
 
     var entityCount = 0
     var emittedEntities = Set<String>()
+    let responseReachable = responseReachableSchemas(operations: operations, schemas: schemas)
     for schemaName in entitySchemaNames {
-        let code = emitEntityModel(schemaName: schemaName, schemas: schemas)
+        let code = emitEntityModel(
+            schemaName: schemaName, schemas: schemas,
+            typedDates: responseReachable.contains(schemaName))
         if code.isEmpty { continue }
         let typeName = typeAliases[schemaName]?.name ?? schemaName
         rendered.append((modelsDir + "/\(typeName).swift", code))

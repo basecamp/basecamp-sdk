@@ -2,14 +2,14 @@
 import Foundation
 
 public struct Boost: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let id: Int
     public var booster: Person?
     public var content: String?
     public var recording: RecordingParent?
 
     public init(
-        createdAt: String,
+        createdAt: Timestamp,
         id: Int,
         booster: Person? = nil,
         content: String? = nil,

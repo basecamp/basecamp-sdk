@@ -3,11 +3,11 @@ import Foundation
 
 public struct Project: Codable, Sendable {
     public let appUrl: String
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let id: Int
     public let name: String
-    public let status: String
-    public let updatedAt: String
+    public let status: ProjectStatus
+    public let updatedAt: Timestamp
     public let url: String
     public var bookmarkUrl: String?
     public var bookmarked: Bool?
@@ -17,22 +17,22 @@ public struct Project: Codable, Sendable {
     public var clientside: ClientSide?
     public var description: String?
     public var dock: [DockItem]?
-    public var endDate: String?
+    public var endDate: CalendarDate?
     public var logo: ProjectLogo?
-    public var purpose: String?
+    public var purpose: ProjectPurpose?
     public var starUrl: String?
     public var starred: Bool?
-    public var startDate: String?
+    public var startDate: CalendarDate?
     public var timesheetEnabled: Bool?
     public var wallpaper: ProjectWallpaper?
 
     public init(
         appUrl: String,
-        createdAt: String,
+        createdAt: Timestamp,
         id: Int,
         name: String,
-        status: String,
-        updatedAt: String,
+        status: ProjectStatus,
+        updatedAt: Timestamp,
         url: String,
         bookmarkUrl: String? = nil,
         bookmarked: Bool? = nil,
@@ -41,12 +41,12 @@ public struct Project: Codable, Sendable {
         clientside: ClientSide? = nil,
         description: String? = nil,
         dock: [DockItem]? = nil,
-        endDate: String? = nil,
+        endDate: CalendarDate? = nil,
         logo: ProjectLogo? = nil,
-        purpose: String? = nil,
+        purpose: ProjectPurpose? = nil,
         starUrl: String? = nil,
         starred: Bool? = nil,
-        startDate: String? = nil,
+        startDate: CalendarDate? = nil,
         timesheetEnabled: Bool? = nil,
         wallpaper: ProjectWallpaper? = nil
     ) {

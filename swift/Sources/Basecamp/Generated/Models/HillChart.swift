@@ -7,7 +7,7 @@ public struct HillChart: Codable, Sendable {
     public var appUpdateUrl: String?
     public var appVersionsUrl: String?
     public var dots: [HillChartDot]?
-    public var updatedAt: String?
+    public var updatedAt: Timestamp?
     public var versionsUrl: String?
 
     public init(
@@ -16,7 +16,7 @@ public struct HillChart: Codable, Sendable {
         appUpdateUrl: String? = nil,
         appVersionsUrl: String? = nil,
         dots: [HillChartDot]? = nil,
-        updatedAt: String? = nil,
+        updatedAt: Timestamp? = nil,
         versionsUrl: String? = nil
     ) {
         self.enabled = enabled

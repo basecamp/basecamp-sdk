@@ -364,10 +364,16 @@ def extract_method_name(operation_id: str) -> str:
     return to_snake_case(operation_id)
 
 
-def schema_to_python_type(schema: dict | None) -> str:
+def schema_to_python_type(schema: dict | None, schemas: dict | None = None) -> str:
     if not schema:
         return "str"
     if "$ref" in schema:
+        # An open enum (ProjectPurpose, GoogleDocumentType, ...) is a string on
+        # the wire: the caller passes its StrEnum member or any str, sent as-is
+        # (SPEC.md §10, Open Enums). Every other ref is an object.
+        target = resolve_schema_ref(schema, schemas or {})
+        if target is not None and target.get("type") == "string":
+            return "str"
         return "dict"
     t = schema.get("type", "")
     if t == "integer":
@@ -375,7 +381,7 @@ def schema_to_python_type(schema: dict | None) -> str:
     elif t == "boolean":
         return "bool"
     elif t == "array":
-        inner = schema_to_python_type(schema.get("items"))
+        inner = schema_to_python_type(schema.get("items"), schemas)
         return f"list[{inner}]"
     elif t == "object":
         return "dict"
@@ -425,7 +431,7 @@ def extract_body_params(
         params.append({
             "name": name,
             "python_name": safe_python_name(to_snake_case(name)),
-            "type": schema_to_python_type(prop),
+            "type": schema_to_python_type(prop, schemas),
             "required": name in required_fields,
             "description": description,
         })

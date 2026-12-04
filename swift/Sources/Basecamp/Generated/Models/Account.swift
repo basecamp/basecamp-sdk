@@ -2,10 +2,10 @@
 import Foundation
 
 public struct Account: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let id: Int
     public let name: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public var active: Bool?
     public var frozen: Bool?
     public var limits: AccountLimits?
@@ -15,13 +15,13 @@ public struct Account: Codable, Sendable {
     public var settings: AccountSettings?
     public var subscription: AccountSubscription?
     public var trial: Bool?
-    public var trialEndsOn: String?
+    public var trialEndsOn: CalendarDate?
 
     public init(
-        createdAt: String,
+        createdAt: Timestamp,
         id: Int,
         name: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         active: Bool? = nil,
         frozen: Bool? = nil,
         limits: AccountLimits? = nil,
@@ -31,7 +31,7 @@ public struct Account: Codable, Sendable {
         settings: AccountSettings? = nil,
         subscription: AccountSubscription? = nil,
         trial: Bool? = nil,
-        trialEndsOn: String? = nil
+        trialEndsOn: CalendarDate? = nil
     ) {
         self.createdAt = createdAt
         self.id = id

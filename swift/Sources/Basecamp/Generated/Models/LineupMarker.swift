@@ -2,18 +2,18 @@
 import Foundation
 
 public struct LineupMarker: Codable, Sendable {
-    public let createdAt: String
-    public let date: String
+    public let createdAt: Timestamp
+    public let date: CalendarDate
     public let id: Int
     public let name: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
 
     public init(
-        createdAt: String,
-        date: String,
+        createdAt: Timestamp,
+        date: CalendarDate,
         id: Int,
         name: String,
-        updatedAt: String
+        updatedAt: Timestamp
     ) {
         self.createdAt = createdAt
         self.date = date

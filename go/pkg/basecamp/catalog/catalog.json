@@ -273,6 +273,7 @@
             "type": "string"
           },
           "group_on": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -573,6 +574,7 @@
             "type": "string"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "notify": {
@@ -694,6 +696,7 @@
             "type": "array"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "title": {
@@ -1342,8 +1345,15 @@
             "type": "string"
           },
           "document_type": {
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Backed by a Rails enum, so an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.",
-            "type": "string"
+            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "enum": [
+              "doc",
+              "sheet",
+              "slide",
+              "other"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "status": {
             "description": "active|drafted — defaults to drafted",
@@ -1489,6 +1499,7 @@
       "body": {
         "properties": {
           "date": {
+            "format": "date",
             "type": "string"
           },
           "name": {
@@ -1717,8 +1728,14 @@
       "body": {
         "properties": {
           "admissions": {
-            "description": "invite|employee|team",
-            "type": "string"
+            "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "enum": [
+              "invite",
+              "employee",
+              "team"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "color": {
             "description": "The project's color, used for it on calendars: white, red, orange,\nyellow, green, blue, aqua, purple, gray, pink or brown. Omitted, Basecamp\nderives one from the project's name. Basecamp answers a value outside the enum\nwith a server error, not a validation error.",
@@ -1731,8 +1748,15 @@
             "type": "string"
           },
           "purpose": {
-            "description": "What kind of project it is: `topic` (a regular project, the default),\n`team`, or `company_hq` (the account's Company HQ, at most one per\naccount; a second answers 422). BC3's enum also has `guide`, which marks\na project as a sample nobody can edit afterwards, so it isn't offered.",
-            "type": "string"
+            "description": "What a project is for. Values from bc3 app/models/project/purpose.rb\n(`enum_with_change_tracking :purpose`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "enum": [
+              "topic",
+              "team",
+              "company_hq",
+              "guide"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "timesheet_enabled": {
             "description": "Turn on the project's timesheet. Basecamp ignores this when the caller\ncan't use timesheets (the account lacks them, or the caller is a client).",
@@ -1794,8 +1818,14 @@
           "project": {
             "properties": {
               "admissions": {
-                "description": "Who can join the new project: invite, employee or team. Basecamp stores this with the construction\nand applies it when the project is built, so a value outside the enum\nisn't refused up front: the construction fails.",
-                "type": "string"
+                "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+                "enum": [
+                  "invite",
+                  "employee",
+                  "team"
+                ],
+                "type": "string",
+                "x-basecamp-open-enum": true
               },
               "description": {
                 "type": "string"
@@ -1805,6 +1835,7 @@
               },
               "start_date": {
                 "description": "Date the new project starts on. Template dates are relative to the start\nof the template's first week, and template weeks start on a Sunday, so\nthe project's dates are anchored to the Sunday on or before this date.\nOmitted, they are anchored to the week in which the construction is\nprocessed.",
+                "format": "date",
                 "type": "string"
               },
               "timesheet_enabled": {
@@ -1880,6 +1911,7 @@
                 "type": "string"
               },
               "start_date": {
+                "format": "date",
                 "type": "string"
               },
               "time_of_day": {
@@ -2009,7 +2041,8 @@
           },
           "ends_at": {
             "description": "The entry's end. See starts_at for the date-vs-timestamp rule.",
-            "type": "string"
+            "type": "string",
+            "x-basecamp-date-or-date-time": true
           },
           "highlighted": {
             "description": "Whether the entry is highlighted on the schedule. Defaults to false.\n\nDo not send an explicit null: `schedule_entries.highlighted` is NOT NULL,\nso BC3 raises rather than falling back to the default. Omit it instead —\nevery SDK's request compactor already drops unset members.",
@@ -2027,7 +2060,8 @@
           },
           "starts_at": {
             "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp (\"2026-06-01T09:00:00Z\") otherwise — the same two forms the\nresponse renders, and the same two ReplaceScheduleEntry accepts.\n\nCreate and replace share one permit list:\n`Schedules::Entries::BaseController#base_schedule_entry_params` is what\nboth `new_schedule_entry_params` and `update_schedule_entry_params` call,\nand Schedule::Entry does no format-specific parsing of either bound, so\nwhatever one operation takes the other takes too.\n\nTreat the value as opaque and send it verbatim. Parsing it into a\ndate-time type and re-rendering rewrites an all-day entry's bounds into\nmidnight timestamps, which is why every SDK models it as a string.",
-            "type": "string"
+            "type": "string",
+            "x-basecamp-date-or-date-time": true
           },
           "status": {
             "description": "Publication state at creation — `active|drafted`, defaulting to `active`\nfor an API create.\n\nA top-level parameter, not part of the entry's attributes: `status` is a\nRecording column, so `wrap_parameters` leaves it outside the\n`schedule_entry` envelope and `Recording::StatusParam#status_param` reads\nit directly. On create it accepts `drafted`, `active`, `archived` or\n`trashed` and raises `ActionController::BadRequest` — a 400, not a 422 —\nfor anything else; the two documented values are the two worth sending.\n\nUnlike messages and documents, schedule-entry drafts are not listed by\nGetMyDrafts.",
@@ -2140,6 +2174,7 @@
             "type": "array"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "title": {
@@ -2464,6 +2499,7 @@
       "body": {
         "properties": {
           "date": {
+            "format": "date",
             "type": "string"
           },
           "description": {
@@ -2547,12 +2583,14 @@
             "type": "string"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "notify": {
             "type": "boolean"
           },
           "starts_on": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -2744,12 +2782,14 @@
             "type": "string"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "notify": {
             "type": "boolean"
           },
           "starts_on": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -4157,10 +4197,12 @@
             "properties": {
               "end_date": {
                 "description": "End date in ISO 8601 format (YYYY-MM-DD)",
+                "format": "date",
                 "type": "string"
               },
               "start_date": {
                 "description": "Start date in ISO 8601 format (YYYY-MM-DD)",
+                "format": "date",
                 "type": "string"
               }
             },
@@ -7411,6 +7453,7 @@
           "name": "from",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -7418,6 +7461,7 @@
           "name": "to",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -7652,6 +7696,7 @@
           "name": "from",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -7659,6 +7704,7 @@
           "name": "to",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -7805,6 +7851,7 @@
           "in": "path",
           "required": true,
           "schema": {
+            "format": "date",
             "type": "string"
           }
         }
@@ -8194,6 +8241,7 @@
           "name": "from",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -8201,6 +8249,7 @@
           "name": "to",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -8410,6 +8459,7 @@
           "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
           "schema": {
             "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "format": "date",
             "type": "string"
           }
         },
@@ -8420,6 +8470,7 @@
           "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
           "schema": {
             "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "format": "date",
             "type": "string"
           }
         }
@@ -11918,7 +11969,8 @@
           },
           "ends_at": {
             "description": "The entry's end. See starts_at for the date-vs-timestamp rule.",
-            "type": "string"
+            "type": "string",
+            "x-basecamp-date-or-date-time": true
           },
           "highlighted": {
             "description": "Whether the entry is highlighted on the schedule.\n\nOmitting this member preserves the current highlight; sending false\nremoves it. Preserved on omission because until basecamp/bc3#12502 the\nfield was writable but never returned, so no caller could resend it.",
@@ -11937,7 +11989,8 @@
           },
           "starts_at": {
             "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp otherwise. Same rule as CreateScheduleEntry: send it\nverbatim, never parsed and re-rendered.",
-            "type": "string"
+            "type": "string",
+            "x-basecamp-date-or-date-time": true
           },
           "summary": {
             "type": "string"
@@ -12021,12 +12074,14 @@
             "type": "string"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "notify": {
             "type": "boolean"
           },
           "starts_on": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -13434,6 +13489,7 @@
             "type": "string"
           },
           "group_on": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -13673,6 +13729,7 @@
             "type": "string"
           },
           "due_on": {
+            "format": "date",
             "type": "string",
             "x-basecamp-clearable": {}
           },
@@ -13787,6 +13844,7 @@
             "type": "array"
           },
           "due_on": {
+            "format": "date",
             "type": "string",
             "x-basecamp-clearable": {}
           },
@@ -14229,8 +14287,15 @@
             "type": "string"
           },
           "document_type": {
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Backed by a Rails enum, so an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.",
-            "type": "string"
+            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "enum": [
+              "doc",
+              "sheet",
+              "slide",
+              "other"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "status": {
             "description": "active|drafted",
@@ -14359,6 +14424,7 @@
       "body": {
         "properties": {
           "date": {
+            "format": "date",
             "type": "string"
           },
           "name": {
@@ -14680,7 +14746,8 @@
               "Friday",
               "Saturday"
             ],
-            "type": "string"
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "location": {
             "format": "password",
@@ -14746,8 +14813,14 @@
       "body": {
         "properties": {
           "admissions": {
-            "description": "invite|employee|team",
-            "type": "string"
+            "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "enum": [
+              "invite",
+              "employee",
+              "team"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "color": {
             "description": "The project's color, used for it on calendars: white, red, orange,\nyellow, green, blue, aqua, purple, gray, pink or brown. An empty string clears\nit, and Basecamp derives one from the project's name again. A value\noutside the enum answers a server error, not a validation error. The\n`color` a project read returns is something else: the caller's own color\nfor the project on their home screen, null unless they set one.",
@@ -14760,15 +14833,24 @@
             "type": "string"
           },
           "purpose": {
-            "description": "What kind of project it is: `topic` (a regular project), `team`, or\n`company_hq` (the account's Company HQ). Changing a `topic` to anything\nelse deletes the project's start and end dates. An account has at most\none `company_hq`; asking for a second answers 422. BC3's enum also has\n`guide`, which marks a project as a sample nobody can edit afterwards,\nso it isn't offered.",
-            "type": "string"
+            "description": "What a project is for. Values from bc3 app/models/project/purpose.rb\n(`enum_with_change_tracking :purpose`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "enum": [
+              "topic",
+              "team",
+              "company_hq",
+              "guide"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "schedule_attributes": {
             "properties": {
               "end_date": {
+                "format": "date",
                 "type": "string"
               },
               "start_date": {
+                "format": "date",
                 "type": "string"
               }
             },
@@ -15114,6 +15196,7 @@
                 "type": "string"
               },
               "start_date": {
+                "format": "date",
                 "type": "string"
               },
               "time_of_day": {
@@ -15347,6 +15430,7 @@
             "type": "array"
           },
           "due_on": {
+            "format": "date",
             "type": "string",
             "x-basecamp-clearable": {}
           },
@@ -15450,6 +15534,7 @@
       "body": {
         "properties": {
           "date": {
+            "format": "date",
             "type": "string"
           },
           "description": {

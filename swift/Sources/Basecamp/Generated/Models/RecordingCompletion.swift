@@ -2,10 +2,10 @@
 import Foundation
 
 public struct RecordingCompletion: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: Person
 
-    public init(createdAt: String, creator: Person) {
+    public init(createdAt: Timestamp, creator: Person) {
         self.createdAt = createdAt
         self.creator = creator
     }

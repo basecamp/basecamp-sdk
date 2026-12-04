@@ -17,7 +17,7 @@ public struct Person: Codable, Sendable {
     public var canPing: Bool?
     public var client: Bool?
     public var company: PersonCompany?
-    public var createdAt: String?
+    public var createdAt: Timestamp?
     public var emailAddress: String?
     public var employee: Bool?
     public var location: String?
@@ -26,7 +26,7 @@ public struct Person: Codable, Sendable {
     public var tagline: String?
     public var timeZone: String?
     public var title: String?
-    public var updatedAt: String?
+    public var updatedAt: Timestamp?
 
     public init(
         id: FlexibleInt,
@@ -42,7 +42,7 @@ public struct Person: Codable, Sendable {
         canPing: Bool? = nil,
         client: Bool? = nil,
         company: PersonCompany? = nil,
-        createdAt: String? = nil,
+        createdAt: Timestamp? = nil,
         emailAddress: String? = nil,
         employee: Bool? = nil,
         location: String? = nil,
@@ -51,7 +51,7 @@ public struct Person: Codable, Sendable {
         tagline: String? = nil,
         timeZone: String? = nil,
         title: String? = nil,
-        updatedAt: String? = nil
+        updatedAt: Timestamp? = nil
     ) {
         self.id = id
         self.name = name
@@ -121,7 +121,7 @@ public struct Person: Codable, Sendable {
         self.canPing = try container.decodeIfPresent(Bool.self, forKey: .canPing)
         self.client = try container.decodeIfPresent(Bool.self, forKey: .client)
         self.company = try container.decodeIfPresent(PersonCompany.self, forKey: .company)
-        self.createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        self.createdAt = try container.decodeIfPresent(Timestamp.self, forKey: .createdAt)
         self.emailAddress = try container.decodeIfPresent(String.self, forKey: .emailAddress)
         self.employee = try container.decodeIfPresent(Bool.self, forKey: .employee)
         self.location = try container.decodeIfPresent(String.self, forKey: .location)
@@ -130,7 +130,7 @@ public struct Person: Codable, Sendable {
         self.tagline = try container.decodeIfPresent(String.self, forKey: .tagline)
         self.timeZone = try container.decodeIfPresent(String.self, forKey: .timeZone)
         self.title = try container.decodeIfPresent(String.self, forKey: .title)
-        self.updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decodeIfPresent(Timestamp.self, forKey: .updatedAt)
     }
 
     public func encode(to encoder: any Encoder) throws {

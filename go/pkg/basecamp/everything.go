@@ -57,13 +57,13 @@ type EverythingFile struct {
 	// SPEC.md §10, an empty string is NOT an acceptable stand-in for absence, so
 	// the optional strings are *string too (a Document with no filename must be
 	// distinguishable from an upload with an explicit empty filename).
-	ID               *int64     `json:"id,omitempty"`
-	Status           *string    `json:"status,omitempty"`
-	VisibleToClients *bool      `json:"visible_to_clients,omitempty"`
-	CreatedAt        *time.Time `json:"created_at,omitempty"`
-	UpdatedAt        *time.Time `json:"updated_at,omitempty"`
-	Title            *string    `json:"title,omitempty"`
-	InheritsStatus   *bool      `json:"inherits_status,omitempty"`
+	ID               *int64           `json:"id,omitempty"`
+	Status           *RecordingStatus `json:"status,omitempty"`
+	VisibleToClients *bool            `json:"visible_to_clients,omitempty"`
+	CreatedAt        *time.Time       `json:"created_at,omitempty"`
+	UpdatedAt        *time.Time       `json:"updated_at,omitempty"`
+	Title            *string          `json:"title,omitempty"`
+	InheritsStatus   *bool            `json:"inherits_status,omitempty"`
 	// Type is "Upload", "Document", or "Attachment".
 	Type            *string `json:"type,omitempty"`
 	URL             *string `json:"url,omitempty"`

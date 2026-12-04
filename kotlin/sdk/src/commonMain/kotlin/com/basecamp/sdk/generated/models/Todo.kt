@@ -4,6 +4,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 
 /**
  * Todo entity from the Basecamp API.
@@ -13,10 +15,10 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class Todo(
     val id: Long,
-    val status: String,
+    val status: RecordingStatus,
     @SerialName("visible_to_clients") val visibleToClients: Boolean,
-    @SerialName("created_at") val createdAt: String,
-    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("created_at") val createdAt: Instant,
+    @SerialName("updated_at") val updatedAt: Instant,
     val title: String,
     @SerialName("inherits_status") val inheritsStatus: Boolean,
     val type: String,
@@ -35,8 +37,8 @@ data class Todo(
     val description: String? = null,
     val completed: Boolean? = null,
     val completion: RecordingCompletion? = null,
-    @SerialName("starts_on") val startsOn: String? = null,
-    @SerialName("due_on") val dueOn: String? = null,
+    @SerialName("starts_on") val startsOn: LocalDate? = null,
+    @SerialName("due_on") val dueOn: LocalDate? = null,
     val assignees: List<Person>? = null,
     @SerialName("completion_subscribers") val completionSubscribers: List<Person>? = null,
     @SerialName("completion_url") val completionUrl: String? = null,

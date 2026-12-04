@@ -2,13 +2,13 @@
 import Foundation
 
 public struct WebhookDelivery: Codable, Sendable {
-    public var createdAt: String?
+    public var createdAt: Timestamp?
     public var id: Int?
     public var request: WebhookDeliveryRequest?
     public var response: WebhookDeliveryResponse?
 
     public init(
-        createdAt: String? = nil,
+        createdAt: Timestamp? = nil,
         id: Int? = nil,
         request: WebhookDeliveryRequest? = nil,
         response: WebhookDeliveryResponse? = nil

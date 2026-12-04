@@ -4,6 +4,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 
 /**
  * Answer entity from the Basecamp API.
@@ -13,10 +15,10 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class Answer(
     val id: Long,
-    val status: String,
+    val status: RecordingStatus,
     @SerialName("visible_to_clients") val visibleToClients: Boolean,
-    @SerialName("created_at") val createdAt: String,
-    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("created_at") val createdAt: Instant,
+    @SerialName("updated_at") val updatedAt: Instant,
     val title: String,
     @SerialName("inherits_status") val inheritsStatus: Boolean,
     val type: String,
@@ -31,7 +33,7 @@ data class Answer(
     @SerialName("subscription_url") val subscriptionUrl: String? = null,
     @SerialName("comments_count") val commentsCount: Int? = null,
     @SerialName("comments_url") val commentsUrl: String? = null,
-    @SerialName("group_on") val groupOn: String? = null,
+    @SerialName("group_on") val groupOn: LocalDate? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
     @SerialName("boosts_url") val boostsUrl: String? = null
 )

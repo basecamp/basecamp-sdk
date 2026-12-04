@@ -3,6 +3,7 @@ package com.basecamp.sdk.services
 import com.basecamp.sdk.BasecampClient
 import com.basecamp.sdk.BasecampException
 import com.basecamp.sdk.generated.models.Person
+import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.recordings
 import com.basecamp.sdk.testBasecampClient
 import io.ktor.client.engine.mock.MockEngine
@@ -21,6 +22,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class RecordingsSummarizeTest {
 
@@ -669,9 +671,9 @@ class RecordingsSummarizeTest {
         // Go's omitzero keeps a server-sent [] as []; only an absent list is
         // left out of the projection.
         fun project(assignees: List<Person>?) = summaryOf(
-            id = 1, status = "active", type = "Todo", title = "T", appUrl = "https://example.test/1",
+            id = 1, status = RecordingStatus.ACTIVE, type = "Todo", title = "T", appUrl = "https://example.test/1",
             parent = null, bucket = null, creator = null, assignees = assignees,
-            content = "", updatedAt = "2022-10-30T01:01:58.169Z",
+            content = "", updatedAt = Instant.parse("2022-10-30T01:01:58.169Z"),
         )
         val empty = project(emptyList())
         assertEquals(emptyList(), empty.assignees)

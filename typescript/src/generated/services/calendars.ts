@@ -19,7 +19,8 @@ export type Calendar = components["schemas"]["Calendar"];
  * Request parameters for updateCalendar.
  */
 export interface UpdateCalendarCalendarRequest {
-  /** Calendar */
+  /** The writable calendar payload — the wire body is the nested
+{calendar: {color}} envelope. */
   calendar: components["schemas"]["CalendarAttributes"];
 }
 

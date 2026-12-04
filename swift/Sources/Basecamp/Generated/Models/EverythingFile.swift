@@ -15,7 +15,7 @@ public struct EverythingFile: Codable, Sendable {
     public var content: String?
     public var contentAttachments: [RichTextAttachment]?
     public var contentType: String?
-    public var createdAt: String?
+    public var createdAt: Timestamp?
     public var creator: Person?
     public var description: String?
     public var descriptionAttachments: [RichTextAttachment]?
@@ -26,11 +26,11 @@ public struct EverythingFile: Codable, Sendable {
     public var inheritsStatus: Bool?
     public var parent: RecordingParent?
     public var position: Int32?
-    public var status: String?
+    public var status: RecordingStatus?
     public var subscriptionUrl: String?
     public var title: String?
     public var type: String?
-    public var updatedAt: String?
+    public var updatedAt: Timestamp?
     public var url: String?
     public var visibleToClients: Bool?
     public var width: Int32?
@@ -49,7 +49,7 @@ public struct EverythingFile: Codable, Sendable {
         content: String? = nil,
         contentAttachments: [RichTextAttachment]? = nil,
         contentType: String? = nil,
-        createdAt: String? = nil,
+        createdAt: Timestamp? = nil,
         creator: Person? = nil,
         description: String? = nil,
         descriptionAttachments: [RichTextAttachment]? = nil,
@@ -60,11 +60,11 @@ public struct EverythingFile: Codable, Sendable {
         inheritsStatus: Bool? = nil,
         parent: RecordingParent? = nil,
         position: Int32? = nil,
-        status: String? = nil,
+        status: RecordingStatus? = nil,
         subscriptionUrl: String? = nil,
         title: String? = nil,
         type: String? = nil,
-        updatedAt: String? = nil,
+        updatedAt: Timestamp? = nil,
         url: String? = nil,
         visibleToClients: Bool? = nil,
         width: Int32? = nil

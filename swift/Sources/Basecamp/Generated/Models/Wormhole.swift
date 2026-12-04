@@ -5,17 +5,17 @@ public struct Wormhole: Codable, Sendable {
     public let appUrl: String
     public let bucket: TodoBucket
     public let color: String?
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: Person
     public let destinationUrl: String?
     public let id: Int
     public let inheritsStatus: Bool
     public let linked: Bool
     public let parent: RecordingParent
-    public let status: String
+    public let status: RecordingStatus
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
@@ -24,17 +24,17 @@ public struct Wormhole: Codable, Sendable {
         appUrl: String,
         bucket: TodoBucket,
         color: String?,
-        createdAt: String,
+        createdAt: Timestamp,
         creator: Person,
         destinationUrl: String?,
         id: Int,
         inheritsStatus: Bool,
         linked: Bool,
         parent: RecordingParent,
-        status: String,
+        status: RecordingStatus,
         title: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         url: String,
         visibleToClients: Bool,
         bookmarkUrl: String? = nil
@@ -83,17 +83,17 @@ public struct Wormhole: Codable, Sendable {
         self.appUrl = try container.decode(String.self, forKey: .appUrl)
         self.bucket = try container.decode(TodoBucket.self, forKey: .bucket)
         self.color = try container.decode(String?.self, forKey: .color)
-        self.createdAt = try container.decode(String.self, forKey: .createdAt)
+        self.createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
         self.creator = try container.decode(Person.self, forKey: .creator)
         self.destinationUrl = try container.decode(String?.self, forKey: .destinationUrl)
         self.id = try container.decode(Int.self, forKey: .id)
         self.inheritsStatus = try container.decode(Bool.self, forKey: .inheritsStatus)
         self.linked = try container.decode(Bool.self, forKey: .linked)
         self.parent = try container.decode(RecordingParent.self, forKey: .parent)
-        self.status = try container.decode(String.self, forKey: .status)
+        self.status = try container.decode(RecordingStatus.self, forKey: .status)
         self.title = try container.decode(String.self, forKey: .title)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
         self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: .bookmarkUrl)

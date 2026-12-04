@@ -4,15 +4,15 @@ import Foundation
 public struct CampfireLine: Codable, Sendable {
     public let appUrl: String
     public let bucket: TodoBucket
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: Person
     public let id: Int
     public let inheritsStatus: Bool
     public let parent: RecordingParent
-    public let status: String
+    public let status: RecordingStatus
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public let url: String
     public let visibleToClients: Bool
     public var attachments: [CampfireLineAttachment]?
@@ -24,15 +24,15 @@ public struct CampfireLine: Codable, Sendable {
     public init(
         appUrl: String,
         bucket: TodoBucket,
-        createdAt: String,
+        createdAt: Timestamp,
         creator: Person,
         id: Int,
         inheritsStatus: Bool,
         parent: RecordingParent,
-        status: String,
+        status: RecordingStatus,
         title: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         url: String,
         visibleToClients: Bool,
         attachments: [CampfireLineAttachment]? = nil,

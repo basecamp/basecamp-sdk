@@ -116,8 +116,8 @@ class ProjectsServiceTest {
         assertEquals(42L, project.id)
         assertEquals("My Project", project.name)
         assertEquals("A test project", project.description)
-        assertEquals("2024-01-01", project.startDate)
-        assertEquals("2024-03-31", project.endDate)
+        assertEquals(kotlinx.datetime.LocalDate.parse("2024-01-01"), project.startDate)
+        assertEquals(kotlinx.datetime.LocalDate.parse("2024-03-31"), project.endDate)
 
         client.close()
     }

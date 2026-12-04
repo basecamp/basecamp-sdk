@@ -1,0 +1,243 @@
+// Wire date types: the parsing lives in the type, not in a decoder strategy.
+import Foundation
+
+/// A calendar day as the API sends it: an RFC 3339 full-date (`2024-02-29`),
+/// the OpenAPI `format: date` (SPEC §10, Date/Time Fields).
+///
+/// Not an instant. A due date has no time and no zone, so it is never a
+/// `Date` at some midnight: `2024-02-29` stays the 29th whatever zone decodes
+/// it, and encodes back as the identical `2024-02-29` — which is what lets the
+/// merge-safe composites resend a date they read without rewriting it.
+///
+/// Decoding is the type's own job: it reads a JSON string and parses it here,
+/// so a `JSONDecoder` with any `dateDecodingStrategy` (yours included, when
+/// you re-decode cached models) gets the same value.
+public struct CalendarDate: Sendable, Hashable, Comparable, Codable, CustomStringConvertible, LosslessStringConvertible {
+    public let year: Int
+    /// 1...12
+    public let month: Int
+    /// 1...31, valid for the month and year.
+    public let day: Int
+
+    /// A day of the proleptic Gregorian calendar, or nil when there is no such
+    /// day (`2023-02-29`) or the year has more than four digits.
+    public init?(year: Int, month: Int, day: Int) {
+        guard (0...9999).contains(year), (1...12).contains(month),
+              (1...WireDateMath.daysInMonth(year: year, month: month)).contains(day) else { return nil }
+        self.year = year
+        self.month = month
+        self.day = day
+    }
+
+    /// Parses exactly `YYYY-MM-DD` — the only spelling the API sends, and the
+    /// only one whose re-encoding is byte-identical. Nil for anything else.
+    public init?(_ description: String) {
+        let bytes = Array(description.utf8)
+        guard bytes.count == 10, bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-"),
+              let year = WireDateMath.digits(bytes, 0, 4),
+              let month = WireDateMath.digits(bytes, 5, 2),
+              let day = WireDateMath.digits(bytes, 8, 2) else { return nil }
+        self.init(year: year, month: month, day: day)
+    }
+
+    /// The calendar day `date` falls on in `timeZone`.
+    public init(_ date: Date, in timeZone: TimeZone) {
+        let local = Int((date.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: date))).rounded(.down))
+        let (y, m, d) = WireDateMath.civil(fromDays: WireDateMath.floorDiv(local, 86_400))
+        self.year = y
+        self.month = m
+        self.day = d
+    }
+
+    /// `YYYY-MM-DD`, zero-padded: the wire spelling.
+    public var description: String {
+        WireDateMath.pad(year, 4) + "-" + WireDateMath.pad(month, 2) + "-" + WireDateMath.pad(day, 2)
+    }
+
+    /// The instant this day starts at in `timeZone`.
+    public func startOfDay(in timeZone: TimeZone) -> Date {
+        // Qualified: the generated `Calendar` model shadows Foundation's here.
+        var calendar = Foundation.Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let components = DateComponents(year: year, month: month, day: day)
+        if let start = calendar.date(from: components) { return calendar.startOfDay(for: start) }
+        // Unreachable for a valid day; fall back to the zone's offset at UTC midnight.
+        let utc = Date(timeIntervalSince1970: Double(WireDateMath.days(year: year, month: month, day: day)) * 86_400)
+        return utc.addingTimeInterval(-Double(timeZone.secondsFromGMT(for: utc)))
+    }
+
+    public static func < (lhs: CalendarDate, rhs: CalendarDate) -> Bool {
+        (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let string = try container.decode(String.self)
+        guard let value = CalendarDate(string) else {
+            throw DecodingError.dataCorruptedError(
+                in: container, debugDescription: "Expected an RFC 3339 full-date (YYYY-MM-DD), got \"\(string)\"")
+        }
+        self = value
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(description)
+    }
+}
+
+/// An instant as the API sends it: an RFC 3339 date-time, the OpenAPI
+/// `format: date-time` (SPEC §10, Date/Time Fields). BC3 usually sends
+/// milliseconds and `Z` (`2022-10-28T08:23:58.169Z`); a numeric offset
+/// (`+05:30`) and a missing or longer fraction decode too.
+///
+/// `date` is the instant. `description` is the string it was read from, kept
+/// verbatim so an encode writes back exactly what the server sent; a value built
+/// from a `Date` spells itself in UTC with milliseconds. Equality, hashing and
+/// ordering compare the instant, so `…08:23:58.169+05:30` equals
+/// `…02:53:58.169Z`.
+///
+/// Decoding is the type's own job, as with `CalendarDate`: it never consults a
+/// decoder's `dateDecodingStrategy`, and Foundation's `ISO8601DateFormatter`
+/// (which accepts a fraction or its absence, never both) is not involved.
+public struct Timestamp: Sendable, Hashable, Comparable, Codable, CustomStringConvertible, LosslessStringConvertible {
+    /// The instant.
+    public let date: Date
+    /// The RFC 3339 spelling: as read, or canonical UTC when built from a `Date`.
+    public let description: String
+
+    /// Parses an RFC 3339 date-time; nil when it is not one.
+    public init?(_ description: String) {
+        guard let date = WireDateMath.parseDateTime(description) else { return nil }
+        self.date = date
+        self.description = description
+    }
+
+    /// The instant `date`, to the millisecond, spelled
+    /// `YYYY-MM-DDTHH:MM:SS.sssZ`.
+    public init(_ date: Date) {
+        let millis = Int((date.timeIntervalSince1970 * 1000).rounded())
+        self.date = Date(timeIntervalSince1970: Double(millis) / 1000)
+        self.description = WireDateMath.formatUTC(millis: millis)
+    }
+
+    public static func == (lhs: Timestamp, rhs: Timestamp) -> Bool { lhs.date == rhs.date }
+    public func hash(into hasher: inout Hasher) { hasher.combine(date) }
+    public static func < (lhs: Timestamp, rhs: Timestamp) -> Bool { lhs.date < rhs.date }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let string = try container.decode(String.self)
+        guard let value = Timestamp(string) else {
+            throw DecodingError.dataCorruptedError(
+                in: container, debugDescription: "Expected an RFC 3339 date-time, got \"\(string)\"")
+        }
+        self = value
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(description)
+    }
+}
+
+/// Integer calendar arithmetic, identical on Darwin and swift-corelibs: no
+/// formatter, no `Calendar`, no time zone database.
+enum WireDateMath {
+    static func isLeap(_ year: Int) -> Bool { year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) }
+
+    static func daysInMonth(year: Int, month: Int) -> Int {
+        switch month {
+        case 2: return isLeap(year) ? 29 : 28
+        case 4, 6, 9, 11: return 30
+        default: return 31
+        }
+    }
+
+    static func floorDiv(_ a: Int, _ b: Int) -> Int { a >= 0 ? a / b : -((-a + b - 1) / b) }
+
+    /// Days since 1970-01-01 (H. Hinnant's days_from_civil).
+    static func days(year: Int, month: Int, day: Int) -> Int {
+        let y = month <= 2 ? year - 1 : year
+        let era = floorDiv(y, 400)
+        let yoe = y - era * 400
+        let mp = month > 2 ? month - 3 : month + 9
+        let doy = (153 * mp + 2) / 5 + day - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe - 719_468
+    }
+
+    /// The inverse of `days(year:month:day:)`.
+    static func civil(fromDays z0: Int) -> (Int, Int, Int) {
+        let z = z0 + 719_468
+        let era = floorDiv(z, 146_097)
+        let doe = z - era * 146_097
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        let mp = (5 * doy + 2) / 153
+        let d = doy - (153 * mp + 2) / 5 + 1
+        let m = mp < 10 ? mp + 3 : mp - 9
+        return (yoe + era * 400 + (m <= 2 ? 1 : 0), m, d)
+    }
+
+    static func digits(_ bytes: [UInt8], _ start: Int, _ count: Int) -> Int? {
+        guard start + count <= bytes.count else { return nil }
+        var value = 0
+        for b in bytes[start..<(start + count)] {
+            guard b >= 0x30, b <= 0x39 else { return nil }
+            value = value * 10 + Int(b - 0x30)
+        }
+        return value
+    }
+
+    static func pad(_ value: Int, _ width: Int) -> String {
+        let s = String(value)
+        return s.count >= width ? s : String(repeating: "0", count: width - s.count) + s
+    }
+
+    /// RFC 3339 `date-time`: `full-date "T" HH:MM:SS [.frac] (Z | ±HH:MM)`,
+    /// `T`/`Z` in either case.
+    static func parseDateTime(_ string: String) -> Date? {
+        let b = Array(string.utf8)
+        guard b.count >= 20, let date = CalendarDate(String(decoding: b[0..<10], as: UTF8.self)) else { return nil }
+        guard b[10] == UInt8(ascii: "T") || b[10] == UInt8(ascii: "t"),
+              b[13] == UInt8(ascii: ":"), b[16] == UInt8(ascii: ":"),
+              let hour = digits(b, 11, 2), let minute = digits(b, 14, 2), let second = digits(b, 17, 2),
+              hour <= 23, minute <= 59, second <= 60 else { return nil }
+        var i = 19
+        var fraction = 0.0
+        if b[i] == UInt8(ascii: ".") {
+            let start = i + 1
+            i = start
+            while i < b.count, b[i] >= 0x30, b[i] <= 0x39 { i += 1 }
+            guard i > start, let f = Double("0." + String(decoding: b[start..<i], as: UTF8.self)) else { return nil }
+            fraction = f
+        }
+        guard i < b.count else { return nil }
+        var offset = 0
+        if b[i] == UInt8(ascii: "Z") || b[i] == UInt8(ascii: "z") {
+            guard i + 1 == b.count else { return nil }
+        } else if b[i] == UInt8(ascii: "+") || b[i] == UInt8(ascii: "-") {
+            guard i + 6 == b.count, b[i + 3] == UInt8(ascii: ":"),
+                  let oh = digits(b, i + 1, 2), let om = digits(b, i + 4, 2), oh <= 23, om <= 59 else { return nil }
+            offset = (oh * 3600 + om * 60) * (b[i] == UInt8(ascii: "-") ? -1 : 1)
+        } else {
+            return nil
+        }
+        let seconds = days(year: date.year, month: date.month, day: date.day) * 86_400
+            + hour * 3600 + minute * 60 + second - offset
+        return Date(timeIntervalSince1970: Double(seconds) + fraction)
+    }
+
+    /// `YYYY-MM-DDTHH:MM:SS.sssZ` for milliseconds since 1970.
+    static func formatUTC(millis: Int) -> String {
+        let seconds = floorDiv(millis, 1000)
+        let ms = millis - seconds * 1000
+        let dayNumber = floorDiv(seconds, 86_400)
+        let secondOfDay = seconds - dayNumber * 86_400
+        let (y, m, d) = civil(fromDays: dayNumber)
+        return pad(y, 4) + "-" + pad(m, 2) + "-" + pad(d, 2) + "T"
+            + pad(secondOfDay / 3600, 2) + ":" + pad(secondOfDay % 3600 / 60, 2) + ":" + pad(secondOfDay % 60, 2)
+            + "." + pad(ms, 3) + "Z"
+    }
+}

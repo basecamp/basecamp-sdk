@@ -21,7 +21,7 @@ export type LineupMarker = components["schemas"]["LineupMarker"];
 export interface CreateLineupRequest {
   /** Display name */
   name: string;
-  /** Date */
+  /** Date (YYYY-MM-DD) */
   date: string;
 }
 
@@ -31,7 +31,7 @@ export interface CreateLineupRequest {
 export interface UpdateLineupRequest {
   /** Display name */
   name?: string;
-  /** Date */
+  /** Date (YYYY-MM-DD) */
   date?: string;
 }
 
@@ -77,7 +77,7 @@ export class LineupService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.lineup.create({ name: "My example", date: "example" });
+   * const result = await client.lineup.create({ name: "My example", date: "2025-06-01" });
    * ```
    */
   async create(req: CreateLineupRequest): Promise<LineupMarker> {
@@ -86,6 +86,9 @@ export class LineupService extends BaseService {
     }
     if (!req.date) {
       throw Errors.validation("Date is required");
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(req.date)) {
+      throw Errors.validation("Date must be in YYYY-MM-DD format");
     }
     const response = await this.request(
       {
@@ -118,6 +121,9 @@ export class LineupService extends BaseService {
    * ```
    */
   async update(markerId: number, req: UpdateLineupRequest): Promise<LineupMarker> {
+    if (req.date && !/^\d{4}-\d{2}-\d{2}$/.test(req.date)) {
+      throw Errors.validation("Date must be in YYYY-MM-DD format");
+    }
     const response = await this.request(
       {
         service: "Lineup",

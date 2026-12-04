@@ -2,10 +2,10 @@
 import Foundation
 
 public struct UpcomingAssignableCompletion: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: UpcomingSchedulePerson
 
-    public init(createdAt: String, creator: UpcomingSchedulePerson) {
+    public init(createdAt: Timestamp, creator: UpcomingSchedulePerson) {
         self.createdAt = createdAt
         self.creator = creator
     }

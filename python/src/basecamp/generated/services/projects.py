@@ -65,11 +65,14 @@ class ProjectsService(BaseService):
                 blue, aqua, purple, gray, pink or brown. Omitted, Basecamp derives one from the
                 project's name. Basecamp answers a value outside the enum with a server error, not a
                 validation error.
-            purpose: What kind of project it is: `topic` (a regular project, the default), `team`,
-                or `company_hq` (the account's Company HQ, at most one per account; a second answers
-                422). BC3's enum also has `guide`, which marks a project as a sample nobody can edit
-                afterwards, so it isn't offered.
-            admissions: invite|employee|team
+            purpose: What a project is for. Values from bc3 app/models/project/purpose.rb
+                (`enum_with_change_tracking :purpose`). Open: BC3 can add a value, and every SDK
+                decodes one it does not know into an unknown case that keeps the raw string (SPEC.md
+                §10, Open Enums).
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: BC3 can add a value,
+                and every SDK decodes one it does not know into an unknown case that keeps the raw
+                string (SPEC.md §10, Open Enums).
             timesheet_enabled: Turn on the project's timesheet. Basecamp ignores this when the
                 caller can't use timesheets (the account lacks them, or the caller is a client).
             wallpaper_mode: How a wallpaper uploaded later is laid out. UpdateProjectWallpaper
@@ -123,7 +126,10 @@ class ProjectsService(BaseService):
             project_id: The project id.
             name: The name.
             description: The description.
-            admissions: invite|employee|team
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: BC3 can add a value,
+                and every SDK decodes one it does not know into an unknown case that keeps the raw
+                string (SPEC.md §10, Open Enums).
             schedule_attributes: The schedule attributes.
             wallpaper_mode: How the project's wallpaper is laid out. Changes only the layout of a
                 wallpaper already attached; UpdateProjectWallpaper uploads one.
@@ -133,11 +139,10 @@ class ProjectsService(BaseService):
                 error, not a validation error. The `color` a project read returns is something else:
                 the caller's own color for the project on their home screen, null unless they set
                 one.
-            purpose: What kind of project it is: `topic` (a regular project), `team`, or
-                `company_hq` (the account's Company HQ). Changing a `topic` to anything else deletes
-                the project's start and end dates. An account has at most one `company_hq`; asking
-                for a second answers 422. BC3's enum also has `guide`, which marks a project as a
-                sample nobody can edit afterwards, so it isn't offered.
+            purpose: What a project is for. Values from bc3 app/models/project/purpose.rb
+                (`enum_with_change_tracking :purpose`). Open: BC3 can add a value, and every SDK
+                decodes one it does not know into an unknown case that keeps the raw string (SPEC.md
+                §10, Open Enums).
             timesheet_enabled: Turn the project's timesheet on or off. Basecamp ignores this when
                 the caller can't use timesheets (the account lacks them, or the caller is a client).
         """
@@ -357,11 +362,14 @@ class AsyncProjectsService(AsyncBaseService):
                 blue, aqua, purple, gray, pink or brown. Omitted, Basecamp derives one from the
                 project's name. Basecamp answers a value outside the enum with a server error, not a
                 validation error.
-            purpose: What kind of project it is: `topic` (a regular project, the default), `team`,
-                or `company_hq` (the account's Company HQ, at most one per account; a second answers
-                422). BC3's enum also has `guide`, which marks a project as a sample nobody can edit
-                afterwards, so it isn't offered.
-            admissions: invite|employee|team
+            purpose: What a project is for. Values from bc3 app/models/project/purpose.rb
+                (`enum_with_change_tracking :purpose`). Open: BC3 can add a value, and every SDK
+                decodes one it does not know into an unknown case that keeps the raw string (SPEC.md
+                §10, Open Enums).
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: BC3 can add a value,
+                and every SDK decodes one it does not know into an unknown case that keeps the raw
+                string (SPEC.md §10, Open Enums).
             timesheet_enabled: Turn on the project's timesheet. Basecamp ignores this when the
                 caller can't use timesheets (the account lacks them, or the caller is a client).
             wallpaper_mode: How a wallpaper uploaded later is laid out. UpdateProjectWallpaper
@@ -415,7 +423,10 @@ class AsyncProjectsService(AsyncBaseService):
             project_id: The project id.
             name: The name.
             description: The description.
-            admissions: invite|employee|team
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: BC3 can add a value,
+                and every SDK decodes one it does not know into an unknown case that keeps the raw
+                string (SPEC.md §10, Open Enums).
             schedule_attributes: The schedule attributes.
             wallpaper_mode: How the project's wallpaper is laid out. Changes only the layout of a
                 wallpaper already attached; UpdateProjectWallpaper uploads one.
@@ -425,11 +436,10 @@ class AsyncProjectsService(AsyncBaseService):
                 error, not a validation error. The `color` a project read returns is something else:
                 the caller's own color for the project on their home screen, null unless they set
                 one.
-            purpose: What kind of project it is: `topic` (a regular project), `team`, or
-                `company_hq` (the account's Company HQ). Changing a `topic` to anything else deletes
-                the project's start and end dates. An account has at most one `company_hq`; asking
-                for a second answers 422. BC3's enum also has `guide`, which marks a project as a
-                sample nobody can edit afterwards, so it isn't offered.
+            purpose: What a project is for. Values from bc3 app/models/project/purpose.rb
+                (`enum_with_change_tracking :purpose`). Open: BC3 can add a value, and every SDK
+                decodes one it does not know into an unknown case that keeps the raw string (SPEC.md
+                §10, Open Enums).
             timesheet_enabled: Turn the project's timesheet on or off. Basecamp ignores this when
                 the caller can't use timesheets (the account lacks them, or the caller is a client).
         """

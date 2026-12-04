@@ -3,10 +3,10 @@ import Foundation
 
 public struct GaugeNeedle: Codable, Sendable {
     public let commentCount: Int32
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let descriptionAttachments: [RichTextAttachment]
     public let id: Int
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public var appUrl: String?
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
@@ -20,7 +20,7 @@ public struct GaugeNeedle: Codable, Sendable {
     public var inheritsStatus: Bool?
     public var parent: RecordingParent?
     public var position: Int32?
-    public var status: String?
+    public var status: RecordingStatus?
     public var subscriptionUrl: String?
     public var title: String?
     public var type: String?
@@ -29,10 +29,10 @@ public struct GaugeNeedle: Codable, Sendable {
 
     public init(
         commentCount: Int32,
-        createdAt: String,
+        createdAt: Timestamp,
         descriptionAttachments: [RichTextAttachment],
         id: Int,
-        updatedAt: String,
+        updatedAt: Timestamp,
         appUrl: String? = nil,
         bookmarkUrl: String? = nil,
         boostsCount: Int32? = nil,
@@ -46,7 +46,7 @@ public struct GaugeNeedle: Codable, Sendable {
         inheritsStatus: Bool? = nil,
         parent: RecordingParent? = nil,
         position: Int32? = nil,
-        status: String? = nil,
+        status: RecordingStatus? = nil,
         subscriptionUrl: String? = nil,
         title: String? = nil,
         type: String? = nil,

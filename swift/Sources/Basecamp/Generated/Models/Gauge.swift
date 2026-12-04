@@ -2,9 +2,9 @@
 import Foundation
 
 public struct Gauge: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let id: Int
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public var appUrl: String?
     public var bookmarkUrl: String?
     public var bucket: RecordingBucket?
@@ -16,16 +16,16 @@ public struct Gauge: Codable, Sendable {
     public var lastNeedleColor: String?
     public var lastNeedlePosition: Int32?
     public var previousNeedlePosition: Int32?
-    public var status: String?
+    public var status: RecordingStatus?
     public var title: String?
     public var type: String?
     public var url: String?
     public var visibleToClients: Bool?
 
     public init(
-        createdAt: String,
+        createdAt: Timestamp,
         id: Int,
-        updatedAt: String,
+        updatedAt: Timestamp,
         appUrl: String? = nil,
         bookmarkUrl: String? = nil,
         bucket: RecordingBucket? = nil,
@@ -37,7 +37,7 @@ public struct Gauge: Codable, Sendable {
         lastNeedleColor: String? = nil,
         lastNeedlePosition: Int32? = nil,
         previousNeedlePosition: Int32? = nil,
-        status: String? = nil,
+        status: RecordingStatus? = nil,
         title: String? = nil,
         type: String? = nil,
         url: String? = nil,

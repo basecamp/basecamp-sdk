@@ -2,13 +2,13 @@
 import Foundation
 
 public struct InboxItem: Codable, Sendable {
-    public let addressedAt: String
+    public let addressedAt: Timestamp
     public let addressingId: Int
     public let event: FeedEvent
     public let reason: String
 
     public init(
-        addressedAt: String,
+        addressedAt: Timestamp,
         addressingId: Int,
         event: FeedEvent,
         reason: String

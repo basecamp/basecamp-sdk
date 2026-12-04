@@ -31,13 +31,14 @@ import { personIdNumber, scanPersonId } from "../person-id.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "../pagination-utils.js";
 import { saturatingBackoff, timerSafeDelayMs } from "../retry.js";
 import { malformedResponse } from "./merge-safe.js";
-import type { paths } from "../generated/schema.js";
+import type { WirePaths } from "../wire-paths.js";
 import type createClient from "openapi-fetch";
 
 /**
- * Raw client type from openapi-fetch.
+ * Raw client type from openapi-fetch, over WirePaths (see wire-paths.ts for why
+ * open enums are plain strings at this layer).
  */
-export type RawClient = ReturnType<typeof createClient<paths>>;
+export type RawClient = ReturnType<typeof createClient<WirePaths>>;
 
 /**
  * Response type from openapi-fetch methods.

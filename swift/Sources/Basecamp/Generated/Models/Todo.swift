@@ -5,16 +5,16 @@ public struct Todo: Codable, Sendable {
     public let appUrl: String
     public let bucket: TodoBucket
     public let content: String
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: Person
     public let descriptionAttachments: [RichTextAttachment]
     public let id: Int
     public let inheritsStatus: Bool
     public let parent: TodoParent
-    public let status: String
+    public let status: RecordingStatus
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public let url: String
     public let visibleToClients: Bool
     public var assignees: [Person]?
@@ -28,9 +28,9 @@ public struct Todo: Codable, Sendable {
     public var completionSubscribers: [Person]?
     public var completionUrl: String?
     public var description: String?
-    public var dueOn: String?
+    public var dueOn: CalendarDate?
     public var position: Int32?
-    public var startsOn: String?
+    public var startsOn: CalendarDate?
     public var steps: [Subtask]?
     public var subscriptionUrl: String?
     public var subtasksCompletedCount: Int32?
@@ -41,16 +41,16 @@ public struct Todo: Codable, Sendable {
         appUrl: String,
         bucket: TodoBucket,
         content: String,
-        createdAt: String,
+        createdAt: Timestamp,
         creator: Person,
         descriptionAttachments: [RichTextAttachment],
         id: Int,
         inheritsStatus: Bool,
         parent: TodoParent,
-        status: String,
+        status: RecordingStatus,
         title: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         url: String,
         visibleToClients: Bool,
         assignees: [Person]? = nil,
@@ -64,9 +64,9 @@ public struct Todo: Codable, Sendable {
         completionSubscribers: [Person]? = nil,
         completionUrl: String? = nil,
         description: String? = nil,
-        dueOn: String? = nil,
+        dueOn: CalendarDate? = nil,
         position: Int32? = nil,
-        startsOn: String? = nil,
+        startsOn: CalendarDate? = nil,
         steps: [Subtask]? = nil,
         subscriptionUrl: String? = nil,
         subtasksCompletedCount: Int32? = nil,
@@ -151,16 +151,16 @@ public struct Todo: Codable, Sendable {
         self.appUrl = try container.decode(String.self, forKey: .appUrl)
         self.bucket = try container.decode(TodoBucket.self, forKey: .bucket)
         self.content = try container.decode(String.self, forKey: .content)
-        self.createdAt = try container.decode(String.self, forKey: .createdAt)
+        self.createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
         self.creator = try container.decode(Person.self, forKey: .creator)
         self.descriptionAttachments = try container.decode([RichTextAttachment].self, forKey: .descriptionAttachments)
         self.id = try container.decode(Int.self, forKey: .id)
         self.inheritsStatus = try container.decode(Bool.self, forKey: .inheritsStatus)
         self.parent = try container.decode(TodoParent.self, forKey: .parent)
-        self.status = try container.decode(String.self, forKey: .status)
+        self.status = try container.decode(RecordingStatus.self, forKey: .status)
         self.title = try container.decode(String.self, forKey: .title)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
         self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
         self.assignees = try container.decodePeopleIfPresent([Person].self, forKey: .assignees)
@@ -174,9 +174,9 @@ public struct Todo: Codable, Sendable {
         self.completionSubscribers = try container.decodePeopleIfPresent([Person].self, forKey: .completionSubscribers)
         self.completionUrl = try container.decodeIfPresent(String.self, forKey: .completionUrl)
         self.description = try container.decodeIfPresent(String.self, forKey: .description)
-        self.dueOn = try container.decodeIfPresent(String.self, forKey: .dueOn)
+        self.dueOn = try container.decodeIfPresent(CalendarDate.self, forKey: .dueOn)
         self.position = try container.decodeIfPresent(Int32.self, forKey: .position)
-        self.startsOn = try container.decodeIfPresent(String.self, forKey: .startsOn)
+        self.startsOn = try container.decodeIfPresent(CalendarDate.self, forKey: .startsOn)
         self.steps = try container.decodeIfPresent([Subtask].self, forKey: .steps)
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: .subscriptionUrl)
         self.subtasksCompletedCount = try container.decodeIfPresent(Int32.self, forKey: .subtasksCompletedCount)

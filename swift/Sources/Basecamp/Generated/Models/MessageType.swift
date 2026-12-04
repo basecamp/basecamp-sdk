@@ -2,18 +2,18 @@
 import Foundation
 
 public struct MessageType: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let icon: String
     public let id: Int
     public let name: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
 
     public init(
-        createdAt: String,
+        createdAt: Timestamp,
         icon: String,
         id: Int,
         name: String,
-        updatedAt: String
+        updatedAt: Timestamp
     ) {
         self.createdAt = createdAt
         self.icon = icon

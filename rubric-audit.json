@@ -18,7 +18,7 @@
     },
     "1B.5": {
       "pass": true,
-      "note": "Temporal fields carry ISO 8601 on the wire in all six SDKs: Go decodes to time.Time; Ruby coerces via Time.parse for fields the schema marks x-go-type time.Time, matched after stripping a leading pointer star so either spelling coerces (#537 — the exact-string match previously let *time.Time-spelled fields, MyNote.created_at/updated_at and Draft.scheduled_posting_at, pass through as raw strings; regression-tested in generated_types_test.rb). types.FlexibleTime is deliberately not coerced: it also accepts date-only values. TypeScript, Python, Kotlin, and Swift preserve the ISO 8601 string verbatim (no lossy coercion)"
+      "note": "Temporal fields carry ISO 8601 on the wire, and the OpenAPI says which are dates by format (date-time, date) projected from the Smithy wireFormat trait, never by field-name suffix (SPEC.md §10 Date/Time Fields). Native types: Go time.Time / types.Date; Rust jiff Timestamp / civil::Date; Swift Timestamp / CalendarDate (self-decoding, no decoder strategy); Kotlin kotlin.time.Instant / kotlinx.datetime.LocalDate; Ruby Basecamp::Types models parse date-time to Time (keyed off format: date-time since PR C, previously off x-go-type, #537). TypeScript and Python keep the ISO 8601 string verbatim (Python with DateTimeString/DateString aliases). Schedule-entry bounds, which BC3 renders as a date or a timestamp, carry x-basecamp-date-or-date-time and stay verbatim everywhere (FlexibleTime in Go and Rust). Pinned by conformance/tests/typed_values.json and each SDK's typed-values unit tests."
     },
     "1C.1": {
       "pass": true,

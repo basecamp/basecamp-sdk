@@ -3,10 +3,10 @@ import Foundation
 
 public struct Webhook: Codable, Sendable {
     public let appUrl: String
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let id: Int
     public let payloadUrl: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public let url: String
     public var active: Bool?
     public var recentDeliveries: [WebhookDelivery]?
@@ -14,10 +14,10 @@ public struct Webhook: Codable, Sendable {
 
     public init(
         appUrl: String,
-        createdAt: String,
+        createdAt: Timestamp,
         id: Int,
         payloadUrl: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         url: String,
         active: Bool? = nil,
         recentDeliveries: [WebhookDelivery]? = nil,

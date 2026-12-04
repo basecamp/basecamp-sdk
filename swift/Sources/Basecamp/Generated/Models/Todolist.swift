@@ -7,7 +7,7 @@ public struct Todolist: Codable, Sendable {
     public let bucket: TodoBucket
     public let color: String?
     public let commentsAppUrl: String
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creator: Person
     public let description: String
     public let descriptionAttachments: [RichTextAttachment]
@@ -15,10 +15,10 @@ public struct Todolist: Codable, Sendable {
     public let inheritsStatus: Bool
     public let name: String
     public let parent: TodoParent
-    public let status: String
+    public let status: RecordingStatus
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public let url: String
     public let visibleToClients: Bool
     public var appTodosUrl: String?
@@ -41,7 +41,7 @@ public struct Todolist: Codable, Sendable {
         bucket: TodoBucket,
         color: String?,
         commentsAppUrl: String,
-        createdAt: String,
+        createdAt: Timestamp,
         creator: Person,
         description: String,
         descriptionAttachments: [RichTextAttachment],
@@ -49,10 +49,10 @@ public struct Todolist: Codable, Sendable {
         inheritsStatus: Bool,
         name: String,
         parent: TodoParent,
-        status: String,
+        status: RecordingStatus,
         title: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         url: String,
         visibleToClients: Bool,
         appTodosUrl: String? = nil,
@@ -145,7 +145,7 @@ public struct Todolist: Codable, Sendable {
         self.bucket = try container.decode(TodoBucket.self, forKey: .bucket)
         self.color = try container.decode(String?.self, forKey: .color)
         self.commentsAppUrl = try container.decode(String.self, forKey: .commentsAppUrl)
-        self.createdAt = try container.decode(String.self, forKey: .createdAt)
+        self.createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
         self.creator = try container.decode(Person.self, forKey: .creator)
         self.description = try container.decode(String.self, forKey: .description)
         self.descriptionAttachments = try container.decode([RichTextAttachment].self, forKey: .descriptionAttachments)
@@ -153,10 +153,10 @@ public struct Todolist: Codable, Sendable {
         self.inheritsStatus = try container.decode(Bool.self, forKey: .inheritsStatus)
         self.name = try container.decode(String.self, forKey: .name)
         self.parent = try container.decode(TodoParent.self, forKey: .parent)
-        self.status = try container.decode(String.self, forKey: .status)
+        self.status = try container.decode(RecordingStatus.self, forKey: .status)
         self.title = try container.decode(String.self, forKey: .title)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
         self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
         self.appTodosUrl = try container.decodeIfPresent(String.self, forKey: .appTodosUrl)

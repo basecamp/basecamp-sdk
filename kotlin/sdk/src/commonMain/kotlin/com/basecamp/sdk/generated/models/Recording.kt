@@ -4,6 +4,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 
 /**
  * Recording entity from the Basecamp API.
@@ -13,13 +15,13 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class Recording(
     val id: Long,
-    val status: String,
+    val status: RecordingStatus,
     @SerialName("visible_to_clients") val visibleToClients: Boolean,
-    @SerialName("created_at") val createdAt: String,
-    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("created_at") val createdAt: Instant,
+    @SerialName("updated_at") val updatedAt: Instant,
     val title: String,
     @SerialName("inherits_status") val inheritsStatus: Boolean,
-    val type: String,
+    val type: RecordingType,
     val url: String,
     @SerialName("app_url") val appUrl: String,
     val bucket: RecordingBucket,
@@ -39,7 +41,7 @@ data class Recording(
     @SerialName("subtasks_url") val subtasksUrl: String? = null,
     val subject: String? = null,
     val category: RecordingCategory? = null,
-    @SerialName("group_on") val groupOn: String? = null,
+    @SerialName("group_on") val groupOn: LocalDate? = null,
     val from: String? = null,
     @SerialName("replies_count") val repliesCount: Int? = null,
     @SerialName("replies_url") val repliesUrl: String? = null,

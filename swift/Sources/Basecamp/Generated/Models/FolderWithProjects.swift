@@ -4,7 +4,7 @@ import Foundation
 public struct FolderWithProjects: Codable, Sendable {
     public let bucketIds: [Int]
     public let color: String?
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let gaugesUrl: String?
     public let id: Int
     public let imageUrl: String?
@@ -13,13 +13,13 @@ public struct FolderWithProjects: Codable, Sendable {
     public let projects: [Project]
     public let starUrl: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public let url: String
 
     public init(
         bucketIds: [Int],
         color: String?,
-        createdAt: String,
+        createdAt: Timestamp,
         gaugesUrl: String?,
         id: Int,
         imageUrl: String?,
@@ -28,7 +28,7 @@ public struct FolderWithProjects: Codable, Sendable {
         projects: [Project],
         starUrl: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         url: String
     ) {
         self.bucketIds = bucketIds
@@ -66,7 +66,7 @@ public struct FolderWithProjects: Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.bucketIds = try container.decode([Int].self, forKey: .bucketIds)
         self.color = try container.decode(String?.self, forKey: .color)
-        self.createdAt = try container.decode(String.self, forKey: .createdAt)
+        self.createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
         self.gaugesUrl = try container.decode(String?.self, forKey: .gaugesUrl)
         self.id = try container.decode(Int.self, forKey: .id)
         self.imageUrl = try container.decode(String?.self, forKey: .imageUrl)
@@ -75,7 +75,7 @@ public struct FolderWithProjects: Codable, Sendable {
         self.projects = try container.decode([Project].self, forKey: .projects)
         self.starUrl = try container.decode(String.self, forKey: .starUrl)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
     }
 

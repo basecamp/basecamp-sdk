@@ -4,26 +4,26 @@ import Foundation
 public struct Draft: Codable, Sendable {
     public let appUrl: String
     public let bucket: DraftBucket
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let excerpt: String
     public let id: Int
     public let parent: DraftParent?
-    public let scheduledPostingAt: String?
+    public let scheduledPostingAt: Timestamp?
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
 
     public init(
         appUrl: String,
         bucket: DraftBucket,
-        createdAt: String,
+        createdAt: Timestamp,
         excerpt: String,
         id: Int,
         parent: DraftParent?,
-        scheduledPostingAt: String?,
+        scheduledPostingAt: Timestamp?,
         title: String,
         type: String,
-        updatedAt: String
+        updatedAt: Timestamp
     ) {
         self.appUrl = appUrl
         self.bucket = bucket
@@ -54,14 +54,14 @@ public struct Draft: Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.appUrl = try container.decode(String.self, forKey: .appUrl)
         self.bucket = try container.decode(DraftBucket.self, forKey: .bucket)
-        self.createdAt = try container.decode(String.self, forKey: .createdAt)
+        self.createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
         self.excerpt = try container.decode(String.self, forKey: .excerpt)
         self.id = try container.decode(Int.self, forKey: .id)
         self.parent = try container.decode(DraftParent?.self, forKey: .parent)
-        self.scheduledPostingAt = try container.decode(String?.self, forKey: .scheduledPostingAt)
+        self.scheduledPostingAt = try container.decode(Timestamp?.self, forKey: .scheduledPostingAt)
         self.title = try container.decode(String.self, forKey: .title)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
     }
 
     public func encode(to encoder: any Encoder) throws {

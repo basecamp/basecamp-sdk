@@ -7,7 +7,7 @@ public struct TimelineEvent: Codable, Sendable {
     public var attachments: [TimelineAttachment]?
     public var avatarsSample: [String]?
     public var bucket: TodoBucket?
-    public var createdAt: String?
+    public var createdAt: Timestamp?
     public var creator: Person?
     public var data: TimelineEventData?
     public var id: Int?
@@ -24,7 +24,7 @@ public struct TimelineEvent: Codable, Sendable {
         attachments: [TimelineAttachment]? = nil,
         avatarsSample: [String]? = nil,
         bucket: TodoBucket? = nil,
-        createdAt: String? = nil,
+        createdAt: Timestamp? = nil,
         creator: Person? = nil,
         data: TimelineEventData? = nil,
         id: Int? = nil,

@@ -1,6 +1,10 @@
 package com.basecamp.sdk.generated.services
 
 import com.basecamp.sdk.PaginationOptions
+import com.basecamp.sdk.generated.models.AdmissionsPolicy
+import com.basecamp.sdk.generated.models.FirstWeekDay
+import com.basecamp.sdk.generated.models.GoogleDocumentType
+import com.basecamp.sdk.generated.models.ProjectPurpose
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -704,7 +708,7 @@ data class ListGaugesOptions(
 /** Request body for CreateGoogleDocument. */
 data class CreateGoogleDocumentBody(
     val url: String,
-    val documentType: String,
+    val documentType: GoogleDocumentType,
     val title: String? = null,
     val description: String? = null,
     val status: String? = null,
@@ -715,7 +719,7 @@ data class CreateGoogleDocumentBody(
 /** Request body for UpdateGoogleDocument. */
 data class UpdateGoogleDocumentBody(
     val url: String,
-    val documentType: String,
+    val documentType: GoogleDocumentType,
     val title: String? = null,
     val description: String? = null,
     val status: String? = null,
@@ -858,7 +862,7 @@ data class UpdateMyProfileBody(
     val bio: String? = null,
     val location: String? = null,
     val timeZoneName: String? = null,
-    val firstWeekDay: JsonObject? = null,
+    val firstWeekDay: FirstWeekDay? = null,
     val timeFormat: String? = null
 )
 
@@ -921,8 +925,8 @@ data class CreateProjectBody(
     val name: String,
     val description: String? = null,
     val color: String? = null,
-    val purpose: String? = null,
-    val admissions: String? = null,
+    val purpose: ProjectPurpose? = null,
+    val admissions: AdmissionsPolicy? = null,
     val timesheetEnabled: Boolean? = null,
     val wallpaperMode: String? = null
 )
@@ -931,11 +935,11 @@ data class CreateProjectBody(
 data class UpdateProjectBody(
     val name: String,
     val description: String? = null,
-    val admissions: String? = null,
+    val admissions: AdmissionsPolicy? = null,
     val scheduleAttributes: JsonObject? = null,
     val wallpaperMode: String? = null,
     val color: String? = null,
-    val purpose: String? = null,
+    val purpose: ProjectPurpose? = null,
     val timesheetEnabled: Boolean? = null
 )
 

@@ -590,3 +590,103 @@ fn a_clearable_required_date_is_refused() {
         "{stderr}"
     );
 }
+
+// Every enum is open and has one Rust shape; what can still go wrong is the names. Two
+// values that fold to one variant, or a value that becomes the `Unknown` catch-all, would
+// otherwise fail to compile far from the cause or shadow the open case.
+#[test]
+fn enum_values_that_collide_as_variants_are_refused() {
+    let stderr = refusal(|openapi, _| {
+        openapi["components"]["schemas"]["Kind"]["enum"] =
+            serde_json::json!(["Kanban::Card", "kanban_card"]);
+    });
+    assert!(
+        stderr.contains(
+            r#"Kind: enum values "Kanban::Card" and "kanban_card" both become KanbanCard"#
+        ),
+        "{stderr}"
+    );
+    let stderr = refusal(|openapi, _| {
+        openapi["components"]["schemas"]["Kind"]["enum"] = serde_json::json!(["basic", "unknown"]);
+    });
+    assert!(
+        stderr.contains(r#"Kind: enum value "unknown" becomes Unknown"#),
+        "{stderr}"
+    );
+    let stderr = refusal(|openapi, _| {
+        openapi["components"]["schemas"]["Kind"]["enum"] = serde_json::json!(["basic", "::"]);
+    });
+    assert!(
+        stderr.contains(r#"Kind: enum value "::" has no Rust variant name"#),
+        "{stderr}"
+    );
+}
+
+// The format is what types a date (SPEC §10, Date/Time Fields), not Go's `x-go-type`:
+// a hint that disagrees with the format loses, and a hint alone types nothing.
+#[test]
+fn the_format_types_a_date_and_x_go_type_does_not() {
+    let types = acceptance(
+        |openapi, _| {
+            let widget = &mut openapi["components"]["schemas"]["Widget"]["properties"];
+            widget["created_at"] = serde_json::json!({"type": "string", "format": "date"});
+            widget["name"] = serde_json::json!({"type": "string", "x-go-type": "time.Time"});
+        },
+        "types.rs",
+    );
+    let widget = types
+        .split("pub struct ")
+        .find(|block| block.starts_with("Widget "))
+        .expect("Widget is generated");
+    assert!(widget.contains("pub created_at: Date,"), "{widget}");
+    assert!(widget.contains("pub name: String,"), "{widget}");
+}
+
+// A date-or-instant bound is a `FlexibleTime` on a response and the caller's own string on
+// a request (SPEC §10: "Request bounds are always the string the caller wrote").
+#[test]
+fn a_date_or_instant_bound_is_flexible_on_a_response_and_a_string_on_a_request() {
+    let types = acceptance(
+        |openapi, _| {
+            openapi["components"]["schemas"]["CreateWidgetRequestContent"]["properties"]["starts_at"] =
+                serde_json::json!({"type": "string", "x-basecamp-date-or-date-time": true});
+        },
+        "types.rs",
+    );
+    let request = types
+        .split("pub struct ")
+        .find(|block| block.starts_with("CreateWidgetRequestContent "))
+        .expect("the request is generated");
+    assert!(
+        request.contains("pub starts_at: Option<String>,"),
+        "{request}"
+    );
+    let widget = types
+        .split("pub struct ")
+        .find(|block| block.starts_with("Widget "))
+        .expect("Widget is generated");
+    assert!(
+        widget.contains("pub starts_at: Option<FlexibleTime>,"),
+        "{widget}"
+    );
+}
+
+// The marker selects nothing: every enum is open (SPEC §10, Open Enums), so an enum the
+// mapper somehow left unmarked still gets the `Unknown(String)` case, never a closed type.
+#[test]
+fn an_enum_without_the_open_marker_is_still_open() {
+    let types = acceptance(
+        |openapi, _| {
+            openapi["components"]["schemas"]["Kind"]
+                .as_object_mut()
+                .unwrap()
+                .remove("x-basecamp-open-enum");
+        },
+        "types.rs",
+    );
+    let kind = types
+        .split("pub enum ")
+        .find(|block| block.starts_with("Kind "))
+        .expect("Kind is generated");
+    assert!(kind.contains("Unknown(String),"), "{kind}");
+}

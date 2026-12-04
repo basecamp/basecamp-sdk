@@ -20,6 +20,15 @@ from gen_common import escape_py_string  # noqa: E402
 PYTHON_KEYWORDS = set(keyword.kwlist)
 
 
+def escape_docstring(text: str) -> str:
+    """One docstring body: backslashes escaped, a triple quote broken up, and
+    each line after the first indented to the class body."""
+    text = text.replace("\\", "\\\\").replace('"""', '\\"\\"\\"').rstrip()
+    if text.endswith('"'):
+        text += " "
+    return "\n    ".join(line.rstrip() for line in text.splitlines())
+
+
 def _wants_system_label(prop_name: str, prop: dict, props: dict) -> bool:
     """Whether to inject the synthetic ``system_label`` companion field.
 
@@ -86,11 +95,19 @@ def schema_to_type(schema: dict, schemas: dict, *, optional: bool = False) -> st
     elif "$ref" in schema:
         ref_name = schema["$ref"].rsplit("/", 1)[-1]
         ref_schema = schemas.get(ref_name, {})
-        # Enum schemas (string with enum values) map to str, not a TypedDict
+        # An open enum (SPEC.md §10, Open Enums) is its StrEnum or any str: the
+        # dict a read returns holds the raw string, known or not.
         if ref_schema.get("enum"):
-            t = "str"
+            t = f"{ref_name} | str"
         else:
             t = ref_name
+    elif schema.get("x-basecamp-date-or-date-time") is True:
+        # A schedule-entry bound: a bare date or an instant, kept verbatim.
+        t = DATE_OR_DATE_TIME_ALIAS
+    elif schema.get("type") == "string" and schema.get("format") == "date-time":
+        t = DATE_TIME_ALIAS
+    elif schema.get("type") == "string" and schema.get("format") == "date":
+        t = DATE_ALIAS
     elif schema.get("type") == "array":
         items = schema.get("items", {})
         inner = schema_to_type(items, schemas)
@@ -122,7 +139,67 @@ def schema_to_type(schema: dict, schemas: dict, *, optional: bool = False) -> st
 
 # The names the generated module imports from typing. A deprecated alias may not
 # rebind one of them.
-TYPING_IMPORTS = ("Any", "NotRequired", "Optional", "TypedDict")
+TYPING_IMPORTS = ("Any", "NotRequired", "Optional", "TypeAlias", "TypedDict")
+
+# Dates stay the JSON string a read returns (SPEC.md §10, Date/Time Fields);
+# these aliases of str carry the wire format into the TypedDict annotations.
+DATE_TIME_ALIAS = "DateTimeString"
+DATE_ALIAS = "DateString"
+DATE_OR_DATE_TIME_ALIAS = "DateOrDateTimeString"
+DATE_ALIASES = (
+    (DATE_TIME_ALIAS, "An instant: RFC 3339 date-time (format: date-time), e.g. 2022-10-28T08:23:58.169Z."),
+    (DATE_ALIAS, "A calendar date: RFC 3339 full-date (format: date), e.g. 2024-02-29. Not an instant."),
+    (
+        DATE_OR_DATE_TIME_ALIAS,
+        "A schedule-entry bound: a bare date for an all-day entry, an instant otherwise. Kept verbatim.",
+    ),
+)
+
+# The names the module defines besides the schemas themselves.
+RESERVED_NAMES = (*TYPING_IMPORTS, "StrEnum", *(name for name, _ in DATE_ALIASES))
+
+
+def enum_member_name(value: str) -> str:
+    """The StrEnum member a value is spelled as: words split at any run of
+    non-alphanumerics (``::``, ``_``) and at camel-case boundaries, upcased
+    and joined with ``_``. "Chat::Lines::RichText" -> CHAT_LINES_RICH_TEXT,
+    "company_hq" -> COMPANY_HQ. The same rule as the Ruby generator's constants.
+    """
+    spaced = re.sub(r"([a-z\d])([A-Z])", r"\1 \2", value)
+    spaced = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", spaced)
+    words = [w for w in re.split(r"[^A-Za-z0-9]+", spaced) if w]
+    name = "_".join(words).upper()
+    return name if re.match(r"[A-Z]", name) else f"V_{name}"
+
+
+def open_enums(schemas: dict) -> list[tuple[str, dict]]:
+    """Every open enum as (name, schema), sorted by name.
+
+    Exits on one this generator cannot place: one not marked open (every enum
+    the spec emits is), one whose values are not all strings, a name the
+    module already binds, or two values that spell the same member.
+    """
+    enums = []
+    for name in sorted(schemas):
+        schema = schemas[name]
+        if not (isinstance(schema, dict) and isinstance(schema.get("enum"), list)):
+            continue
+        values = schema["enum"]
+        members = [enum_member_name(v) for v in values if isinstance(v, str)]
+        dupes = sorted({m for m in members if members.count(m) > 1})
+        if schema.get("x-basecamp-open-enum") is not True:
+            problem = "not marked x-basecamp-open-enum; every enum is open (SPEC.md §10, Open Enums)"
+        elif schema.get("type") != "string" or len(members) != len(values):
+            problem = "only string enums are supported"
+        elif name in RESERVED_NAMES:
+            problem = f"{name} collides with a name the generated module defines"
+        elif dupes:
+            problem = f"values spell the same member: {', '.join(dupes)}"
+        else:
+            enums.append((name, schema))
+            continue
+        raise SystemExit(f"Error: enum {name}: {problem}")
+    return enums
 
 DEPRECATED_ALIAS_KEYS = {"$ref", "deprecated", "description", "x-deprecated-reason"}
 
@@ -165,7 +242,7 @@ def deprecated_aliases(schemas: dict) -> list[tuple[str, str]]:
             problem = f"target is itself a deprecated alias; point {name} at the model directly"
         elif not _emits_typeddict(schemas[target]):
             problem = "target is not an object model (no TypedDict is generated for it)"
-        elif name in TYPING_IMPORTS:
+        elif name in RESERVED_NAMES:
             problem = f"{name} collides with an existing name the generated module imports"
         else:
             aliases.append((name, target))
@@ -187,14 +264,37 @@ def main() -> None:
     schemas = spec.get("components", {}).get("schemas", {})
     # Validated before anything is written, so a refusal leaves types.py as it was.
     aliases = deprecated_aliases(schemas)
+    enums = open_enums(schemas)
+    enum_names = {name for name, _ in enums}
 
     lines: list[str] = [
         "# @generated from OpenAPI spec — do not edit manually",
         "",
         "from __future__ import annotations",
         "",
+        "from enum import StrEnum",
         f"from typing import {', '.join(TYPING_IMPORTS)}",
+        "",
     ]
+
+    for alias, doc in DATE_ALIASES:
+        lines.append("")
+        lines.append(f"{alias}: TypeAlias = str")
+        lines.append(f'"""{doc}"""')
+
+    # Open enums (SPEC.md §10, Open Enums), before every TypedDict that names
+    # them. A read keeps the raw string, so a TypedDict member is `Enum | str`:
+    # a known value compares equal to its member, and one BC3 added later is
+    # still the string it sent. Pass a member or any string on the way in.
+    for name, schema in enums:
+        lines.append("")
+        lines.append("")
+        lines.append(f"class {name}(StrEnum):")
+        description = schema.get("description") or f"{name} (open enum)."
+        lines.append(f'    """{escape_docstring(description)}"""')
+        lines.append("")
+        for value in schema["enum"]:
+            lines.append(f"    {enum_member_name(value)} = {json.dumps(value)}")
 
     # Emit type aliases for map schemas (object with additionalProperties, no properties)
     for sname in sorted(schemas):
@@ -205,8 +305,11 @@ def main() -> None:
 
     lines.append("")
 
-    # Sort schemas alphabetically for deterministic output
-    schema_names = set(schemas)
+    # Sort schemas alphabetically for deterministic output. Enum names are left
+    # out of the forward-reference set: the classes above are already defined,
+    # and a quoted name in `"RecordingStatus" | str` fails when a functional
+    # TypedDict evaluates it.
+    schema_names = set(schemas) - enum_names
     generated_count = 0
     for name in sorted(schemas):
         schema = schemas[name]

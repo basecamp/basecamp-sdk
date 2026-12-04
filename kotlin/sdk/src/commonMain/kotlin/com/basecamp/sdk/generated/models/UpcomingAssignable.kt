@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.datetime.LocalDate
 
 /**
  * UpcomingAssignable entity from the Basecamp API.
@@ -13,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class UpcomingAssignable(
     val id: Long,
-    val status: String,
+    val status: RecordingStatus,
     @SerialName("visible_to_clients") val visibleToClients: Boolean,
     val url: String,
     @SerialName("app_url") val appUrl: String,
@@ -26,7 +27,7 @@ data class UpcomingAssignable(
     val completed: Boolean,
     val repeating: Boolean,
     @SerialName("comments_count") val commentsCount: Int,
-    @SerialName("starts_on") val startsOn: String? = null,
-    @SerialName("due_on") val dueOn: String? = null,
+    @SerialName("starts_on") val startsOn: LocalDate? = null,
+    @SerialName("due_on") val dueOn: LocalDate? = null,
     val completion: UpcomingAssignableCompletion? = null
 )

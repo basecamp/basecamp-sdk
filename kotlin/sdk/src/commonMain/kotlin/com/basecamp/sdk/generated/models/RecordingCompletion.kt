@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
 
 /**
  * RecordingCompletion entity from the Basecamp API.
@@ -12,6 +13,6 @@ import kotlinx.serialization.json.JsonObject
  */
 @Serializable
 data class RecordingCompletion(
-    @SerialName("created_at") val createdAt: String,
+    @SerialName("created_at") val createdAt: Instant,
     val creator: Person
 )

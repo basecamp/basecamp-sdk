@@ -25,6 +25,72 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AdmissionsPolicy.
+const (
+	AdmissionsPolicyEmployee AdmissionsPolicy = "employee"
+	AdmissionsPolicyInvite   AdmissionsPolicy = "invite"
+	AdmissionsPolicyTeam     AdmissionsPolicy = "team"
+)
+
+// Valid indicates whether the value is a known member of the AdmissionsPolicy enum.
+func (e AdmissionsPolicy) Valid() bool {
+	switch e {
+	case AdmissionsPolicyEmployee:
+		return true
+	case AdmissionsPolicyInvite:
+		return true
+	case AdmissionsPolicyTeam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmbedStatus.
+const (
+	EmbedStatusActive   EmbedStatus = "active"
+	EmbedStatusNotFound EmbedStatus = "not_found"
+	EmbedStatusPending  EmbedStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the EmbedStatus enum.
+func (e EmbedStatus) Valid() bool {
+	switch e {
+	case EmbedStatusActive:
+		return true
+	case EmbedStatusNotFound:
+		return true
+	case EmbedStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FilingStatus.
+const (
+	FilingStatusCompleted  FilingStatus = "completed"
+	FilingStatusFailed     FilingStatus = "failed"
+	FilingStatusPending    FilingStatus = "pending"
+	FilingStatusProcessing FilingStatus = "processing"
+)
+
+// Valid indicates whether the value is a known member of the FilingStatus enum.
+func (e FilingStatus) Valid() bool {
+	switch e {
+	case FilingStatusCompleted:
+		return true
+	case FilingStatusFailed:
+		return true
+	case FilingStatusPending:
+		return true
+	case FilingStatusProcessing:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FirstWeekDay.
 const (
 	Friday    FirstWeekDay = "Friday"
@@ -52,6 +118,348 @@ func (e FirstWeekDay) Valid() bool {
 	case Tuesday:
 		return true
 	case Wednesday:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GoogleDocumentType.
+const (
+	Doc   GoogleDocumentType = "doc"
+	Other GoogleDocumentType = "other"
+	Sheet GoogleDocumentType = "sheet"
+	Slide GoogleDocumentType = "slide"
+)
+
+// Valid indicates whether the value is a known member of the GoogleDocumentType enum.
+func (e GoogleDocumentType) Valid() bool {
+	switch e {
+	case Doc:
+		return true
+	case Other:
+		return true
+	case Sheet:
+		return true
+	case Slide:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectConstructionStatus.
+const (
+	ProjectConstructionStatusCompleted  ProjectConstructionStatus = "completed"
+	ProjectConstructionStatusFailed     ProjectConstructionStatus = "failed"
+	ProjectConstructionStatusPending    ProjectConstructionStatus = "pending"
+	ProjectConstructionStatusProcessing ProjectConstructionStatus = "processing"
+)
+
+// Valid indicates whether the value is a known member of the ProjectConstructionStatus enum.
+func (e ProjectConstructionStatus) Valid() bool {
+	switch e {
+	case ProjectConstructionStatusCompleted:
+		return true
+	case ProjectConstructionStatusFailed:
+		return true
+	case ProjectConstructionStatusPending:
+		return true
+	case ProjectConstructionStatusProcessing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectPurpose.
+const (
+	ProjectPurposeCompanyHq ProjectPurpose = "company_hq"
+	ProjectPurposeGuide     ProjectPurpose = "guide"
+	ProjectPurposeTeam      ProjectPurpose = "team"
+	ProjectPurposeTopic     ProjectPurpose = "topic"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPurpose enum.
+func (e ProjectPurpose) Valid() bool {
+	switch e {
+	case ProjectPurposeCompanyHq:
+		return true
+	case ProjectPurposeGuide:
+		return true
+	case ProjectPurposeTeam:
+		return true
+	case ProjectPurposeTopic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectStatus.
+const (
+	ProjectStatusActive       ProjectStatus = "active"
+	ProjectStatusArchived     ProjectStatus = "archived"
+	ProjectStatusDeleted      ProjectStatus = "deleted"
+	ProjectStatusDrafted      ProjectStatus = "drafted"
+	ProjectStatusImporting    ProjectStatus = "importing"
+	ProjectStatusPlaygrounded ProjectStatus = "playgrounded"
+	ProjectStatusTrashed      ProjectStatus = "trashed"
+)
+
+// Valid indicates whether the value is a known member of the ProjectStatus enum.
+func (e ProjectStatus) Valid() bool {
+	switch e {
+	case ProjectStatusActive:
+		return true
+	case ProjectStatusArchived:
+		return true
+	case ProjectStatusDeleted:
+		return true
+	case ProjectStatusDrafted:
+		return true
+	case ProjectStatusImporting:
+		return true
+	case ProjectStatusPlaygrounded:
+		return true
+	case ProjectStatusTrashed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecordingStatus.
+const (
+	RecordingStatusActive   RecordingStatus = "active"
+	RecordingStatusArchived RecordingStatus = "archived"
+	RecordingStatusCopying  RecordingStatus = "copying"
+	RecordingStatusDeleted  RecordingStatus = "deleted"
+	RecordingStatusDrafted  RecordingStatus = "drafted"
+	RecordingStatusTrashed  RecordingStatus = "trashed"
+)
+
+// Valid indicates whether the value is a known member of the RecordingStatus enum.
+func (e RecordingStatus) Valid() bool {
+	switch e {
+	case RecordingStatusActive:
+		return true
+	case RecordingStatusArchived:
+		return true
+	case RecordingStatusCopying:
+		return true
+	case RecordingStatusDeleted:
+		return true
+	case RecordingStatusDrafted:
+		return true
+	case RecordingStatusTrashed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecordingType.
+const (
+	RecordingTypeAttachment                RecordingType = "Attachment"
+	RecordingTypeAutolinkedImage           RecordingType = "AutolinkedImage"
+	RecordingTypeChatLinesCode             RecordingType = "Chat::Lines::Code"
+	RecordingTypeChatLinesIntegration      RecordingType = "Chat::Lines::Integration"
+	RecordingTypeChatLinesMembershipChange RecordingType = "Chat::Lines::MembershipChange"
+	RecordingTypeChatLinesPlay             RecordingType = "Chat::Lines::Play"
+	RecordingTypeChatLinesReimaging        RecordingType = "Chat::Lines::Reimaging"
+	RecordingTypeChatLinesRenaming         RecordingType = "Chat::Lines::Renaming"
+	RecordingTypeChatLinesRichText         RecordingType = "Chat::Lines::RichText"
+	RecordingTypeChatLinesText             RecordingType = "Chat::Lines::Text"
+	RecordingTypeChatLinesUpload           RecordingType = "Chat::Lines::Upload"
+	RecordingTypeChatTranscript            RecordingType = "Chat::Transcript"
+	RecordingTypeClientApproval            RecordingType = "Client::Approval"
+	RecordingTypeClientApprovalResponse    RecordingType = "Client::Approval::Response"
+	RecordingTypeClientBoard               RecordingType = "Client::Board"
+	RecordingTypeClientCorrespondence      RecordingType = "Client::Correspondence"
+	RecordingTypeClientForward             RecordingType = "Client::Forward"
+	RecordingTypeClientIntroduction        RecordingType = "Client::Introduction"
+	RecordingTypeClientReply               RecordingType = "Client::Reply"
+	RecordingTypeCloudFile                 RecordingType = "CloudFile"
+	RecordingTypeComment                   RecordingType = "Comment"
+	RecordingTypeDock                      RecordingType = "Dock"
+	RecordingTypeDocument                  RecordingType = "Document"
+	RecordingTypeDoor                      RecordingType = "Door"
+	RecordingTypeEmbed                     RecordingType = "Embed"
+	RecordingTypeGallery                   RecordingType = "Gallery"
+	RecordingTypeGauge                     RecordingType = "Gauge"
+	RecordingTypeGaugeNeedle               RecordingType = "Gauge::Needle"
+	RecordingTypeGoogleDocument            RecordingType = "GoogleDocument"
+	RecordingTypeHillDot                   RecordingType = "Hill::Dot"
+	RecordingTypeHillVersion               RecordingType = "Hill::Version"
+	RecordingTypeInbox                     RecordingType = "Inbox"
+	RecordingTypeInboxForward              RecordingType = "Inbox::Forward"
+	RecordingTypeInboxReply                RecordingType = "Inbox::Reply"
+	RecordingTypeJournal                   RecordingType = "Journal"
+	RecordingTypeJournalEntry              RecordingType = "Journal::Entry"
+	RecordingTypeKanbanBoard               RecordingType = "Kanban::Board"
+	RecordingTypeKanbanBoardset            RecordingType = "Kanban::Boardset"
+	RecordingTypeKanbanCard                RecordingType = "Kanban::Card"
+	RecordingTypeKanbanColumn              RecordingType = "Kanban::Column"
+	RecordingTypeKanbanDoneColumn          RecordingType = "Kanban::DoneColumn"
+	RecordingTypeKanbanNotNowColumn        RecordingType = "Kanban::NotNowColumn"
+	RecordingTypeKanbanOnHold              RecordingType = "Kanban::OnHold"
+	RecordingTypeKanbanStep                RecordingType = "Kanban::Step"
+	RecordingTypeKanbanTriage              RecordingType = "Kanban::Triage"
+	RecordingTypeKanbanWormhole            RecordingType = "Kanban::Wormhole"
+	RecordingTypeMessage                   RecordingType = "Message"
+	RecordingTypeMessageBoard              RecordingType = "Message::Board"
+	RecordingTypeNotebookNote              RecordingType = "Notebook::Note"
+	RecordingTypePrintout                  RecordingType = "Printout"
+	RecordingTypeQuestion                  RecordingType = "Question"
+	RecordingTypeQuestionAnswer            RecordingType = "Question::Answer"
+	RecordingTypeQuestionnaire             RecordingType = "Questionnaire"
+	RecordingTypeRelay                     RecordingType = "Relay"
+	RecordingTypeSchedule                  RecordingType = "Schedule"
+	RecordingTypeScheduleEntry             RecordingType = "Schedule::Entry"
+	RecordingTypeScheduleEntryOccurrence   RecordingType = "Schedule::Entry::Occurrence"
+	RecordingTypeTimeline                  RecordingType = "Timeline"
+	RecordingTypeTimesheet                 RecordingType = "Timesheet"
+	RecordingTypeTimesheetEntry            RecordingType = "Timesheet::Entry"
+	RecordingTypeTodo                      RecordingType = "Todo"
+	RecordingTypeTodolist                  RecordingType = "Todolist"
+	RecordingTypeTodoset                   RecordingType = "Todoset"
+	RecordingTypeUpload                    RecordingType = "Upload"
+	RecordingTypeVault                     RecordingType = "Vault"
+)
+
+// Valid indicates whether the value is a known member of the RecordingType enum.
+func (e RecordingType) Valid() bool {
+	switch e {
+	case RecordingTypeAttachment:
+		return true
+	case RecordingTypeAutolinkedImage:
+		return true
+	case RecordingTypeChatLinesCode:
+		return true
+	case RecordingTypeChatLinesIntegration:
+		return true
+	case RecordingTypeChatLinesMembershipChange:
+		return true
+	case RecordingTypeChatLinesPlay:
+		return true
+	case RecordingTypeChatLinesReimaging:
+		return true
+	case RecordingTypeChatLinesRenaming:
+		return true
+	case RecordingTypeChatLinesRichText:
+		return true
+	case RecordingTypeChatLinesText:
+		return true
+	case RecordingTypeChatLinesUpload:
+		return true
+	case RecordingTypeChatTranscript:
+		return true
+	case RecordingTypeClientApproval:
+		return true
+	case RecordingTypeClientApprovalResponse:
+		return true
+	case RecordingTypeClientBoard:
+		return true
+	case RecordingTypeClientCorrespondence:
+		return true
+	case RecordingTypeClientForward:
+		return true
+	case RecordingTypeClientIntroduction:
+		return true
+	case RecordingTypeClientReply:
+		return true
+	case RecordingTypeCloudFile:
+		return true
+	case RecordingTypeComment:
+		return true
+	case RecordingTypeDock:
+		return true
+	case RecordingTypeDocument:
+		return true
+	case RecordingTypeDoor:
+		return true
+	case RecordingTypeEmbed:
+		return true
+	case RecordingTypeGallery:
+		return true
+	case RecordingTypeGauge:
+		return true
+	case RecordingTypeGaugeNeedle:
+		return true
+	case RecordingTypeGoogleDocument:
+		return true
+	case RecordingTypeHillDot:
+		return true
+	case RecordingTypeHillVersion:
+		return true
+	case RecordingTypeInbox:
+		return true
+	case RecordingTypeInboxForward:
+		return true
+	case RecordingTypeInboxReply:
+		return true
+	case RecordingTypeJournal:
+		return true
+	case RecordingTypeJournalEntry:
+		return true
+	case RecordingTypeKanbanBoard:
+		return true
+	case RecordingTypeKanbanBoardset:
+		return true
+	case RecordingTypeKanbanCard:
+		return true
+	case RecordingTypeKanbanColumn:
+		return true
+	case RecordingTypeKanbanDoneColumn:
+		return true
+	case RecordingTypeKanbanNotNowColumn:
+		return true
+	case RecordingTypeKanbanOnHold:
+		return true
+	case RecordingTypeKanbanStep:
+		return true
+	case RecordingTypeKanbanTriage:
+		return true
+	case RecordingTypeKanbanWormhole:
+		return true
+	case RecordingTypeMessage:
+		return true
+	case RecordingTypeMessageBoard:
+		return true
+	case RecordingTypeNotebookNote:
+		return true
+	case RecordingTypePrintout:
+		return true
+	case RecordingTypeQuestion:
+		return true
+	case RecordingTypeQuestionAnswer:
+		return true
+	case RecordingTypeQuestionnaire:
+		return true
+	case RecordingTypeRelay:
+		return true
+	case RecordingTypeSchedule:
+		return true
+	case RecordingTypeScheduleEntry:
+		return true
+	case RecordingTypeScheduleEntryOccurrence:
+		return true
+	case RecordingTypeTimeline:
+		return true
+	case RecordingTypeTimesheet:
+		return true
+	case RecordingTypeTimesheetEntry:
+		return true
+	case RecordingTypeTodo:
+		return true
+	case RecordingTypeTodolist:
+		return true
+	case RecordingTypeTodoset:
+		return true
+	case RecordingTypeUpload:
+		return true
+	case RecordingTypeVault:
 		return true
 	default:
 		return false
@@ -107,6 +515,12 @@ type AccountSubscription struct {
 	Templates    *bool   `json:"templates,omitempty"`
 	Timesheet    *bool   `json:"timesheet,omitempty"`
 }
+
+// AdmissionsPolicy Who may join a project without an invitation. Values from bc3
+// app/models/project/admissible.rb (`enum :admissions`).
+// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+type AdmissionsPolicy string
 
 // BadRequestErrorResponseContent defines model for BadRequestErrorResponseContent.
 type BadRequestErrorResponseContent struct {
@@ -186,46 +600,58 @@ type CalendarAttributes struct {
 
 // Campfire defines model for Campfire.
 type Campfire struct {
-	AppUrl           string     `json:"app_url"`
-	BookmarkUrl      *string    `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket `json:"bucket"`
-	CreatedAt        time.Time  `json:"created_at"`
-	Creator          Person     `json:"creator"`
-	FilesUrl         *string    `json:"files_url,omitempty"`
-	Id               int64      `json:"id"`
-	InheritsStatus   bool       `json:"inherits_status"`
-	LinesUrl         *string    `json:"lines_url,omitempty"`
-	Position         *int32     `json:"position,omitempty"`
-	Status           string     `json:"status"`
-	SubscriptionUrl  *string    `json:"subscription_url,omitempty"`
-	Title            string     `json:"title"`
-	Topic            *string    `json:"topic,omitempty"`
-	Type             string     `json:"type"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	Url              string     `json:"url"`
-	VisibleToClients bool       `json:"visible_to_clients"`
+	AppUrl         string     `json:"app_url"`
+	BookmarkUrl    *string    `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket `json:"bucket"`
+	CreatedAt      time.Time  `json:"created_at"`
+	Creator        Person     `json:"creator"`
+	FilesUrl       *string    `json:"files_url,omitempty"`
+	Id             int64      `json:"id"`
+	InheritsStatus bool       `json:"inherits_status"`
+	LinesUrl       *string    `json:"lines_url,omitempty"`
+	Position       *int32     `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Topic            *string         `json:"topic,omitempty"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // CampfireLine defines model for CampfireLine.
 type CampfireLine struct {
-	AppUrl           string                   `json:"app_url"`
-	Attachments      []CampfireLineAttachment `json:"attachments,omitempty"`
-	BookmarkUrl      *string                  `json:"bookmark_url,omitempty"`
-	BoostsCount      *int32                   `json:"boosts_count,omitempty"`
-	BoostsUrl        *string                  `json:"boosts_url,omitempty"`
-	Bucket           TodoBucket               `json:"bucket"`
-	Content          *string                  `json:"content,omitempty"`
-	CreatedAt        time.Time                `json:"created_at"`
-	Creator          Person                   `json:"creator"`
-	Id               int64                    `json:"id"`
-	InheritsStatus   bool                     `json:"inherits_status"`
-	Parent           RecordingParent          `json:"parent"`
-	Status           string                   `json:"status"`
-	Title            string                   `json:"title"`
-	Type             string                   `json:"type"`
-	UpdatedAt        time.Time                `json:"updated_at"`
-	Url              string                   `json:"url"`
-	VisibleToClients bool                     `json:"visible_to_clients"`
+	AppUrl         string                   `json:"app_url"`
+	Attachments    []CampfireLineAttachment `json:"attachments,omitempty"`
+	BookmarkUrl    *string                  `json:"bookmark_url,omitempty"`
+	BoostsCount    *int32                   `json:"boosts_count,omitempty"`
+	BoostsUrl      *string                  `json:"boosts_url,omitempty"`
+	Bucket         TodoBucket               `json:"bucket"`
+	Content        *string                  `json:"content,omitempty"`
+	CreatedAt      time.Time                `json:"created_at"`
+	Creator        Person                   `json:"creator"`
+	Id             int64                    `json:"id"`
+	InheritsStatus bool                     `json:"inherits_status"`
+	Parent         RecordingParent          `json:"parent"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // CampfireLineAttachment defines model for CampfireLineAttachment.
@@ -274,7 +700,13 @@ type Card struct {
 	InheritsStatus         bool                 `json:"inherits_status"`
 	Parent                 RecordingParent      `json:"parent"`
 	Position               *int32               `json:"position,omitempty"`
-	Status                 string               `json:"status"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status RecordingStatus `json:"status"`
 
 	// Steps The first 100 subtasks, embedded read-only. A card with more than 100
 	// reports the total in `subtasks_count`; fetch the rest from `subtasks_url`.
@@ -296,28 +728,34 @@ type Card struct {
 
 // CardColumn defines model for CardColumn.
 type CardColumn struct {
-	AppUrl           string            `json:"app_url"`
-	BookmarkUrl      *string           `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket        `json:"bucket"`
-	CardsCount       *int32            `json:"cards_count,omitempty"`
-	CardsUrl         *string           `json:"cards_url,omitempty"`
-	Color            *string           `json:"color,omitempty"`
-	CommentsCount    *int32            `json:"comments_count,omitempty"`
-	CreatedAt        time.Time         `json:"created_at"`
-	Creator          Person            `json:"creator"`
-	Description      *string           `json:"description,omitempty"`
-	Id               int64             `json:"id"`
-	InheritsStatus   bool              `json:"inherits_status"`
-	OnHold           *CardColumnOnHold `json:"on_hold,omitempty"`
-	Parent           RecordingParent   `json:"parent"`
-	Position         *int32            `json:"position,omitempty"`
-	Status           string            `json:"status"`
-	Subscribers      []Person          `json:"subscribers,omitempty"`
-	Title            string            `json:"title"`
-	Type             string            `json:"type"`
-	UpdatedAt        time.Time         `json:"updated_at"`
-	Url              string            `json:"url"`
-	VisibleToClients bool              `json:"visible_to_clients"`
+	AppUrl         string            `json:"app_url"`
+	BookmarkUrl    *string           `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket        `json:"bucket"`
+	CardsCount     *int32            `json:"cards_count,omitempty"`
+	CardsUrl       *string           `json:"cards_url,omitempty"`
+	Color          *string           `json:"color,omitempty"`
+	CommentsCount  *int32            `json:"comments_count,omitempty"`
+	CreatedAt      time.Time         `json:"created_at"`
+	Creator        Person            `json:"creator"`
+	Description    *string           `json:"description,omitempty"`
+	Id             int64             `json:"id"`
+	InheritsStatus bool              `json:"inherits_status"`
+	OnHold         *CardColumnOnHold `json:"on_hold,omitempty"`
+	Parent         RecordingParent   `json:"parent"`
+	Position       *int32            `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Subscribers      []Person        `json:"subscribers,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // CardColumnOnHold defines model for CardColumnOnHold.
@@ -327,9 +765,15 @@ type CardColumnOnHold struct {
 	CreatedAt      time.Time `json:"created_at"`
 	Id             int64     `json:"id"`
 	InheritsStatus bool      `json:"inherits_status"`
-	Status         string    `json:"status"`
-	Title          string    `json:"title"`
-	UpdatedAt      time.Time `json:"updated_at"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status    RecordingStatus `json:"status"`
+	Title     string          `json:"title"`
+	UpdatedAt time.Time       `json:"updated_at"`
 }
 
 // CardTable defines model for CardTable.
@@ -350,15 +794,21 @@ type CardTable struct {
 
 	// PublicLinkUrl Public sharing URL. Absent for callers who may not share publicly, so the
 	// same card table can carry it for one person and not another.
-	PublicLinkUrl    *string   `json:"public_link_url,omitempty"`
-	Status           string    `json:"status"`
-	Subscribers      []Person  `json:"subscribers,omitempty"`
-	SubscriptionUrl  *string   `json:"subscription_url,omitempty"`
-	Title            string    `json:"title"`
-	Type             string    `json:"type"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Url              string    `json:"url"`
-	VisibleToClients bool      `json:"visible_to_clients"`
+	PublicLinkUrl *string `json:"public_link_url,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Subscribers      []Person        `json:"subscribers,omitempty"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 
 	// Wormholes The card table's wormholes: shortcuts for sending cards to other card
 	// tables, usually in other projects. Only wormholes whose destination the
@@ -402,29 +852,41 @@ type ClientApproval struct {
 	RepliesCount       *int32                   `json:"replies_count,omitempty"`
 	RepliesUrl         *string                  `json:"replies_url,omitempty"`
 	Responses          []ClientApprovalResponse `json:"responses,omitempty"`
-	Status             string                   `json:"status"`
-	Subject            *string                  `json:"subject,omitempty"`
-	SubscriptionUrl    *string                  `json:"subscription_url,omitempty"`
-	Title              string                   `json:"title"`
-	Type               string                   `json:"type"`
-	UpdatedAt          time.Time                `json:"updated_at"`
-	Url                string                   `json:"url"`
-	VisibleToClients   bool                     `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Subject          *string         `json:"subject,omitempty"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // ClientApprovalResponse defines model for ClientApprovalResponse.
 type ClientApprovalResponse struct {
-	AppUrl           *string          `json:"app_url,omitempty"`
-	Approved         *bool            `json:"approved,omitempty"`
-	BookmarkUrl      *string          `json:"bookmark_url,omitempty"`
-	Bucket           *RecordingBucket `json:"bucket,omitempty"`
-	Content          *string          `json:"content,omitempty"`
-	CreatedAt        *time.Time       `json:"created_at,omitempty"`
-	Creator          *Person          `json:"creator,omitempty"`
-	Id               *int64           `json:"id,omitempty"`
-	InheritsStatus   *bool            `json:"inherits_status,omitempty"`
-	Parent           *RecordingParent `json:"parent,omitempty"`
-	Status           *string          `json:"status,omitempty"`
+	AppUrl         *string          `json:"app_url,omitempty"`
+	Approved       *bool            `json:"approved,omitempty"`
+	BookmarkUrl    *string          `json:"bookmark_url,omitempty"`
+	Bucket         *RecordingBucket `json:"bucket,omitempty"`
+	Content        *string          `json:"content,omitempty"`
+	CreatedAt      *time.Time       `json:"created_at,omitempty"`
+	Creator        *Person          `json:"creator,omitempty"`
+	Id             *int64           `json:"id,omitempty"`
+	InheritsStatus *bool            `json:"inherits_status,omitempty"`
+	Parent         *RecordingParent `json:"parent,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           *RecordingStatus `json:"status,omitempty"`
 	Title            *string          `json:"title,omitempty"`
 	Type             *string          `json:"type,omitempty"`
 	UpdatedAt        *time.Time       `json:"updated_at,omitempty"`
@@ -451,14 +913,20 @@ type ClientCorrespondence struct {
 	Parent             RecordingParent      `json:"parent"`
 	RepliesCount       *int32               `json:"replies_count,omitempty"`
 	RepliesUrl         *string              `json:"replies_url,omitempty"`
-	Status             string               `json:"status"`
-	Subject            string               `json:"subject"`
-	SubscriptionUrl    *string              `json:"subscription_url,omitempty"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Subject          string          `json:"subject"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // ClientInvitationError One rejected `create` row: the address as submitted and the validation
@@ -492,12 +960,18 @@ type ClientReply struct {
 	Id                 int64                `json:"id"`
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
-	Status             string               `json:"status"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // ClientSide This shape is deprecated since 2024-01: Use Client Visibility feature instead
@@ -530,12 +1004,18 @@ type CloudFile struct {
 	// response so clients can render the service's name, supporting text, and
 	// example URL without shipping a hard-coded catalogue. Serialized by
 	// CloudFile::Service#as_json.
-	Service         CloudFileService `json:"service"`
-	Status          string           `json:"status"`
-	SubscriptionUrl *string          `json:"subscription_url,omitempty"`
-	Title           string           `json:"title"`
-	Type            string           `json:"type"`
-	UpdatedAt       time.Time        `json:"updated_at"`
+	Service CloudFileService `json:"service"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status          RecordingStatus `json:"status"`
+	SubscriptionUrl *string         `json:"subscription_url,omitempty"`
+	Title           string          `json:"title"`
+	Type            string          `json:"type"`
+	UpdatedAt       time.Time       `json:"updated_at"`
 
 	// Url The link on the external service — NOT this record's API URL. The
 	// cloud_files jbuilder renders the shared recording partial first and then
@@ -583,12 +1063,18 @@ type Comment struct {
 	Id                 int64                `json:"id"`
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
-	Status             string               `json:"status"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // CopyRecordingRequestContent defines model for CopyRecordingRequestContent.
@@ -846,11 +1332,14 @@ type CreateGaugeNeedleResponseContent = GaugeNeedle
 type CreateGoogleDocumentRequestContent struct {
 	Description *string `json:"description,omitempty"`
 
-	// DocumentType One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+	// DocumentType One of "doc", "sheet", "slide", "other". Values from bc3
+	// app/models/google_document.rb (`enum :document_type`). On the way in an
 	// unrecognized value is rejected up front with a field-keyed 422
 	// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 	// than reaching validation.
-	DocumentType string `json:"document_type"`
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	DocumentType GoogleDocumentType `json:"document_type"`
 
 	// Status active|drafted — defaults to drafted
 	Status        *string  `json:"status,omitempty"`
@@ -888,8 +1377,8 @@ type CreateHillChartVersionResponseContent = HillChartVersion
 
 // CreateLineupMarkerRequestContent defines model for CreateLineupMarkerRequestContent.
 type CreateLineupMarkerRequestContent struct {
-	Date string `json:"date"`
-	Name string `json:"name"`
+	Date types.Date `json:"date"`
+	Name string     `json:"name"`
 }
 
 // CreateLineupMarkerResponseContent defines model for CreateLineupMarkerResponseContent.
@@ -952,8 +1441,11 @@ type CreateProjectFromTemplateResponseContent = ProjectConstruction
 
 // CreateProjectRequestContent defines model for CreateProjectRequestContent.
 type CreateProjectRequestContent struct {
-	// Admissions invite|employee|team
-	Admissions *string `json:"admissions,omitempty"`
+	// Admissions Who may join a project without an invitation. Values from bc3
+	// app/models/project/admissible.rb (`enum :admissions`).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Admissions *AdmissionsPolicy `json:"admissions,omitempty"`
 
 	// Color The project's color, used for it on calendars: white, red, orange,
 	// yellow, green, blue, aqua, purple, gray, pink or brown. Omitted, Basecamp
@@ -963,11 +1455,11 @@ type CreateProjectRequestContent struct {
 	Description *string `json:"description,omitempty"`
 	Name        string  `json:"name"`
 
-	// Purpose What kind of project it is: `topic` (a regular project, the default),
-	// `team`, or `company_hq` (the account's Company HQ, at most one per
-	// account; a second answers 422). BC3's enum also has `guide`, which marks
-	// a project as a sample nobody can edit afterwards, so it isn't offered.
-	Purpose *string `json:"purpose,omitempty"`
+	// Purpose What a project is for. Values from bc3 app/models/project/purpose.rb
+	// (`enum_with_change_tracking :purpose`).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Purpose *ProjectPurpose `json:"purpose,omitempty"`
 
 	// TimesheetEnabled Turn on the project's timesheet. Basecamp ignores this when the caller
 	// can't use timesheets (the account lacks them, or the caller is a client).
@@ -1192,10 +1684,10 @@ type CreateTemplatificationResponseContent = Templatification
 
 // CreateTimesheetEntryRequestContent defines model for CreateTimesheetEntryRequestContent.
 type CreateTimesheetEntryRequestContent struct {
-	Date        string  `json:"date"`
-	Description *string `json:"description,omitempty"`
-	Hours       string  `json:"hours"`
-	PersonId    *int64  `json:"person_id,omitempty"`
+	Date        types.Date `json:"date"`
+	Description *string    `json:"description,omitempty"`
+	Hours       string     `json:"hours"`
+	PersonId    *int64     `json:"person_id,omitempty"`
 }
 
 // CreateTimesheetEntryResponseContent defines model for CreateTimesheetEntryResponseContent.
@@ -1402,13 +1894,19 @@ type Document struct {
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
 	Position           *int32               `json:"position,omitempty"`
-	Status             string               `json:"status"`
-	SubscriptionUrl    *string              `json:"subscription_url,omitempty"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // Door An external link (`Door` recording), as ListDoors, GetDoor, CreateDoor and
@@ -1433,12 +1931,18 @@ type Door struct {
 	// (`Door` recording): its display name, a canonical example URL, a short code,
 	// the URL patterns Basecamp recognizes for it, and human supporting text. `code`
 	// is `other` for a generic link.
-	Service         DoorService `json:"service"`
-	Status          string      `json:"status"`
-	SubscriptionUrl *string     `json:"subscription_url,omitempty"`
-	Title           string      `json:"title"`
-	Type            string      `json:"type"`
-	UpdatedAt       time.Time   `json:"updated_at"`
+	Service DoorService `json:"service"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status          RecordingStatus `json:"status"`
+	SubscriptionUrl *string         `json:"subscription_url,omitempty"`
+	Title           string          `json:"title"`
+	Type            string          `json:"type"`
+	UpdatedAt       time.Time       `json:"updated_at"`
 
 	// Url The external link's outside address (e.g. the Figma URL) — NOT this
 	// record's API URL. The door partial renders the shared recording partial
@@ -1520,15 +2024,23 @@ type Embed struct {
 	// Sgid An embed's signed global id, an opaque string.
 	Sgid string `json:"sgid"`
 
-	// Status `pending` while Basecamp asks the provider about the URL, then `active`,
-	// or `not_found` when the provider has nothing to embed.
-	Status string `json:"status"`
+	// Status Whether an embed's preview has been fetched. Values from bc3
+	// app/models/embed.rb (`enum :status`).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status EmbedStatus `json:"status"`
 
 	// Type The provider's oEmbed type, such as `video`, `rich` or `photo`. Present
 	// only when the embed is active.
 	Type *string `json:"type,omitempty"`
 	Url  string  `json:"url"`
 }
+
+// EmbedStatus Whether an embed's preview has been fetched. Values from bc3
+// app/models/embed.rb (`enum :status`).
+// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+type EmbedStatus string
 
 // EnableCardColumnOnHoldResponseContent defines model for EnableCardColumnOnHoldResponseContent.
 type EnableCardColumnOnHoldResponseContent = CardColumn
@@ -1610,11 +2122,17 @@ type EverythingFile struct {
 	Height *types.FlexInt `json:"height,omitempty"`
 
 	// Id Recording (Upload/Document) or attachment id.
-	Id              *int64           `json:"id,omitempty"`
-	InheritsStatus  *bool            `json:"inherits_status,omitempty"`
-	Parent          *RecordingParent `json:"parent,omitempty"`
-	Position        *int32           `json:"position,omitempty"`
-	Status          *string          `json:"status,omitempty"`
+	Id             *int64           `json:"id,omitempty"`
+	InheritsStatus *bool            `json:"inherits_status,omitempty"`
+	Parent         *RecordingParent `json:"parent,omitempty"`
+	Position       *int32           `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status          *RecordingStatus `json:"status,omitempty"`
 	SubscriptionUrl *string          `json:"subscription_url,omitempty"`
 	Title           *string          `json:"title,omitempty"`
 
@@ -1746,8 +2264,12 @@ type Filing struct {
 	Id                   int64                       `json:"id"`
 	SourceRecordingId    int64                       `json:"source_recording_id"`
 
-	// Status pending|processing|completed|failed
-	Status string `json:"status"`
+	// Status Progress of an asynchronous move, copy, template-library copy or
+	// templatification: each answers with its Filing. Values from bc3
+	// app/models/filing.rb (`enum :status`).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status FilingStatus `json:"status"`
 
 	// Type Move|Copy
 	Type string `json:"type"`
@@ -1761,10 +2283,22 @@ type FilingDestinationRecording struct {
 	AppUrl string `json:"app_url"`
 	Id     int64  `json:"id"`
 
-	// Type The recordable type, such as `Kanban::Card`, `Todo` or `Message`.
-	Type string `json:"type"`
-	Url  string `json:"url"`
+	// Type A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+	// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+	// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+	// reason the set is open.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Type RecordingType `json:"type"`
+	Url  string        `json:"url"`
 }
+
+// FilingStatus Progress of an asynchronous move, copy, template-library copy or
+// templatification: each answers with its Filing. Values from bc3
+// app/models/filing.rb (`enum :status`).
+// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+type FilingStatus string
 
 // FirstWeekDay defines model for FirstWeekDay.
 type FirstWeekDay string
@@ -1863,14 +2397,20 @@ type Forward struct {
 	Parent             RecordingParent      `json:"parent"`
 	RepliesCount       *int32               `json:"replies_count,omitempty"`
 	RepliesUrl         *string              `json:"replies_url,omitempty"`
-	Status             string               `json:"status"`
-	Subject            string               `json:"subject"`
-	SubscriptionUrl    *string              `json:"subscription_url,omitempty"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Subject          string          `json:"subject"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // ForwardReply defines model for ForwardReply.
@@ -1887,12 +2427,18 @@ type ForwardReply struct {
 	Id                 int64                `json:"id"`
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
-	Status             string               `json:"status"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // Gauge defines model for Gauge.
@@ -1920,13 +2466,19 @@ type Gauge struct {
 	// previous position yet. The enhance pass layers `nullable: true` onto the
 	// OpenAPI so the static SDKs type the value as nullable rather than
 	// flattening the first needle's null into a real 0.
-	PreviousNeedlePosition *int32    `json:"previous_needle_position,omitempty"`
-	Status                 *string   `json:"status,omitempty"`
-	Title                  *string   `json:"title,omitempty"`
-	Type                   *string   `json:"type,omitempty"`
-	UpdatedAt              time.Time `json:"updated_at"`
-	Url                    *string   `json:"url,omitempty"`
-	VisibleToClients       *bool     `json:"visible_to_clients,omitempty"`
+	PreviousNeedlePosition *int32 `json:"previous_needle_position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           *RecordingStatus `json:"status,omitempty"`
+	Title            *string          `json:"title,omitempty"`
+	Type             *string          `json:"type,omitempty"`
+	UpdatedAt        time.Time        `json:"updated_at"`
+	Url              *string          `json:"url,omitempty"`
+	VisibleToClients *bool            `json:"visible_to_clients,omitempty"`
 }
 
 // GaugeNeedle defines model for GaugeNeedle.
@@ -1953,13 +2505,19 @@ type GaugeNeedle struct {
 	InheritsStatus         *bool                `json:"inherits_status,omitempty"`
 	Parent                 *RecordingParent     `json:"parent,omitempty"`
 	Position               *int32               `json:"position,omitempty"`
-	Status                 *string              `json:"status,omitempty"`
-	SubscriptionUrl        *string              `json:"subscription_url,omitempty"`
-	Title                  *string              `json:"title,omitempty"`
-	Type                   *string              `json:"type,omitempty"`
-	UpdatedAt              time.Time            `json:"updated_at"`
-	Url                    *string              `json:"url,omitempty"`
-	VisibleToClients       *bool                `json:"visible_to_clients,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           *RecordingStatus `json:"status,omitempty"`
+	SubscriptionUrl  *string          `json:"subscription_url,omitempty"`
+	Title            *string          `json:"title,omitempty"`
+	Type             *string          `json:"type,omitempty"`
+	UpdatedAt        time.Time        `json:"updated_at"`
+	Url              *string          `json:"url,omitempty"`
+	VisibleToClients *bool            `json:"visible_to_clients,omitempty"`
 }
 
 // GaugeNeedlePayload defines model for GaugeNeedlePayload.
@@ -2377,16 +2935,25 @@ type GoogleDocument struct {
 	Description            *string              `json:"description,omitempty"`
 	DescriptionAttachments []RichTextAttachment `json:"description_attachments"`
 
-	// DocumentType One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+	// DocumentType One of "doc", "sheet", "slide", "other". Values from bc3
+	// app/models/google_document.rb (`enum :document_type`). On the way in an
 	// unrecognized value is rejected up front with a field-keyed 422
 	// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 	// than reaching validation.
-	DocumentType    string          `json:"document_type"`
-	Id              int64           `json:"id"`
-	InheritsStatus  bool            `json:"inherits_status"`
-	Parent          RecordingParent `json:"parent"`
-	Position        *int32          `json:"position,omitempty"`
-	Status          string          `json:"status"`
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	DocumentType   GoogleDocumentType `json:"document_type"`
+	Id             int64              `json:"id"`
+	InheritsStatus bool               `json:"inherits_status"`
+	Parent         RecordingParent    `json:"parent"`
+	Position       *int32             `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status          RecordingStatus `json:"status"`
 	SubscriptionUrl *string         `json:"subscription_url,omitempty"`
 	Title           string          `json:"title"`
 	Type            string          `json:"type"`
@@ -2397,6 +2964,15 @@ type GoogleDocument struct {
 	Url              string `json:"url"`
 	VisibleToClients bool   `json:"visible_to_clients"`
 }
+
+// GoogleDocumentType One of "doc", "sheet", "slide", "other". Values from bc3
+// app/models/google_document.rb (`enum :document_type`). On the way in an
+// unrecognized value is rejected up front with a field-keyed 422
+// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
+// than reaching validation.
+// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+type GoogleDocumentType string
 
 // HillChart defines model for HillChart.
 type HillChart struct {
@@ -2450,17 +3026,23 @@ type HillChartVersion struct {
 
 	// Dots Where each tracked todolist sat on the hill when the update was made,
 	// ordered by position.
-	Dots             []HillChartVersionDot `json:"dots"`
-	Id               int64                 `json:"id"`
-	InheritsStatus   bool                  `json:"inherits_status"`
-	Parent           RecordingParent       `json:"parent"`
-	Status           string                `json:"status"`
-	SubscriptionUrl  *string               `json:"subscription_url,omitempty"`
-	Title            string                `json:"title"`
-	Type             string                `json:"type"`
-	UpdatedAt        time.Time             `json:"updated_at"`
-	Url              string                `json:"url"`
-	VisibleToClients bool                  `json:"visible_to_clients"`
+	Dots           []HillChartVersionDot `json:"dots"`
+	Id             int64                 `json:"id"`
+	InheritsStatus bool                  `json:"inherits_status"`
+	Parent         RecordingParent       `json:"parent"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // HillChartVersionDot A todolist's place on the hill in one progress update.
@@ -2482,22 +3064,28 @@ type HillChartVersionDot struct {
 
 // Inbox defines model for Inbox.
 type Inbox struct {
-	AppUrl           string     `json:"app_url"`
-	BookmarkUrl      *string    `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket `json:"bucket"`
-	CreatedAt        time.Time  `json:"created_at"`
-	Creator          Person     `json:"creator"`
-	ForwardsCount    *int32     `json:"forwards_count,omitempty"`
-	ForwardsUrl      *string    `json:"forwards_url,omitempty"`
-	Id               int64      `json:"id"`
-	InheritsStatus   bool       `json:"inherits_status"`
-	Position         *int32     `json:"position,omitempty"`
-	Status           string     `json:"status"`
-	Title            string     `json:"title"`
-	Type             string     `json:"type"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	Url              string     `json:"url"`
-	VisibleToClients bool       `json:"visible_to_clients"`
+	AppUrl         string     `json:"app_url"`
+	BookmarkUrl    *string    `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket `json:"bucket"`
+	CreatedAt      time.Time  `json:"created_at"`
+	Creator        Person     `json:"creator"`
+	ForwardsCount  *int32     `json:"forwards_count,omitempty"`
+	ForwardsUrl    *string    `json:"forwards_url,omitempty"`
+	Id             int64      `json:"id"`
+	InheritsStatus bool       `json:"inherits_status"`
+	Position       *int32     `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // InboxItem One addressed delivery. `addressing_id` is the item's own identity — the
@@ -2541,11 +3129,11 @@ type InternalServerErrorResponseContent struct {
 
 // LineupMarker defines model for LineupMarker.
 type LineupMarker struct {
-	CreatedAt time.Time `json:"created_at"`
-	Date      string    `json:"date"`
-	Id        int64     `json:"id"`
-	Name      string    `json:"name"`
-	UpdatedAt time.Time `json:"updated_at"`
+	CreatedAt time.Time  `json:"created_at"`
+	Date      types.Date `json:"date"`
+	Id        int64      `json:"id"`
+	Name      string     `json:"name"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }
 
 // ListAnswersResponseContent defines model for ListAnswersResponseContent.
@@ -2710,35 +3298,47 @@ type Message struct {
 	Id                 int64                `json:"id"`
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
-	Status             string               `json:"status"`
-	Subject            string               `json:"subject"`
-	SubscriptionUrl    *string              `json:"subscription_url,omitempty"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Subject          string          `json:"subject"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // MessageBoard defines model for MessageBoard.
 type MessageBoard struct {
-	AppMessagesUrl   *string    `json:"app_messages_url,omitempty"`
-	AppUrl           string     `json:"app_url"`
-	BookmarkUrl      *string    `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket `json:"bucket"`
-	CreatedAt        time.Time  `json:"created_at"`
-	Creator          Person     `json:"creator"`
-	Id               int64      `json:"id"`
-	InheritsStatus   bool       `json:"inherits_status"`
-	MessagesCount    *int32     `json:"messages_count,omitempty"`
-	MessagesUrl      *string    `json:"messages_url,omitempty"`
-	Position         *int32     `json:"position,omitempty"`
-	Status           string     `json:"status"`
-	Title            string     `json:"title"`
-	Type             string     `json:"type"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	Url              string     `json:"url"`
-	VisibleToClients bool       `json:"visible_to_clients"`
+	AppMessagesUrl *string    `json:"app_messages_url,omitempty"`
+	AppUrl         string     `json:"app_url"`
+	BookmarkUrl    *string    `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket `json:"bucket"`
+	CreatedAt      time.Time  `json:"created_at"`
+	Creator        Person     `json:"creator"`
+	Id             int64      `json:"id"`
+	InheritsStatus bool       `json:"inherits_status"`
+	MessagesCount  *int32     `json:"messages_count,omitempty"`
+	MessagesUrl    *string    `json:"messages_url,omitempty"`
+	Position       *int32     `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // MessageType defines model for MessageType.
@@ -2936,26 +3536,26 @@ type Notification struct {
 type OutOfOffice struct {
 	// BackOnDate First working day after the out-of-office window ends.
 	// Omitted when out of office is not enabled.
-	BackOnDate *string `json:"back_on_date,omitempty"`
-	Enabled    *bool   `json:"enabled,omitempty"`
-	EndDate    *string `json:"end_date,omitempty"`
-	Ongoing    *bool   `json:"ongoing,omitempty"`
+	BackOnDate *types.Date `json:"back_on_date,omitempty"`
+	Enabled    *bool       `json:"enabled,omitempty"`
+	EndDate    *types.Date `json:"end_date,omitempty"`
+	Ongoing    *bool       `json:"ongoing,omitempty"`
 
 	// Person A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
 	// the same three-key partial behind UpcomingSchedulePerson and
 	// MyAssignmentAssignee. All three keys are emitted unconditionally, so all
 	// three are required.
 	Person    *OutOfOfficePerson `json:"person,omitempty"`
-	StartDate *string            `json:"start_date,omitempty"`
+	StartDate *types.Date        `json:"start_date,omitempty"`
 }
 
 // OutOfOfficePayload defines model for OutOfOfficePayload.
 type OutOfOfficePayload struct {
 	// EndDate End date in ISO 8601 format (YYYY-MM-DD)
-	EndDate string `json:"end_date"`
+	EndDate types.Date `json:"end_date"`
 
 	// StartDate Start date in ISO 8601 format (YYYY-MM-DD)
-	StartDate string `json:"start_date"`
+	StartDate types.Date `json:"start_date"`
 }
 
 // OutOfOfficePerson A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -3162,24 +3762,33 @@ type Project struct {
 	CreatedAt   time.Time   `json:"created_at"`
 	Description *string     `json:"description,omitempty"`
 	Dock        []DockItem  `json:"dock,omitempty"`
-	EndDate     *string     `json:"end_date,omitempty"`
+	EndDate     *types.Date `json:"end_date,omitempty"`
 	Id          int64       `json:"id"`
 
 	// Logo The project's logo, included only in single-project responses when attached.
 	// Project lists and home responses omit it. Absent logos omit this member, not null.
-	Logo    *ProjectLogo `json:"logo,omitempty"`
-	Name    string       `json:"name"`
-	Purpose *string      `json:"purpose,omitempty"`
+	Logo *ProjectLogo `json:"logo,omitempty"`
+	Name string       `json:"name"`
+
+	// Purpose What a project is for. Values from bc3 app/models/project/purpose.rb
+	// (`enum_with_change_tracking :purpose`).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Purpose *ProjectPurpose `json:"purpose,omitempty"`
 
 	// StarUrl Bucket stars collection for this project (`/buckets/{id}/stars.json`).
 	StarUrl *string `json:"star_url,omitempty"`
 
 	// Starred True only when the project carries a star on the current user's home page.
-	Starred   *bool   `json:"starred,omitempty"`
-	StartDate *string `json:"start_date,omitempty"`
+	Starred   *bool       `json:"starred,omitempty"`
+	StartDate *types.Date `json:"start_date,omitempty"`
 
-	// Status active|archived|trashed
-	Status string `json:"status"`
+	// Status A project's (or template's) status: BC3's bucket status. Values from bc3
+	// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+	// filter takes a narrower set (ProjectStatusFilter).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status ProjectStatus `json:"status"`
 
 	// TimesheetEnabled True when the project's timesheet is turned on. The project timesheet
 	// report (GET /projects/{projectId}/timesheet.json) answers 404 until it is.
@@ -3207,31 +3816,43 @@ type ProjectClientEnablement struct {
 type ProjectConstruction struct {
 	Id      int64    `json:"id"`
 	Project *Project `json:"project,omitempty"`
-	Status  string   `json:"status"`
-	Url     *string  `json:"url,omitempty"`
+
+	// Status Progress of a project built from a template. Values from bc3
+	// app/models/template/project_construction.rb (`enum :status`).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status ProjectConstructionStatus `json:"status"`
+	Url    *string                   `json:"url,omitempty"`
 }
 
 // ProjectConstructionAttributes defines model for ProjectConstructionAttributes.
 type ProjectConstructionAttributes struct {
-	// Admissions Who can join the new project: invite, employee or team. Basecamp stores this with the construction
-	// and applies it when the project is built, so a value outside the enum
-	// isn't refused up front: the construction fails.
-	Admissions  *string `json:"admissions,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Name        string  `json:"name"`
+	// Admissions Who may join a project without an invitation. Values from bc3
+	// app/models/project/admissible.rb (`enum :admissions`).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Admissions  *AdmissionsPolicy `json:"admissions,omitempty"`
+	Description *string           `json:"description,omitempty"`
+	Name        string            `json:"name"`
 
 	// StartDate Date the new project starts on. Template dates are relative to the start
 	// of the template's first week, and template weeks start on a Sunday, so
 	// the project's dates are anchored to the Sunday on or before this date.
 	// Omitted, they are anchored to the week in which the construction is
 	// processed.
-	StartDate *string `json:"start_date,omitempty"`
+	StartDate *types.Date `json:"start_date,omitempty"`
 
 	// TimesheetEnabled Turn on the new project's timesheet. Basecamp ignores this when the
 	// caller can't use timesheets (the account lacks them, or the caller is a
 	// client).
 	TimesheetEnabled *bool `json:"timesheet_enabled,omitempty"`
 }
+
+// ProjectConstructionStatus Progress of a project built from a template. Values from bc3
+// app/models/template/project_construction.rb (`enum :status`).
+// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+type ProjectConstructionStatus string
 
 // ProjectLimitErrorResponseContent The account has reached its project limit. Raised by CreateProject and by
 // UnarchiveProject, both of which add to the active project count.
@@ -3248,6 +3869,19 @@ type ProjectLogo struct {
 	Url string `json:"url"`
 }
 
+// ProjectPurpose What a project is for. Values from bc3 app/models/project/purpose.rb
+// (`enum_with_change_tracking :purpose`).
+// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+type ProjectPurpose string
+
+// ProjectStatus A project's (or template's) status: BC3's bucket status. Values from bc3
+// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+// filter takes a narrower set (ProjectStatusFilter).
+// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+type ProjectStatus string
+
 // ProjectWallpaper The project's wallpaper, included only in single-project responses when attached.
 // Project lists and home responses omit it.
 type ProjectWallpaper struct {
@@ -3261,25 +3895,31 @@ type ProjectWallpaper struct {
 
 // Question defines model for Question.
 type Question struct {
-	AnswersCount     *int32            `json:"answers_count,omitempty"`
-	AnswersUrl       *string           `json:"answers_url,omitempty"`
-	AppUrl           string            `json:"app_url"`
-	BookmarkUrl      *string           `json:"bookmark_url,omitempty"`
-	Bucket           RecordingBucket   `json:"bucket"`
-	CreatedAt        time.Time         `json:"created_at"`
-	Creator          Person            `json:"creator"`
-	Id               int64             `json:"id"`
-	InheritsStatus   bool              `json:"inherits_status"`
-	Parent           RecordingParent   `json:"parent"`
-	Paused           *bool             `json:"paused,omitempty"`
-	Schedule         *QuestionSchedule `json:"schedule,omitempty"`
-	Status           string            `json:"status"`
-	SubscriptionUrl  *string           `json:"subscription_url,omitempty"`
-	Title            string            `json:"title"`
-	Type             string            `json:"type"`
-	UpdatedAt        time.Time         `json:"updated_at"`
-	Url              string            `json:"url"`
-	VisibleToClients bool              `json:"visible_to_clients"`
+	AnswersCount   *int32            `json:"answers_count,omitempty"`
+	AnswersUrl     *string           `json:"answers_url,omitempty"`
+	AppUrl         string            `json:"app_url"`
+	BookmarkUrl    *string           `json:"bookmark_url,omitempty"`
+	Bucket         RecordingBucket   `json:"bucket"`
+	CreatedAt      time.Time         `json:"created_at"`
+	Creator        Person            `json:"creator"`
+	Id             int64             `json:"id"`
+	InheritsStatus bool              `json:"inherits_status"`
+	Parent         RecordingParent   `json:"parent"`
+	Paused         *bool             `json:"paused,omitempty"`
+	Schedule       *QuestionSchedule `json:"schedule,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // QuestionAnswer defines model for QuestionAnswer.
@@ -3299,13 +3939,19 @@ type QuestionAnswer struct {
 	Id                 int64                `json:"id"`
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
-	Status             string               `json:"status"`
-	SubscriptionUrl    *string              `json:"subscription_url,omitempty"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // QuestionAnswerPayload defines model for QuestionAnswerPayload.
@@ -3330,40 +3976,46 @@ type QuestionReminder struct {
 
 // QuestionSchedule defines model for QuestionSchedule.
 type QuestionSchedule struct {
-	Days          []int32 `json:"days,omitempty"`
-	EndDate       *string `json:"end_date,omitempty"`
-	Frequency     *string `json:"frequency,omitempty"`
-	Hour          *int32  `json:"hour,omitempty"`
-	Minute        *int32  `json:"minute,omitempty"`
-	MonthInterval *int32  `json:"month_interval,omitempty"`
-	StartDate     *string `json:"start_date,omitempty"`
-	WeekInstance  *int32  `json:"week_instance,omitempty"`
-	WeekInterval  *int32  `json:"week_interval,omitempty"`
+	Days          []int32     `json:"days,omitempty"`
+	EndDate       *types.Date `json:"end_date,omitempty"`
+	Frequency     *string     `json:"frequency,omitempty"`
+	Hour          *int32      `json:"hour,omitempty"`
+	Minute        *int32      `json:"minute,omitempty"`
+	MonthInterval *int32      `json:"month_interval,omitempty"`
+	StartDate     *types.Date `json:"start_date,omitempty"`
+	WeekInstance  *int32      `json:"week_instance,omitempty"`
+	WeekInterval  *int32      `json:"week_interval,omitempty"`
 }
 
 // QuestionScheduleInput The schedule a question is created or updated with. BC3 reads the time of
 // day as a string ("5:00pm"); hour and minute appear only in responses.
 type QuestionScheduleInput struct {
-	Days         *[]int32 `json:"days,omitempty"`
-	Frequency    *string  `json:"frequency,omitempty"`
-	StartDate    *string  `json:"start_date,omitempty"`
-	TimeOfDay    *string  `json:"time_of_day,omitempty"`
-	WeekInstance *int32   `json:"week_instance,omitempty"`
+	Days         *[]int32    `json:"days,omitempty"`
+	Frequency    *string     `json:"frequency,omitempty"`
+	StartDate    *types.Date `json:"start_date,omitempty"`
+	TimeOfDay    *string     `json:"time_of_day,omitempty"`
+	WeekInstance *int32      `json:"week_instance,omitempty"`
 }
 
 // Questionnaire defines model for Questionnaire.
 type Questionnaire struct {
-	AppUrl           string          `json:"app_url"`
-	BookmarkUrl      *string         `json:"bookmark_url,omitempty"`
-	Bucket           RecordingBucket `json:"bucket"`
-	CreatedAt        time.Time       `json:"created_at"`
-	Creator          Person          `json:"creator"`
-	Id               int64           `json:"id"`
-	InheritsStatus   bool            `json:"inherits_status"`
-	Name             string          `json:"name"`
-	QuestionsCount   *int32          `json:"questions_count,omitempty"`
-	QuestionsUrl     *string         `json:"questions_url,omitempty"`
-	Status           string          `json:"status"`
+	AppUrl         string          `json:"app_url"`
+	BookmarkUrl    *string         `json:"bookmark_url,omitempty"`
+	Bucket         RecordingBucket `json:"bucket"`
+	CreatedAt      time.Time       `json:"created_at"`
+	Creator        Person          `json:"creator"`
+	Id             int64           `json:"id"`
+	InheritsStatus bool            `json:"inherits_status"`
+	Name           string          `json:"name"`
+	QuestionsCount *int32          `json:"questions_count,omitempty"`
+	QuestionsUrl   *string         `json:"questions_url,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
 	UpdatedAt        time.Time       `json:"updated_at"`
@@ -3454,7 +4106,13 @@ type Recording struct {
 	// the URL patterns Basecamp recognizes for it, and human supporting text. `code`
 	// is `other` for a generic link.
 	Service *DoorService `json:"service,omitempty"`
-	Status  string       `json:"status"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status RecordingStatus `json:"status"`
 
 	// Subject Message subject. Present on `Message` recordings — notably the account-wide
 	// `/messages.json` aggregate feed, whose message partial renders `subject`.
@@ -3466,11 +4124,18 @@ type Recording struct {
 	// whose type-specific partials render with `subtaskable: true` (BC3
 	// #12659). Optional (absent on every other recording type and on the
 	// base/webhook partial).
-	SubtasksCount *int32    `json:"subtasks_count,omitempty"`
-	SubtasksUrl   *string   `json:"subtasks_url,omitempty"`
-	Title         string    `json:"title"`
-	Type          string    `json:"type"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	SubtasksCount *int32  `json:"subtasks_count,omitempty"`
+	SubtasksUrl   *string `json:"subtasks_url,omitempty"`
+	Title         string  `json:"title"`
+
+	// Type A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+	// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+	// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+	// reason the set is open.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Type      RecordingType `json:"type"`
+	UpdatedAt time.Time     `json:"updated_at"`
 
 	// Url API URL of the recording. Exception: in the `type=Door` (external-link)
 	// projection, `url` is the door's **external destination address** (e.g. the
@@ -3508,9 +4173,31 @@ type RecordingParent struct {
 	Bucket *RecordingBucket `json:"bucket,omitempty"`
 	Id     int64            `json:"id"`
 	Title  string           `json:"title"`
-	Type   string           `json:"type"`
-	Url    string           `json:"url"`
+
+	// Type A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+	// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+	// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+	// reason the set is open.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Type RecordingType `json:"type"`
+	Url  string        `json:"url"`
 }
+
+// RecordingStatus A recording's status. Values from bc3 app/models/recording/status.rb
+// (`enum_with_change_tracking :status`). Every recording type shares it; the
+// list filters take a narrower set.
+// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+type RecordingStatus string
+
+// RecordingType A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+// reason the set is open.
+// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+type RecordingType string
 
 // ReorderUpNextRequestContent defines model for ReorderUpNextRequestContent.
 type ReorderUpNextRequestContent struct {
@@ -3690,18 +4377,24 @@ type Schedule struct {
 	IncludeDueAssignments *bool      `json:"include_due_assignments,omitempty"`
 	InheritsStatus        bool       `json:"inherits_status"`
 	Position              *int32     `json:"position,omitempty"`
-	Status                string     `json:"status"`
-	Title                 string     `json:"title"`
-	Type                  string     `json:"type"`
-	UpdatedAt             time.Time  `json:"updated_at"`
-	Url                   string     `json:"url"`
-	VisibleToClients      bool       `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // ScheduleAttributes defines model for ScheduleAttributes.
 type ScheduleAttributes struct {
-	EndDate   *string `json:"end_date,omitempty"`
-	StartDate *string `json:"start_date,omitempty"`
+	EndDate   *types.Date `json:"end_date,omitempty"`
+	StartDate *types.Date `json:"start_date,omitempty"`
 }
 
 // ScheduleEntry defines model for ScheduleEntry.
@@ -3765,19 +4458,25 @@ type ScheduleEntry struct {
 	// the entry is timed, so an all-day entry reads back as `2016-06-01` and a
 	// timed one as a full timestamp. The sibling all_day field discriminates.
 	//
-	// ISO8601Timestamp is a plain string in this model, so both shapes decode;
+	// ISO8601DateOrTimestamp carries no date format, so both shapes decode;
 	// treat the value as opaque and round-trip it verbatim rather than parsing
 	// it into a date type and re-rendering, which would rewrite an all-day
 	// entry's bounds.
-	StartsAt         types.FlexibleTime `json:"starts_at"`
-	Status           string             `json:"status"`
-	SubscriptionUrl  *string            `json:"subscription_url,omitempty"`
-	Summary          string             `json:"summary"`
-	Title            string             `json:"title"`
-	Type             string             `json:"type"`
-	UpdatedAt        time.Time          `json:"updated_at"`
-	Url              string             `json:"url"`
-	VisibleToClients bool               `json:"visible_to_clients"`
+	StartsAt types.FlexibleTime `json:"starts_at"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Summary          string          `json:"summary"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // SearchMetadata defines model for SearchMetadata.
@@ -4122,21 +4821,27 @@ type Subtask struct {
 	Completer *Person `json:"completer,omitempty"`
 
 	// Completion Who completed a to-do, card or subtask, and when.
-	Completion       *RecordingCompletion `json:"completion,omitempty"`
-	CompletionUrl    *string              `json:"completion_url,omitempty"`
-	CreatedAt        time.Time            `json:"created_at"`
-	Creator          Person               `json:"creator"`
-	DueOn            *types.Date          `json:"due_on,omitempty"`
-	Id               int64                `json:"id"`
-	InheritsStatus   bool                 `json:"inherits_status"`
-	Parent           RecordingParent      `json:"parent"`
-	Position         *int32               `json:"position,omitempty"`
-	Status           string               `json:"status"`
-	Title            string               `json:"title"`
-	Type             string               `json:"type"`
-	UpdatedAt        time.Time            `json:"updated_at"`
-	Url              string               `json:"url"`
-	VisibleToClients bool                 `json:"visible_to_clients"`
+	Completion     *RecordingCompletion `json:"completion,omitempty"`
+	CompletionUrl  *string              `json:"completion_url,omitempty"`
+	CreatedAt      time.Time            `json:"created_at"`
+	Creator        Person               `json:"creator"`
+	DueOn          *types.Date          `json:"due_on,omitempty"`
+	Id             int64                `json:"id"`
+	InheritsStatus bool                 `json:"inherits_status"`
+	Parent         RecordingParent      `json:"parent"`
+	Position       *int32               `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // CardStep is the deprecated former name of Subtask.
@@ -4152,9 +4857,15 @@ type Template struct {
 	Dock        []DockItem `json:"dock,omitempty"`
 	Id          int64      `json:"id"`
 	Name        string     `json:"name"`
-	Status      *string    `json:"status,omitempty"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	Url         *string    `json:"url,omitempty"`
+
+	// Status A project's (or template's) status: BC3's bucket status. Values from bc3
+	// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+	// filter takes a narrower set (ProjectStatusFilter).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status    *ProjectStatus `json:"status,omitempty"`
+	UpdatedAt time.Time      `json:"updated_at"`
+	Url       *string        `json:"url,omitempty"`
 }
 
 // TemplateLibraryCardTables defines model for TemplateLibraryCardTables.
@@ -4203,9 +4914,13 @@ type TemplateLibraryCopy struct {
 	Id                  int64     `json:"id"`
 	SourceRecordingId   int64     `json:"source_recording_id"`
 
-	// Status pending|processing|completed|failed
-	Status string `json:"status"`
-	Url    string `json:"url"`
+	// Status Progress of an asynchronous move, copy, template-library copy or
+	// templatification: each answers with its Filing. Values from bc3
+	// app/models/filing.rb (`enum :status`).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status FilingStatus `json:"status"`
+	Url    string       `json:"url"`
 }
 
 // TemplateLibraryTodolists defines model for TemplateLibraryTodolists.
@@ -4244,9 +4959,13 @@ type Templatification struct {
 	Id                  int64     `json:"id"`
 	SourceRecordingId   int64     `json:"source_recording_id"`
 
-	// Status pending|processing|completed|failed
-	Status string `json:"status"`
-	Url    string `json:"url"`
+	// Status Progress of an asynchronous move, copy, template-library copy or
+	// templatification: each answers with its Filing. Values from bc3
+	// app/models/filing.rb (`enum :status`).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status FilingStatus `json:"status"`
+	Url    string       `json:"url"`
 }
 
 // TimelineAttachment A single timeline-event attachment. This is an optional-field superset over
@@ -4419,26 +5138,42 @@ type TimelineEventData struct {
 	// AllDay Whether the entry is all-day. BC3 emits all three members unconditionally
 	// whenever the data object is present (schedule_entry_* events), so they are
 	// required within this struct.
-	AllDay   bool                `json:"all_day"`
-	EndsAt   *types.FlexibleTime `json:"ends_at"`
+	AllDay bool `json:"all_day"`
+
+	// EndsAt A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+	// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+	// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+	// Entries); §10, Date/Time Fields).
+	EndsAt *types.FlexibleTime `json:"ends_at"`
+
+	// StartsAt A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+	// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+	// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+	// Entries); §10, Date/Time Fields).
 	StartsAt *types.FlexibleTime `json:"starts_at"`
 }
 
 // TimesheetEntry defines model for TimesheetEntry.
 type TimesheetEntry struct {
-	AppUrl           string          `json:"app_url"`
-	BookmarkUrl      *string         `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket      `json:"bucket"`
-	CreatedAt        time.Time       `json:"created_at"`
-	Creator          Person          `json:"creator"`
-	Date             *string         `json:"date,omitempty"`
-	Description      *string         `json:"description,omitempty"`
-	Hours            *string         `json:"hours,omitempty"`
-	Id               int64           `json:"id"`
-	InheritsStatus   bool            `json:"inherits_status"`
-	Parent           RecordingParent `json:"parent"`
-	Person           *Person         `json:"person,omitempty"`
-	Status           string          `json:"status"`
+	AppUrl         string          `json:"app_url"`
+	BookmarkUrl    *string         `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket      `json:"bucket"`
+	CreatedAt      time.Time       `json:"created_at"`
+	Creator        Person          `json:"creator"`
+	Date           *types.Date     `json:"date,omitempty"`
+	Description    *string         `json:"description,omitempty"`
+	Hours          *string         `json:"hours,omitempty"`
+	Id             int64           `json:"id"`
+	InheritsStatus bool            `json:"inherits_status"`
+	Parent         RecordingParent `json:"parent"`
+	Person         *Person         `json:"person,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
 	UpdatedAt        time.Time       `json:"updated_at"`
@@ -4474,8 +5209,12 @@ type Todo struct {
 	Position               *int32               `json:"position,omitempty"`
 	StartsOn               *types.Date          `json:"starts_on,omitempty"`
 
-	// Status active|archived|trashed
-	Status string `json:"status"`
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status RecordingStatus `json:"status"`
 
 	// Steps The first 100 subtasks, embedded read-only (BC5 addition). The shared
 	// `subtasks/subtask` jbuilder partial emits the same `Subtask` shape a card
@@ -4509,8 +5248,15 @@ type TodoParent struct {
 	AppUrl string `json:"app_url"`
 	Id     int64  `json:"id"`
 	Title  string `json:"title"`
-	Type   string `json:"type"`
-	Url    string `json:"url"`
+
+	// Type A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+	// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+	// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+	// reason the set is open.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Type RecordingType `json:"type"`
+	Url  string        `json:"url"`
 }
 
 // Todolist A to-do list, or a group inside one. There is only this shape.
@@ -4621,15 +5367,19 @@ type Todolist struct {
 	Parent         TodoParent `json:"parent"`
 	Position       *int32     `json:"position,omitempty"`
 
-	// Status active|archived|trashed
-	Status           string    `json:"status"`
-	SubscriptionUrl  *string   `json:"subscription_url,omitempty"`
-	Title            string    `json:"title"`
-	TodosUrl         *string   `json:"todos_url,omitempty"`
-	Type             string    `json:"type"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Url              string    `json:"url"`
-	VisibleToClients bool      `json:"visible_to_clients"`
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	TodosUrl         *string         `json:"todos_url,omitempty"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // Todoset defines model for Todoset.
@@ -4652,10 +5402,16 @@ type Todoset struct {
 	InheritsStatus           bool      `json:"inherits_status"`
 	Name                     string    `json:"name"`
 	Position                 *int32    `json:"position,omitempty"`
-	Status                   string    `json:"status"`
-	Title                    string    `json:"title"`
-	TodolistsCount           *int32    `json:"todolists_count,omitempty"`
-	TodolistsUrl             *string   `json:"todolists_url,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status         RecordingStatus `json:"status"`
+	Title          string          `json:"title"`
+	TodolistsCount *int32          `json:"todolists_count,omitempty"`
+	TodolistsUrl   *string         `json:"todolists_url,omitempty"`
 
 	// TodosCount Total count of todos across all todolists in this todoset (BC5 addition).
 	TodosCount *int32 `json:"todos_count,omitempty"`
@@ -4698,8 +5454,14 @@ type Tool struct {
 	// absent position the disabled signal — disabling removes the tool from the
 	// dock without deleting it. Positioning is independent of dockedness, so
 	// this does not generalize: a nested vault is not docked and is positioned.
-	Position *int32  `json:"position,omitempty"`
-	Status   *string `json:"status,omitempty"`
+	Position *int32 `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status *RecordingStatus `json:"status,omitempty"`
 
 	// SubscriptionUrl Absent for tool types that are not subscribable.
 	SubscriptionUrl *string `json:"subscription_url,omitempty"`
@@ -4790,7 +5552,13 @@ type UpcomingAssignable struct {
 	// also tolerates a partial payload. Nullability rides that same pass, which
 	// is what keeps the Go type `types.Date` rather than a bare string.
 	StartsOn *types.Date `json:"starts_on,omitempty"`
-	Status   string      `json:"status"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status RecordingStatus `json:"status"`
 
 	// Type The item's kind, LOWERCASE and singular: "todo", "card" or "step".
 	// `short_recordable_name` demodulizes and downcases the recordable class,
@@ -4907,8 +5675,14 @@ type UpcomingScheduleEntry struct {
 	// Treat it as opaque and round-trip it verbatim; the all_day sibling
 	// discriminates.
 	StartsAt types.FlexibleTime `json:"starts_at"`
-	Status   string             `json:"status"`
-	Summary  string             `json:"summary"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status  RecordingStatus `json:"status"`
+	Summary string          `json:"summary"`
 
 	// Type Always the literal string "ScheduleEntry" — the calendar partial hardcodes
 	// it rather than deriving it from the recordable, so an occurrence reads
@@ -5090,11 +5864,14 @@ type UpdateGaugeNeedleResponseContent = GaugeNeedle
 type UpdateGoogleDocumentRequestContent struct {
 	Description *string `json:"description,omitempty"`
 
-	// DocumentType One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+	// DocumentType One of "doc", "sheet", "slide", "other". Values from bc3
+	// app/models/google_document.rb (`enum :document_type`). On the way in an
 	// unrecognized value is rejected up front with a field-keyed 422
 	// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 	// than reaching validation.
-	DocumentType string `json:"document_type"`
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	DocumentType GoogleDocumentType `json:"document_type"`
 
 	// Status active|drafted
 	Status        *string  `json:"status,omitempty"`
@@ -5117,8 +5894,8 @@ type UpdateHillChartSettingsResponseContent = HillChart
 
 // UpdateLineupMarkerRequestContent defines model for UpdateLineupMarkerRequestContent.
 type UpdateLineupMarkerRequestContent struct {
-	Date *string `json:"date,omitempty"`
-	Name *string `json:"name,omitempty"`
+	Date *types.Date `json:"date,omitempty"`
+	Name *string     `json:"name,omitempty"`
 }
 
 // UpdateLineupMarkerResponseContent defines model for UpdateLineupMarkerResponseContent.
@@ -5205,8 +5982,11 @@ type UpdateProjectClientAccessResponseContent = ProjectAccessResult
 
 // UpdateProjectRequestContent defines model for UpdateProjectRequestContent.
 type UpdateProjectRequestContent struct {
-	// Admissions invite|employee|team
-	Admissions *string `json:"admissions,omitempty"`
+	// Admissions Who may join a project without an invitation. Values from bc3
+	// app/models/project/admissible.rb (`enum :admissions`).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Admissions *AdmissionsPolicy `json:"admissions,omitempty"`
 
 	// Color The project's color, used for it on calendars: white, red, orange,
 	// yellow, green, blue, aqua, purple, gray, pink or brown. An empty string clears
@@ -5218,13 +5998,11 @@ type UpdateProjectRequestContent struct {
 	Description *string `json:"description,omitempty"`
 	Name        string  `json:"name"`
 
-	// Purpose What kind of project it is: `topic` (a regular project), `team`, or
-	// `company_hq` (the account's Company HQ). Changing a `topic` to anything
-	// else deletes the project's start and end dates. An account has at most
-	// one `company_hq`; asking for a second answers 422. BC3's enum also has
-	// `guide`, which marks a project as a sample nobody can edit afterwards,
-	// so it isn't offered.
-	Purpose            *string             `json:"purpose,omitempty"`
+	// Purpose What a project is for. Values from bc3 app/models/project/purpose.rb
+	// (`enum_with_change_tracking :purpose`).
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Purpose            *ProjectPurpose     `json:"purpose,omitempty"`
 	ScheduleAttributes *ScheduleAttributes `json:"schedule_attributes,omitempty"`
 
 	// TimesheetEnabled Turn the project's timesheet on or off. Basecamp ignores this when the
@@ -5307,10 +6085,10 @@ type UpdateTemplateResponseContent = Template
 
 // UpdateTimesheetEntryRequestContent defines model for UpdateTimesheetEntryRequestContent.
 type UpdateTimesheetEntryRequestContent struct {
-	Date        *string `json:"date,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Hours       *string `json:"hours,omitempty"`
-	PersonId    *int64  `json:"person_id,omitempty"`
+	Date        *types.Date `json:"date,omitempty"`
+	Description *string     `json:"description,omitempty"`
+	Hours       *string     `json:"hours,omitempty"`
+	PersonId    *int64      `json:"person_id,omitempty"`
 }
 
 // UpdateTimesheetEntryResponseContent defines model for UpdateTimesheetEntryResponseContent.
@@ -5418,14 +6196,20 @@ type Upload struct {
 	InheritsStatus         bool                 `json:"inherits_status"`
 	Parent                 RecordingParent      `json:"parent"`
 	Position               *int32               `json:"position,omitempty"`
-	Status                 string               `json:"status"`
-	SubscriptionUrl        *string              `json:"subscription_url,omitempty"`
-	Title                  string               `json:"title"`
-	Type                   string               `json:"type"`
-	UpdatedAt              time.Time            `json:"updated_at"`
-	Url                    string               `json:"url"`
-	VisibleToClients       bool                 `json:"visible_to_clients"`
-	Width                  *types.FlexInt       `json:"width,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	Width            *types.FlexInt  `json:"width,omitempty"`
 }
 
 // UploadVersion A version event for an upload, from GET /uploads/{id}/versions.json.
@@ -5485,27 +6269,33 @@ type ValidationErrorResponseContent struct {
 
 // Vault defines model for Vault.
 type Vault struct {
-	AppUrl           string           `json:"app_url"`
-	BookmarkUrl      *string          `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket       `json:"bucket"`
-	CreatedAt        time.Time        `json:"created_at"`
-	Creator          Person           `json:"creator"`
-	DocumentsCount   *int32           `json:"documents_count,omitempty"`
-	DocumentsUrl     *string          `json:"documents_url,omitempty"`
-	Id               int64            `json:"id"`
-	InheritsStatus   bool             `json:"inherits_status"`
-	Parent           *RecordingParent `json:"parent,omitempty"`
-	Position         *int32           `json:"position,omitempty"`
-	Status           string           `json:"status"`
-	Title            string           `json:"title"`
-	Type             string           `json:"type"`
-	UpdatedAt        time.Time        `json:"updated_at"`
-	UploadsCount     *int32           `json:"uploads_count,omitempty"`
-	UploadsUrl       *string          `json:"uploads_url,omitempty"`
-	Url              string           `json:"url"`
-	VaultsCount      *int32           `json:"vaults_count,omitempty"`
-	VaultsUrl        *string          `json:"vaults_url,omitempty"`
-	VisibleToClients bool             `json:"visible_to_clients"`
+	AppUrl         string           `json:"app_url"`
+	BookmarkUrl    *string          `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket       `json:"bucket"`
+	CreatedAt      time.Time        `json:"created_at"`
+	Creator        Person           `json:"creator"`
+	DocumentsCount *int32           `json:"documents_count,omitempty"`
+	DocumentsUrl   *string          `json:"documents_url,omitempty"`
+	Id             int64            `json:"id"`
+	InheritsStatus bool             `json:"inherits_status"`
+	Parent         *RecordingParent `json:"parent,omitempty"`
+	Position       *int32           `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	UploadsCount     *int32          `json:"uploads_count,omitempty"`
+	UploadsUrl       *string         `json:"uploads_url,omitempty"`
+	Url              string          `json:"url"`
+	VaultsCount      *int32          `json:"vaults_count,omitempty"`
+	VaultsUrl        *string         `json:"vaults_url,omitempty"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // Webhook defines model for Webhook.
@@ -5617,9 +6407,15 @@ type Wormhole struct {
 
 	// Linked True only while the destination column, its board, and its bucket are all
 	// active; false once the destination is unlinked. Always emitted.
-	Linked           bool            `json:"linked"`
-	Parent           RecordingParent `json:"parent"`
-	Status           string          `json:"status"`
+	Linked bool            `json:"linked"`
+	Parent RecordingParent `json:"parent"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
 	UpdatedAt        time.Time       `json:"updated_at"`

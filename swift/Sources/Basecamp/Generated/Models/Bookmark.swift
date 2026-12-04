@@ -2,16 +2,16 @@
 import Foundation
 
 public struct Bookmark: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let id: Int
     public let recording: Recording
-    public let updatedAt: String
+    public let updatedAt: Timestamp
 
     public init(
-        createdAt: String,
+        createdAt: Timestamp,
         id: Int,
         recording: Recording,
-        updatedAt: String
+        updatedAt: Timestamp
     ) {
         self.createdAt = createdAt
         self.id = id

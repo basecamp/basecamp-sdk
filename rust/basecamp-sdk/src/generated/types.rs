@@ -126,6 +126,67 @@ pub struct AccountSubscription {
     pub timesheet: Option<bool>,
 }
 
+/// Who may join a project without an invitation. Values from bc3
+/// app/models/project/admissible.rb (`enum :admissions`).
+/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum AdmissionsPolicy {
+    #[default]
+    /// `invite`.
+    Invite,
+    /// `employee`.
+    Employee,
+    /// `team`.
+    Team,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl AdmissionsPolicy {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            AdmissionsPolicy::Invite => "invite",
+            AdmissionsPolicy::Employee => "employee",
+            AdmissionsPolicy::Team => "team",
+            AdmissionsPolicy::Unknown(value) => value,
+        }
+    }
+}
+
+impl From<&str> for AdmissionsPolicy {
+    fn from(value: &str) -> Self {
+        match value {
+            "invite" => AdmissionsPolicy::Invite,
+            "employee" => AdmissionsPolicy::Employee,
+            "team" => AdmissionsPolicy::Team,
+            other => AdmissionsPolicy::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl std::fmt::Display for AdmissionsPolicy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for AdmissionsPolicy {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for AdmissionsPolicy {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(Self::from(value.as_str()))
+    }
+}
+
 /// The `BadRequestErrorResponseContent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -249,7 +310,7 @@ pub struct Campfire {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -297,7 +358,7 @@ pub struct CampfireLine {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -368,7 +429,7 @@ pub struct Card {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -482,7 +543,7 @@ pub struct CardColumn {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -545,7 +606,7 @@ pub struct CardColumnOnHold {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `inherits_status`.
     pub inherits_status: bool,
     /// `title`.
@@ -567,7 +628,7 @@ pub struct CardTable {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -657,7 +718,7 @@ pub struct ClientApproval {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -723,7 +784,7 @@ pub struct ClientApprovalResponse {
     pub id: Option<i64>,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<RecordingStatus>,
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
@@ -782,7 +843,7 @@ pub struct ClientCorrespondence {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -860,7 +921,7 @@ pub struct ClientReply {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -914,7 +975,7 @@ pub struct CloudFile {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -1002,7 +1063,7 @@ pub struct Comment {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -1352,11 +1413,8 @@ pub type CreateGaugeNeedleResponseContent = GaugeNeedle;
 pub struct CreateGoogleDocumentRequestContent {
     /// `url`.
     pub url: String,
-    /// One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-    /// unrecognized value is rejected up front with a field-keyed 422
-    /// ({"errors": {"document_type": \["is not a valid document type"\]}}) rather
-    /// than reaching validation.
-    pub document_type: String,
+    /// `document_type`.
+    pub document_type: GoogleDocumentType,
     /// `title`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -1405,7 +1463,7 @@ pub struct CreateLineupMarkerRequestContent {
     /// `name`.
     pub name: String,
     /// `date`.
-    pub date: String,
+    pub date: Date,
 }
 
 /// `CreateLineupMarkerResponseContent`.
@@ -1501,15 +1559,12 @@ pub struct CreateProjectRequestContent {
     /// with a server error, not a validation error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
-    /// What kind of project it is: `topic` (a regular project, the default),
-    /// `team`, or `company_hq` (the account's Company HQ, at most one per
-    /// account; a second answers 422). BC3's enum also has `guide`, which marks
-    /// a project as a sample nobody can edit afterwards, so it isn't offered.
+    /// `purpose`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub purpose: Option<String>,
-    /// invite|employee|team
+    pub purpose: Option<ProjectPurpose>,
+    /// `admissions`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub admissions: Option<String>,
+    pub admissions: Option<AdmissionsPolicy>,
     /// Turn on the project's timesheet. Basecamp ignores this when the caller
     /// can't use timesheets (the account lacks them, or the caller is a client).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1748,7 +1803,7 @@ pub type CreateTemplatificationResponseContent = Templatification;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CreateTimesheetEntryRequestContent {
     /// `date`.
-    pub date: String,
+    pub date: Date,
     /// `hours`.
     pub hours: String,
     /// `description`.
@@ -1977,7 +2032,7 @@ pub struct Document {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -2037,7 +2092,7 @@ pub struct Door {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -2167,9 +2222,8 @@ pub struct DraftParent {
 pub struct Embed {
     /// `url`.
     pub url: String,
-    /// `pending` while Basecamp asks the provider about the URL, then `active`,
-    /// or `not_found` when the provider has nothing to embed.
-    pub status: String,
+    /// `status`.
+    pub status: EmbedStatus,
     /// An embed's signed global id, an opaque string.
     pub sgid: String,
     /// The provider's oEmbed type, such as `video`, `rich` or `photo`. Present
@@ -2187,6 +2241,67 @@ pub struct Embed {
     /// the provider gave HTML; may be empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+}
+
+/// Whether an embed's preview has been fetched. Values from bc3
+/// app/models/embed.rb (`enum :status`).
+/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum EmbedStatus {
+    #[default]
+    /// `pending`.
+    Pending,
+    /// `active`.
+    Active,
+    /// `not_found`.
+    NotFound,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl EmbedStatus {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            EmbedStatus::Pending => "pending",
+            EmbedStatus::Active => "active",
+            EmbedStatus::NotFound => "not_found",
+            EmbedStatus::Unknown(value) => value,
+        }
+    }
+}
+
+impl From<&str> for EmbedStatus {
+    fn from(value: &str) -> Self {
+        match value {
+            "pending" => EmbedStatus::Pending,
+            "active" => EmbedStatus::Active,
+            "not_found" => EmbedStatus::NotFound,
+            other => EmbedStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl std::fmt::Display for EmbedStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for EmbedStatus {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for EmbedStatus {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(Self::from(value.as_str()))
+    }
 }
 
 /// `EnableCardColumnOnHoldResponseContent`.
@@ -2265,7 +2380,7 @@ pub struct EverythingFile {
     pub id: Option<i64>,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<RecordingStatus>,
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
@@ -2491,8 +2606,8 @@ pub type FieldValidationErrorResponseContent = FieldKeyedErrors;
 pub struct Filing {
     /// `id`.
     pub id: i64,
-    /// pending|processing|completed|failed
-    pub status: String,
+    /// `status`.
+    pub status: FilingStatus,
     /// Move|Copy
     pub r#type: String,
     /// `source_recording_id`.
@@ -2510,12 +2625,78 @@ pub struct Filing {
 pub struct FilingDestinationRecording {
     /// `id`.
     pub id: i64,
-    /// The recordable type, such as `Kanban::Card`, `Todo` or `Message`.
-    pub r#type: String,
+    /// `type`.
+    pub r#type: RecordingType,
     /// `url`.
     pub url: String,
     /// `app_url`.
     pub app_url: String,
+}
+
+/// Progress of an asynchronous move, copy, template-library copy or
+/// templatification: each answers with its Filing. Values from bc3
+/// app/models/filing.rb (`enum :status`).
+/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum FilingStatus {
+    #[default]
+    /// `pending`.
+    Pending,
+    /// `processing`.
+    Processing,
+    /// `completed`.
+    Completed,
+    /// `failed`.
+    Failed,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl FilingStatus {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            FilingStatus::Pending => "pending",
+            FilingStatus::Processing => "processing",
+            FilingStatus::Completed => "completed",
+            FilingStatus::Failed => "failed",
+            FilingStatus::Unknown(value) => value,
+        }
+    }
+}
+
+impl From<&str> for FilingStatus {
+    fn from(value: &str) -> Self {
+        match value {
+            "pending" => FilingStatus::Pending,
+            "processing" => FilingStatus::Processing,
+            "completed" => FilingStatus::Completed,
+            "failed" => FilingStatus::Failed,
+            other => FilingStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl std::fmt::Display for FilingStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for FilingStatus {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for FilingStatus {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(Self::from(value.as_str()))
+    }
 }
 
 /// The `FirstWeekDay` values the Basecamp API declares.
@@ -2698,7 +2879,7 @@ pub struct Forward {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -2752,7 +2933,7 @@ pub struct ForwardReply {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -2798,7 +2979,7 @@ pub struct Gauge {
     pub id: i64,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<RecordingStatus>,
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
@@ -2865,7 +3046,7 @@ pub struct GaugeNeedle {
     pub id: i64,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<RecordingStatus>,
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
@@ -3351,7 +3532,7 @@ pub struct GoogleDocument {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -3395,17 +3576,82 @@ pub struct GoogleDocument {
     pub description: Option<String>,
     /// `description_attachments`.
     pub description_attachments: Vec<RichTextAttachment>,
-    /// One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-    /// unrecognized value is rejected up front with a field-keyed 422
-    /// ({"errors": {"document_type": \["is not a valid document type"\]}}) rather
-    /// than reaching validation.
-    pub document_type: String,
+    /// `document_type`.
+    pub document_type: GoogleDocumentType,
     /// `boosts_count`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_count: Option<i32>,
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+}
+
+/// One of "doc", "sheet", "slide", "other". Values from bc3
+/// app/models/google_document.rb (`enum :document_type`). On the way in an
+/// unrecognized value is rejected up front with a field-keyed 422
+/// ({"errors": {"document_type": \["is not a valid document type"\]}}) rather
+/// than reaching validation.
+/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum GoogleDocumentType {
+    #[default]
+    /// `doc`.
+    Doc,
+    /// `sheet`.
+    Sheet,
+    /// `slide`.
+    Slide,
+    /// `other`.
+    Other,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl GoogleDocumentType {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            GoogleDocumentType::Doc => "doc",
+            GoogleDocumentType::Sheet => "sheet",
+            GoogleDocumentType::Slide => "slide",
+            GoogleDocumentType::Other => "other",
+            GoogleDocumentType::Unknown(value) => value,
+        }
+    }
+}
+
+impl From<&str> for GoogleDocumentType {
+    fn from(value: &str) -> Self {
+        match value {
+            "doc" => GoogleDocumentType::Doc,
+            "sheet" => GoogleDocumentType::Sheet,
+            "slide" => GoogleDocumentType::Slide,
+            "other" => GoogleDocumentType::Other,
+            other => GoogleDocumentType::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl std::fmt::Display for GoogleDocumentType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for GoogleDocumentType {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for GoogleDocumentType {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(Self::from(value.as_str()))
+    }
 }
 
 /// The `HillChart` shape of the Basecamp API.
@@ -3471,7 +3717,7 @@ pub struct HillChartVersion {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -3551,7 +3797,7 @@ pub struct Inbox {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -3640,7 +3886,7 @@ pub struct LineupMarker {
     /// `name`.
     pub name: String,
     /// `date`.
-    pub date: String,
+    pub date: Date,
     /// `created_at`.
     pub created_at: DateTime,
     /// `updated_at`.
@@ -3800,7 +4046,7 @@ pub struct Message {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -3859,7 +4105,7 @@ pub struct MessageBoard {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -4215,23 +4461,23 @@ pub struct OutOfOffice {
     pub ongoing: Option<bool>,
     /// `start_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
+    pub start_date: Option<Date>,
     /// `end_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<String>,
+    pub end_date: Option<Date>,
     /// First working day after the out-of-office window ends.
     /// Omitted when out of office is not enabled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub back_on_date: Option<String>,
+    pub back_on_date: Option<Date>,
 }
 
 /// The `OutOfOfficePayload` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OutOfOfficePayload {
     /// Start date in ISO 8601 format (YYYY-MM-DD)
-    pub start_date: String,
+    pub start_date: Date,
     /// End date in ISO 8601 format (YYYY-MM-DD)
-    pub end_date: String,
+    pub end_date: Date,
 }
 
 /// A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -4523,8 +4769,8 @@ pub struct PrioritizeAssignmentRequestContent {
 pub struct Project {
     /// `id`.
     pub id: i64,
-    /// active|archived|trashed
-    pub status: String,
+    /// `status`.
+    pub status: ProjectStatus,
     /// `created_at`.
     pub created_at: DateTime,
     /// `updated_at`.
@@ -4536,13 +4782,13 @@ pub struct Project {
     pub description: Option<String>,
     /// `purpose`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub purpose: Option<String>,
+    pub purpose: Option<ProjectPurpose>,
     /// `start_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
+    pub start_date: Option<Date>,
     /// `end_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<String>,
+    pub end_date: Option<Date>,
     /// `clients_enabled`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clients_enabled: Option<bool>,
@@ -4622,7 +4868,7 @@ pub struct ProjectConstruction {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: ProjectConstructionStatus,
     /// `url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
@@ -4645,17 +4891,80 @@ pub struct ProjectConstructionAttributes {
     /// Omitted, they are anchored to the week in which the construction is
     /// processed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
-    /// Who can join the new project: invite, employee or team. Basecamp stores this with the construction
-    /// and applies it when the project is built, so a value outside the enum
-    /// isn't refused up front: the construction fails.
+    pub start_date: Option<Date>,
+    /// `admissions`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub admissions: Option<String>,
+    pub admissions: Option<AdmissionsPolicy>,
     /// Turn on the new project's timesheet. Basecamp ignores this when the
     /// caller can't use timesheets (the account lacks them, or the caller is a
     /// client).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timesheet_enabled: Option<bool>,
+}
+
+/// Progress of a project built from a template. Values from bc3
+/// app/models/template/project_construction.rb (`enum :status`).
+/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum ProjectConstructionStatus {
+    #[default]
+    /// `pending`.
+    Pending,
+    /// `processing`.
+    Processing,
+    /// `completed`.
+    Completed,
+    /// `failed`.
+    Failed,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl ProjectConstructionStatus {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            ProjectConstructionStatus::Pending => "pending",
+            ProjectConstructionStatus::Processing => "processing",
+            ProjectConstructionStatus::Completed => "completed",
+            ProjectConstructionStatus::Failed => "failed",
+            ProjectConstructionStatus::Unknown(value) => value,
+        }
+    }
+}
+
+impl From<&str> for ProjectConstructionStatus {
+    fn from(value: &str) -> Self {
+        match value {
+            "pending" => ProjectConstructionStatus::Pending,
+            "processing" => ProjectConstructionStatus::Processing,
+            "completed" => ProjectConstructionStatus::Completed,
+            "failed" => ProjectConstructionStatus::Failed,
+            other => ProjectConstructionStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl std::fmt::Display for ProjectConstructionStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for ProjectConstructionStatus {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for ProjectConstructionStatus {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(Self::from(value.as_str()))
+    }
 }
 
 /// The account has reached its project limit. Raised by CreateProject and by
@@ -4680,6 +4989,149 @@ pub struct ProjectLogo {
     pub url: String,
 }
 
+/// What a project is for. Values from bc3 app/models/project/purpose.rb
+/// (`enum_with_change_tracking :purpose`).
+/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum ProjectPurpose {
+    #[default]
+    /// `topic`.
+    Topic,
+    /// `team`.
+    Team,
+    /// `company_hq`.
+    CompanyHq,
+    /// `guide`.
+    Guide,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl ProjectPurpose {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            ProjectPurpose::Topic => "topic",
+            ProjectPurpose::Team => "team",
+            ProjectPurpose::CompanyHq => "company_hq",
+            ProjectPurpose::Guide => "guide",
+            ProjectPurpose::Unknown(value) => value,
+        }
+    }
+}
+
+impl From<&str> for ProjectPurpose {
+    fn from(value: &str) -> Self {
+        match value {
+            "topic" => ProjectPurpose::Topic,
+            "team" => ProjectPurpose::Team,
+            "company_hq" => ProjectPurpose::CompanyHq,
+            "guide" => ProjectPurpose::Guide,
+            other => ProjectPurpose::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl std::fmt::Display for ProjectPurpose {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for ProjectPurpose {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for ProjectPurpose {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(Self::from(value.as_str()))
+    }
+}
+
+/// A project's (or template's) status: BC3's bucket status. Values from bc3
+/// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+/// filter takes a narrower set (ProjectStatusFilter).
+/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum ProjectStatus {
+    #[default]
+    /// `active`.
+    Active,
+    /// `drafted`.
+    Drafted,
+    /// `archived`.
+    Archived,
+    /// `trashed`.
+    Trashed,
+    /// `playgrounded`.
+    Playgrounded,
+    /// `deleted`.
+    Deleted,
+    /// `importing`.
+    Importing,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl ProjectStatus {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            ProjectStatus::Active => "active",
+            ProjectStatus::Drafted => "drafted",
+            ProjectStatus::Archived => "archived",
+            ProjectStatus::Trashed => "trashed",
+            ProjectStatus::Playgrounded => "playgrounded",
+            ProjectStatus::Deleted => "deleted",
+            ProjectStatus::Importing => "importing",
+            ProjectStatus::Unknown(value) => value,
+        }
+    }
+}
+
+impl From<&str> for ProjectStatus {
+    fn from(value: &str) -> Self {
+        match value {
+            "active" => ProjectStatus::Active,
+            "drafted" => ProjectStatus::Drafted,
+            "archived" => ProjectStatus::Archived,
+            "trashed" => ProjectStatus::Trashed,
+            "playgrounded" => ProjectStatus::Playgrounded,
+            "deleted" => ProjectStatus::Deleted,
+            "importing" => ProjectStatus::Importing,
+            other => ProjectStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl std::fmt::Display for ProjectStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for ProjectStatus {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for ProjectStatus {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(Self::from(value.as_str()))
+    }
+}
+
 /// The project's wallpaper, included only in single-project responses when attached.
 /// Project lists and home responses omit it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -4699,7 +5151,7 @@ pub struct Question {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -4749,7 +5201,7 @@ pub struct QuestionAnswer {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -4864,10 +5316,10 @@ pub struct QuestionSchedule {
     pub month_interval: Option<i32>,
     /// `start_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
+    pub start_date: Option<Date>,
     /// `end_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<String>,
+    pub end_date: Option<Date>,
 }
 
 /// The schedule a question is created or updated with. BC3 reads the time of
@@ -4888,7 +5340,7 @@ pub struct QuestionScheduleInput {
     pub week_instance: Option<i32>,
     /// `start_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
+    pub start_date: Option<Date>,
 }
 
 /// The `Questionnaire` shape of the Basecamp API.
@@ -4898,7 +5350,7 @@ pub struct Questionnaire {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -4953,7 +5405,7 @@ pub struct Recording {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -4965,7 +5417,7 @@ pub struct Recording {
     /// `inherits_status`.
     pub inherits_status: bool,
     /// `type`.
-    pub r#type: String,
+    pub r#type: RecordingType,
     /// API URL of the recording. Exception: in the `type=Door` (external-link)
     /// projection, `url` is the door's **external destination address** (e.g. the
     /// Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the
@@ -5121,7 +5573,7 @@ pub struct RecordingParent {
     /// `title`.
     pub title: String,
     /// `type`.
-    pub r#type: String,
+    pub r#type: RecordingType,
     /// `url`.
     pub url: String,
     /// `app_url`.
@@ -5129,6 +5581,391 @@ pub struct RecordingParent {
     /// `bucket`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bucket: Option<RecordingBucket>,
+}
+
+/// A recording's status. Values from bc3 app/models/recording/status.rb
+/// (`enum_with_change_tracking :status`). Every recording type shares it; the
+/// list filters take a narrower set.
+/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum RecordingStatus {
+    #[default]
+    /// `active`.
+    Active,
+    /// `drafted`.
+    Drafted,
+    /// `archived`.
+    Archived,
+    /// `trashed`.
+    Trashed,
+    /// `deleted`.
+    Deleted,
+    /// `copying`.
+    Copying,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl RecordingStatus {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            RecordingStatus::Active => "active",
+            RecordingStatus::Drafted => "drafted",
+            RecordingStatus::Archived => "archived",
+            RecordingStatus::Trashed => "trashed",
+            RecordingStatus::Deleted => "deleted",
+            RecordingStatus::Copying => "copying",
+            RecordingStatus::Unknown(value) => value,
+        }
+    }
+}
+
+impl From<&str> for RecordingStatus {
+    fn from(value: &str) -> Self {
+        match value {
+            "active" => RecordingStatus::Active,
+            "drafted" => RecordingStatus::Drafted,
+            "archived" => RecordingStatus::Archived,
+            "trashed" => RecordingStatus::Trashed,
+            "deleted" => RecordingStatus::Deleted,
+            "copying" => RecordingStatus::Copying,
+            other => RecordingStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl std::fmt::Display for RecordingStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for RecordingStatus {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for RecordingStatus {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(Self::from(value.as_str()))
+    }
+}
+
+/// A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+/// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+/// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+/// reason the set is open.
+/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
+/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum RecordingType {
+    #[default]
+    /// `Attachment`.
+    Attachment,
+    /// `AutolinkedImage`.
+    AutolinkedImage,
+    /// `Chat::Transcript`.
+    ChatTranscript,
+    /// `Chat::Lines::Code`.
+    ChatLinesCode,
+    /// `Chat::Lines::Integration`.
+    ChatLinesIntegration,
+    /// `Chat::Lines::MembershipChange`.
+    ChatLinesMembershipChange,
+    /// `Chat::Lines::Play`.
+    ChatLinesPlay,
+    /// `Chat::Lines::Reimaging`.
+    ChatLinesReimaging,
+    /// `Chat::Lines::Renaming`.
+    ChatLinesRenaming,
+    /// `Chat::Lines::RichText`.
+    ChatLinesRichText,
+    /// `Chat::Lines::Text`.
+    ChatLinesText,
+    /// `Chat::Lines::Upload`.
+    ChatLinesUpload,
+    /// `Client::Board`.
+    ClientBoard,
+    /// `Client::Introduction`.
+    ClientIntroduction,
+    /// `Client::Correspondence`.
+    ClientCorrespondence,
+    /// `Client::Forward`.
+    ClientForward,
+    /// `Client::Reply`.
+    ClientReply,
+    /// `Client::Approval`.
+    ClientApproval,
+    /// `Client::Approval::Response`.
+    ClientApprovalResponse,
+    /// `CloudFile`.
+    CloudFile,
+    /// `Comment`.
+    Comment,
+    /// `Dock`.
+    Dock,
+    /// `Document`.
+    Document,
+    /// `Door`.
+    Door,
+    /// `Embed`.
+    Embed,
+    /// `Gallery`.
+    Gallery,
+    /// `Gauge`.
+    Gauge,
+    /// `Gauge::Needle`.
+    GaugeNeedle,
+    /// `GoogleDocument`.
+    GoogleDocument,
+    /// `Hill::Dot`.
+    HillDot,
+    /// `Hill::Version`.
+    HillVersion,
+    /// `Inbox`.
+    Inbox,
+    /// `Inbox::Forward`.
+    InboxForward,
+    /// `Inbox::Reply`.
+    InboxReply,
+    /// `Journal`.
+    Journal,
+    /// `Journal::Entry`.
+    JournalEntry,
+    /// `Kanban::Boardset`.
+    KanbanBoardset,
+    /// `Kanban::Board`.
+    KanbanBoard,
+    /// `Kanban::Card`.
+    KanbanCard,
+    /// `Kanban::Column`.
+    KanbanColumn,
+    /// `Kanban::DoneColumn`.
+    KanbanDoneColumn,
+    /// `Kanban::NotNowColumn`.
+    KanbanNotNowColumn,
+    /// `Kanban::OnHold`.
+    KanbanOnHold,
+    /// `Kanban::Step`.
+    KanbanStep,
+    /// `Kanban::Triage`.
+    KanbanTriage,
+    /// `Kanban::Wormhole`.
+    KanbanWormhole,
+    /// `Message`.
+    Message,
+    /// `Message::Board`.
+    MessageBoard,
+    /// `Notebook::Note`.
+    NotebookNote,
+    /// `Printout`.
+    Printout,
+    /// `Questionnaire`.
+    Questionnaire,
+    /// `Question`.
+    Question,
+    /// `Question::Answer`.
+    QuestionAnswer,
+    /// `Relay`.
+    Relay,
+    /// `Schedule`.
+    Schedule,
+    /// `Schedule::Entry`.
+    ScheduleEntry,
+    /// `Schedule::Entry::Occurrence`.
+    ScheduleEntryOccurrence,
+    /// `Timeline`.
+    Timeline,
+    /// `Timesheet`.
+    Timesheet,
+    /// `Timesheet::Entry`.
+    TimesheetEntry,
+    /// `Todoset`.
+    Todoset,
+    /// `Todolist`.
+    Todolist,
+    /// `Todo`.
+    Todo,
+    /// `Upload`.
+    Upload,
+    /// `Vault`.
+    Vault,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl RecordingType {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            RecordingType::Attachment => "Attachment",
+            RecordingType::AutolinkedImage => "AutolinkedImage",
+            RecordingType::ChatTranscript => "Chat::Transcript",
+            RecordingType::ChatLinesCode => "Chat::Lines::Code",
+            RecordingType::ChatLinesIntegration => "Chat::Lines::Integration",
+            RecordingType::ChatLinesMembershipChange => "Chat::Lines::MembershipChange",
+            RecordingType::ChatLinesPlay => "Chat::Lines::Play",
+            RecordingType::ChatLinesReimaging => "Chat::Lines::Reimaging",
+            RecordingType::ChatLinesRenaming => "Chat::Lines::Renaming",
+            RecordingType::ChatLinesRichText => "Chat::Lines::RichText",
+            RecordingType::ChatLinesText => "Chat::Lines::Text",
+            RecordingType::ChatLinesUpload => "Chat::Lines::Upload",
+            RecordingType::ClientBoard => "Client::Board",
+            RecordingType::ClientIntroduction => "Client::Introduction",
+            RecordingType::ClientCorrespondence => "Client::Correspondence",
+            RecordingType::ClientForward => "Client::Forward",
+            RecordingType::ClientReply => "Client::Reply",
+            RecordingType::ClientApproval => "Client::Approval",
+            RecordingType::ClientApprovalResponse => "Client::Approval::Response",
+            RecordingType::CloudFile => "CloudFile",
+            RecordingType::Comment => "Comment",
+            RecordingType::Dock => "Dock",
+            RecordingType::Document => "Document",
+            RecordingType::Door => "Door",
+            RecordingType::Embed => "Embed",
+            RecordingType::Gallery => "Gallery",
+            RecordingType::Gauge => "Gauge",
+            RecordingType::GaugeNeedle => "Gauge::Needle",
+            RecordingType::GoogleDocument => "GoogleDocument",
+            RecordingType::HillDot => "Hill::Dot",
+            RecordingType::HillVersion => "Hill::Version",
+            RecordingType::Inbox => "Inbox",
+            RecordingType::InboxForward => "Inbox::Forward",
+            RecordingType::InboxReply => "Inbox::Reply",
+            RecordingType::Journal => "Journal",
+            RecordingType::JournalEntry => "Journal::Entry",
+            RecordingType::KanbanBoardset => "Kanban::Boardset",
+            RecordingType::KanbanBoard => "Kanban::Board",
+            RecordingType::KanbanCard => "Kanban::Card",
+            RecordingType::KanbanColumn => "Kanban::Column",
+            RecordingType::KanbanDoneColumn => "Kanban::DoneColumn",
+            RecordingType::KanbanNotNowColumn => "Kanban::NotNowColumn",
+            RecordingType::KanbanOnHold => "Kanban::OnHold",
+            RecordingType::KanbanStep => "Kanban::Step",
+            RecordingType::KanbanTriage => "Kanban::Triage",
+            RecordingType::KanbanWormhole => "Kanban::Wormhole",
+            RecordingType::Message => "Message",
+            RecordingType::MessageBoard => "Message::Board",
+            RecordingType::NotebookNote => "Notebook::Note",
+            RecordingType::Printout => "Printout",
+            RecordingType::Questionnaire => "Questionnaire",
+            RecordingType::Question => "Question",
+            RecordingType::QuestionAnswer => "Question::Answer",
+            RecordingType::Relay => "Relay",
+            RecordingType::Schedule => "Schedule",
+            RecordingType::ScheduleEntry => "Schedule::Entry",
+            RecordingType::ScheduleEntryOccurrence => "Schedule::Entry::Occurrence",
+            RecordingType::Timeline => "Timeline",
+            RecordingType::Timesheet => "Timesheet",
+            RecordingType::TimesheetEntry => "Timesheet::Entry",
+            RecordingType::Todoset => "Todoset",
+            RecordingType::Todolist => "Todolist",
+            RecordingType::Todo => "Todo",
+            RecordingType::Upload => "Upload",
+            RecordingType::Vault => "Vault",
+            RecordingType::Unknown(value) => value,
+        }
+    }
+}
+
+impl From<&str> for RecordingType {
+    fn from(value: &str) -> Self {
+        match value {
+            "Attachment" => RecordingType::Attachment,
+            "AutolinkedImage" => RecordingType::AutolinkedImage,
+            "Chat::Transcript" => RecordingType::ChatTranscript,
+            "Chat::Lines::Code" => RecordingType::ChatLinesCode,
+            "Chat::Lines::Integration" => RecordingType::ChatLinesIntegration,
+            "Chat::Lines::MembershipChange" => RecordingType::ChatLinesMembershipChange,
+            "Chat::Lines::Play" => RecordingType::ChatLinesPlay,
+            "Chat::Lines::Reimaging" => RecordingType::ChatLinesReimaging,
+            "Chat::Lines::Renaming" => RecordingType::ChatLinesRenaming,
+            "Chat::Lines::RichText" => RecordingType::ChatLinesRichText,
+            "Chat::Lines::Text" => RecordingType::ChatLinesText,
+            "Chat::Lines::Upload" => RecordingType::ChatLinesUpload,
+            "Client::Board" => RecordingType::ClientBoard,
+            "Client::Introduction" => RecordingType::ClientIntroduction,
+            "Client::Correspondence" => RecordingType::ClientCorrespondence,
+            "Client::Forward" => RecordingType::ClientForward,
+            "Client::Reply" => RecordingType::ClientReply,
+            "Client::Approval" => RecordingType::ClientApproval,
+            "Client::Approval::Response" => RecordingType::ClientApprovalResponse,
+            "CloudFile" => RecordingType::CloudFile,
+            "Comment" => RecordingType::Comment,
+            "Dock" => RecordingType::Dock,
+            "Document" => RecordingType::Document,
+            "Door" => RecordingType::Door,
+            "Embed" => RecordingType::Embed,
+            "Gallery" => RecordingType::Gallery,
+            "Gauge" => RecordingType::Gauge,
+            "Gauge::Needle" => RecordingType::GaugeNeedle,
+            "GoogleDocument" => RecordingType::GoogleDocument,
+            "Hill::Dot" => RecordingType::HillDot,
+            "Hill::Version" => RecordingType::HillVersion,
+            "Inbox" => RecordingType::Inbox,
+            "Inbox::Forward" => RecordingType::InboxForward,
+            "Inbox::Reply" => RecordingType::InboxReply,
+            "Journal" => RecordingType::Journal,
+            "Journal::Entry" => RecordingType::JournalEntry,
+            "Kanban::Boardset" => RecordingType::KanbanBoardset,
+            "Kanban::Board" => RecordingType::KanbanBoard,
+            "Kanban::Card" => RecordingType::KanbanCard,
+            "Kanban::Column" => RecordingType::KanbanColumn,
+            "Kanban::DoneColumn" => RecordingType::KanbanDoneColumn,
+            "Kanban::NotNowColumn" => RecordingType::KanbanNotNowColumn,
+            "Kanban::OnHold" => RecordingType::KanbanOnHold,
+            "Kanban::Step" => RecordingType::KanbanStep,
+            "Kanban::Triage" => RecordingType::KanbanTriage,
+            "Kanban::Wormhole" => RecordingType::KanbanWormhole,
+            "Message" => RecordingType::Message,
+            "Message::Board" => RecordingType::MessageBoard,
+            "Notebook::Note" => RecordingType::NotebookNote,
+            "Printout" => RecordingType::Printout,
+            "Questionnaire" => RecordingType::Questionnaire,
+            "Question" => RecordingType::Question,
+            "Question::Answer" => RecordingType::QuestionAnswer,
+            "Relay" => RecordingType::Relay,
+            "Schedule" => RecordingType::Schedule,
+            "Schedule::Entry" => RecordingType::ScheduleEntry,
+            "Schedule::Entry::Occurrence" => RecordingType::ScheduleEntryOccurrence,
+            "Timeline" => RecordingType::Timeline,
+            "Timesheet" => RecordingType::Timesheet,
+            "Timesheet::Entry" => RecordingType::TimesheetEntry,
+            "Todoset" => RecordingType::Todoset,
+            "Todolist" => RecordingType::Todolist,
+            "Todo" => RecordingType::Todo,
+            "Upload" => RecordingType::Upload,
+            "Vault" => RecordingType::Vault,
+            other => RecordingType::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl std::fmt::Display for RecordingType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for RecordingType {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for RecordingType {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(Self::from(value.as_str()))
+    }
 }
 
 /// The `ReorderUpNextRequestContent` shape of the Basecamp API.
@@ -5363,7 +6200,7 @@ pub struct Schedule {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -5406,10 +6243,10 @@ pub struct Schedule {
 pub struct ScheduleAttributes {
     /// `start_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
+    pub start_date: Option<Date>,
     /// `end_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<String>,
+    pub end_date: Option<Date>,
 }
 
 /// The `ScheduleEntry` shape of the Basecamp API.
@@ -5419,7 +6256,7 @@ pub struct ScheduleEntry {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -5469,7 +6306,7 @@ pub struct ScheduleEntry {
     /// the entry is timed, so an all-day entry reads back as `2016-06-01` and a
     /// timed one as a full timestamp. The sibling all_day field discriminates.
     ///
-    /// ISO8601Timestamp is a plain string in this model, so both shapes decode;
+    /// ISO8601DateOrTimestamp carries no date format, so both shapes decode;
     /// treat the value as opaque and round-trip it verbatim rather than parsing
     /// it into a date type and re-rendering, which would rewrite an all-day
     /// entry's bounds.
@@ -5930,7 +6767,7 @@ pub struct Subtask {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6000,7 +6837,7 @@ pub struct Template {
     pub id: i64,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<ProjectStatus>,
     /// `created_at`.
     pub created_at: DateTime,
     /// `updated_at`.
@@ -6053,8 +6890,8 @@ pub struct TemplateLibraryConfirmationPerson {
 pub struct TemplateLibraryCopy {
     /// `id`.
     pub id: i64,
-    /// pending|processing|completed|failed
-    pub status: String,
+    /// `status`.
+    pub status: FilingStatus,
     /// `source_recording_id`.
     pub source_recording_id: i64,
     /// `destination_parent_id`.
@@ -6088,8 +6925,8 @@ pub struct TemplateLibraryTodolists {
 pub struct Templatification {
     /// `id`.
     pub id: i64,
-    /// pending|processing|completed|failed
-    pub status: String,
+    /// `status`.
+    pub status: FilingStatus,
     /// `source_recording_id`.
     pub source_recording_id: i64,
     /// `url`.
@@ -6311,10 +7148,16 @@ pub struct TimelineEventData {
     /// whenever the data object is present (schedule_entry_* events), so they are
     /// required within this struct.
     pub all_day: bool,
-    /// `starts_at`.
+    /// A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+    /// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+    /// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+    /// Entries); §10, Date/Time Fields).
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     pub starts_at: Option<FlexibleTime>,
-    /// `ends_at`.
+    /// A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+    /// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+    /// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+    /// Entries); §10, Date/Time Fields).
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     pub ends_at: Option<FlexibleTime>,
 }
@@ -6326,7 +7169,7 @@ pub struct TimesheetEntry {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6354,7 +7197,7 @@ pub struct TimesheetEntry {
     pub creator: Person,
     /// `date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub date: Option<String>,
+    pub date: Option<Date>,
     /// `description`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -6372,8 +7215,8 @@ pub struct TimesheetEntry {
 pub struct Todo {
     /// `id`.
     pub id: i64,
-    /// active|archived|trashed
-    pub status: String,
+    /// `status`.
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6493,7 +7336,7 @@ pub struct TodoParent {
     /// `title`.
     pub title: String,
     /// `type`.
-    pub r#type: String,
+    pub r#type: RecordingType,
     /// `url`.
     pub url: String,
     /// `app_url`.
@@ -6525,8 +7368,8 @@ pub struct TodoParent {
 pub struct Todolist {
     /// `id`.
     pub id: i64,
-    /// active|archived|trashed
-    pub status: String,
+    /// `status`.
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6657,7 +7500,7 @@ pub struct Todoset {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6730,7 +7573,7 @@ pub struct Tool {
     pub id: i64,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<RecordingStatus>,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6809,7 +7652,7 @@ pub struct UpcomingAssignable {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// The item's own Basecamp API URL.
@@ -6930,7 +7773,7 @@ pub struct UpcomingScheduleEntry {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// The entry's own Basecamp API URL. Unlike the ScheduleEntry projection,
@@ -7194,11 +8037,8 @@ pub type UpdateGaugeNeedleResponseContent = GaugeNeedle;
 pub struct UpdateGoogleDocumentRequestContent {
     /// `url`.
     pub url: String,
-    /// One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-    /// unrecognized value is rejected up front with a field-keyed 422
-    /// ({"errors": {"document_type": \["is not a valid document type"\]}}) rather
-    /// than reaching validation.
-    pub document_type: String,
+    /// `document_type`.
+    pub document_type: GoogleDocumentType,
     /// `title`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -7238,7 +8078,7 @@ pub struct UpdateLineupMarkerRequestContent {
     pub name: Option<String>,
     /// `date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub date: Option<String>,
+    pub date: Option<Date>,
 }
 
 /// `UpdateLineupMarkerResponseContent`.
@@ -7375,9 +8215,9 @@ pub struct UpdateProjectRequestContent {
     /// `description`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// invite|employee|team
+    /// `admissions`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub admissions: Option<String>,
+    pub admissions: Option<AdmissionsPolicy>,
     /// `schedule_attributes`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_attributes: Option<ScheduleAttributes>,
@@ -7393,14 +8233,9 @@ pub struct UpdateProjectRequestContent {
     /// for the project on their home screen, null unless they set one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
-    /// What kind of project it is: `topic` (a regular project), `team`, or
-    /// `company_hq` (the account's Company HQ). Changing a `topic` to anything
-    /// else deletes the project's start and end dates. An account has at most
-    /// one `company_hq`; asking for a second answers 422. BC3's enum also has
-    /// `guide`, which marks a project as a sample nobody can edit afterwards,
-    /// so it isn't offered.
+    /// `purpose`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub purpose: Option<String>,
+    pub purpose: Option<ProjectPurpose>,
     /// Turn the project's timesheet on or off. Basecamp ignores this when the
     /// caller can't use timesheets (the account lacks them, or the caller is a
     /// client).
@@ -7512,7 +8347,7 @@ pub type UpdateTemplateResponseContent = Template;
 pub struct UpdateTimesheetEntryRequestContent {
     /// `date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub date: Option<String>,
+    pub date: Option<Date>,
     /// `hours`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hours: Option<String>,
@@ -7609,7 +8444,7 @@ pub struct Upload {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -7772,7 +8607,7 @@ pub struct Vault {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -7980,7 +8815,7 @@ pub struct Wormhole {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.

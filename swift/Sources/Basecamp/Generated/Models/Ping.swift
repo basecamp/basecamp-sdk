@@ -5,14 +5,14 @@ public struct Ping: Codable, Sendable {
     public let appUrl: String
     public let avatarUrl: String
     public let bookmarkUrl: String
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let id: Int
     public let links: PingLinks
     public let named: Bool
     public let people: [Person]
     public let roomUrl: String
     public let title: String
-    public let updatedAt: String
+    public let updatedAt: Timestamp
     public let url: String
     public var editTitleUrl: String?
     public var imageUrl: String?
@@ -21,14 +21,14 @@ public struct Ping: Codable, Sendable {
         appUrl: String,
         avatarUrl: String,
         bookmarkUrl: String,
-        createdAt: String,
+        createdAt: Timestamp,
         id: Int,
         links: PingLinks,
         named: Bool,
         people: [Person],
         roomUrl: String,
         title: String,
-        updatedAt: String,
+        updatedAt: Timestamp,
         url: String,
         editTitleUrl: String? = nil,
         imageUrl: String? = nil
@@ -71,14 +71,14 @@ public struct Ping: Codable, Sendable {
         self.appUrl = try container.decode(String.self, forKey: .appUrl)
         self.avatarUrl = try container.decode(String.self, forKey: .avatarUrl)
         self.bookmarkUrl = try container.decode(String.self, forKey: .bookmarkUrl)
-        self.createdAt = try container.decode(String.self, forKey: .createdAt)
+        self.createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
         self.id = try container.decode(Int.self, forKey: .id)
         self.links = try container.decode(PingLinks.self, forKey: .links)
         self.named = try container.decode(Bool.self, forKey: .named)
         self.people = try container.decodePeople([Person].self, forKey: .people)
         self.roomUrl = try container.decode(String.self, forKey: .roomUrl)
         self.title = try container.decode(String.self, forKey: .title)
-        self.updatedAt = try container.decode(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
         self.editTitleUrl = try container.decodeIfPresent(String.self, forKey: .editTitleUrl)
         self.imageUrl = try container.decodeIfPresent(String.self, forKey: .imageUrl)

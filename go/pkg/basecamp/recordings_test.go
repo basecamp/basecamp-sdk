@@ -807,7 +807,7 @@ func TestRecordingsServiceGet(t *testing.T) {
 	tests := []struct {
 		fixture    string
 		id         int64
-		wantType   string
+		wantType   RecordingType
 		wantParent *Parent
 	}{
 		{"get.json", 1069479351, "Message", &Parent{

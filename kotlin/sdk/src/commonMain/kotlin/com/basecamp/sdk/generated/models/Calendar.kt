@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
 
 /**
  * Calendar entity from the Basecamp API.
@@ -16,8 +17,8 @@ data class Calendar(
     val type: String,
     val name: String,
     val color: String,
-    @SerialName("created_at") val createdAt: String,
-    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("created_at") val createdAt: Instant,
+    @SerialName("updated_at") val updatedAt: Instant,
     val url: String,
     @SerialName("app_url") val appUrl: String,
     @SerialName("schedule_url") val scheduleUrl: String

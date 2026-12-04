@@ -4,7 +4,7 @@ import Foundation
 public struct FeedEvent: Codable, Sendable {
     public let action: String
     public let bucketId: Int
-    public let createdAt: String
+    public let createdAt: Timestamp
     public let creatorId: Int
     public let eventType: String
     public let id: Int
@@ -16,7 +16,7 @@ public struct FeedEvent: Codable, Sendable {
     public init(
         action: String,
         bucketId: Int,
-        createdAt: String,
+        createdAt: Timestamp,
         creatorId: Int,
         eventType: String,
         id: Int,

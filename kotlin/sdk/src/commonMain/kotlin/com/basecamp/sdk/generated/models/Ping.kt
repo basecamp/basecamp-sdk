@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
 
 /**
  * Ping entity from the Basecamp API.
@@ -13,8 +14,8 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class Ping(
     val id: Long,
-    @SerialName("created_at") val createdAt: String,
-    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("created_at") val createdAt: Instant,
+    @SerialName("updated_at") val updatedAt: Instant,
     val title: String,
     val named: Boolean,
     @SerialName("avatar_url") val avatarUrl: String,

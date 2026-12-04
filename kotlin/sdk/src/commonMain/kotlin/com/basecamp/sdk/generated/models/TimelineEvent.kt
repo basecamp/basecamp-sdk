@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
 
 /**
  * TimelineEvent entity from the Basecamp API.
@@ -13,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class TimelineEvent(
     val id: Long? = null,
-    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("created_at") val createdAt: Instant? = null,
     val kind: String? = null,
     @SerialName("parent_recording_id") val parentRecordingId: Long? = null,
     val url: String? = null,

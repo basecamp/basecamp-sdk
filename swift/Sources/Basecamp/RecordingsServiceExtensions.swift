@@ -136,8 +136,8 @@ public struct RecordingSummary: Codable, Sendable {
     /// The recording's rich text, in full: the comment body, the message body, a
     /// to-do's description, a card's content, the chat line.
     public let content: String
-    /// ISO 8601, exactly as the read returned it (SPEC §10 "Date/Time Fields":
-    /// this SDK keeps wire strings).
+    /// RFC 3339, exactly as the read returned it: the projection carries the
+    /// wire string of the model's `Timestamp` (its `description`).
     public let updatedAt: String
     /// The Campfire a chat line was found under — the reply destination for a
     /// chat trigger. Absent for every other type.
@@ -950,21 +950,24 @@ extension RecordingsService {
     /// Builds the projection, reading the mentions out of `content` unless the
     /// caller already decided them (the chat-line arm, whose plain-text subtypes
     /// mention nobody whatever their content looks like).
+    /// `status` and `updatedAt` are projected as their wire strings: the
+    /// summary is a JSON-shaped view every SDK renders the same, and a
+    /// `Timestamp` keeps the spelling it was read with.
     private func project(
-        id: Int, status: String, type: String, title: String, appUrl: String,
+        id: Int, status: RecordingStatus, type: String, title: String, appUrl: String,
         parent: RecordingSummaryParent?, bucket: RecordingSummaryBucket?, creator: Person?,
         assignees: [Person]? = nil, mentionedPersonIds: [Int]? = nil, content: String,
-        updatedAt: String, campfireId: Int? = nil
+        updatedAt: Timestamp, campfireId: Int? = nil
     ) -> RecordingSummary {
         RecordingSummary(
-            id: id, status: status, type: type, title: title, appUrl: appUrl, parent: parent,
+            id: id, status: status.rawValue, type: type, title: title, appUrl: appUrl, parent: parent,
             bucket: bucket, creator: creator,
             // Passed through as read: absent stays nil, and a server-sent
             // empty list stays empty, as Go's `omitzero` keeps it, so the
             // projection doesn't depend on which SDK rendered it.
             assignees: assignees,
             mentionedPersonIds: mentionedPersonIds ?? Mentions.personIds(in: content),
-            content: content, updatedAt: updatedAt, campfireId: campfireId)
+            content: content, updatedAt: updatedAt.description, campfireId: campfireId)
     }
 }
 
@@ -985,14 +988,14 @@ extension RecordingSummaryParent {
     init?(_ parent: RecordingParent) {
         guard parent.id != 0 || !parent.title.isEmpty else { return nil }
         self.init(
-            id: parent.id, title: parent.title, type: parent.type, url: parent.url,
+            id: parent.id, title: parent.title, type: parent.type.rawValue, url: parent.url,
             appUrl: parent.appUrl)
     }
 
     init?(_ parent: TodoParent) {
         guard parent.id != 0 || !parent.title.isEmpty else { return nil }
         self.init(
-            id: parent.id, title: parent.title, type: parent.type, url: parent.url,
+            id: parent.id, title: parent.title, type: parent.type.rawValue, url: parent.url,
             appUrl: parent.appUrl)
     }
 }

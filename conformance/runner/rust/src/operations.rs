@@ -428,7 +428,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 project: ProjectConstructionAttributes {
                     name: string_param(body, "name"),
                     description: optional_string_param(body, "description"),
-                    start_date: optional_string_param(body, "start_date"),
+                    start_date: date_param(body, "start_date")?,
                     ..Default::default()
                 },
             };
@@ -1020,7 +1020,13 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "UpdateTimesheetEntry" => {
             let non_empty = |key: &str| optional_string_param(body, key).filter(|v| !v.is_empty());
             let request = UpdateTimesheetEntryRequestContent {
-                date: non_empty("date"),
+                date: non_empty("date")
+                    .map(|text| {
+                        Date::parse(&text).map_err(|error| {
+                            harness(format!("date={text:?} is not a date ({error})"))
+                        })
+                    })
+                    .transpose()?,
                 hours: non_empty("hours"),
                 description: non_empty("description"),
                 ..Default::default()
