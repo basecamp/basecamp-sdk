@@ -16,7 +16,7 @@
 #   * PRIMITIVE SCALARS — String, Int, Long, Short, Byte, Boolean, Double,
 #                         Float, Char; and the scalar wire types a string can
 #                         decode into: Instant (`format: date-time`),
-#                         LocalDate (`format: date`) and every open-enum
+#                         CalendarDate (`format: date`) and every open-enum
 #                         value class (SPEC.md §10). Those were String fields
 #                         before typing, and a sentinel default is no less
 #                         wrong for them, so they stay in scope.
@@ -88,7 +88,7 @@ OPENAPI_FILE = File.join(PROJECT_ROOT, "openapi.json")
 # value classes, read from the spec so a new enum is covered without an edit
 # here). Reference types (objects, JsonElement, Map) are intentionally excluded
 # — see the Scope note above.
-PRIMITIVE_SCALARS = %w[String Int Long Short Byte Boolean Double Float Char Instant LocalDate].freeze
+PRIMITIVE_SCALARS = %w[String Int Long Short Byte Boolean Double Float Char Instant CalendarDate].freeze
 
 unless File.file?(OPENAPI_FILE)
   warn "ERROR: openapi.json not found at #{OPENAPI_FILE}"
