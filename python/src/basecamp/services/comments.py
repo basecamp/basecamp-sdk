@@ -19,6 +19,7 @@ from basecamp.errors import UsageError
 from basecamp.generated.services.comments import AsyncCommentsService as _GeneratedAsyncCommentsService
 from basecamp.generated.services.comments import CommentsService as _GeneratedCommentsService
 from basecamp.mentions import with_mentions
+from basecamp.request_options import RequestOptions
 
 _EXPAND_MENTIONS_DOC = """Content that mentions each of the given people, for posting as a comment.
 
@@ -140,7 +141,9 @@ def _annotate(error: BaseException, person_id: int) -> None:
 class CommentsService(_GeneratedCommentsService):
     """Sync comments service with the mention-expanding composites."""
 
-    def expand_mentions(self, *, content: str, person_ids: Iterable[int] | None = None) -> str:
+    def expand_mentions(
+        self, *, content: str, person_ids: Iterable[int] | None = None, request_options: RequestOptions | None = None
+    ) -> str:
         seen: set[int] = set()
         people = []
         for requested in person_ids or ():
@@ -148,7 +151,7 @@ class CommentsService(_GeneratedCommentsService):
             if person_id is None:
                 continue
             try:
-                people.append(self._client.people.get(person_id=person_id))
+                people.append(self._client.people.get(person_id=person_id, request_options=request_options))
             except BaseException as error:
                 _annotate(error, person_id)
                 raise
@@ -159,12 +162,17 @@ class CommentsService(_GeneratedCommentsService):
     expand_mentions.__doc__ = _EXPAND_MENTIONS_DOC
 
     def create_with_mentions(
-        self, *, recording_id: int, content: str, mentions: Iterable[int] | None = None
+        self,
+        *,
+        recording_id: int,
+        content: str,
+        mentions: Iterable[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         if not content:
             raise UsageError("comment content is required")
-        expanded = self.expand_mentions(content=content, person_ids=mentions)
-        return self.create(recording_id=recording_id, content=expanded)
+        expanded = self.expand_mentions(content=content, person_ids=mentions, request_options=request_options)
+        return self.create(recording_id=recording_id, content=expanded, request_options=request_options)
 
     create_with_mentions.__doc__ = _CREATE_WITH_MENTIONS_DOC
 
@@ -172,7 +180,9 @@ class CommentsService(_GeneratedCommentsService):
 class AsyncCommentsService(_GeneratedAsyncCommentsService):
     """Async comments service with the mention-expanding composites."""
 
-    async def expand_mentions(self, *, content: str, person_ids: Iterable[int] | None = None) -> str:
+    async def expand_mentions(
+        self, *, content: str, person_ids: Iterable[int] | None = None, request_options: RequestOptions | None = None
+    ) -> str:
         seen: set[int] = set()
         people = []
         for requested in person_ids or ():
@@ -180,7 +190,7 @@ class AsyncCommentsService(_GeneratedAsyncCommentsService):
             if person_id is None:
                 continue
             try:
-                people.append(await self._client.people.get(person_id=person_id))
+                people.append(await self._client.people.get(person_id=person_id, request_options=request_options))
             except BaseException as error:
                 _annotate(error, person_id)
                 raise
@@ -191,11 +201,16 @@ class AsyncCommentsService(_GeneratedAsyncCommentsService):
     expand_mentions.__doc__ = _EXPAND_MENTIONS_DOC
 
     async def create_with_mentions(
-        self, *, recording_id: int, content: str, mentions: Iterable[int] | None = None
+        self,
+        *,
+        recording_id: int,
+        content: str,
+        mentions: Iterable[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         if not content:
             raise UsageError("comment content is required")
-        expanded = await self.expand_mentions(content=content, person_ids=mentions)
-        return await self.create(recording_id=recording_id, content=expanded)
+        expanded = await self.expand_mentions(content=content, person_ids=mentions, request_options=request_options)
+        return await self.create(recording_id=recording_id, content=expanded, request_options=request_options)
 
     create_with_mentions.__doc__ = _CREATE_WITH_MENTIONS_DOC

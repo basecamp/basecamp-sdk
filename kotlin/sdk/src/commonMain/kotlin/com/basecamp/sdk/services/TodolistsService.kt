@@ -2,6 +2,7 @@ package com.basecamp.sdk.services
 
 import com.basecamp.sdk.AccountClient
 import com.basecamp.sdk.BasecampException
+import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.models.Todolist
 import com.basecamp.sdk.generated.services.UpdateTodolistBody
 import com.basecamp.sdk.generated.services.UpdateTodolistOrGroupBody
@@ -59,11 +60,15 @@ class TodolistsService(client: AccountClient) :
      *
      * Not atomic — see the class docs for the GET→PUT race.
      */
-    suspend fun update(id: Long, body: UpdateTodolistBody): Todolist {
-        val fields = fieldsFromTodolist(fetchTodolist(id))
+    suspend fun update(
+        id: Long,
+        body: UpdateTodolistBody,
+        requestOptions: RequestOptions = RequestOptions.Default,
+    ): Todolist {
+        val fields = fieldsFromTodolist(fetchTodolist(id, requestOptions))
         body.name?.let { fields.name = it }
         body.description?.let { fields.description = it }
-        return putFields(id, fields)
+        return putFields(id, fields, requestOptions)
     }
 
     /**
@@ -82,10 +87,16 @@ class TodolistsService(client: AccountClient) :
      *
      * Not atomic — see the class docs for the GET→PUT race.
      */
-    suspend fun edit(id: Long, block: TodolistFields.() -> Unit): Todolist {
-        val fields = fieldsFromTodolist(fetchTodolist(id))
+    suspend fun edit(id: Long, block: TodolistFields.() -> Unit): Todolist = edit(id, RequestOptions.Default, block)
+
+    /**
+     * [edit] carrying [requestOptions] to both of its calls, the GET and the
+     * PUT. Options come before the block so the trailing-lambda form stays.
+     */
+    suspend fun edit(id: Long, requestOptions: RequestOptions, block: TodolistFields.() -> Unit): Todolist {
+        val fields = fieldsFromTodolist(fetchTodolist(id, requestOptions))
         fields.block()
-        return putFields(id, fields)
+        return putFields(id, fields, requestOptions)
     }
 
     /**
@@ -124,9 +135,9 @@ class TodolistsService(client: AccountClient) :
      * were not until #598 removed the client-wide `isLenient`, which rendered a
      * number or boolean as a String before this composite could ever see it.)
      */
-    private suspend fun fetchTodolist(id: Long): Todolist =
+    private suspend fun fetchTodolist(id: Long, requestOptions: RequestOptions): Todolist =
         try {
-            get(id)
+            get(id, requestOptions = requestOptions)
         } catch (e: BasecampException.Api) {
             val decodeFailure = e.decodeFailure ?: throw e
             throw BasecampException.Api.malformedBody(
@@ -177,7 +188,7 @@ class TodolistsService(client: AccountClient) :
      * compaction (SPEC §18) forbids and the generated body builder would drop
      * anyway, turning the clear into an omission the caller never asked for.
      */
-    private suspend fun putFields(id: Long, fields: TodolistFields): Todolist {
+    private suspend fun putFields(id: Long, fields: TodolistFields, requestOptions: RequestOptions): Todolist {
         if (fields.name.isEmpty()) {
             throw BasecampException.Usage(
                 "todolist name is required",
@@ -190,6 +201,7 @@ class TodolistsService(client: AccountClient) :
                 name = fields.name,
                 description = fields.description,
             ),
+            requestOptions = requestOptions,
         )
     }
 }

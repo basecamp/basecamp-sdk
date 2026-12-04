@@ -131,6 +131,23 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
         // URL rewriting: replace origin with config.baseUrl, preserve path+query+fragment
         val rewrittenURL = rewriteOrigin(rawURL, parent.config.baseUrl)
 
+        val executor = parent.executor
+        if (executor != null) {
+            // SPEC §13 "Downloads": hop 1 is an API request, so it goes through
+            // the app's executor, once, unauthenticated by the SDK and never
+            // retried; hop 2 (if the executor hands back the redirect) runs on
+            // the SDK's own bare client, never the executor.
+            val hop1 = httpClient.executeOnce(
+                httpClient.buildExecutorRequest(
+                    op, op.operation, HttpMethod.Get, rewrittenURL, null, RequestOptions.Default,
+                    descriptiveHeaders = false,
+                ),
+                hookUrl = displayUrl(rewrittenURL),
+                opaqueNetworkError = true,
+            )
+            return completeDownload(parent.downloadClient, hop1, rawURL, rewrittenURL)
+        }
+
         // Create one-shot client with no redirect following, sharing the engine
         // and applying the SDK's timeout settings. Both hops run on it: hop 1
         // so the SDK reads the redirect itself, hop 2 so the signed host cannot
@@ -156,98 +173,7 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
             val baseDelayMs = parent.config.baseRetryDelay.inWholeMilliseconds
             val response = downloadHop1(client, rewrittenURL, maxAttempts, baseDelayMs)
 
-            val status = response.status.value
-
-            when {
-                status in REDIRECT_STATUSES -> {
-                    // Redirect — extract Location, proceed to hop 2
-                    val location = response.headers[HttpHeaders.Location]
-                    if (location.isNullOrEmpty()) {
-                        // A hop-1 response, so its Retry-After rides on the
-                        // error like any other status's (SPEC §6 Status Mapping).
-                        throw BasecampException.Api(
-                            "redirect $status with no Location header", status,
-                            retryAfterSeconds = parseRetryAfter(response.headers[HttpHeaders.RetryAfter])
-                        )
-                    }
-
-                    // Resolve Location: if absolute use as-is, if relative resolve against rewritten URL
-                    val resolvedLocation = resolveLocation(rewrittenURL, location)
-
-                    // Hop 2: fetch from signed URL (no auth, no hooks)
-                    val signedResponse: HttpResponse
-                    try {
-                        signedResponse = client.request(resolvedLocation) {
-                            method = HttpMethod.Get
-                            // No auth, no User-Agent — bare request
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        // SPEC §9: the transport error renders the signed URL —
-                        // fixed message, no cause chained. Cancellation was
-                        // rethrown raw above, so nothing here needs the chain.
-                        throw BasecampException.Network(
-                            message = "Download failed",
-                            cause = null,
-                        )
-                    }
-
-                    // The client above does not follow, so a redirect lands here: the
-                    // signed URL is the one destination the API host named, and
-                    // its Location is never dialled (#805).
-                    if (signedResponse.status.value in REDIRECT_STATUSES) {
-                        throw BasecampException.Api(
-                            "redirect ${signedResponse.status.value} on the signed download hop is not followed",
-                            signedResponse.status.value,
-                        )
-                    }
-
-                    if (signedResponse.status.value !in 200..299) {
-                        throw BasecampException.Api(
-                            "download failed with status ${signedResponse.status.value}",
-                            signedResponse.status.value,
-                        )
-                    }
-
-                    DownloadResult(
-                        body = signedResponse.readRawBytes(),
-                        contentType = signedResponse.headers[HttpHeaders.ContentType] ?: "",
-                        contentLength = parseContentLength(signedResponse.headers[HttpHeaders.ContentLength]),
-                        filename = filenameFromURL(rawURL),
-                    )
-                }
-
-                status in 200..299 -> {
-                    // Direct download — no second hop
-                    DownloadResult(
-                        body = response.readRawBytes(),
-                        contentType = response.headers[HttpHeaders.ContentType] ?: "",
-                        contentLength = parseContentLength(response.headers[HttpHeaders.ContentLength]),
-                        filename = filenameFromURL(rawURL),
-                    )
-                }
-
-                else -> {
-                    // Error response — the shared SPEC §6 parser used by the
-                    // service layer, so download failures carry the same
-                    // message fallback and field-keyed validation data.
-                    val bodyText = try {
-                        response.bodyAsText()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                    throw exceptionFromErrorBody(
-                        status = status,
-                        bodyText = bodyText,
-                        requestId = response.headers["X-Request-Id"],
-                        retryAfter = parseRetryAfter(response.headers["Retry-After"]),
-                        json = parent.json,
-                    )
-                }
-            }
+            completeDownload(client, response, rawURL, rewrittenURL)
         }
     } catch (e: CancellationException) {
         throw e
@@ -260,6 +186,111 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
             duration = opDuration.millisToDuration(),
             error = operationError,
         ))
+    }
+}
+
+/**
+ * Dispatches on hop 1's answer (SPEC §14 steps 3d–3f): a redirect is followed
+ * by an unauthenticated, unredirected hop 2 on [client]; a 2xx is the file; any
+ * other status is mapped by the shared SPEC §6 parser.
+ */
+private suspend fun AccountClient.completeDownload(
+    client: HttpClient,
+    response: HttpResponse,
+    rawURL: String,
+    rewrittenURL: String,
+): DownloadResult {
+    val status = response.status.value
+
+    return when {
+        status in REDIRECT_STATUSES -> {
+            // Redirect — extract Location, proceed to hop 2
+            val location = response.headers[HttpHeaders.Location]
+            if (location.isNullOrEmpty()) {
+                // A hop-1 response, so its Retry-After rides on the
+                // error like any other status's (SPEC §6 Status Mapping).
+                throw BasecampException.Api(
+                    "redirect $status with no Location header", status,
+                    retryAfterSeconds = parseRetryAfter(response.headers[HttpHeaders.RetryAfter])
+                )
+            }
+
+            // Resolve Location: if absolute use as-is, if relative resolve against rewritten URL
+            val resolvedLocation = resolveLocation(rewrittenURL, location)
+
+            // Hop 2: fetch from signed URL (no auth, no hooks)
+            val signedResponse: HttpResponse
+            try {
+                signedResponse = client.request(resolvedLocation) {
+                    method = HttpMethod.Get
+                    // No auth, no User-Agent — bare request
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // SPEC §9: the transport error renders the signed URL —
+                // fixed message, no cause chained. Cancellation was
+                // rethrown raw above, so nothing here needs the chain.
+                throw BasecampException.Network(
+                    message = "Download failed",
+                    cause = null,
+                )
+            }
+
+            // The client above does not follow, so a redirect lands here: the
+            // signed URL is the one destination the API host named, and
+            // its Location is never dialled (#805).
+            if (signedResponse.status.value in REDIRECT_STATUSES) {
+                throw BasecampException.Api(
+                    "redirect ${signedResponse.status.value} on the signed download hop is not followed",
+                    signedResponse.status.value,
+                )
+            }
+
+            if (signedResponse.status.value !in 200..299) {
+                throw BasecampException.Api(
+                    "download failed with status ${signedResponse.status.value}",
+                    signedResponse.status.value,
+                )
+            }
+
+            DownloadResult(
+                body = signedResponse.readRawBytes(),
+                contentType = signedResponse.headers[HttpHeaders.ContentType] ?: "",
+                contentLength = parseContentLength(signedResponse.headers[HttpHeaders.ContentLength]),
+                filename = filenameFromURL(rawURL),
+            )
+        }
+
+        status in 200..299 -> {
+            // Direct download — no second hop
+            DownloadResult(
+                body = response.readRawBytes(),
+                contentType = response.headers[HttpHeaders.ContentType] ?: "",
+                contentLength = parseContentLength(response.headers[HttpHeaders.ContentLength]),
+                filename = filenameFromURL(rawURL),
+            )
+        }
+
+        else -> {
+            // Error response — the shared SPEC §6 parser used by the
+            // service layer, so download failures carry the same
+            // message fallback and field-keyed validation data.
+            val bodyText = try {
+                response.bodyAsText()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            throw exceptionFromErrorBody(
+                status = status,
+                bodyText = bodyText,
+                requestId = response.headers["X-Request-Id"],
+                retryAfter = parseRetryAfter(response.headers["Retry-After"]),
+                json = parent.json,
+            )
+        }
     }
 }
 

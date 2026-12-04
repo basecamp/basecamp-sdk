@@ -160,7 +160,7 @@ Configuration is immutable (frozen dataclass). Create a new `Config` to change s
 - `headers`: extra headers sent on the call's requests. `Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's (any case), and naming one, or a name that is not an HTTP token, or a value with CR, LF or NUL, raises `UsageError` when the `RequestOptions` is built, so before anything is sent.
 - `configure`: a callable receiving the `httpx.Request` just before it is sent, after the SDK's own headers (auth included). It can change anything.
 
-The same options reach the transport on every request the call makes: each retry, the replay after a token refresh, every page of a list. Without options (or with an empty `RequestOptions()`) nothing changes and the extension is absent. Your transport carries API-origin traffic, download hop 1 included; download hop 2 (the signed storage URL) and the OAuth endpoints use their own clients. Downloads (`download_url`, `uploads.download`) and the hand-written composites (merge-safe `update`/`edit`, `summarize`, mention helpers) do not take request options yet.
+The same options reach the transport on every request the call makes: each retry, the replay after a token refresh, every page of a list. Without options (or with an empty `RequestOptions()`) nothing changes and the extension is absent. Your transport carries API-origin traffic, download hop 1 included; download hop 2 (the signed storage URL) and the OAuth endpoints use their own clients. The hand-written composites (merge-safe `update`/`edit`, `summarize`, the mention helpers, `uploads.download`) take `request_options` too and pass it to every request they make; `download_url` itself takes none.
 
 ```python
 import httpx
@@ -188,6 +188,53 @@ projects = account.projects.list(
     )
 )
 ```
+
+### Bring Your Own Executor
+
+An app that already owns its HTTP stack (its own auth, retry, cache and logging) can take over the whole send with an executor instead of a transport. `Client(executor=...)` takes any object with `execute(request: ExecutorRequest) -> ExecutorResponse`; `AsyncClient(executor=...)` takes one whose `execute` is `async`. The SDK still builds every request (URL, query, headers, body) and still maps every response to its errors, but:
+
+- **One `execute` per call**, per page of a list. The SDK never retries, never replays after a 401, never follows a redirect and never caches. Hooks still fire: `on_request_start` once with `attempt == 1`, `on_retry` never.
+- **No auth.** No token is needed to build the client, and the request carries no `Authorization`: your executor adds its own.
+- `ExecutorRequest` carries `method`, `url`, `headers` (the SDK's descriptive headers plus your `RequestOptions.headers`), `body` (a `RequestBody`, or `None`), `idempotent`, `operation_id` (the API operation, e.g. `"GetProject"`) and the call's `request_options`.
+- Return every HTTP status as an `ExecutorResponse(status, headers, body, url=final_url)`; don't raise for a 404 or a 503. Raise `ExecutorCacheMiss` when a cache-only read finds nothing (the call raises `CacheMissError`, code `cache_miss`), `ExecutorTimeout` for a timeout (a retryable `NetworkError`), and anything else for a failed send (a `NetworkError` carrying it as `cause`). Let `asyncio.CancelledError` propagate.
+- `RequestOptions.configure` is refused with `UsageError` under an executor, and so is `transport=` alongside `executor=`. The OAuth and Launchpad authorization endpoints never go through an executor, and a download's second hop (the signed storage URL) stays on the SDK's own client.
+
+`DefaultExecutor` (and `AsyncDefaultExecutor`) is the SDK's own stack, auth and retry included, as an executor you can wrap:
+
+```python
+from basecamp import Client, DefaultExecutor, ExecutorCacheMiss, ExecutorResponse
+
+class AppExecutor:
+    def __init__(self, cache, token):
+        self.cache = cache
+        self.inner = DefaultExecutor(access_token=token)
+
+    def execute(self, request):
+        cache_only = "only-if-cached" in request.headers.get("Cache-Control", "")
+        if request.method == "GET" and (hit := self.cache.get(request.url)):
+            return hit
+        if cache_only:
+            raise ExecutorCacheMiss()
+        response = self.inner.execute(request)
+        if request.method == "GET" and response.status == 200:
+            self.cache.put(request.url, response)
+        return response
+
+client = Client(executor=AppExecutor(my_cache, token))
+```
+
+Check an executor against the contract with `basecamp.testing.run_executor_conformance(executor)` (or `await run_executor_conformance_async(executor)`). It runs the cases on a loopback server and returns a report: `report.passed`, `report.failures`, and `str(report)` for one line per case.
+
+```python
+from basecamp.testing import run_executor_conformance
+
+report = run_executor_conformance(AppExecutor(InMemoryCache(), "token"))
+assert report.passed, str(report)
+```
+
+### Streaming Uploads
+
+`attachments.create` and `campfires.create_upload` take `body=RequestBody(...)` in place of `content=`/`content_type=`: `RequestBody.from_file(path, content_type=...)`, or `RequestBody.from_stream(open_chunks, content_type=..., length=..., on_progress=...)`, where `open_chunks` returns a fresh iterable of bytes each time it is called (an async iterable on `AsyncClient`). The SDK reopens the stream for every send, a retry or a replay after a token refresh included, sends `Content-Length` when the length is known, and calls `on_progress(sent, total)` as it goes.
 
 ## Authentication
 

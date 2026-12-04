@@ -17,7 +17,7 @@ module Basecamp
       # @return [void]
       def reposition(card_id:, source_id:, position:, request_options: nil)
         with_operation(service: "cardsteps", operation: "reposition", is_mutation: true, resource_id: card_id) do
-          http_post("/card_tables/cards/#{card_id}/positions.json", body: compact_params(source_id: source_id, position: position), request_options: request_options)
+          http_post("/card_tables/cards/#{card_id}/positions.json", body: compact_params(source_id: source_id, position: position), request_options: request_options, operation: "RepositionCardStep")
           nil
         end
       end
@@ -31,7 +31,7 @@ module Basecamp
       # @return [Hash] response data
       def create(card_id:, title:, due_on: nil, assignee_ids: nil, request_options: nil)
         with_operation(service: "cardsteps", operation: "create", is_mutation: true, resource_id: card_id) do
-          http_post("/card_tables/cards/#{card_id}/steps.json", body: compact_params(title: title, due_on: due_on, assignee_ids: assignee_ids), request_options: request_options).json(operation: "CreateCardStep")
+          http_post("/card_tables/cards/#{card_id}/steps.json", body: compact_params(title: title, due_on: due_on, assignee_ids: assignee_ids), operation: "CreateCardStep", request_options: request_options).json(operation: "CreateCardStep")
         end
       end
 
@@ -54,7 +54,7 @@ module Basecamp
       # @return [Hash] response data
       def update(step_id:, title: nil, due_on: nil, assignee_ids: nil, request_options: nil)
         with_operation(service: "cardsteps", operation: "update", is_mutation: true, resource_id: step_id) do
-          http_put("/card_tables/steps/#{step_id}", body: compact_params(title: title, due_on: due_on, assignee_ids: assignee_ids), request_options: request_options).json(operation: "UpdateCardStep")
+          http_put("/card_tables/steps/#{step_id}", body: compact_params(title: title, due_on: due_on, assignee_ids: assignee_ids), operation: "UpdateCardStep", request_options: request_options).json(operation: "UpdateCardStep")
         end
       end
 
@@ -65,7 +65,7 @@ module Basecamp
       # @return [Hash] response data
       def set_completion(step_id:, completion:, request_options: nil)
         with_operation(service: "cardsteps", operation: "set_completion", is_mutation: true, resource_id: step_id) do
-          http_put("/card_tables/steps/#{step_id}/completions.json", body: compact_params(completion: completion), request_options: request_options).json(operation: "SetCardStepCompletion")
+          http_put("/card_tables/steps/#{step_id}/completions.json", body: compact_params(completion: completion), operation: "SetCardStepCompletion", request_options: request_options).json(operation: "SetCardStepCompletion")
         end
       end
     end

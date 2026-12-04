@@ -344,6 +344,9 @@ func (b *closeOnceBody) Close() error {
 
 // doWithRetry executes a request with retry logic for idempotent operations.
 func (c *{{ $clientTypeName }}) doWithRetry(ctx context.Context, buildRequest func() (*http.Request, error), isIdempotent bool, operationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	// The operation rides the context to the HttpRequestDoer, which has only the
+	// *http.Request: OperationFromContext.
+	ctx = withOperation(ctx, operationId, isIdempotent)
 	// MaxRetries is a TOTAL attempt count. Re-validate here (not just in
 	// WithRetryConfig) because RetryConfig is publicly mutable after client
 	// construction.
@@ -501,8 +504,12 @@ func (c *{{ $clientTypeName }}) doWithRetry(ctx context.Context, buildRequest fu
 			return nil, err
 		}
 
-		// Success or non-retryable status
-		if !isRetryableStatus(resp.StatusCode, operationId) {
+		// Success or non-retryable status. A 504 answering a request that
+		// carried Cache-Control: only-if-cached is a cache miss (RFC 9111
+		// §5.2.1.7; SPEC §6 step 10): the request asked not to reach the
+		// origin, so a resend cannot change the answer, whatever the
+		// operation's declared retry set says.
+		if !isRetryableStatus(resp.StatusCode, operationId) || IsCacheMissResponse(req, resp) {
 			return resp, nil
 		}
 
@@ -604,6 +611,7 @@ func (c *{{ $clientTypeName }}) {{$opid}}{{if .HasBody}}WithBody{{end}}(ctx cont
     if err != nil {
         return nil, err
     }
+    ctx = withOperation(ctx, "{{$opid}}", false)
     req = req.WithContext(ctx)
     if err := c.applyEditors(ctx, req, reqEditors); err != nil {
         return nil, err
@@ -624,6 +632,7 @@ func (c *{{ $clientTypeName }}) {{$opid}}{{.Suffix}}(ctx context.Context{{genPar
     if err != nil {
         return nil, err
     }
+    ctx = withOperation(ctx, "{{$opid}}", false)
     req = req.WithContext(ctx)
     if err := c.applyEditors(ctx, req, reqEditors); err != nil {
         return nil, err
@@ -851,6 +860,52 @@ func (c *{{ $clientTypeName }}) applyEditors(ctx context.Context, req *http.Requ
         }
     }
     return nil
+}
+
+// operationContextKey carries the operation a request belongs to from the
+// generated operation method to the HttpRequestDoer beneath it.
+type operationContextKey struct{}
+
+type operationContext struct {
+	id         string
+	idempotent bool
+}
+
+func withOperation(ctx context.Context, operationId string, idempotent bool) context.Context {
+	return context.WithValue(ctx, operationContextKey{}, operationContext{id: operationId, idempotent: idempotent})
+}
+
+// OperationFromContext reports the generated operation a request was built
+// for, read from the request's context by an HttpRequestDoer: its operation
+// ID and whether the operation is retry-eligible (idempotent by method or by
+// its x-basecamp-idempotent trait). ok is false for a request no generated
+// operation built.
+func OperationFromContext(ctx context.Context) (operationId string, idempotent bool, ok bool) {
+	op, ok := ctx.Value(operationContextKey{}).(operationContext)
+	return op.id, op.idempotent, ok
+}
+
+// IsCacheMissResponse reports whether resp is a 504 answering a request whose
+// Cache-Control carries only-if-cached: RFC 9111 §5.2.1.7's answer when no
+// cache holds the response. It is a cache miss, never retried (SPEC §6 step 10).
+func IsCacheMissResponse(req *http.Request, resp *http.Response) bool {
+	if resp == nil || resp.StatusCode != http.StatusGatewayTimeout || req == nil {
+		return false
+	}
+	return HasOnlyIfCached(req.Header)
+}
+
+// HasOnlyIfCached reports whether h's Cache-Control carries the only-if-cached
+// directive, in any of its field lines, case-insensitively.
+func HasOnlyIfCached(h http.Header) bool {
+	for _, line := range h.Values("Cache-Control") {
+		for _, directive := range strings.Split(line, ",") {
+			if strings.EqualFold(strings.TrimSpace(directive), "only-if-cached") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // OperationMetadata contains metadata about an API operation derived from OpenAPI extensions.

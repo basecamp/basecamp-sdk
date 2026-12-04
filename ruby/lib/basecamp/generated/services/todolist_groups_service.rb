@@ -14,7 +14,7 @@ module Basecamp
       # @return [void]
       def reposition(group_id:, position:, request_options: nil)
         with_operation(service: "todolistgroups", operation: "reposition", is_mutation: true, resource_id: group_id) do
-          http_put("/todolists/groups/#{group_id}/position.json", body: compact_params(position: position), request_options: request_options)
+          http_put("/todolists/groups/#{group_id}/position.json", body: compact_params(position: position), request_options: request_options, operation: "RepositionTodolistGroup")
           nil
         end
       end
@@ -39,7 +39,7 @@ module Basecamp
       # @return [Hash] response data
       def create(todolist_id:, name:, request_options: nil)
         with_operation(service: "todolistgroups", operation: "create", is_mutation: true, resource_id: todolist_id) do
-          http_post("/todolists/#{todolist_id}/groups.json", body: compact_params(name: name), request_options: request_options).json(operation: "CreateTodolistGroup")
+          http_post("/todolists/#{todolist_id}/groups.json", body: compact_params(name: name), operation: "CreateTodolistGroup", request_options: request_options).json(operation: "CreateTodolistGroup")
         end
       end
     end

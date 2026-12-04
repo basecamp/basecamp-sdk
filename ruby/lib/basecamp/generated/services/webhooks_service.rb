@@ -27,7 +27,7 @@ module Basecamp
       # @return [Hash] response data
       def create(bucket_id:, payload_url:, types:, active: nil, request_options: nil)
         with_operation(service: "webhooks", operation: "create", is_mutation: true, project_id: bucket_id) do
-          http_post("/buckets/#{bucket_id}/webhooks.json", body: compact_params(payload_url: payload_url, types: types, active: active), request_options: request_options).json(operation: "CreateWebhook")
+          http_post("/buckets/#{bucket_id}/webhooks.json", body: compact_params(payload_url: payload_url, types: types, active: active), operation: "CreateWebhook", request_options: request_options).json(operation: "CreateWebhook")
         end
       end
 
@@ -50,7 +50,7 @@ module Basecamp
       # @return [Hash] response data
       def update(webhook_id:, payload_url: nil, types: nil, active: nil, request_options: nil)
         with_operation(service: "webhooks", operation: "update", is_mutation: true, resource_id: webhook_id) do
-          http_put("/webhooks/#{webhook_id}", body: compact_params(payload_url: payload_url, types: types, active: active), request_options: request_options).json(operation: "UpdateWebhook")
+          http_put("/webhooks/#{webhook_id}", body: compact_params(payload_url: payload_url, types: types, active: active), operation: "UpdateWebhook", request_options: request_options).json(operation: "UpdateWebhook")
         end
       end
 
@@ -60,7 +60,7 @@ module Basecamp
       # @return [void]
       def delete(webhook_id:, request_options: nil)
         with_operation(service: "webhooks", operation: "delete", is_mutation: true, resource_id: webhook_id) do
-          http_delete("/webhooks/#{webhook_id}", request_options: request_options)
+          http_delete("/webhooks/#{webhook_id}", request_options: request_options, operation: "DeleteWebhook")
           nil
         end
       end

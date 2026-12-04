@@ -43,6 +43,7 @@ from basecamp.errors import (
 from basecamp.generated.services.recordings import AsyncRecordingsService as _GeneratedAsyncRecordingsService
 from basecamp.generated.services.recordings import RecordingsService as _GeneratedRecordingsService
 from basecamp.mentions import go_trim_space, mentioned_person_ids
+from basecamp.request_options import RequestOptions
 from basecamp.services._campfire_index import (
     MAX_CAMPFIRE_CANDIDATES,
     MAX_CAMPFIRE_LISTING,
@@ -557,6 +558,7 @@ class RecordingsService(_GeneratedRecordingsService):
         recording_id: int,
         event_type: str | None = None,
         recording_type: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> RecordingSummary:
         """Resolve a recording pointer into a :class:`RecordingSummary`.
 
@@ -583,19 +585,23 @@ class RecordingsService(_GeneratedRecordingsService):
         kind = _route(event_type, recording_type)
 
         if kind == _CHAT_LINE:
-            line, campfire_id = self._resolve_chat_line(bucket_id, recording_id)
+            line, campfire_id = self._resolve_chat_line(bucket_id, recording_id, request_options)
             summary = _project_chat_line(line, campfire_id)
         else:
             read = _READS[kind]
             service = getattr(self._client, read.service)
-            record = getattr(service, read.method)(**{read.param: recording_id})
+            record = getattr(service, read.method)(**{read.param: recording_id}, request_options=request_options)
             summary = _project(record, read)
 
         _check_bucket(summary, bucket_id, recording_id)
         return summary
 
     def _try_candidates(
-        self, search: ChatLineSearch, candidates: list[int], line_id: int
+        self,
+        search: ChatLineSearch,
+        candidates: list[int],
+        line_id: int,
+        request_options: RequestOptions | None = None,
     ) -> tuple[dict[str, Any], int] | None:
         """Read the line under each untried candidate; the hit, or ``None`` on a miss.
 
@@ -604,14 +610,18 @@ class RecordingsService(_GeneratedRecordingsService):
         """
         for campfire_id in search.candidates(candidates):
             try:
-                line = self._client.campfires.get_line(campfire_id=campfire_id, line_id=line_id)
+                line = self._client.campfires.get_line(
+                    campfire_id=campfire_id, line_id=line_id, request_options=request_options
+                )
             except NotFoundError:
                 search.record_miss(campfire_id)
                 continue
             return line, campfire_id
         return None
 
-    def _resolve_chat_line(self, bucket_id: int, line_id: int) -> tuple[dict[str, Any], int]:
+    def _resolve_chat_line(
+        self, bucket_id: int, line_id: int, request_options: RequestOptions | None = None
+    ) -> tuple[dict[str, Any], int]:
         account = self._client
         index = account.campfire_index
         search = ChatLineSearch()
@@ -625,14 +635,14 @@ class RecordingsService(_GeneratedRecordingsService):
         # its refresh -- has had its say, so a listing that is down or over its
         # cap never stands between a project's line and the one project read
         # that finds it.
-        dock = index.dock_campfires(account, bucket_id, refresh=False)
-        hit = self._try_candidates(search, dock.ids, line_id)
+        dock = index.dock_campfires(account, bucket_id, refresh=False, request_options=request_options)
+        hit = self._try_candidates(search, dock.ids, line_id, request_options)
         if hit is not None:
             return hit
         cached_listing = index.cached_listed_campfires(account.account_id, bucket_id)
         listed = cached_listing if cached_listing is not None else SourceRead([], 0.0, False)
         if cached_listing is not None:
-            hit = self._try_candidates(search, listed.ids, line_id)
+            hit = self._try_candidates(search, listed.ids, line_id, request_options)
             if hit is not None:
                 return hit
 
@@ -655,11 +665,11 @@ class RecordingsService(_GeneratedRecordingsService):
         # unsearched -- so running out of budget before it makes the verdict
         # incomplete rather than unresolved.
         if search.budget > 0 and dock.cached:
-            again = index.dock_campfires(account, bucket_id, refresh=True)
+            again = index.dock_campfires(account, bucket_id, refresh=True, request_options=request_options)
             if again.fetched > dock.fetched or not again.cached:
                 refreshed = True
             dock = again
-            hit = self._try_candidates(search, dock.ids, line_id)
+            hit = self._try_candidates(search, dock.ids, line_id, request_options)
             if hit is not None:
                 return hit
 
@@ -668,13 +678,15 @@ class RecordingsService(_GeneratedRecordingsService):
                 raise incomplete(_budget_spent_before_listing())
         else:
             try:
-                again = index.listed_campfires(account, bucket_id, refresh=cached_listing is not None)
+                again = index.listed_campfires(
+                    account, bucket_id, refresh=cached_listing is not None, request_options=request_options
+                )
             except CampfireListingOverflow as overflow:
                 raise incomplete(str(overflow)) from overflow
             if cached_listing is not None and (again.fetched > listed.fetched or not again.cached):
                 refreshed = True
             listed = again
-            hit = self._try_candidates(search, listed.ids, line_id)
+            hit = self._try_candidates(search, listed.ids, line_id, request_options)
             if hit is not None:
                 return hit
 
@@ -700,17 +712,18 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
         recording_id: int,
         event_type: str | None = None,
         recording_type: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> RecordingSummary:
         _check_pointer(bucket_id, recording_id)
         kind = _route(event_type, recording_type)
 
         if kind == _CHAT_LINE:
-            line, campfire_id = await self._resolve_chat_line(bucket_id, recording_id)
+            line, campfire_id = await self._resolve_chat_line(bucket_id, recording_id, request_options)
             summary = _project_chat_line(line, campfire_id)
         else:
             read = _READS[kind]
             service = getattr(self._client, read.service)
-            record = await getattr(service, read.method)(**{read.param: recording_id})
+            record = await getattr(service, read.method)(**{read.param: recording_id}, request_options=request_options)
             summary = _project(record, read)
 
         _check_bucket(summary, bucket_id, recording_id)
@@ -719,18 +732,26 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
     summarize.__doc__ = RecordingsService.summarize.__doc__
 
     async def _try_candidates(
-        self, search: ChatLineSearch, candidates: list[int], line_id: int
+        self,
+        search: ChatLineSearch,
+        candidates: list[int],
+        line_id: int,
+        request_options: RequestOptions | None = None,
     ) -> tuple[dict[str, Any], int] | None:
         for campfire_id in search.candidates(candidates):
             try:
-                line = await self._client.campfires.get_line(campfire_id=campfire_id, line_id=line_id)
+                line = await self._client.campfires.get_line(
+                    campfire_id=campfire_id, line_id=line_id, request_options=request_options
+                )
             except NotFoundError:
                 search.record_miss(campfire_id)
                 continue
             return line, campfire_id
         return None
 
-    async def _resolve_chat_line(self, bucket_id: int, line_id: int) -> tuple[dict[str, Any], int]:
+    async def _resolve_chat_line(
+        self, bucket_id: int, line_id: int, request_options: RequestOptions | None = None
+    ) -> tuple[dict[str, Any], int]:
         # The sync twin above carries the contract this mirrors step for step.
         account = self._client
         index = account.campfire_index
@@ -739,14 +760,14 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
         def incomplete(reason: str) -> CampfireDiscoveryIncompleteError:
             return CampfireDiscoveryIncompleteError(bucket_id=bucket_id, recording_id=line_id, reason=reason)
 
-        dock = await index.dock_campfires(account, bucket_id, refresh=False)
-        hit = await self._try_candidates(search, dock.ids, line_id)
+        dock = await index.dock_campfires(account, bucket_id, refresh=False, request_options=request_options)
+        hit = await self._try_candidates(search, dock.ids, line_id, request_options)
         if hit is not None:
             return hit
         cached_listing = await index.cached_listed_campfires(account.account_id, bucket_id)
         listed = cached_listing if cached_listing is not None else SourceRead([], 0.0, False)
         if cached_listing is not None:
-            hit = await self._try_candidates(search, listed.ids, line_id)
+            hit = await self._try_candidates(search, listed.ids, line_id, request_options)
             if hit is not None:
                 return hit
 
@@ -758,11 +779,11 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
         # unsearched -- so running out of budget before it makes the verdict
         # incomplete rather than unresolved.
         if search.budget > 0 and dock.cached:
-            again = await index.dock_campfires(account, bucket_id, refresh=True)
+            again = await index.dock_campfires(account, bucket_id, refresh=True, request_options=request_options)
             if again.fetched > dock.fetched or not again.cached:
                 refreshed = True
             dock = again
-            hit = await self._try_candidates(search, dock.ids, line_id)
+            hit = await self._try_candidates(search, dock.ids, line_id, request_options)
             if hit is not None:
                 return hit
 
@@ -771,13 +792,15 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
                 raise incomplete(_budget_spent_before_listing())
         else:
             try:
-                again = await index.listed_campfires(account, bucket_id, refresh=cached_listing is not None)
+                again = await index.listed_campfires(
+                    account, bucket_id, refresh=cached_listing is not None, request_options=request_options
+                )
             except CampfireListingOverflow as overflow:
                 raise incomplete(str(overflow)) from overflow
             if cached_listing is not None and (again.fetched > listed.fetched or not again.cached):
                 refreshed = True
             listed = again
-            hit = await self._try_candidates(search, listed.ids, line_id)
+            hit = await self._try_candidates(search, listed.ids, line_id, request_options)
             if hit is not None:
                 return hit
 

@@ -167,6 +167,9 @@ module Basecamp
       # @param recording_type [String, nil] the recording's own type as BC3
       #   spells it — "Comment", "Kanban::Card", "Chat::Lines::Text". When set it
       #   takes precedence over +event_type+, being the more exact of the two.
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13),
+      #   passed to every generated read this makes: the typed read, and for a
+      #   chat line the project, Ping, Campfire listing and line reads
       # @return [Hash] the projection
       # @raise [Basecamp::UsageError] when the pointer is incomplete
       # @raise [Basecamp::RecordingRoutingError] before any request, when the
@@ -183,7 +186,7 @@ module Basecamp
       #   integer. Minted by this composite, not by the read.
       # @raise [Basecamp::Error] the read's own error otherwise — a 404 is a
       #   {Basecamp::NotFoundError}, as from the typed read itself
-      def summarize(bucket_id:, recording_id:, event_type: nil, recording_type: nil)
+      def summarize(bucket_id:, recording_id:, event_type: nil, recording_type: nil, request_options: nil)
         bucket_id = Ids.integer(bucket_id, "bucket id")
         recording_id = Ids.integer(recording_id, "recording id")
         unless bucket_id.positive? && recording_id.positive?
@@ -191,7 +194,7 @@ module Basecamp
         end
 
         kind = route_recording(event_type: event_type, recording_type: recording_type)
-        summary = read_summary(kind, bucket_id: bucket_id, recording_id: recording_id)
+        summary = read_summary(kind, bucket_id: bucket_id, recording_id: recording_id, request_options: request_options)
 
         # UNREACHABLE TODAY, and deliberately kept. All 26 arms of #read_summary
         # go through #project exactly once, so the memo is always present and
@@ -369,19 +372,19 @@ module Basecamp
       # Performs the one typed read a kind names and projects it. Every branch is
       # a single public generated method: no path is built here and no verb is
       # chosen here.
-      def read_summary(kind, bucket_id:, recording_id:)
+      def read_summary(kind, bucket_id:, recording_id:, request_options: nil)
         id = recording_id
 
         case kind
         when :comment
-          project(@client.comments.get(comment_id: id))
+          project(@client.comments.get(comment_id: id, request_options: request_options))
         when :message
-          record = read_record(@client.messages.get(message_id: id))
+          record = read_record(@client.messages.get(message_id: id, request_options: request_options))
           project(record, title: first_non_empty(record["title"], record["subject"]))
         when :todo
           # A to-do's content is its plain title; the rich text — where mentions
           # live — is the description.
-          record = read_record(@client.todos.get(todo_id: id))
+          record = read_record(@client.todos.get(todo_id: id, request_options: request_options))
           project(
             record,
             title: first_non_empty(record["title"], record["content"]),
@@ -391,36 +394,36 @@ module Basecamp
             parent_has_bucket: false
           )
         when :card
-          record = read_record(@client.cards.get(card_id: id))
+          record = read_record(@client.cards.get(card_id: id, request_options: request_options))
           project(
             record,
             content: first_non_empty(record["content"], record["description"]),
             assignees: record["assignees"]
           )
         when :chat_line
-          summarize_chat_line(bucket_id: bucket_id, line_id: id)
+          summarize_chat_line(bucket_id: bucket_id, line_id: id, request_options: request_options)
         when :document
-          project(@client.documents.get(document_id: id))
+          project(@client.documents.get(document_id: id, request_options: request_options))
         when :upload
-          record = read_record(@client.uploads.get(upload_id: id))
+          record = read_record(@client.uploads.get(upload_id: id, request_options: request_options))
           project(
             record,
             title: first_non_empty(record["title"], record["filename"]),
             content: record["description"]
           )
         when :schedule_entry
-          record = read_record(@client.schedules.get_entry(entry_id: id))
+          record = read_record(@client.schedules.get_entry(entry_id: id, request_options: request_options))
           project(
             record,
             title: first_non_empty(record["title"], record["summary"]),
             content: record["description"]
           )
         when :question
-          project(@client.checkins.get_question(question_id: id), content: "")
+          project(@client.checkins.get_question(question_id: id, request_options: request_options), content: "")
         when :question_answer
-          project(@client.checkins.get_answer(answer_id: id))
+          project(@client.checkins.get_answer(answer_id: id, request_options: request_options))
         when :todolist
-          record = read_record(@client.todolists.get(id: id))
+          record = read_record(@client.todolists.get(id: id, request_options: request_options))
           project(
             record,
             title: first_non_empty(record["title"], record["name"]),
@@ -429,27 +432,27 @@ module Basecamp
             parent_has_bucket: false
           )
         when :vault
-          project(@client.vaults.get(vault_id: id), content: "")
+          project(@client.vaults.get(vault_id: id, request_options: request_options), content: "")
         when :forward
-          record = read_record(@client.forwards.get(forward_id: id))
+          record = read_record(@client.forwards.get(forward_id: id, request_options: request_options))
           project(record, title: first_non_empty(record["title"], record["subject"]))
         when :client_approval
-          record = read_record(@client.client_approvals.get(approval_id: id))
+          record = read_record(@client.client_approvals.get(approval_id: id, request_options: request_options))
           project(record, title: first_non_empty(record["title"], record["subject"]))
         when :client_correspondence
-          record = read_record(@client.client_correspondences.get(correspondence_id: id))
+          record = read_record(@client.client_correspondences.get(correspondence_id: id, request_options: request_options))
           project(record, title: first_non_empty(record["title"], record["subject"]))
         when :google_document
-          record = read_record(@client.google_documents.get_google_document(google_document_id: id))
+          record = read_record(@client.google_documents.get_google_document(google_document_id: id, request_options: request_options))
           project(record, content: record["description"])
         when :cloud_file
-          record = read_record(@client.cloud_files.get_cloud_file(cloud_file_id: id))
+          record = read_record(@client.cloud_files.get_cloud_file(cloud_file_id: id, request_options: request_options))
           project(record, content: record["description"])
         when :card_step
-          record = read_record(@client.card_steps.get(step_id: id))
+          record = read_record(@client.card_steps.get(step_id: id, request_options: request_options))
           project(record, content: "", assignees: record["assignees"])
         when :questionnaire
-          record = read_record(@client.checkins.get_questionnaire(questionnaire_id: id))
+          record = read_record(@client.checkins.get_questionnaire(questionnaire_id: id, request_options: request_options))
           project(
             record,
             title: first_non_empty(record["title"], record["name"]),
@@ -457,9 +460,9 @@ module Basecamp
             parent: nil
           )
         when :schedule
-          project(@client.schedules.get(schedule_id: id), content: "", parent: nil)
+          project(@client.schedules.get(schedule_id: id, request_options: request_options), content: "", parent: nil)
         when :todoset
-          record = read_record(@client.todosets.get(todoset_id: id))
+          record = read_record(@client.todosets.get(todoset_id: id, request_options: request_options))
           project(
             record,
             title: first_non_empty(record["title"], record["name"]),
@@ -467,16 +470,16 @@ module Basecamp
             parent: nil
           )
         when :message_board
-          project(@client.message_boards.get(board_id: id), content: "", parent: nil)
+          project(@client.message_boards.get(board_id: id, request_options: request_options), content: "", parent: nil)
         when :card_table
-          project(@client.card_tables.get(card_table_id: id), content: "", parent: nil)
+          project(@client.card_tables.get(card_table_id: id, request_options: request_options), content: "", parent: nil)
         when :card_column
-          record = read_record(@client.card_columns.get(column_id: id))
+          record = read_record(@client.card_columns.get(column_id: id, request_options: request_options))
           project(record, content: record["description"])
         when :inbox
-          project(@client.forwards.get_inbox(inbox_id: id), content: "", parent: nil)
+          project(@client.forwards.get_inbox(inbox_id: id, request_options: request_options), content: "", parent: nil)
         when :campfire
-          project(@client.campfires.get(campfire_id: id), content: "", parent: nil)
+          project(@client.campfires.get(campfire_id: id, request_options: request_options), content: "", parent: nil)
         else
           # Unreachable while every value in RECORDING_TYPES and EVENT_SUBJECTS
           # has a branch. It is here so that adding a routing row and forgetting
@@ -985,8 +988,8 @@ module Basecamp
       end
 
       # Resolves the line, then projects it with the Campfire it was found under.
-      def summarize_chat_line(bucket_id:, line_id:)
-        line, campfire_id = resolve_chat_line(bucket_id: bucket_id, line_id: line_id)
+      def summarize_chat_line(bucket_id:, line_id:, request_options: nil)
+        line, campfire_id = resolve_chat_line(bucket_id: bucket_id, line_id: line_id, request_options: request_options)
         summary = project(line)
         # Read off the PROJECTION, not off the original. project normalizes a
         # null body to a zero-valued summary — the reference decodes `null` as
@@ -1027,10 +1030,10 @@ module Basecamp
       # What HTTP cannot tell apart: BC3 answers 404 both for a line that is not
       # in a Campfire and for a Campfire the caller may no longer see. See
       # {Basecamp::UnresolvedRecordingError} for what that means for a consumer.
-      def resolve_chat_line(bucket_id:, line_id:)
+      def resolve_chat_line(bucket_id:, line_id:, request_options: nil)
         index = @client.campfire_index
         account_id = @client.account_id
-        search = ChatLineSearch.new(campfires: @client.campfires, line_id: line_id)
+        search = ChatLineSearch.new(campfires: @client.campfires, line_id: line_id, request_options: request_options)
 
         # Pass 1: what the sources already hold — the bucket's own Campfire
         # (read if it must be), then the listing only if it is cached. A listing
@@ -1039,7 +1042,7 @@ module Basecamp
         # listing that is down, over its cap, or stalled never stands between a
         # project's line and the one project read that finds it.
         dock = index.dock_campfires(account_id: account_id, bucket_id: bucket_id) do
-          bucket_campfire_ids(bucket_id)
+          bucket_campfire_ids(bucket_id, request_options)
         end
         found = search.try(dock.ids)
         return found if found
@@ -1074,7 +1077,7 @@ module Basecamp
 
         if search.budget_left? && dock.cached?
           again = index.dock_campfires(account_id: account_id, bucket_id: bucket_id, refresh: true) do
-            bucket_campfire_ids(bucket_id)
+            bucket_campfire_ids(bucket_id, request_options)
           end
           refreshed = true if again.fetched > dock.fetched || !again.cached?
           dock = again
@@ -1094,7 +1097,7 @@ module Basecamp
           begin
             again = index.listed_campfires(
               account_id: account_id, bucket_id: bucket_id, refresh: list_cached
-            ) { listed_campfire_ids_by_bucket }
+            ) { listed_campfire_ids_by_bucket(request_options) }
           rescue CampfireIndex::ListingOverflow => e
             raise CampfireDiscoveryIncompleteError.new(
               bucket_id: bucket_id, recording_id: line_id, reason: e.message
@@ -1126,11 +1129,11 @@ module Basecamp
       # the project read 404s, its Ping's Campfire. A bucket that is neither
       # has none; any other failure of either read is raised, so a 403 "Pings
       # have been disabled" is a failed read and never an unresolved line.
-      def bucket_campfire_ids(bucket_id)
+      def bucket_campfire_ids(bucket_id, request_options = nil)
         project = begin
-          @client.projects.get(project_id: bucket_id)
+          @client.projects.get(project_id: bucket_id, request_options: request_options)
         rescue NotFoundError
-          return ping_campfire_ids(bucket_id)
+          return ping_campfire_ids(bucket_id, request_options)
         end
 
         dock_campfire_ids(read_record(project))
@@ -1138,9 +1141,9 @@ module Basecamp
 
       # The one Campfire a Ping holds, named by its +room_url+. A Ping whose
       # room_url names no Campfire has none.
-      def ping_campfire_ids(bucket_id)
+      def ping_campfire_ids(bucket_id, request_options = nil)
         ping = begin
-          @client.pings.get(ping_id: bucket_id)
+          @client.pings.get(ping_id: bucket_id, request_options: request_options)
         rescue NotFoundError
           return []
         end
@@ -1221,8 +1224,8 @@ module Basecamp
       # The account-wide Campfire listing, grouped by bucket. BC3 has no
       # per-bucket listing, so the whole account is read and filtered. A listing
       # that overflows the cap is not cached and is reported as incomplete.
-      def listed_campfire_ids_by_bucket
-        campfires = @client.campfires.list(max_items: CampfireIndex::MAX_LISTING)
+      def listed_campfire_ids_by_bucket(request_options = nil)
+        campfires = @client.campfires.list(max_items: CampfireIndex::MAX_LISTING, request_options: request_options)
         listed = campfires.to_a
         if campfires.meta.truncated?
           # The reason states what was OBSERVED and not why. meta.truncated? is
@@ -1294,10 +1297,11 @@ module Basecamp
         # @return [Array<Integer>] candidates that answered 404, in order
         attr_reader :tried
 
-        def initialize(campfires:, line_id:, budget: MAX_CAMPFIRE_CANDIDATES)
+        def initialize(campfires:, line_id:, budget: MAX_CAMPFIRE_CANDIDATES, request_options: nil)
           @campfires = campfires
           @line_id = line_id
           @budget = budget
+          @request_options = request_options
           @tried = []
           @skipped = false
         end
@@ -1319,7 +1323,7 @@ module Basecamp
 
             @budget -= 1
             begin
-              line = @campfires.get_line(campfire_id: campfire_id, line_id: @line_id)
+              line = @campfires.get_line(campfire_id: campfire_id, line_id: @line_id, request_options: @request_options)
               return [ line, campfire_id ]
             rescue NotFoundError
               @tried << campfire_id

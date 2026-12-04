@@ -21,6 +21,7 @@ class ErrorCode(StrEnum):
     AMBIGUOUS = "ambiguous"
     VALIDATION = "validation"
     LIMIT_EXCEEDED = "limit_exceeded"
+    CACHE_MISS = "cache_miss"
 
 
 class ExitCode(IntEnum):
@@ -34,6 +35,7 @@ class ExitCode(IntEnum):
     AMBIGUOUS = 8
     VALIDATION = 9
     LIMIT_EXCEEDED = 10
+    CACHE_MISS = 11
 
 
 _EXIT_CODE_MAP = {
@@ -47,6 +49,7 @@ _EXIT_CODE_MAP = {
     ErrorCode.AMBIGUOUS: ExitCode.AMBIGUOUS,
     ErrorCode.VALIDATION: ExitCode.VALIDATION,
     ErrorCode.LIMIT_EXCEEDED: ExitCode.LIMIT_EXCEEDED,
+    ErrorCode.CACHE_MISS: ExitCode.CACHE_MISS,
 }
 
 
@@ -172,6 +175,22 @@ class LimitExceededError(BasecampError):
         # consumers act on, which is what makes it worth defending.
         kwargs["retryable"] = False
         super().__init__(message, code=ErrorCode.LIMIT_EXCEEDED, **kwargs)
+
+
+class CacheMissError(BasecampError):
+    """A cache-only read found nothing (SPEC section 6, section 13 "Request Executor").
+
+    Raised for a request executor's typed miss (``ExecutorCacheMiss``, no
+    ``http_status``) and for a 504 answering a request that carried
+    ``Cache-Control: only-if-cached`` (``http_status`` 504). Never retryable:
+    the request asked not to reach the origin, so a resend cannot change the
+    answer. A direct ``BasecampError`` subclass, so no retry loop that catches
+    ``ApiError`` or ``NetworkError`` can mistake it for a transient failure.
+    """
+
+    def __init__(self, message: str = "Cache-only read found nothing cached", **kwargs: Any):
+        kwargs["retryable"] = False
+        super().__init__(message, code=ErrorCode.CACHE_MISS, **kwargs)
 
 
 class AmbiguousError(BasecampError):
@@ -597,8 +616,34 @@ def _flatten_field_errors(field_errors: dict[str, list[str]]) -> str:
     return ", ".join(f"{field}: {'; '.join(field_errors[field])}" for field in sorted(field_errors))
 
 
-def error_from_response(status: int, body: str | bytes | None, headers: dict[str, str] | None = None) -> BasecampError:
-    """Create an appropriate error from an HTTP response."""
+def only_if_cached(cache_control: str | None) -> bool:
+    """Whether a request's ``Cache-Control`` value carries ``only-if-cached``.
+
+    Read as RFC 9111's comma-separated directive list, case-insensitively, so
+    ``max-age=0, Only-If-Cached`` counts and ``x-only-if-cached`` does not.
+    """
+    if not cache_control:
+        return False
+    for directive in cache_control.split(","):
+        name = directive.split("=", 1)[0].strip().lower()
+        if name == "only-if-cached":
+            return True
+    return False
+
+
+def error_from_response(
+    status: int,
+    body: str | bytes | None,
+    headers: dict[str, str] | None = None,
+    *,
+    request_only_if_cached: bool = False,
+) -> BasecampError:
+    """Create an appropriate error from an HTTP response.
+
+    ``request_only_if_cached``: the request this response answered carried
+    ``Cache-Control: only-if-cached``, so a 504 is RFC 9111's "nothing stored"
+    and maps to ``cache_miss`` (SPEC section 6 step 10), not a gateway error.
+    """
     headers = headers or {}
     retry_after = _parse_retry_after(headers.get("Retry-After") or headers.get("retry-after"))
     request_id = headers.get("X-Request-Id") or headers.get("x-request-id")
@@ -643,6 +688,8 @@ def error_from_response(status: int, body: str | bytes | None, headers: dict[str
         err = LimitExceededError(_truncate(message or "Account limit reached"), http_status=507, hint=hint)
     elif status == 500:
         err = ApiError("Server error (500)", retryable=True, http_status=500, hint=hint)
+    elif status == 504 and request_only_if_cached:
+        err = CacheMissError("Cache-only read found nothing cached (504)", http_status=504, hint=hint)
     elif status in (502, 503, 504):
         err = ApiError(f"Gateway error ({status})", retryable=True, http_status=status, hint=hint)
     else:
