@@ -77,7 +77,7 @@ class RequestOptionsTest < Minitest::Test
   def assert_every_request_carries(opts, count)
     assert_equal count, RecordingAdapter.seen.size
     RecordingAdapter.seen.each { |seen| assert_same opts, seen }
-    assert_requested(:any, /3\.basecampapi\.com/, headers: { "X-Request-Tag" => "tag" }, times: count)
+    assert_requested(:any, %r{\Ahttps://3\.basecampapi\.com/}, headers: { "X-Request-Tag" => "tag" }, times: count)
   end
 
   def test_every_retry_attempt_carries_the_options
@@ -185,14 +185,14 @@ class RequestOptionsTest < Minitest::Test
   end
 
   def test_owned_headers_are_refused_case_insensitively_before_any_request
-    stub_request(:any, /3\.basecampapi\.com/)
+    stub_request(:any, %r{\Ahttps://3\.basecampapi\.com/})
 
     %w[Authorization authorization USER-AGENT Accept content-type].each do |name|
       error = assert_raises(Basecamp::UsageError) { Basecamp::RequestOptions.new(headers: { name => "x" }) }
       assert_equal "usage", error.code
     end
 
-    assert_not_requested(:any, /3\.basecampapi\.com/)
+    assert_not_requested(:any, %r{\Ahttps://3\.basecampapi\.com/})
   end
 
   def test_unsafe_header_names_and_values_are_refused
@@ -204,13 +204,13 @@ class RequestOptionsTest < Minitest::Test
   end
 
   def test_a_value_that_is_not_request_options_is_a_usage_error_before_any_request
-    stub_request(:any, /3\.basecampapi\.com/)
+    stub_request(:any, %r{\Ahttps://3\.basecampapi\.com/})
     account = account_client
 
     error = assert_raises(Basecamp::UsageError) { account.projects.list(request_options: { headers: {} }) }
 
     assert_equal "usage", error.code
-    assert_not_requested(:any, /3\.basecampapi\.com/)
+    assert_not_requested(:any, %r{\Ahttps://3\.basecampapi\.com/})
   end
 
   def test_empty_options_change_nothing
