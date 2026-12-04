@@ -155,6 +155,51 @@ const projects = await client.projects.list(undefined, {
 });
 ```
 
+### Bring your own executor
+
+An app that already has a network runtime of its own (a disk cache, an auth layer that refreshes and replays, a retry policy per method) can hand the SDK an **executor** instead of a `fetch`. The SDK builds each request, then calls the executor exactly once for it, and steps aside: it adds no `Authorization`, retries nothing, keeps no ETag cache and applies no redirect policy. Responses are still mapped, decoded and paginated by the SDK, and hooks fire once per request with attempt 1.
+
+```ts
+import {
+  createBasecampClient,
+  CacheMissError,
+  type RequestExecutor,
+} from "@37signals/basecamp";
+
+const executor: RequestExecutor = async (request) => {
+  // request.operation, method, url, headers (never Authorization), body,
+  // idempotent, requestOptions and signal describe the call.
+  const headers = new Headers(request.headers);
+  headers.set("Authorization", `Bearer ${await myTokens.current()}`);
+  return myRuntime.send(request.url, {
+    method: request.method,
+    headers,
+    body: request.body?.source,
+    signal: request.signal,
+    retry: request.idempotent,
+  });
+};
+
+const client = createBasecampClient({ accountId: "12345", executor });
+```
+
+- **Errors.** Throw `CacheMissError` for a cache-only read you cannot answer (or return a 504): it becomes `cache_miss`. Throw `TimeoutError` when you gave up waiting: it becomes a retryable `network` error. Let an abort of `request.signal` reject as the platform does; it reaches the caller unwrapped. Anything else you throw becomes `network`, with your error as its `cause`. Return every status as a `Response`; the SDK maps it.
+- **Refused combinations.** `executor` together with `fetch` or `enableCache` is a `usage` error at construction, and a `configure` request option is a `usage` error before the executor runs; carry what your executor needs in `values` or headers. A token is optional with an executor.
+- **Cache policy.** `{ values: { [CACHE_POLICY]: "cache-only" } }` sends `Cache-Control: only-if-cached` and reaches your executor in `request.requestOptions`. `client.observe(read)` runs a cache-only pass through your executor, then a network pass: cached-then-fresh.
+- **Uploads.** `attachments.create` and `campfires.createUpload` take a `RequestBody` (`{ source, length, onProgress }`, where `source` is bytes, a `Blob` or a function returning a fresh `ReadableStream`), so a large file is never held in memory. Your executor receives it as given; the SDK's own stack streams it and reports progress per chunk.
+- **Downloads.** `downloadURL` sends its first hop through your executor; a redirect you return is followed by a bare, unauthenticated `fetch`. OAuth requests never go through the executor.
+- **Wrap rather than replace.** `defaultExecutor({ accessToken })` is the SDK's own stack (auth, retry, redirects) as an executor, so you can route some operations to your runtime and the rest to it.
+
+Check an executor against the contract with the conformance runner (Node only; it listens on a loopback port):
+
+```ts
+import { runExecutorConformance } from "@37signals/basecamp/executor-conformance";
+
+const report = await runExecutorConformance(executor);
+// report.cases: [{ name: "sends-as-given", passed: true }, ...]
+if (report.failed.length > 0) throw new Error(`executor conformance: ${report.failed.join(", ")}`);
+```
+
 ### Token Providers
 
 For simple use cases, pass a static token string:
