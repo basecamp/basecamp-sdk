@@ -8,6 +8,7 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ResponseException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.Json
 
@@ -31,6 +32,13 @@ internal class BasecampHttpClient(
      */
     private val requestTimeoutMillis: Long? = null,
 ) {
+    /** The SPEC §17 store, or null when the client has none. */
+    internal val cache: ResponseCache? get() = config.cache
+
+    /** Answers the store gives, made real Ktor responses; created on first use. */
+    private val replayClient: HttpClient by lazy { cacheReplayClient() }
+    private var replayClientCreated = false
+
     /**
      * Executes an HTTP request with authentication, returning the raw [HttpResponse].
      *
@@ -41,6 +49,7 @@ internal class BasecampHttpClient(
         url: String,
         body: String? = null,
         requestOptions: RequestOptions = RequestOptions.Default,
+        validators: CachedResponse? = null,
     ): HttpResponse {
         requireSameOrigin(url)
         return try {
@@ -52,6 +61,19 @@ internal class BasecampHttpClient(
                 if (body != null) {
                     header(HttpHeaders.ContentType, "application/json")
                     setBody(body)
+                }
+                if (method == HttpMethod.Get) {
+                    // SPEC §17 "No SDK store": the policy in HTTP's terms, set
+                    // before the caller's headers so a caller Cache-Control wins.
+                    if (cache == null) {
+                        when (requestOptions[CachePolicy.Key]) {
+                            CachePolicy.CacheOnly -> header(HttpHeaders.CacheControl, "only-if-cached")
+                            CachePolicy.NetworkOnly -> header(HttpHeaders.CacheControl, "no-cache")
+                            else -> Unit
+                        }
+                    }
+                    validators?.etag?.let { header(HttpHeaders.IfNoneMatch, it) }
+                    validators?.lastModified?.let { header(HttpHeaders.IfModifiedSince, it) }
                 }
                 applyRequestOptionsClassified(this, requestOptions)
             }
@@ -133,8 +155,165 @@ internal class BasecampHttpClient(
         attempt: Int = 1,
         operationName: String? = null,
         requestOptions: RequestOptions = RequestOptions.Default,
-    ): HttpResponse = requestRetrying(method, url, attempt, operationName) {
-        request(method, url, body, requestOptions)
+    ): HttpResponse {
+        val store = cache
+        // SPEC §17 steps 1-3: no store, not a GET, or a caller If-None-Match
+        // (the caller is revalidating itself) — the store is neither read nor written.
+        val bypass = store == null || method != HttpMethod.Get ||
+            requestOptions.headers.keys.any { it.equals(HttpHeaders.IfNoneMatch, ignoreCase = true) }
+        val partition = if (bypass) null else partition()
+        if (store == null || partition == null) {
+            return requestRetrying(method, url, attempt, operationName) {
+                request(method, url, body, requestOptions)
+            }
+        }
+        return cachedGet(store, partition, url, attempt, operationName, requestOptions)
+    }
+
+    /** SPEC §17 "Cache Algorithm", steps 4-9, for one GET. */
+    private suspend fun cachedGet(
+        store: ResponseCache,
+        partition: String,
+        url: String,
+        attempt: Int,
+        operationName: String?,
+        requestOptions: RequestOptions,
+    ): HttpResponse {
+        requireSameOrigin(url)
+        val policy = requestOptions[CachePolicy.Key] ?: CachePolicy.Default
+        val entry = lookUp(store, partition, url)
+
+        if (policy == CachePolicy.CacheOnly) {
+            // Nothing is sent, so no request hook fires.
+            if (entry == null) throw BasecampException.CacheMiss()
+            return replay(url, entry.headers, entry.body, CacheOrigin(partition, url, revalidated = false))
+        }
+
+        val validators = if (policy == CachePolicy.Default) entry else null
+        val response = requestRetrying(
+            HttpMethod.Get, url, attempt, operationName,
+            answeredFromStore = { status -> status == 304 && entry != null },
+        ) {
+            request(HttpMethod.Get, url, null, requestOptions, validators)
+        }
+
+        val status = response.status.value
+        when {
+            status == 304 && entry != null -> {
+                val headers = entry.headers.toMutableMap()
+                response.headers.forEach { name, values ->
+                    if (isStoredHeader(name)) {
+                        headers.keys.filter { it.equals(name, ignoreCase = true) }.forEach { headers.remove(it) }
+                        headers[name] = values
+                    }
+                }
+                val refreshed = CachedResponse(
+                    etag = response.headers[HttpHeaders.ETag] ?: entry.etag,
+                    lastModified = response.headers[HttpHeaders.LastModified] ?: entry.lastModified,
+                    body = entry.body,
+                    headers = headers,
+                )
+                safely { store.set(partition, url, refreshed) }
+                return replay(url, headers, entry.body, CacheOrigin(partition, url, revalidated = true))
+            }
+            status in 200..299 -> {
+                val etag = response.headers[HttpHeaders.ETag]
+                val lastModified = response.headers[HttpHeaders.LastModified]
+                if (etag != null || lastModified != null) {
+                    val body = response.readRawBytes()
+                    val headers = mutableMapOf<String, List<String>>()
+                    response.headers.forEach { name, values -> if (isStoredHeader(name)) headers[name] = values }
+                    safely { store.set(partition, url, CachedResponse(etag, lastModified, body, headers)) }
+                } else {
+                    // A 2xx without a validator: whatever was stored is stale.
+                    safely { store.remove(partition, url) }
+                }
+            }
+            // The server refused it: the next cacheOnly read must miss, not
+            // resurrect it. (Kotlin has no §4 refresh, so every 401 counts.)
+            status == 401 || status == 403 || status == 404 || status == 410 ->
+                safely { store.remove(partition, url) }
+            // 429, other 5xx and a 304 with no entry: the entry stays.
+            else -> Unit
+        }
+        return response
+    }
+
+    /** A store read, a miss on any failure or on an entry with neither validator (removed). */
+    private suspend fun lookUp(store: ResponseCache, partition: String, url: String): CachedResponse? {
+        val entry = try {
+            store.get(partition, url)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            safely { store.remove(partition, url) }
+            return null
+        }
+        if (entry != null && entry.etag == null && entry.lastModified == null) {
+            safely { store.remove(partition, url) }
+            return null
+        }
+        return entry
+    }
+
+    /** Runs a store write, ignoring its failure: a store never fails a call. */
+    private suspend fun safely(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // ignored by contract
+        }
+    }
+
+    /** Forgets the entry a response the store answered came from (a body that did not decode). */
+    internal suspend fun forget(origin: CacheOrigin) {
+        val store = cache ?: return
+        safely { store.remove(origin.partition, origin.url) }
+    }
+
+    /** A real Ktor response, status 200, carrying a stored body under its stored headers. */
+    private suspend fun replay(url: String, headers: Map<String, List<String>>, body: ByteArray, origin: CacheOrigin): HttpResponse {
+        replayClientCreated = true
+        val answer = CachedAnswer(HttpStatusCode.OK, Headers.build { headers.forEach { (n, v) -> appendAll(n, v) } }, body)
+        return replayClient.request(url) {
+            this.method = HttpMethod.Get
+            attributes.put(CachedAnswerKey, answer)
+            attributes.put(CacheOriginKey, origin)
+        }
+    }
+
+    /**
+     * This client's partition (SPEC §17 "Partition"): its cacheIdentity, else
+     * `credential:` + the first 16 hex of SHA-256 of the Authorization value
+     * the auth strategy sets. A strategy that sets no Authorization (cookie
+     * auth, say) is hashed over every header it sets, so two such identities
+     * still never share; one that sets nothing gets no partition, and its
+     * requests bypass the store.
+     */
+    internal suspend fun partition(): String? {
+        config.cacheIdentity?.let { return it }
+        val scratch = HttpRequestBuilder()
+        authStrategy.authenticate(scratch)
+        scratch.headers[HttpHeaders.Authorization]?.let { return credentialPartition(it) }
+        val all = scratch.headers.entries()
+            .map { (name, values) -> name.lowercase() to values.joinToString(",") }
+            .sortedBy { it.first }
+        if (all.isEmpty()) return null
+        return credentialPartition(all.joinToString("\n") { (n, v) -> "$n: $v" })
+    }
+
+    /** Clears this client's partition of its store (SPEC §17 "Clearing"). */
+    internal suspend fun clearCache() {
+        val store = cache ?: return
+        val partition = partition() ?: return
+        store.clear(partition)
+    }
+
+    /** Closes the replay client, if one was made. */
+    internal fun closeReplay() {
+        if (replayClientCreated) replayClient.close()
     }
 
     private suspend fun requestRetrying(
@@ -142,6 +321,7 @@ internal class BasecampHttpClient(
         url: String,
         attempt: Int,
         operationName: String?,
+        answeredFromStore: (Int) -> Boolean = { false },
         send: suspend () -> HttpResponse,
     ): HttpResponse {
         val info = RequestInfo(method = method.value, url = url, attempt = attempt)
@@ -226,16 +406,20 @@ internal class BasecampHttpClient(
                     val delayMs = calculateBackoffDelay(baseDelayMs, attempt)
                     hooks.safeOnRetry(info, attempt + 1, wrapped, delayMs)
                     kotlinx.coroutines.delay(delayMs)
-                    return requestRetrying(method, url, attempt + 1, operationName, send)
+                    return requestRetrying(method, url, attempt + 1, operationName, answeredFromStore, send)
                 }
                 throw wrapped
             }
         }
 
         val duration = currentTimeMillis() - startTime
+        // A 304 the store answers is reported as what the caller receives:
+        // status 200, from the cache (SPEC §17 "Hooks").
+        val fromCache = answeredFromStore(response.status.value)
         hooks.safeOnRequestEnd(info, RequestResult(
-            statusCode = response.status.value,
+            statusCode = if (fromCache) 200 else response.status.value,
             duration = duration.millisToDuration(),
+            fromCache = fromCache,
         ))
 
         val status = response.status.value
@@ -265,9 +449,10 @@ internal class BasecampHttpClient(
             ), delayMs)
 
             kotlinx.coroutines.delay(delayMs)
-            return requestRetrying(method, url, attempt + 1, operationName, send)
+            return requestRetrying(method, url, attempt + 1, operationName, answeredFromStore, send)
         }
 
+        currentCoroutineContext()[ObserveRecorder]?.record(fromCache)
         return response
     }
 

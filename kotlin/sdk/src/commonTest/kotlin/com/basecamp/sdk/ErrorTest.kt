@@ -288,6 +288,7 @@ class ErrorTest {
             ),
             BasecampException.DiscoverySelection("ambiguous_issuers", "ambiguous"),
             BasecampException.DeviceFlow(BasecampException.DEVICE_ACCESS_DENIED),
+            BasecampException.CacheMiss(),
         )
 
         for (e in errors) {
@@ -306,6 +307,7 @@ class ErrorTest {
                 is BasecampException.RecordingSummaryFailure -> "recording_summary"
                 is BasecampException.DiscoverySelection -> "discovery_selection"
                 is BasecampException.DeviceFlow -> "device_flow"
+                is BasecampException.CacheMiss -> "cache_miss"
             }
             assertTrue(code.isNotEmpty())
         }

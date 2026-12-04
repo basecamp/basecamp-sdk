@@ -2,6 +2,7 @@ package com.basecamp.sdk.services
 
 import com.basecamp.sdk.*
 import com.basecamp.sdk.http.BasecampHttpClient
+import com.basecamp.sdk.http.CacheOriginKey
 import com.basecamp.sdk.http.currentTimeMillis
 import com.basecamp.sdk.http.millisToDuration
 import io.ktor.client.statement.*
@@ -237,7 +238,7 @@ abstract class BaseService(
 
         try {
             val response = callWithRequestOptions(requestOptions, fn)
-            val duration = (currentTimeMillis() - startTime).millisToDuration()
+            var duration = (currentTimeMillis() - startTime).millisToDuration()
 
             if (!response.status.isSuccess()) {
                 val error = errorFromResponse(response)
@@ -255,8 +256,10 @@ abstract class BaseService(
             // whatever site first uses the value — or never, if the caller
             // discards it. Letting the empty body reach the decoder makes it
             // what it is, where it happens: a malformed response.
-            val bodyText = normalizePersonIds(response.bodyAsText(), json)
-            val result = decodeOrApiError(info.operation) { parse(bodyText) }
+            val (answered, result) = decodeAnswer(
+                info, response, { callWithRequestOptions(requestOptions.networkOnly(), fn) },
+            ) { body, _ -> parse(body) }
+            if (answered !== response) duration = (currentTimeMillis() - startTime).millisToDuration()
             hooks.safeOnOperationEnd(info, OperationResult(duration))
             return result
         } catch (e: BasecampException) {
@@ -306,17 +309,18 @@ abstract class BaseService(
         hooks.safeOnOperationStart(info)
 
         try {
-            val response = callWithRequestOptions(requestOptions, fn)
+            val sent = callWithRequestOptions(requestOptions, fn)
 
-            if (!response.status.isSuccess()) {
-                val error = errorFromResponse(response)
+            if (!sent.status.isSuccess()) {
+                val error = errorFromResponse(sent)
                 val duration = (currentTimeMillis() - startTime).millisToDuration()
                 hooks.safeOnOperationEnd(info, OperationResult(duration, error))
                 throw error
             }
 
-            val bodyText = normalizePersonIds(response.bodyAsText(), json)
-            val firstPageItems = decodeOrApiError(info.operation) { parseItems(bodyText) }
+            val (response, firstPageItems) = decodeAnswer(
+                info, sent, { callWithRequestOptions(requestOptions.networkOnly(), fn) },
+            ) { body, _ -> parseItems(body) }
             val totalCount = parseTotalCount(response.headers.toMap())
 
             // A pinned page is the whole answer: return it without following
@@ -360,16 +364,24 @@ abstract class BaseService(
                     )
                 }
 
-                currentResponse = http.requestWithRetry(
+                val pageResponse = http.requestWithRetry(
                     HttpMethod.Get, nextUrl, operationName = info.operation, requestOptions = requestOptions,
                 )
 
-                if (!currentResponse.status.isSuccess()) {
-                    throw errorFromResponse(currentResponse)
+                if (!pageResponse.status.isSuccess()) {
+                    throw errorFromResponse(pageResponse)
                 }
 
-                val pageBody = normalizePersonIds(currentResponse.bodyAsText(), json)
-                val pageItems = decodeOrApiError(info.operation) { parseItems(pageBody) }
+                val (answeredPage, pageItems) = decodeAnswer(
+                    info, pageResponse,
+                    {
+                        http.requestWithRetry(
+                            HttpMethod.Get, nextUrl, operationName = info.operation,
+                            requestOptions = requestOptions.networkOnly(),
+                        )
+                    },
+                ) { body, _ -> parseItems(body) }
+                currentResponse = answeredPage
                 allItems.addAll(pageItems)
 
                 // Check maxItems cap
@@ -452,17 +464,25 @@ abstract class BaseService(
         hooks.safeOnOperationStart(info)
 
         try {
-            val response = callWithRequestOptions(requestOptions, fn)
+            val sent = callWithRequestOptions(requestOptions, fn)
 
-            if (!response.status.isSuccess()) {
-                val error = errorFromResponse(response)
+            if (!sent.status.isSuccess()) {
+                val error = errorFromResponse(sent)
                 val duration = (currentTimeMillis() - startTime).millisToDuration()
                 hooks.safeOnOperationEnd(info, OperationResult(duration, error))
                 throw error
             }
 
-            val firstPageBody = normalizePersonIds(response.bodyAsText(), json)
-            val firstPageItems = decodeOrApiError(info.operation) { parseItems(firstPageBody) }
+            val (response, firstPage) = decodeAnswer(
+                info, sent, { callWithRequestOptions(requestOptions.networkOnly(), fn) },
+            ) { body, fromStore ->
+                val items = parseItems(body)
+                // A stored first page is held to its wrapper too, here, where a
+                // body that does not decode can still be treated as a miss.
+                if (fromStore) buildResult(body, ListResult(items, ListMeta(0L, false)))
+                body to items
+            }
+            val (firstPageBody, firstPageItems) = firstPage
             val totalCount = parseTotalCount(response.headers.toMap())
 
             // A pinned page is the whole answer: return it without following
@@ -505,16 +525,24 @@ abstract class BaseService(
                     )
                 }
 
-                currentResponse = http.requestWithRetry(
+                val pageResponse = http.requestWithRetry(
                     HttpMethod.Get, nextUrl, operationName = info.operation, requestOptions = requestOptions,
                 )
 
-                if (!currentResponse.status.isSuccess()) {
-                    throw errorFromResponse(currentResponse)
+                if (!pageResponse.status.isSuccess()) {
+                    throw errorFromResponse(pageResponse)
                 }
 
-                val pageBody = normalizePersonIds(currentResponse.bodyAsText(), json)
-                val pageItems = decodeOrApiError(info.operation) { parseItems(pageBody) }
+                val (answeredPage, pageItems) = decodeAnswer(
+                    info, pageResponse,
+                    {
+                        http.requestWithRetry(
+                            HttpMethod.Get, nextUrl, operationName = info.operation,
+                            requestOptions = requestOptions.networkOnly(),
+                        )
+                    },
+                ) { body, _ -> parseItems(body) }
+                currentResponse = answeredPage
                 allItems.addAll(pageItems)
 
                 if (maxItems != null && maxItems > 0 && allItems.size >= maxItems) {
@@ -611,8 +639,10 @@ abstract class BaseService(
                 throw errorFromResponse(currentResponse)
             }
 
-            val bodyText = currentResponse.bodyAsText()
-            val firstPageItems = decodeOrApiError(info.operation) { parseItems(bodyText) }
+            val (answeredFirst, firstPageItems) = decodeAnswer(
+                info, currentResponse, { fn() },
+            ) { body, _ -> parseItems(body) }
+            currentResponse = answeredFirst
             for (item in firstPageItems) emit(item)
 
             val initialUrl = currentResponse.request.url.toString()
@@ -628,14 +658,22 @@ abstract class BaseService(
                     )
                 }
 
-                currentResponse = http.requestWithRetry(HttpMethod.Get, nextUrl, operationName = info.operation)
+                val pageResponse = http.requestWithRetry(HttpMethod.Get, nextUrl, operationName = info.operation)
 
-                if (!currentResponse.status.isSuccess()) {
-                    throw errorFromResponse(currentResponse)
+                if (!pageResponse.status.isSuccess()) {
+                    throw errorFromResponse(pageResponse)
                 }
 
-                val pageBody = normalizePersonIds(currentResponse.bodyAsText(), json)
-                val pageItems = decodeOrApiError(info.operation) { parseItems(pageBody) }
+                val (answeredPage, pageItems) = decodeAnswer(
+                    info, pageResponse,
+                    {
+                        http.requestWithRetry(
+                            HttpMethod.Get, nextUrl, operationName = info.operation,
+                            requestOptions = RequestOptions.with(CachePolicy.Key, CachePolicy.NetworkOnly),
+                        )
+                    },
+                ) { body, _ -> parseItems(body) }
+                currentResponse = answeredPage
                 for (item in pageItems) emit(item)
             }
 
@@ -647,6 +685,42 @@ abstract class BaseService(
             throw e
         }
     }
+
+    /**
+     * Decodes [response]'s body with [decode], treating a stored body that
+     * does not decode as a miss (SPEC.md §17 "A cached response that does not
+     * decode is a miss"): the entry is removed, then a cacheOnly answer fails
+     * with [BasecampException.CacheMiss] and a revalidation's 304 is fetched
+     * again with [refetch] (under networkOnly), once. A corrupt entry never
+     * surfaces as a decode error and is never served twice.
+     *
+     * Returns the response the value came from — the refetched one when that
+     * happened, whose headers a walk must follow — with the value. [decode]'s
+     * second argument says whether the body came from the store.
+     */
+    private suspend fun <T> decodeAnswer(
+        info: OperationInfo,
+        response: HttpResponse,
+        refetch: suspend () -> HttpResponse,
+        decode: (body: String, fromStore: Boolean) -> T,
+    ): Pair<HttpResponse, T> {
+        val origin = response.call.attributes.getOrNull(CacheOriginKey)
+        val body = normalizePersonIds(response.bodyAsText(), json)
+        if (origin == null) return response to decodeOrApiError(info.operation) { decode(body, false) }
+        try {
+            return response to decodeOrApiError(info.operation) { decode(body, true) }
+        } catch (e: BasecampException.Api) {
+            if (e.decodeFailure == null) throw e
+        }
+        http.forget(origin)
+        if (!origin.revalidated) throw BasecampException.CacheMiss()
+        val fresh = refetch()
+        if (!fresh.status.isSuccess()) throw errorFromResponse(fresh)
+        val freshBody = normalizePersonIds(fresh.bodyAsText(), json)
+        return fresh to decodeOrApiError(info.operation) { decode(freshBody, false) }
+    }
+
+    private fun RequestOptions.networkOnly(): RequestOptions = with(CachePolicy.Key, CachePolicy.NetworkOnly)
 
     /**
      * Runs the response decoder — and nothing else — mapping a decode failure

@@ -1,0 +1,543 @@
+package com.basecamp.sdk
+
+import com.basecamp.sdk.generated.projects
+import io.ktor.client.engine.mock.*
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.*
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** SPEC.md §17 "Response Cache and Reactive Reads". */
+class ResponseCacheTest {
+
+    private fun project(name: String) =
+        """{"id":1,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
+            """"updated_at":"2025-01-01T00:00:00Z","name":"$name","url":"https://x/1.json","app_url":"https://x/1"}"""
+
+    private val base = "http://localhost:3000"
+    private val projectUrl = "$base/12345/projects/1"
+
+    private class Recorded : BasecampHooks {
+        val requestEnds = mutableListOf<RequestResult>()
+        val operationEnds = mutableListOf<OperationResult>()
+        override fun onRequestEnd(info: RequestInfo, result: RequestResult) { requestEnds.add(result) }
+        override fun onOperationEnd(info: OperationInfo, result: OperationResult) { operationEnds.add(result) }
+    }
+
+    /** A scripted engine: answers in order, recording every request it receives. */
+    private class Server(vararg val answers: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) {
+        val requests = mutableListOf<HttpRequestData>()
+        val engine = MockEngine { request ->
+            requests.add(request)
+            val answer = answers.getOrNull(requests.size - 1) ?: error("unexpected request #${requests.size}: ${request.url}")
+            answer(request)
+        }
+    }
+
+    private fun ok(body: String, vararg headers: Pair<String, String>): MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = {
+        respond(body, HttpStatusCode.OK, headersOf(*(listOf(HttpHeaders.ContentType to "application/json") + headers.toList())
+            .map { it.first to listOf(it.second) }.toTypedArray()))
+    }
+
+    private fun status(code: Int, vararg headers: Pair<String, String>): MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = {
+        respond("", HttpStatusCode.fromValue(code), headersOf(*headers.map { it.first to listOf(it.second) }.toTypedArray()))
+    }
+
+    private fun client(
+        server: Server,
+        store: ResponseCache? = InMemoryCache(),
+        token: String = "token-a",
+        identity: String? = null,
+        hooks: BasecampHooks = NoopHooks,
+    ) = testBasecampClient {
+        accessToken(token)
+        baseUrl = base
+        engine = server.engine
+        cache = store
+        cacheIdentity = identity
+        enableRetry = false
+        this.hooks = hooks
+    }
+
+    private val cacheOnly = RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly)
+    private val networkOnly = RequestOptions.with(CachePolicy.Key, CachePolicy.NetworkOnly)
+
+    // (1) observe ---------------------------------------------------------
+
+    @Test
+    fun observeEmitsCacheThenNetworkWhenAnEntryExists() = runTest {
+        val server = Server(ok(project("Old"), "ETag" to "\"v1\""), ok(project("New"), "ETag" to "\"v2\""))
+        val client = client(server)
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+
+        val emissions = client.observe { options -> account.projects.get(1L, requestOptions = options) }.toList()
+
+        assertEquals(listOf(ObservedSource.Cache, ObservedSource.Network), emissions.map { it.source })
+        assertEquals("Old", emissions[0].value.name)
+        assertEquals("New", emissions[1].value.name)
+        assertFalse(emissions[1].notModified)
+        // The cache pass sent nothing: two requests in all, the second revalidating.
+        assertEquals(2, server.requests.size)
+        assertEquals("\"v1\"", server.requests[1].headers[HttpHeaders.IfNoneMatch])
+    }
+
+    @Test
+    fun observeEmitsOnlyTheNetworkWhenNothingIsStored() = runTest {
+        val server = Server(ok(project("New"), "ETag" to "\"v1\""))
+        val client = client(server)
+        val account = client.forAccount("12345")
+
+        val emissions = client.observe { options -> account.projects.get(1L, requestOptions = options) }.toList()
+
+        assertEquals(listOf(ObservedSource.Network), emissions.map { it.source })
+        assertEquals(1, server.requests.size)
+    }
+
+    @Test
+    fun observeEmitsOnceWithNoStore() = runTest {
+        val server = Server(ok(project("New")))
+        val client = client(server, store = null)
+        val account = client.forAccount("12345")
+
+        val emissions = client.observe { options -> account.projects.get(1L, requestOptions = options) }.toList()
+
+        assertEquals(listOf(ObservedSource.Network), emissions.map { it.source })
+        assertEquals(1, server.requests.size)
+        // The network pass runs under the default policy: no directive goes out.
+        assertNull(server.requests[0].headers[HttpHeaders.CacheControl])
+    }
+
+    @Test
+    fun observeReportsNotModifiedWhenEveryRequestWas304() = runTest {
+        val server = Server(ok(project("Old"), "ETag" to "\"v1\""), status(304, "ETag" to "\"v1\""))
+        val client = client(server)
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+
+        val emissions = client.observe { options -> account.projects.get(1L, requestOptions = options) }.toList()
+
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[1].notModified)
+        assertEquals("Old", emissions[1].value.name)
+    }
+
+    // (2) 304 reuse ------------------------------------------------------
+
+    @Test
+    fun a304IsAnsweredFromTheStoreAndReportedFromCache() = runTest {
+        val hooks = Recorded()
+        val server = Server(ok(project("Stored"), "ETag" to "\"v1\""), status(304))
+        val client = client(server, hooks = hooks)
+        val account = client.forAccount("12345")
+
+        account.projects.get(1L)
+        val second = account.projects.get(1L)
+
+        assertEquals("Stored", second.name)
+        assertNull(server.requests[0].headers[HttpHeaders.IfNoneMatch])
+        assertEquals("\"v1\"", server.requests[1].headers[HttpHeaders.IfNoneMatch])
+        assertEquals(listOf(false, true), hooks.requestEnds.map { it.fromCache })
+        assertEquals(listOf(200, 200), hooks.requestEnds.map { it.statusCode })
+        assertTrue(hooks.operationEnds.all { it.error == null })
+    }
+
+    @Test
+    fun aWalkWhosePagesAll304StillReturnsEveryPage() = runTest {
+        val p1 = project("One")
+        val p2 = project("Two").replace("\"id\":1", "\"id\":2")
+        val server = Server(
+            ok("[$p1]", "ETag" to "\"p1\"", "Link" to "<$base/12345/projects.json?page=2>; rel=\"next\"", "X-Total-Count" to "2"),
+            ok("[$p2]", "ETag" to "\"p2\"", "X-Total-Count" to "2"),
+            status(304),
+            status(304),
+        )
+        val client = client(server)
+        val account = client.forAccount("12345")
+
+        val first = account.projects.list()
+        val second = account.projects.list()
+
+        assertEquals(listOf("One", "Two"), first.map { it.name })
+        assertEquals(listOf("One", "Two"), second.map { it.name })
+        assertEquals(2, second.meta.totalCount)
+        assertEquals(4, server.requests.size)
+        assertEquals("\"p1\"", server.requests[2].headers[HttpHeaders.IfNoneMatch])
+        assertEquals("\"p2\"", server.requests[3].headers[HttpHeaders.IfNoneMatch])
+        assertEquals("2", server.requests[3].url.parameters["page"])
+    }
+
+    @Test
+    fun lastModifiedIsSentBackAsIfModifiedSince() = runTest {
+        val lm = "Wed, 01 Jan 2025 00:00:00 GMT"
+        val server = Server(ok(project("A"), "Last-Modified" to lm), status(304))
+        val client = client(server)
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+        assertEquals("A", account.projects.get(1L).name)
+        assertEquals(lm, server.requests[1].headers[HttpHeaders.IfModifiedSince])
+        assertNull(server.requests[1].headers[HttpHeaders.IfNoneMatch])
+    }
+
+    @Test
+    fun only_allowlisted_headers_are_stored() = runTest {
+        val store = InMemoryCache()
+        val server = Server(ok(project("A"), "ETag" to "\"v1\"", "Set-Cookie" to "s=1", "X-Total-Count" to "1"))
+        val client = client(server, store = store, identity = "u1")
+        client.forAccount("12345").projects.get(1L)
+        val entry = assertNotNull(store.get("u1", projectUrl))
+        val names = entry.headers.keys.map { it.lowercase() }.toSet()
+        assertTrue("set-cookie" !in names)
+        assertTrue("x-total-count" in names && "etag" in names && "content-type" in names)
+    }
+
+    // (3) identity isolation ---------------------------------------------
+
+    @Test
+    fun twoCredentialsOverOneStoreNeverReadEachOthersEntries() = runTest {
+        val store = InMemoryCache()
+        val serverA = Server(ok(project("A"), "ETag" to "\"a\""))
+        val serverB = Server(ok(project("B"), "ETag" to "\"b\""))
+        val a = client(serverA, store = store, token = "token-a").forAccount("12345")
+        val b = client(serverB, store = store, token = "token-b").forAccount("12345")
+
+        a.projects.get(1L)
+        assertFailsWith<BasecampException.CacheMiss> { b.projects.get(1L, requestOptions = cacheOnly) }
+        b.projects.get(1L)
+        // B revalidated nothing of A's: its first network read carried no validator.
+        assertNull(serverB.requests[0].headers[HttpHeaders.IfNoneMatch])
+        assertEquals("A", a.projects.get(1L, requestOptions = cacheOnly).name)
+        assertEquals("B", b.projects.get(1L, requestOptions = cacheOnly).name)
+        assertEquals(2, store.size())
+    }
+
+    @Test
+    fun clearingOneIdentityLeavesAnothersEntries() = runTest {
+        val store = InMemoryCache()
+        val a = client(Server(ok(project("A"), "ETag" to "\"a\"")), store = store, identity = "A")
+        val b = client(Server(ok(project("B"), "ETag" to "\"b\"")), store = store, identity = "B")
+        a.forAccount("12345").projects.get(1L)
+        b.forAccount("12345").projects.get(1L)
+
+        store.clear("A")
+
+        assertFailsWith<BasecampException.CacheMiss> { a.forAccount("12345").projects.get(1L, requestOptions = cacheOnly) }
+        assertEquals("B", b.forAccount("12345").projects.get(1L, requestOptions = cacheOnly).name)
+    }
+
+    @Test
+    fun clearCacheClearsOnlyTheClientsOwnDerivedPartition() = runTest {
+        val store = InMemoryCache()
+        val a = client(Server(ok(project("A"), "ETag" to "\"a\"")), store = store, token = "token-a")
+        val b = client(Server(ok(project("B"), "ETag" to "\"b\"")), store = store, token = "token-b")
+        a.forAccount("12345").projects.get(1L)
+        b.forAccount("12345").projects.get(1L)
+
+        a.clearCache()
+
+        assertFailsWith<BasecampException.CacheMiss> { a.forAccount("12345").projects.get(1L, requestOptions = cacheOnly) }
+        assertEquals("B", b.forAccount("12345").projects.get(1L, requestOptions = cacheOnly).name)
+        // The derived partition is "credential:" + 16 hex of SHA-256(Authorization).
+        assertNotNull(store.get(credentialPartition("Bearer token-b"), projectUrl))
+        assertEquals(
+            "credential:" + sha256Hex("Bearer token-b".encodeToByteArray()).take(16),
+            credentialPartition("Bearer token-b"),
+        )
+    }
+
+    @Test
+    fun sha256IsTheRealDigest() {
+        assertEquals(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            sha256Hex(ByteArray(0)),
+        )
+    }
+
+    // (4) stale on error ---------------------------------------------------
+
+    @Test
+    fun aFailedRevalidationEmitsTheCachedValueThenTheErrorAndKeepsTheEntry() = runTest {
+        val store = InMemoryCache()
+        val server = Server(ok(project("Old"), "ETag" to "\"v1\""), status(503))
+        val client = client(server, store = store, identity = "u1")
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+
+        val emitted = mutableListOf<Observed<String>>()
+        var failure: Throwable? = null
+        client.observe { options -> account.projects.get(1L, requestOptions = options).name }
+            .catch { failure = it }
+            .collect { emitted.add(it) }
+
+        assertEquals(listOf(Observed("Old", ObservedSource.Cache)), emitted)
+        val api = assertIs<BasecampException.Api>(failure)
+        assertEquals(503, api.httpStatus)
+        assertTrue(api.retryable)
+        assertNotNull(store.get("u1", projectUrl))
+    }
+
+    @Test
+    fun a404RemovesTheEntry() = runTest {
+        val store = InMemoryCache()
+        val server = Server(ok(project("Old"), "ETag" to "\"v1\""), status(404))
+        val client = client(server, store = store, identity = "u1")
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+
+        assertFailsWith<BasecampException.NotFound> { account.projects.get(1L) }
+        assertNull(store.get("u1", projectUrl))
+        assertFailsWith<BasecampException.CacheMiss> { account.projects.get(1L, requestOptions = cacheOnly) }
+    }
+
+    @Test
+    fun a401RemovesTheEntry() = runTest {
+        val store = InMemoryCache()
+        val client = client(Server(ok(project("Old"), "ETag" to "\"v1\""), status(401)), store = store, identity = "u1")
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+        assertFailsWith<BasecampException.Auth> { account.projects.get(1L) }
+        assertNull(store.get("u1", projectUrl))
+    }
+
+    @Test
+    fun a2xxWithoutValidatorsRemovesTheEntry() = runTest {
+        val store = InMemoryCache()
+        val client = client(Server(ok(project("Old"), "ETag" to "\"v1\""), ok(project("New"))), store = store, identity = "u1")
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+        assertEquals("New", account.projects.get(1L).name)
+        assertNull(store.get("u1", projectUrl))
+    }
+
+    // (5) cacheOnly ------------------------------------------------------
+
+    @Test
+    fun cacheOnlyHitSendsNothingAndFiresNoRequestHook() = runTest {
+        val hooks = Recorded()
+        val server = Server(ok(project("Stored"), "ETag" to "\"v1\""))
+        val client = client(server, hooks = hooks)
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+
+        assertEquals("Stored", account.projects.get(1L, requestOptions = cacheOnly).name)
+        assertEquals(1, server.requests.size)
+        assertEquals(1, hooks.requestEnds.size)
+        assertEquals(2, hooks.operationEnds.size)
+        assertNull(hooks.operationEnds[1].error)
+    }
+
+    @Test
+    fun cacheOnlyMissThrowsCacheMissAndSendsNothing() = runTest {
+        val hooks = Recorded()
+        val server = Server()
+        val client = client(server, hooks = hooks)
+
+        val e = assertFailsWith<BasecampException.CacheMiss> {
+            client.forAccount("12345").projects.get(1L, requestOptions = cacheOnly)
+        }
+        assertEquals("cache_miss", e.code)
+        assertEquals(11, e.exitCode)
+        assertFalse(e.retryable)
+        assertEquals(0, server.requests.size)
+        assertEquals(0, hooks.requestEnds.size)
+        assertIs<BasecampException.CacheMiss>(hooks.operationEnds.single().error)
+    }
+
+    // (6) networkOnly ----------------------------------------------------
+
+    @Test
+    fun networkOnlySendsNoValidatorsAndStoresTheResult() = runTest {
+        val store = InMemoryCache()
+        val server = Server(
+            ok(project("Old"), "ETag" to "\"v1\""),
+            ok(project("New"), "ETag" to "\"v2\""),
+            status(304),
+        )
+        val client = client(server, store = store, identity = "u1")
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+
+        assertEquals("New", account.projects.get(1L, requestOptions = networkOnly).name)
+        assertNull(server.requests[1].headers[HttpHeaders.IfNoneMatch])
+        // With a store, the policy is the SDK's to act on: no directive goes out.
+        assertNull(server.requests[1].headers[HttpHeaders.CacheControl])
+        assertEquals("\"v2\"", store.get("u1", projectUrl)?.etag)
+        assertEquals("New", account.projects.get(1L).name)
+        assertEquals("\"v2\"", server.requests[2].headers[HttpHeaders.IfNoneMatch])
+    }
+
+    // (7) corrupt entries ----------------------------------------------------
+
+    private fun corrupt(etag: String = "\"v1\"") =
+        CachedResponse(etag, null, "not json at all".encodeToByteArray(), mapOf("Content-Type" to listOf("application/json")))
+
+    @Test
+    fun aCorruptEntryIsAMissThatIsRemovedAndRefetchedUnconditionally() = runTest {
+        val store = InMemoryCache()
+        store.set("u1", projectUrl, corrupt())
+        val server = Server(status(304), ok(project("Fresh"), "ETag" to "\"v2\""))
+        val client = client(server, store = store, identity = "u1")
+
+        val result = client.forAccount("12345").projects.get(1L)
+
+        assertEquals("Fresh", result.name)
+        assertEquals(2, server.requests.size)
+        assertEquals("\"v1\"", server.requests[0].headers[HttpHeaders.IfNoneMatch])
+        assertNull(server.requests[1].headers[HttpHeaders.IfNoneMatch])
+        assertEquals("\"v2\"", store.get("u1", projectUrl)?.etag)
+    }
+
+    @Test
+    fun aCorruptEntryUnderCacheOnlyIsACacheMissAndIsRemoved() = runTest {
+        val store = InMemoryCache()
+        store.set("u1", projectUrl, corrupt())
+        val server = Server()
+        val client = client(server, store = store, identity = "u1")
+
+        assertFailsWith<BasecampException.CacheMiss> {
+            client.forAccount("12345").projects.get(1L, requestOptions = cacheOnly)
+        }
+        assertNull(store.get("u1", projectUrl))
+        assertEquals(0, server.requests.size)
+    }
+
+    @Test
+    fun aCorruptPageOfAWalkIsRefetchedAndTheWalkFollowsTheFreshLink() = runTest {
+        val store = InMemoryCache()
+        val p1 = project("One")
+        val p2 = project("Two").replace("\"id\":1", "\"id\":2")
+        val page2Url = "$base/12345/projects.json?page=2"
+        val server = Server(
+            ok("[$p1]", "ETag" to "\"p1\"", "Link" to "<$page2Url>; rel=\"next\""),
+            ok("[$p2]", "ETag" to "\"p2\""),
+            status(304),
+            status(304),
+            ok("[$p2]", "ETag" to "\"p2b\""),
+        )
+        val client = client(server, store = store, identity = "u1")
+        val account = client.forAccount("12345")
+        account.projects.list()
+        store.set("u1", page2Url, corrupt("\"p2\""))
+
+        assertEquals(listOf("One", "Two"), account.projects.list().map { it.name })
+        assertEquals(5, server.requests.size)
+        assertNull(server.requests[4].headers[HttpHeaders.IfNoneMatch])
+    }
+
+    @Test
+    fun aStoreThatThrowsIsAMiss() = runTest {
+        val throwing = object : ResponseCache {
+            override val persistent = false
+            override suspend fun get(partition: String, url: String): CachedResponse? = error("disk on fire")
+            override suspend fun set(partition: String, url: String, response: CachedResponse) = error("disk on fire")
+            override suspend fun remove(partition: String, url: String) = error("disk on fire")
+            override suspend fun clear(partition: String) {}
+            override suspend fun clearAll() {}
+        }
+        val server = Server(ok(project("A"), "ETag" to "\"v1\""))
+        val client = client(server, store = throwing)
+        assertEquals("A", client.forAccount("12345").projects.get(1L).name)
+        assertNull(server.requests[0].headers[HttpHeaders.IfNoneMatch])
+    }
+
+    // (8) no store ---------------------------------------------------------
+
+    @Test
+    fun noStoreSendsThePolicyAsCacheControlAndTheTransportSeesTheKey() = runTest {
+        val server = Server(ok(project("A")), ok(project("A")), ok(project("A")), ok(project("A")))
+        val account = client(server, store = null).forAccount("12345")
+
+        account.projects.get(1L, requestOptions = cacheOnly)
+        account.projects.get(1L, requestOptions = networkOnly)
+        account.projects.get(1L, requestOptions = cacheOnly.withHeader("Cache-Control", "max-age=0"))
+        account.projects.get(1L)
+
+        assertEquals("only-if-cached", server.requests[0].headers[HttpHeaders.CacheControl])
+        assertEquals(CachePolicy.CacheOnly, server.requests[0].attributes[CachePolicy.Key])
+        assertEquals("no-cache", server.requests[1].headers[HttpHeaders.CacheControl])
+        assertEquals(listOf("max-age=0"), server.requests[2].headers.getAll(HttpHeaders.CacheControl))
+        assertNull(server.requests[3].headers[HttpHeaders.CacheControl])
+    }
+
+    @Test
+    fun aCallerIfNoneMatchMakesTheStoreStepAside() = runTest {
+        val store = InMemoryCache()
+        val server = Server(ok(project("A"), "ETag" to "\"v1\""), status(304))
+        val client = client(server, store = store, identity = "u1")
+        val account = client.forAccount("12345")
+        account.projects.get(1L, requestOptions = RequestOptions().withHeader("If-None-Match", "\"mine\""))
+        assertEquals(0, store.size())
+        // A 304 with no entry is surfaced as §11 surfaces it, not answered from a store.
+        assertFailsWith<BasecampException> {
+            account.projects.get(1L, requestOptions = RequestOptions().withHeader("if-none-match", "\"mine\""))
+        }
+        assertEquals("\"mine\"", server.requests[1].headers[HttpHeaders.IfNoneMatch])
+    }
+
+    @Test
+    fun theCacheHoldsNoNonGet() = runTest {
+        val store = InMemoryCache()
+        val server = Server(status(204, "ETag" to "\"v1\""))
+        client(server, store = store, identity = "u1").forAccount("12345").projects.trash(1L)
+        assertEquals(0, store.size())
+    }
+
+    // (9) configuration ------------------------------------------------------
+
+    private class PersistentStore : ResponseCache {
+        override val persistent = true
+        override suspend fun get(partition: String, url: String): CachedResponse? = null
+        override suspend fun set(partition: String, url: String, response: CachedResponse) {}
+        override suspend fun remove(partition: String, url: String) {}
+        override suspend fun clear(partition: String) {}
+        override suspend fun clearAll() {}
+    }
+
+    @Test
+    fun aPersistentStoreWithoutAnIdentityIsAUsageError() {
+        assertFailsWith<BasecampException.Usage> {
+            BasecampClient { accessToken("t"); cache = PersistentStore() }
+        }
+        BasecampClient { accessToken("t"); cache = PersistentStore(); cacheIdentity = "user-1" }.close()
+    }
+
+    @Test
+    fun anEmptyOrCredentialPrefixedIdentityIsAUsageError() {
+        assertFailsWith<BasecampException.Usage> { BasecampClient { accessToken("t"); enableCache = true; cacheIdentity = "" } }
+        assertFailsWith<BasecampException.Usage> {
+            BasecampClient { accessToken("t"); enableCache = true; cacheIdentity = "credential:abc" }
+        }
+    }
+
+    @Test
+    fun enableCacheTurnsOnAnInMemoryStore() = runTest {
+        val server = Server(ok(project("A"), "ETag" to "\"v1\""))
+        val client = testBasecampClient {
+            accessToken("t"); baseUrl = base; engine = server.engine; enableCache = true
+        }
+        client.forAccount("12345").projects.get(1L)
+        assertEquals("A", client.forAccount("12345").projects.get(1L, requestOptions = cacheOnly).name)
+    }
+
+    @Test
+    fun inMemoryCacheEvictsTheOldestInserted() = runTest {
+        val store = InMemoryCache(maxEntries = 2)
+        val e = CachedResponse("\"e\"", null, ByteArray(0))
+        store.set("p", "1", e)
+        store.set("p", "2", e)
+        store.set("q", "3", e)
+        assertNull(store.get("p", "1"))
+        assertNotNull(store.get("p", "2"))
+        assertNotNull(store.get("q", "3"))
+    }
+}

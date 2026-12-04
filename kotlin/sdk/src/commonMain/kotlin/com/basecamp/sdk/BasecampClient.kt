@@ -7,7 +7,11 @@ import io.ktor.client.engine.*
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.*
 import kotlin.time.Duration
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Builder DSL for configuring a [BasecampClient].
@@ -34,8 +38,27 @@ class BasecampClientBuilder {
     /** User-Agent header. */
     var userAgent: String = BasecampConfig.DEFAULT_USER_AGENT
 
-    /** Enable ETag-based HTTP caching. */
+    /**
+     * Turn on the response cache (SPEC.md §17) with an [InMemoryCache].
+     * Setting [cache] as well uses that store instead.
+     */
     var enableCache: Boolean = false
+
+    /**
+     * The response store (SPEC.md §17): [InMemoryCache], [FileCache] on the
+     * JVM, or the app's own [ResponseCache]. Null (the default) keeps none,
+     * unless [enableCache] is set.
+     */
+    var cache: ResponseCache? = null
+
+    /**
+     * The partition this client's cache entries live in: a user id, an
+     * account-and-user pair. Required with a persistent store, so entries
+     * survive token refresh and one identity can be cleared by name. Null
+     * derives the partition from the credential each request is signed with.
+     * Must be non-empty and must not begin with `credential:`.
+     */
+    var cacheIdentity: String? = null
 
     /** Enable automatic retry on 429/503. */
     var enableRetry: Boolean = true
@@ -98,6 +121,21 @@ class BasecampClientBuilder {
             "maxRetries must be >= 0, got: $maxRetries"
         }
 
+        val resolvedCache = cache ?: if (enableCache) InMemoryCache() else null
+        cacheIdentity?.let { identity ->
+            if (identity.isEmpty() || identity.startsWith(CREDENTIAL_PARTITION_PREFIX)) {
+                throw BasecampException.Usage(
+                    "cacheIdentity must be non-empty and must not begin with \"$CREDENTIAL_PARTITION_PREFIX\""
+                )
+            }
+        }
+        if (resolvedCache?.persistent == true && cacheIdentity == null) {
+            throw BasecampException.Usage(
+                "A persistent cache needs a cacheIdentity, so its entries survive token refresh " +
+                    "and can be cleared for one identity"
+            )
+        }
+
         val config = BasecampConfig(
             baseUrl = baseUrl,
             userAgent = userAgent,
@@ -106,6 +144,8 @@ class BasecampClientBuilder {
             timeout = timeout,
             maxRetries = maxRetries,
             maxPages = maxPages,
+            cache = resolvedCache,
+            cacheIdentity = cacheIdentity,
         )
 
         // Validate HTTPS (allow localhost for testing)
@@ -234,9 +274,60 @@ class BasecampClient internal constructor(
      * does not close it — the caller retains ownership.
      */
     fun close() {
+        httpClient.closeReplay()
         if (ownsHttpClient) {
             httpClient.httpClient.close()
         }
+    }
+
+    /**
+     * Reads with the cached value first, then the fresh one (SPEC.md §17
+     * "Reactive Reads"): a cold [Flow] that, when the client has a store,
+     * runs [read] once under [CachePolicy.CacheOnly] and emits what it
+     * returns ([ObservedSource.Cache]); then runs it under
+     * [CachePolicy.Default] and emits that ([ObservedSource.Network]), with
+     * [Observed.notModified] true when every request it made was answered 304
+     * from the store. A cache pass that fails (nothing stored, a corrupt
+     * entry) emits nothing; a network pass that fails ends the flow with its
+     * error, after any cache emission.
+     *
+     * [read] is any read — a generated operation, a page read — given the
+     * options to pass on: [options] with the policy replaced.
+     *
+     * ```kotlin
+     * client.observe { options -> account.projects.list(requestOptions = options) }
+     *     .collect { show(it.value) }
+     * ```
+     *
+     * Cancelling the collector cancels the request in flight.
+     */
+    fun <T> observe(
+        options: RequestOptions = RequestOptions.Default,
+        read: suspend (RequestOptions) -> T,
+    ): Flow<Observed<T>> = flow {
+        if (httpClient.cache != null) {
+            val cached: Observed<T>? = try {
+                Observed(read(options.with(CachePolicy.Key, CachePolicy.CacheOnly)), ObservedSource.Cache)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (cached != null) emit(cached)
+        }
+        val recorder = ObserveRecorder()
+        val fresh = withContext(recorder) { read(options.with(CachePolicy.Key, CachePolicy.Default)) }
+        emit(Observed(fresh, ObservedSource.Network, recorder.notModified))
+    }
+
+    /**
+     * Forgets this client's cached entries: its [BasecampClientBuilder.cacheIdentity]'s
+     * partition, or the one its current credential derives. Other identities'
+     * entries in a shared store stay; the store's own [ResponseCache.clear]
+     * and [ResponseCache.clearAll] reach them.
+     */
+    suspend fun clearCache() {
+        httpClient.clearCache()
     }
 }
 
