@@ -115,6 +115,11 @@ impl RequestOptions {
                         "request option header {name:?} is set by the SDK and cannot be overridden"
                     )));
                 }
+                if TRANSPORT.iter().any(|transport| name.eq_ignore_ascii_case(transport)) {
+                    return Err(Error::usage(format!(
+                        "request option header {name:?} is managed by the HTTP transport (framing or routing) and cannot be set per call"
+                    )));
+                }
                 if let Some((other, _)) = self
                     .headers
                     .iter()
@@ -157,10 +162,18 @@ impl RequestOptions {
         }
         if let Some(configure) = &self.configure {
             let before = Origin::of(request.uri());
+            let method = request.method().clone();
             configure(request);
             if Origin::of(request.uri()) != before {
                 return Err(Error::usage(
                     "request options configure hook changed the request's origin",
+                ));
+            }
+            // Retry eligibility and the cache were decided for this method: a GET's
+            // retries applied to a write would repeat it when a response is lost.
+            if *request.method() != method {
+                return Err(Error::usage(
+                    "request options configure hook changed the request's method",
                 ));
             }
         }
@@ -201,6 +214,20 @@ impl Origin {
 
 /// The headers SPEC §13 requires the SDK to set, and so refuses from a caller.
 const OWNED: [&str; 4] = ["authorization", "user-agent", "accept", "content-type"];
+
+/// SPEC §13 "Transport headers": framing and routing are the transport's. One
+/// list in every SDK, whatever reqwest or hyper would let through.
+const TRANSPORT: [&str; 9] = [
+    "host",
+    "content-length",
+    "transfer-encoding",
+    "connection",
+    "keep-alive",
+    "upgrade",
+    "expect",
+    "te",
+    "trailer",
+];
 
 /// RFC 9110 §5.6.2 `token`: one or more `tchar`.
 fn is_token(name: &str) -> bool {
@@ -270,6 +297,23 @@ mod tests {
     }
 
     #[test]
+    fn transport_headers_are_refused_in_any_case() {
+        for name in [
+            "Host",
+            "content-length",
+            "Transfer-Encoding",
+            "connection",
+            "Keep-Alive",
+            "upgrade",
+            "Expect",
+            "te",
+            "Trailer",
+        ] {
+            refused(&RequestOptions::new().header(name, "x"));
+        }
+    }
+
+    #[test]
     fn unsendable_names_and_values_are_refused() {
         refused(&RequestOptions::new().header("X Tag", "x"));
         refused(&RequestOptions::new().header("", "x"));
@@ -318,6 +362,16 @@ mod tests {
             let error = options.apply(&[], &mut sent).unwrap_err();
             assert_eq!(error.code(), crate::ErrorCode::Usage, "{target}");
         }
+    }
+
+    #[test]
+    fn configure_may_not_change_the_method() {
+        let options = RequestOptions::new().configure(|request| {
+            *request.method_mut() = http::Method::DELETE;
+        });
+        let mut sent = request("https://3.basecampapi.com/999/projects.json");
+        let error = options.apply(&[], &mut sent).unwrap_err();
+        assert_eq!(error.code(), crate::ErrorCode::Usage);
     }
 
     #[test]

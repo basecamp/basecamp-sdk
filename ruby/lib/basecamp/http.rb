@@ -931,13 +931,20 @@ module Basecamp
     # be relative to it) is taken before and after, and a move — or a path
     # that no longer resolves — is refused before the request enters the
     # stack, so nothing is sent.
+    #
+    # The method is fixed too: retry eligibility and the cache were decided for
+    # it, and a GET's retries applied to a write would repeat it when a response
+    # is lost.
     def configure_within_origin(req, configure)
       before = request_origin(req)
+      method = req.http_method
       configure.call(req)
       after = request_origin(req)
       raise Basecamp::UsageError.new("request_options configure changed the request origin", \
         hint: "configure may change anything on the request except its scheme, host and port.") \
         if after.nil? || after != before
+      raise Basecamp::UsageError.new("request_options configure may not change the request's method") \
+        unless req.http_method == method
     end
 
     def request_origin(req)

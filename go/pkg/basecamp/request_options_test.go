@@ -122,14 +122,23 @@ func TestRequestOptions_ReachEveryPageOfAWalk(t *testing.T) {
 
 func TestRequestOptions_OwnedHeadersAndUnsafeValuesAreRefusedBeforeSending(t *testing.T) {
 	cases := map[string]http.Header{
-		"authorization lower-case": {"authorization": {"Bearer someone-else"}},
-		"user agent":               {"USER-AGENT": {"x"}},
-		"accept":                   {"Accept": {"text/html"}},
-		"content type":             {"Content-Type": {"text/plain"}},
-		"CRLF in value":            {"X-Request-Tag": {"a\r\nX-Injected: 1"}},
-		"NUL in value":             {"X-Request-Tag": {"a\x00b"}},
-		"bad name":                 {"X Bad": {"v"}},
-		"names differing by case":  {"X-Request-Tag": {"a"}, "x-request-tag": {"b"}},
+		"authorization lower-case":    {"authorization": {"Bearer someone-else"}},
+		"user agent":                  {"USER-AGENT": {"x"}},
+		"accept":                      {"Accept": {"text/html"}},
+		"content type":                {"Content-Type": {"text/plain"}},
+		"CRLF in value":               {"X-Request-Tag": {"a\r\nX-Injected: 1"}},
+		"NUL in value":                {"X-Request-Tag": {"a\x00b"}},
+		"bad name":                    {"X Bad": {"v"}},
+		"names differing by case":     {"X-Request-Tag": {"a"}, "x-request-tag": {"b"}},
+		"transport Host":              {"Host": {"x"}},
+		"transport Content-Length":    {"content-length": {"x"}},
+		"transport Transfer-Encoding": {"Transfer-Encoding": {"x"}},
+		"transport Connection":        {"connection": {"x"}},
+		"transport Keep-Alive":        {"Keep-Alive": {"x"}},
+		"transport Upgrade":           {"upgrade": {"x"}},
+		"transport Expect":            {"Expect": {"x"}},
+		"transport TE":                {"te": {"x"}},
+		"transport Trailer":           {"Trailer": {"x"}},
 	}
 	for name, header := range cases {
 		t.Run(name, func(t *testing.T) {

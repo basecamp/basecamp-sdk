@@ -195,6 +195,17 @@ class RequestOptionsTest < Minitest::Test
     assert_not_requested(:any, %r{\Ahttps://3\.basecampapi\.com/})
   end
 
+  def test_transport_headers_are_refused_before_any_request
+    stub_request(:any, %r{\Ahttps://3\.basecampapi\.com/})
+
+    %w[Host content-length Transfer-Encoding connection Keep-Alive upgrade Expect te Trailer].each do |name|
+      error = assert_raises(Basecamp::UsageError) { Basecamp::RequestOptions.new(headers: { name => "x" }) }
+      assert_equal "usage", error.code
+    end
+
+    assert_not_requested(:any, %r{\Ahttps://3\.basecampapi\.com/})
+  end
+
   def test_unsafe_header_names_and_values_are_refused
     [ { "X-Tag" => "a\r\nX-Injected: 1" }, { "X-Tag" => "a\nb" }, { "X-Tag" => "a\0b" },
       { "Bad Name" => "v" }, { "Bad:Name" => "v" }, { "" => "v" }, { "X-Tag" => 1 },
@@ -351,6 +362,18 @@ class RequestOptionsTest < Minitest::Test
       Basecamp::RequestOptions.new(headers: { "X-Trace" => "a", "X-Other" => "b" }).headers)
 
     assert_not_requested(:any, %r{\Ahttps://3\.basecampapi\.com/})
+  end
+
+  def test_configure_that_changes_the_method_is_refused_and_nothing_is_sent
+    stub_request(:any, /.*/)
+    opts = Basecamp::RequestOptions.new(configure: ->(req) { req.http_method = :delete })
+
+    error = assert_raises(Basecamp::UsageError) { @http.get("/a.json", request_options: opts) }
+
+    assert_equal "usage", error.code
+    assert_match(/method/, error.message)
+    assert_empty RecordingAdapter.seen
+    assert_not_requested(:any, /.*/)
   end
 
   def test_configure_that_moves_the_request_to_another_origin_is_refused_and_nothing_is_sent

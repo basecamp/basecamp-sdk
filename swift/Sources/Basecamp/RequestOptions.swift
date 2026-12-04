@@ -95,6 +95,14 @@ public struct RequestOptions: Sendable {
     /// Headers the SDK sets itself; a caller header naming one is refused.
     static let ownedHeaders: Set<String> = ["authorization", "user-agent", "accept", "content-type"]
 
+    /// SPEC §13 "Transport headers": framing and routing are the transport's.
+    /// One list in every SDK, whatever URLSession would let through: it drops
+    /// some of these silently and sends others, letting a caller reframe or
+    /// reroute the request.
+    static let transportHeaders: Set<String> = [
+        "host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "expect", "te", "trailer",
+    ]
+
     /// Refuses headers the SDK owns or the HTTP stack cannot send safely.
     /// Run once per call, before any request is sent.
     func validate() throws {
@@ -109,6 +117,11 @@ public struct RequestOptions: Sendable {
                 throw BasecampError.usage(
                     message: "Request option header \(name) is set by the SDK and cannot be overridden",
                     hint: "Use RequestOptions.configure to change the request directly")
+            }
+            if Self.transportHeaders.contains(name.lowercased()) {
+                throw BasecampError.usage(
+                    message: "Request option header \(name) is managed by the HTTP transport (framing or routing) and cannot be set per call",
+                    hint: nil)
             }
             // A dictionary keeps "X-Trace" and "x-trace" apart, but HTTP does
             // not: which value won would depend on iteration order.
@@ -152,6 +165,13 @@ public struct RequestOptions: Sendable {
                 throw BasecampError.usage(
                     message: "RequestOptions.configure changed the request's origin (scheme, host or port)",
                     hint: "configure may change anything on the request but where it is sent")
+            }
+            // Retry eligibility and the cache were decided for this method: a
+            // GET's retries applied to a write would repeat it when a response is lost.
+            guard (applied.httpMethod ?? "GET").uppercased() == (request.httpMethod ?? "GET").uppercased() else {
+                throw BasecampError.usage(
+                    message: "RequestOptions.configure may not change the request's method",
+                    hint: "configure may change anything on the request but its method and where it is sent")
             }
         }
         return applied

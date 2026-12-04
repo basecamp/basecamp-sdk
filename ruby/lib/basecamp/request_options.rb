@@ -45,6 +45,11 @@ module Basecamp
     # The SDK's own headers, lower-cased. A caller header naming one is refused.
     OWNED_HEADERS = %w[authorization user-agent accept content-type].freeze
 
+    # SPEC §13 "Transport headers": framing and routing are the transport's. One
+    # list in every SDK, whatever Faraday's adapter would let through: one that
+    # sends it lets a caller reframe or reroute the request.
+    TRANSPORT_HEADERS = %w[host content-length transfer-encoding connection keep-alive upgrade expect te trailer].freeze
+
     # RFC 9110 §5.6.2 token.
     TOKEN = /\A[!#$%&'*+\-.^_`|~0-9A-Za-z]+\z/
 
@@ -113,6 +118,8 @@ module Basecamp
             hint: "Authorization, User-Agent, Accept and Content-Type are set by the SDK; " \
                   "use configure to change them deliberately.")
         end
+        raise UsageError.new("request_options header #{name.inspect} is managed by the HTTP transport (framing or routing) and cannot be set per call") \
+          if TRANSPORT_HEADERS.include?(name.downcase)
         # Faraday's header map folds case, so of two names differing only by
         # case one would silently replace the other.
         duplicate = out.each_key.find { |seen| seen.casecmp?(name) }

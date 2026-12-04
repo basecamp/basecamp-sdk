@@ -45,6 +45,14 @@ _OWNED_HEADERS = frozenset({"authorization", "user-agent", "accept", "content-ty
 # RFC 9110 section 5.6.2: token = 1*tchar.
 _TOKEN = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
 
+# SPEC section 13 "Transport headers": framing and routing are the transport's.
+# One list in every SDK, whatever httpx would let through: a stack that refuses
+# one mid-send fails as a network error that is retried, and one that sends it
+# lets a caller reframe or reroute the request.
+_TRANSPORT_HEADERS = frozenset(
+    {"host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "expect", "te", "trailer"}
+)
+
 _FORBIDDEN_VALUE_CHARS = ("\r", "\n", "\0")
 
 # What httpx and h11 will send (RFC 9110 field-value, as h11 enforces it, in
@@ -133,6 +141,11 @@ def _validated_headers(headers: Mapping[str, str] | None) -> Mapping[str, str]:
             raise UsageError(f"request_options header name is not a valid HTTP token: {name!r}")
         if name.lower() in _OWNED_HEADERS:
             raise UsageError(f"request_options may not set the SDK-owned header {name!r}")
+        if name.lower() in _TRANSPORT_HEADERS:
+            raise UsageError(
+                f"request_options header {name!r} is managed by the HTTP transport "
+                "(framing or routing) and cannot be set per call"
+            )
         if name.lower() in seen:
             # HTTP header names are case-insensitive: which one wins would be
             # an accident of iteration order, so neither is chosen.
@@ -177,12 +190,17 @@ def apply(request: httpx.Request, options: RequestOptions) -> None:
         request.headers[name] = value
     if options.configure is not None:
         before = _origin(request.url)
+        method = request.method
         options.configure(request)
         # configure may change anything but where the request goes: the
         # origin checks, credentials and caller headers were all decided for
         # this origin, so moving it would carry them somewhere else.
         if _origin(request.url) != before:
             raise UsageError("request_options configure may not change the request's origin (scheme, host, port)")
+        # Retry eligibility and the cache were decided for this method: a
+        # GET's retries applied to a write would repeat it when a response is lost.
+        if request.method.upper() != method.upper():
+            raise UsageError("request_options configure may not change the request's method")
 
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
