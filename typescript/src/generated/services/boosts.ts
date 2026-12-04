@@ -247,7 +247,7 @@ export class BoostsService extends BaseService {
    * ```
    */
   async listForRecordingPage(recordingId: number, options?: ListForRecordingPageBoostOptions): Promise<Page<Boost>> {
-    return this.requestPage(
+    return this.requestPage<Boost>(
       {
         service: "Boosts",
         operation: "ListRecordingBoosts",
@@ -370,7 +370,7 @@ export class BoostsService extends BaseService {
    * ```
    */
   async listForEventPage(recordingId: number, eventId: number, options?: ListForEventPageBoostOptions): Promise<Page<Boost>> {
-    return this.requestPage(
+    return this.requestPage<Boost>(
       {
         service: "Boosts",
         operation: "ListEventBoosts",

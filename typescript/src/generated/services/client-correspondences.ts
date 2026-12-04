@@ -107,7 +107,7 @@ export class ClientCorrespondencesService extends BaseService {
    * ```
    */
   async listPage(bucketId: number, options?: ListPageClientCorrespondenceOptions): Promise<Page<ClientCorrespondence>> {
-    return this.requestPage(
+    return this.requestPage<ClientCorrespondence>(
       {
         service: "ClientCorrespondences",
         operation: "ListClientCorrespondences",

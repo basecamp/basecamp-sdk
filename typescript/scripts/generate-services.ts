@@ -148,7 +148,7 @@ interface BodyProperty {
   schema?: Schema;
 }
 
-export interface ServiceDefinition {
+interface ServiceDefinition {
   name: string;
   className: string;
   description: string;
@@ -1774,7 +1774,7 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
   }
   lines.push(isWrapped
     ? `    return this.requestPageWrapped<"${op.paginationKey}", ${elementType}>(`
-    : `    return this.requestPage(`);
+    : `    return this.requestPage${elementType === "unknown" ? "" : `<${elementType}>`}(`);
   lines.push(...emitOperationCall(op, serviceName));
   // The route of the first request, which a continuation's path must match
   // (SPEC section 8, step 2c): the same template and path parameters fn sends.

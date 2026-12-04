@@ -130,7 +130,7 @@ export class ReportsService extends BaseService {
    * ```
    */
   async progressPage(options?: ProgressPageReportOptions): Promise<Page<TimelineEvent>> {
-    return this.requestPage(
+    return this.requestPage<TimelineEvent>(
       {
         service: "Reports",
         operation: "GetProgressReport",

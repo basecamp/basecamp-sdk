@@ -190,7 +190,7 @@ export class VaultsService extends BaseService {
    * ```
    */
   async listPage(vaultId: number, options?: ListPageVaultOptions): Promise<Page<Vault>> {
-    return this.requestPage(
+    return this.requestPage<Vault>(
       {
         service: "Vaults",
         operation: "ListVaults",

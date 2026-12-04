@@ -139,7 +139,7 @@ export class SubtasksService extends BaseService {
    * ```
    */
   async listPage(recordingId: number, options?: ListPageSubtaskOptions): Promise<Page<Subtask>> {
-    return this.requestPage(
+    return this.requestPage<Subtask>(
       {
         service: "Subtasks",
         operation: "ListSubtasks",

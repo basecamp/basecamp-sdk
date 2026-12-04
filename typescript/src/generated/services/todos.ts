@@ -234,7 +234,7 @@ export class TodosService extends BaseService {
    * ```
    */
   async listPage(todolistId: number, options?: ListPageTodoOptions): Promise<Page<Todo>> {
-    return this.requestPage(
+    return this.requestPage<Todo>(
       {
         service: "Todos",
         operation: "ListTodos",

@@ -1288,6 +1288,19 @@ export abstract class BaseService {
     fn: (init?: RequestCallInit) => Promise<FetchResponse<T[]>>,
     continuation: string | undefined,
     route: PageRoute,
+  ): Promise<Page<T>>;
+  /** {@link requestPage} typed as the declared element model; see {@link ResponseView}. */
+  protected async requestPage<T>(
+    info: OperationInfo,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<ResponseView<T>[]>>,
+    continuation: string | undefined,
+    route: PageRoute,
+  ): Promise<Page<T>>;
+  protected async requestPage<T>(
+    info: OperationInfo,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<T[]>>,
+    continuation: string | undefined,
+    route: PageRoute,
   ): Promise<Page<T>> {
     return this.readOnePage<T[], Page<T>>(info, fn, continuation, route, (data, next, totalCount) =>
       makePage(data ?? [], next, totalCount));

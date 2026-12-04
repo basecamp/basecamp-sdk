@@ -167,7 +167,7 @@ export class TimesheetsService extends BaseService {
    * ```
    */
   async forProjectPage(projectId: number, options?: ForProjectPageTimesheetOptions): Promise<Page<TimesheetEntry>> {
-    return this.requestPage(
+    return this.requestPage<TimesheetEntry>(
       {
         service: "Timesheets",
         operation: "GetProjectTimesheet",
@@ -245,7 +245,7 @@ export class TimesheetsService extends BaseService {
    * ```
    */
   async forRecordingPage(recordingId: number, options?: ForRecordingPageTimesheetOptions): Promise<Page<TimesheetEntry>> {
-    return this.requestPage(
+    return this.requestPage<TimesheetEntry>(
       {
         service: "Timesheets",
         operation: "GetRecordingTimesheet",

@@ -100,7 +100,7 @@ export class TimelineService extends BaseService {
    * ```
    */
   async projectTimelinePage(projectId: number, options?: ProjectTimelinePageTimelineOptions): Promise<Page<TimelineEvent>> {
-    return this.requestPage(
+    return this.requestPage<TimelineEvent>(
       {
         service: "Timeline",
         operation: "GetProjectTimeline",

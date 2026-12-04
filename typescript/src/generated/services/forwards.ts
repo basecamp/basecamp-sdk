@@ -158,7 +158,7 @@ export class ForwardsService extends BaseService {
    * ```
    */
   async listRepliesPage(forwardId: number, options?: ListRepliesPageForwardOptions): Promise<Page<ForwardReply>> {
-    return this.requestPage(
+    return this.requestPage<ForwardReply>(
       {
         service: "Forwards",
         operation: "ListForwardReplies",
@@ -306,7 +306,7 @@ export class ForwardsService extends BaseService {
    * ```
    */
   async listPage(inboxId: number, options?: ListPageForwardOptions): Promise<Page<Forward>> {
-    return this.requestPage(
+    return this.requestPage<Forward>(
       {
         service: "Forwards",
         operation: "ListForwards",

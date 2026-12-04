@@ -317,7 +317,7 @@ export class ProjectsService extends BaseService {
    * ```
    */
   async listPage(options?: ListPageProjectOptions): Promise<Page<Project>> {
-    return this.requestPage(
+    return this.requestPage<Project>(
       {
         service: "Projects",
         operation: "ListProjects",

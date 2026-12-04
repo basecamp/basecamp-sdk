@@ -131,7 +131,7 @@ export class SearchService extends BaseService {
    */
   async searchPage(options?: SearchPageSearchOptions): Promise<Page<components["schemas"]["SearchResult"]>> {
     const q = this.requireUnlessContinuation(options?.continuation, "q", options?.q);
-    return this.requestPage(
+    return this.requestPage<components["schemas"]["SearchResult"]>(
       {
         service: "Search",
         operation: "Search",

@@ -118,7 +118,7 @@ export class MessageTypesService extends BaseService {
    * ```
    */
   async listPage(bucketId: number, options?: ListPageMessageTypeOptions): Promise<Page<MessageType>> {
-    return this.requestPage(
+    return this.requestPage<MessageType>(
       {
         service: "MessageTypes",
         operation: "ListMessageTypes",

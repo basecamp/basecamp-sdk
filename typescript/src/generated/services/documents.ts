@@ -201,7 +201,7 @@ export class DocumentsService extends BaseService {
    * ```
    */
   async listPage(vaultId: number, options?: ListPageDocumentOptions): Promise<Page<Document>> {
-    return this.requestPage(
+    return this.requestPage<Document>(
       {
         service: "Documents",
         operation: "ListDocuments",

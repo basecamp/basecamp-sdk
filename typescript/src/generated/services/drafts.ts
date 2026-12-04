@@ -99,7 +99,7 @@ export class DraftsService extends BaseService {
    * ```
    */
   async listMyDraftsPage(options?: ListMyDraftsPageDraftOptions): Promise<Page<Draft>> {
-    return this.requestPage(
+    return this.requestPage<Draft>(
       {
         service: "Drafts",
         operation: "ListMyDrafts",

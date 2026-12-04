@@ -102,7 +102,7 @@ export class BookmarksService extends BaseService {
    * ```
    */
   async listMyBookmarksPage(options?: ListMyBookmarksPageBookmarkOptions): Promise<Page<Bookmark>> {
-    return this.requestPage(
+    return this.requestPage<Bookmark>(
       {
         service: "Bookmarks",
         operation: "ListMyBookmarks",

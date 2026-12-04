@@ -194,7 +194,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async listChatbotsPage(bucketId: number, campfireId: number, options?: ListChatbotsPageCampfireOptions): Promise<Page<Chatbot>> {
-    return this.requestPage(
+    return this.requestPage<Chatbot>(
       {
         service: "Campfires",
         operation: "ListChatbots",
@@ -429,7 +429,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async listPage(options?: ListPageCampfireOptions): Promise<Page<Campfire>> {
-    return this.requestPage(
+    return this.requestPage<Campfire>(
       {
         service: "Campfires",
         operation: "ListCampfires",
@@ -541,7 +541,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async listLinesPage(campfireId: number, options?: ListLinesPageCampfireOptions): Promise<Page<CampfireLine>> {
-    return this.requestPage(
+    return this.requestPage<CampfireLine>(
       {
         service: "Campfires",
         operation: "ListCampfireLines",
@@ -770,7 +770,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async listUploadsPage(campfireId: number, options?: ListUploadsPageCampfireOptions): Promise<Page<CampfireLine>> {
-    return this.requestPage(
+    return this.requestPage<CampfireLine>(
       {
         service: "Campfires",
         operation: "ListCampfireUploads",

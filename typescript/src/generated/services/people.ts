@@ -182,7 +182,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async listPingablePage(options?: ListPingablePagePeopleOptions): Promise<Page<Person>> {
-    return this.requestPage(
+    return this.requestPage<Person>(
       {
         service: "People",
         operation: "ListPingablePeople",
@@ -442,7 +442,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async listPage(options?: ListPagePeopleOptions): Promise<Page<Person>> {
-    return this.requestPage(
+    return this.requestPage<Person>(
       {
         service: "People",
         operation: "ListPeople",
@@ -724,7 +724,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async listForProjectPage(projectId: number, options?: ListForProjectPagePeopleOptions): Promise<Page<Person>> {
-    return this.requestPage(
+    return this.requestPage<Person>(
       {
         service: "People",
         operation: "ListProjectPeople",

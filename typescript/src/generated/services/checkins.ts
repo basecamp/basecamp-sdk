@@ -210,7 +210,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async remindersPage(options?: RemindersPageCheckinOptions): Promise<Page<components["schemas"]["QuestionReminder"]>> {
-    return this.requestPage(
+    return this.requestPage<components["schemas"]["QuestionReminder"]>(
       {
         service: "Checkins",
         operation: "GetQuestionReminders",
@@ -398,7 +398,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async listQuestionsPage(questionnaireId: number, options?: ListQuestionsPageCheckinOptions): Promise<Page<Question>> {
-    return this.requestPage(
+    return this.requestPage<Question>(
       {
         service: "Checkins",
         operation: "ListQuestions",
@@ -595,7 +595,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async listAnswersPage(questionId: number, options?: ListAnswersPageCheckinOptions): Promise<Page<Answer>> {
-    return this.requestPage(
+    return this.requestPage<Answer>(
       {
         service: "Checkins",
         operation: "ListAnswers",
@@ -716,7 +716,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async answerersPage(questionId: number, options?: AnswerersPageCheckinOptions): Promise<Page<Person>> {
-    return this.requestPage(
+    return this.requestPage<Person>(
       {
         service: "Checkins",
         operation: "ListQuestionAnswerers",
@@ -795,7 +795,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async byPersonPage(questionId: number, personId: number, options?: ByPersonPageCheckinOptions): Promise<Page<Answer>> {
-    return this.requestPage(
+    return this.requestPage<Answer>(
       {
         service: "Checkins",
         operation: "GetAnswersByPerson",

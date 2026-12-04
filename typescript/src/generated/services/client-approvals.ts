@@ -107,7 +107,7 @@ export class ClientApprovalsService extends BaseService {
    * ```
    */
   async listPage(bucketId: number, options?: ListPageClientApprovalOptions): Promise<Page<ClientApproval>> {
-    return this.requestPage(
+    return this.requestPage<ClientApproval>(
       {
         service: "ClientApprovals",
         operation: "ListClientApprovals",

@@ -195,7 +195,7 @@ export class RecordingsService extends BaseService {
    */
   async listPage(options?: ListPageRecordingOptions): Promise<Page<Recording>> {
     const type = this.requireUnlessContinuation(options?.continuation, "type", options?.type);
-    return this.requestPage(
+    return this.requestPage<Recording>(
       {
         service: "Recordings",
         operation: "ListRecordings",

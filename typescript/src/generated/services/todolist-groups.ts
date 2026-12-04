@@ -156,7 +156,7 @@ export class TodolistGroupsService extends BaseService {
    * ```
    */
   async listPage(todolistId: number, options?: ListPageTodolistGroupOptions): Promise<Page<Todolist>> {
-    return this.requestPage(
+    return this.requestPage<Todolist>(
       {
         service: "TodolistGroups",
         operation: "ListTodolistGroups",

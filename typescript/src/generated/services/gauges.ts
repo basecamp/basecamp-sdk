@@ -294,7 +294,7 @@ export class GaugesService extends BaseService {
    * ```
    */
   async listGaugeNeedlesPage(projectId: number, options?: ListGaugeNeedlesPageGaugeOptions): Promise<Page<components["schemas"]["GaugeNeedle"]>> {
-    return this.requestPage(
+    return this.requestPage<components["schemas"]["GaugeNeedle"]>(
       {
         service: "Gauges",
         operation: "ListGaugeNeedles",
@@ -413,7 +413,7 @@ export class GaugesService extends BaseService {
    * ```
    */
   async listGaugesPage(options?: ListGaugesPageGaugeOptions): Promise<Page<components["schemas"]["Gauge"]>> {
-    return this.requestPage(
+    return this.requestPage<components["schemas"]["Gauge"]>(
       {
         service: "Gauges",
         operation: "ListGauges",

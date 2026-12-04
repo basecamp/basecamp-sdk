@@ -264,7 +264,7 @@ export class CardsService extends BaseService {
    * ```
    */
   async listPage(columnId: number, options?: ListPageCardOptions): Promise<Page<Card>> {
-    return this.requestPage(
+    return this.requestPage<Card>(
       {
         service: "Cards",
         operation: "ListCards",

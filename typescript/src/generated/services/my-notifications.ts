@@ -153,7 +153,7 @@ export class MyNotificationsService extends BaseService {
    * ```
    */
   async bubbleUpsPage(options?: BubbleUpsPageMyNotificationOptions): Promise<Page<Notification>> {
-    return this.requestPage(
+    return this.requestPage<Notification>(
       {
         service: "MyNotifications",
         operation: "GetBubbleUps",

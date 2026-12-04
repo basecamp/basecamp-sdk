@@ -122,7 +122,7 @@ export class WebhooksService extends BaseService {
    * ```
    */
   async listPage(bucketId: number, options?: ListPageWebhookOptions): Promise<Page<Webhook>> {
-    return this.requestPage(
+    return this.requestPage<Webhook>(
       {
         service: "Webhooks",
         operation: "ListWebhooks",

@@ -67,4 +67,9 @@ export async function proofs(): Promise<void> {
 
   // @ts-expect-error -- a to-do's completion link is not a subtask's
   await client.subtasks.completeByLink(({} as Todo).completion_url!);
+
+  // A page sibling's items keep their branded links, as the walk's do.
+  const page = await client.bookmarks.listMyBookmarksPage();
+  const fromPage: BookmarkLink | undefined = page.items[0]?.recording?.bookmark_url;
+  if (fromPage) await client.bookmarks.deleteBookmarkByLink(fromPage);
 }

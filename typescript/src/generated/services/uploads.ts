@@ -231,7 +231,7 @@ export class UploadsService extends BaseService {
    * ```
    */
   async listVersionsPage(uploadId: number, options?: ListVersionsPageUploadOptions): Promise<Page<UploadVersion>> {
-    return this.requestPage(
+    return this.requestPage<UploadVersion>(
       {
         service: "Uploads",
         operation: "ListUploadVersions",
@@ -355,7 +355,7 @@ export class UploadsService extends BaseService {
    * ```
    */
   async listPage(vaultId: number, options?: ListPageUploadOptions): Promise<Page<Upload>> {
-    return this.requestPage(
+    return this.requestPage<Upload>(
       {
         service: "Uploads",
         operation: "ListUploads",

@@ -140,7 +140,7 @@ export class MessagesService extends BaseService {
    * ```
    */
   async listPage(boardId: number, options?: ListPageMessageOptions): Promise<Page<Message>> {
-    return this.requestPage(
+    return this.requestPage<Message>(
       {
         service: "Messages",
         operation: "ListMessages",

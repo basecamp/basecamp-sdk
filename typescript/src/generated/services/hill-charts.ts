@@ -196,7 +196,7 @@ export class HillChartsService extends BaseService {
    * ```
    */
   async listVersionsPage(todosetId: number, options?: ListVersionsPageHillChartOptions): Promise<Page<components["schemas"]["HillChartVersion"]>> {
-    return this.requestPage(
+    return this.requestPage<components["schemas"]["HillChartVersion"]>(
       {
         service: "HillCharts",
         operation: "ListHillChartVersions",

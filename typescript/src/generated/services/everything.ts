@@ -359,7 +359,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingCompletedCardsPage(options?: EverythingCompletedCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
-    return this.requestPage(
+    return this.requestPage<BucketCardsGroup>(
       {
         service: "Everything",
         operation: "GetEverythingCompletedCards",
@@ -431,7 +431,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingNoDueDateCardsPage(options?: EverythingNoDueDateCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
-    return this.requestPage(
+    return this.requestPage<BucketCardsGroup>(
       {
         service: "Everything",
         operation: "GetEverythingNoDueDateCards",
@@ -503,7 +503,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingNotNowCardsPage(options?: EverythingNotNowCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
-    return this.requestPage(
+    return this.requestPage<BucketCardsGroup>(
       {
         service: "Everything",
         operation: "GetEverythingNotNowCards",
@@ -575,7 +575,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingOpenCardsPage(options?: EverythingOpenCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
-    return this.requestPage(
+    return this.requestPage<BucketCardsGroup>(
       {
         service: "Everything",
         operation: "GetEverythingOpenCards",
@@ -678,7 +678,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingUnassignedCardsPage(options?: EverythingUnassignedCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
-    return this.requestPage(
+    return this.requestPage<BucketCardsGroup>(
       {
         service: "Everything",
         operation: "GetEverythingUnassignedCards",
@@ -750,7 +750,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingCheckinsPage(options?: EverythingCheckinsPageEverythingOptions): Promise<Page<Recording>> {
-    return this.requestPage(
+    return this.requestPage<Recording>(
       {
         service: "Everything",
         operation: "GetEverythingCheckins",
@@ -822,7 +822,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingCommentsPage(options?: EverythingCommentsPageEverythingOptions): Promise<Page<Recording>> {
-    return this.requestPage(
+    return this.requestPage<Recording>(
       {
         service: "Everything",
         operation: "GetEverythingComments",
@@ -894,7 +894,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingFilesPage(options?: EverythingFilesPageEverythingOptions): Promise<Page<EverythingFile>> {
-    return this.requestPage(
+    return this.requestPage<EverythingFile>(
       {
         service: "Everything",
         operation: "GetEverythingFiles",
@@ -966,7 +966,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingForwardsPage(options?: EverythingForwardsPageEverythingOptions): Promise<Page<Recording>> {
-    return this.requestPage(
+    return this.requestPage<Recording>(
       {
         service: "Everything",
         operation: "GetEverythingForwards",
@@ -1038,7 +1038,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingMessagesPage(options?: EverythingMessagesPageEverythingOptions): Promise<Page<Recording>> {
-    return this.requestPage(
+    return this.requestPage<Recording>(
       {
         service: "Everything",
         operation: "GetEverythingMessages",
@@ -1110,7 +1110,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingCompletedTodosPage(options?: EverythingCompletedTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
-    return this.requestPage(
+    return this.requestPage<BucketTodosGroup>(
       {
         service: "Everything",
         operation: "GetEverythingCompletedTodos",
@@ -1182,7 +1182,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingNoDueDateTodosPage(options?: EverythingNoDueDateTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
-    return this.requestPage(
+    return this.requestPage<BucketTodosGroup>(
       {
         service: "Everything",
         operation: "GetEverythingNoDueDateTodos",
@@ -1254,7 +1254,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingOpenTodosPage(options?: EverythingOpenTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
-    return this.requestPage(
+    return this.requestPage<BucketTodosGroup>(
       {
         service: "Everything",
         operation: "GetEverythingOpenTodos",
@@ -1357,7 +1357,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingUnassignedTodosPage(options?: EverythingUnassignedTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
-    return this.requestPage(
+    return this.requestPage<BucketTodosGroup>(
       {
         service: "Everything",
         operation: "GetEverythingUnassignedTodos",

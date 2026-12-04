@@ -433,7 +433,7 @@ export class SchedulesService extends BaseService {
    * ```
    */
   async listEntriesPage(scheduleId: number, options?: ListEntriesPageScheduleOptions): Promise<Page<ScheduleEntry>> {
-    return this.requestPage(
+    return this.requestPage<ScheduleEntry>(
       {
         service: "Schedules",
         operation: "ListScheduleEntries",

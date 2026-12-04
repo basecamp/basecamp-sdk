@@ -459,7 +459,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async listPage(options?: ListPageTemplateOptions): Promise<Page<Template>> {
-    return this.requestPage(
+    return this.requestPage<Template>(
       {
         service: "Templates",
         operation: "ListTemplates",

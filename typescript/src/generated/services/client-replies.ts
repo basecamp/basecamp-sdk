@@ -106,7 +106,7 @@ export class ClientRepliesService extends BaseService {
    * ```
    */
   async listPage(bucketId: number, recordingId: number, options?: ListPageClientReplyOptions): Promise<Page<ClientReply>> {
-    return this.requestPage(
+    return this.requestPage<ClientReply>(
       {
         service: "ClientReplies",
         operation: "ListClientReplies",

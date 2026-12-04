@@ -193,7 +193,7 @@ export class CommentsService extends BaseService {
    * ```
    */
   async listPage(recordingId: number, options?: ListPageCommentOptions): Promise<Page<Comment>> {
-    return this.requestPage(
+    return this.requestPage<Comment>(
       {
         service: "Comments",
         operation: "ListComments",
