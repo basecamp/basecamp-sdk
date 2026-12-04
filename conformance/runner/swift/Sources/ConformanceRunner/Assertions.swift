@@ -14,13 +14,18 @@ struct TestResult {
 }
 
 /// SDK-observed values captured from a dispatched operation.
-struct DispatchResult {
+struct DispatchResult: Sendable {
     /// X-Total-Count as parsed by the SDK into ListResult.meta.totalCount.
     var totalCount: Int? = nil
     /// True when the SDK truncated results (maxPages/maxItems cap hit).
     var truncated: Bool? = nil
     /// The deserialized SDK response re-serialized to JSON (responseBody assertions).
     var resultJSON: JSON? = nil
+    /// SPEC §17 observe call (cacheCalls): the sources emitted, in order.
+    var emissions: [String]? = nil
+    /// SPEC §17 observe call: the network emission's notModified flag, false
+    /// when there was none.
+    var notModified: Bool? = nil
 }
 
 /// Maps a BasecampError onto the conformance error-code vocabulary shared by
@@ -270,10 +275,27 @@ func evaluateAssertions(
     // which the fixtures state root-relative, so they legitimately arrive
     // unscoped. Each hop is pinned by exactly one rule — the most specific one
     // that applies — rather than by two rules that disagree.
+    //
+    // The link a response carried is its own Link header, except where a
+    // cacheCalls case answered a 304 from the store (SPEC §17): the SDK then
+    // reads the Link it stored from the last 2xx for that URL, since a 304
+    // need not repeat it, and the following request goes where THAT said.
+    func carriedLink(_ i: Int) -> String? {
+        func ownLink(_ j: Int) -> String? {
+            tc.responses[j].allHeaders.first { $0.key.lowercased() == "link" }?.value
+        }
+        if let own = ownLink(i) { return own }
+        guard tc.cacheCalls != nil, tc.responses[i].status == 304, i < captured.count else { return nil }
+        let url = captured[i].pathAndQuery
+        for j in stride(from: i - 1, through: 0, by: -1) where j < captured.count && captured[j].pathAndQuery == url {
+            if let own = ownLink(j) { return own }
+            if let status = tc.responses[j].status, (200..<300).contains(status) { return nil }
+        }
+        return nil
+    }
     let linkFollowers: Set<Int> = Set(
-        tc.responses.enumerated().compactMap { i, mock in
-            mock.allHeaders.contains { $0.key.lowercased() == "link" && nextLinkTarget($0.value) != nil }
-                ? i + 1 : nil
+        tc.responses.indices.compactMap { i in
+            carriedLink(i).flatMap(nextLinkTarget) != nil ? i + 1 : nil
         }
     )
 
@@ -334,8 +356,8 @@ func evaluateAssertions(
     // Only constrains a hop that actually happened: a walk stopped by a cap,
     // or a link the SDK is meant to refuse (cross-origin, protocol downgrade),
     // simply has no following request to check.
-    for (i, mock) in tc.responses.enumerated() where i + 1 < captured.count {
-        guard let link = mock.allHeaders.first(where: { $0.key.lowercased() == "link" })?.value,
+    for i in tc.responses.indices where i + 1 < captured.count {
+        guard let link = carriedLink(i),
               let target = nextLinkTarget(link)
         else { continue }
         let follower = captured[i + 1]
@@ -662,12 +684,23 @@ func evaluateAssertions(
 
         case "responseMeta":
             let fieldPath = assertion.fieldPath
+            if fieldPath == "emissions" {
+                // Compared as JSON: compareValue's fallback renders an array
+                // through `display`, which a Swift array's description never
+                // matches.
+                let actual = dispatch.emissions.map { JSON.array($0.map(JSON.string)) }
+                if actual != assertion.expected {
+                    return .fail("Expected meta.emissions = \(assertion.expected?.display ?? "nil"), got \(actual?.display ?? "nil")")
+                }
+                continue
+            }
             let actual: Any? = switch fieldPath {
             case "totalCount": dispatch.totalCount
             case "truncated": dispatch.truncated
+            case "notModified": dispatch.notModified
             default: nil
             }
-            if !["totalCount", "truncated"].contains(fieldPath) {
+            if !["totalCount", "truncated", "notModified"].contains(fieldPath) {
                 return .fail("Unknown response meta field: \(fieldPath)")
             }
             if let failure = compareValue("meta.\(fieldPath)", assertion.expected, actual) {

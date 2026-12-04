@@ -9,12 +9,16 @@ enum RunnerError: Error, CustomStringConvertible {
     /// an empty collection where the fixture's responseBody assertions read a
     /// specific element. Reporting nothing would make those assertions vacuous.
     case emptyResult(String)
+    /// A cacheCalls step before the last failed; only the last call's outcome
+    /// is the case's (conformance/schema.json `cacheCalls`).
+    case cacheCallFailed(String)
 
     var description: String {
         switch self {
         case .unknownOperation(let op): "Unknown operation: \(op)"
         case .badParameter(let detail): "Fixture parameter: \(detail)"
         case .emptyResult(let detail): "Empty result: \(detail)"
+        case .cacheCallFailed(let detail): "cacheCalls: \(detail)"
         }
     }
 }

@@ -8,8 +8,15 @@ enum ProbeKey: RequestOptionKey {
 }
 
 extension TestCase {
-    /// The SDK request options a case asks for; empty when it declares none.
+    /// The options a dispatch arm passes the SDK: a cacheCalls step's (its
+    /// policy, or observe's pass options) while one is running, else the
+    /// fixture's own.
     var sdkRequestOptions: RequestOptions {
+        CacheCallOptions.current ?? fixtureRequestOptions
+    }
+
+    /// The SDK request options a case asks for; empty when it declares none.
+    var fixtureRequestOptions: RequestOptions {
         guard let fixture = requestOptions else { return RequestOptions() }
         let options = RequestOptions(headers: fixture.headers ?? [:])
         return fixture.probe.map { options.with(ProbeKey.self, $0) } ?? options

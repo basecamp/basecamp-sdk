@@ -53,29 +53,6 @@ private let temporarySkips: [String: String] = [
         "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
     "RecordingsCopyAndWait never resends a copy whose start answered 503":
         "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-    // SPEC §17: the runner does not drive cacheCalls yet.
-    "A second read revalidates with If-None-Match and a 304 is answered from the store":
-        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
-    "A walk revalidated page by page returns every page when both pages answer 304":
-        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
-    "A cache-only read with nothing stored fails with cache_miss and sends nothing":
-        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
-    "A cache-only read of a stored entry sends nothing":
-        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
-    "A network-only read sends no validators and stores what comes back":
-        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
-    "A second credential over the same store sends no validators":
-        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
-    "Two cache identities over the same store never share an entry":
-        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
-    "Observe yields the stored value, then the fresh one":
-        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
-    "Observe with nothing stored yields one network emission":
-        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
-    "Observe reports notModified when revalidation answers 304":
-        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
-    "A failed revalidation ends observe with the error after the cached emission":
-        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
 ]
 
 /// The roster the run loop consults. `SWIFT_CONFORMANCE_NO_SKIPS=1` empties it,
@@ -281,6 +258,12 @@ struct Runner {
             return .fail("configOverrides.page is set but \(tc.operation)'s dispatch does not thread it through — it would paginate past the pinned page")
         }
 
+        // cacheCalls set each call's policy through the request options, so
+        // an arm that drops them would run every call as a default read.
+        if tc.cacheCalls != nil, !operationsHonoringRequestOptions.contains(tc.operation) {
+            return .fail("cacheCalls is set but \(tc.operation)'s dispatch does not thread request options through — every call would run with the default policy")
+        }
+
         if tc.requestOptions != nil, !operationsHonoringRequestOptions.contains(tc.operation) {
             return .fail("requestOptions is set but \(tc.operation)'s dispatch does not thread it through — the call would run with empty options")
         }
@@ -344,6 +327,8 @@ struct Runner {
                 return .fail("HTTPS probe failed to run: \(message)")
             }
         } else {
+            let enableRetry = (tc.configOverrides?.maxRetries).map { $0 > 1 } ?? true
+            let maxPages = tc.configOverrides?.maxPages ?? 10_000
             let client = BasecampClient(
                 tokenProvider: StaticTokenProvider("conformance-test-token"),
                 userAgent: "basecamp-conformance-runner/1.0",
@@ -361,15 +346,21 @@ struct Runner {
                     // per-operation ceiling of 2-3 attempts while the four
                     // numeric SDKs made exactly one. Matches shouldEnableRetry
                     // in the TypeScript runner.
-                    enableRetry: (tc.configOverrides?.maxRetries).map { $0 > 1 } ?? true,
-                    maxPages: tc.configOverrides?.maxPages ?? 10_000
+                    enableRetry: enableRetry,
+                    maxPages: maxPages
                 ),
                 transport: transport
             )
             let account = client.forAccount(testAccountID)
 
             do {
-                dispatch = try await dispatchOperation(tc, account)
+                if let calls = tc.cacheCalls {
+                    try await runCacheCalls(
+                        tc, calls, baseURL: baseURL, enableRetry: enableRetry, maxPages: maxPages,
+                        transport: transport, into: &dispatch)
+                } else {
+                    dispatch = try await dispatchOperation(tc, account)
+                }
                 httpStatus = transport.lastConsumedIndex.flatMap { tc.responses[$0].status }
             } catch let error as BasecampError {
                 // Since #604 the SDK maps a body the model refuses into the
