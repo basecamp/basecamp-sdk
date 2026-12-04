@@ -26,8 +26,6 @@ if ! command -v xcodebuild >/dev/null 2>&1; then
   exit 2
 fi
 
-budget=$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])).fetch("oneOperationMaxBytes")' "$HARNESS/budget.json")
-
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/swift-size-budget.XXXXXX")"
 trap 'rm -rf "${WORK:?}"' EXIT
 
@@ -47,8 +45,21 @@ if [ ! -f "$binary" ]; then
 fi
 size=$(stat -f %z "$binary")
 xcode=$(xcodebuild -version | tr '\n' ' ')
+major=$(xcodebuild -version | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')
 
-echo "OneOperation: $size bytes (budget $budget; $xcode)"
+# Budgets are per Xcode major: the same sources link to different sizes under
+# different toolchains (734,624 bytes on Xcode 27.2, 1,524,640 on 16.4).
+budget=$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])).fetch("oneOperationMaxBytes").fetch(ARGV[1], "")' \
+  "$HARNESS/budget.json" "$major")
+if [ -z "$budget" ]; then
+  echo "ERROR: swift/SizeBudget/budget.json has no budget for Xcode $major ($xcode)." >&2
+  echo "  OneOperation measured $size bytes here. Add \"$major\": <that plus about 10%> to" >&2
+  echo "  oneOperationMaxBytes, after checking the build is not carrying more than core plus" >&2
+  echo "  BasecampBookmarks." >&2
+  exit 1
+fi
+
+echo "OneOperation: $size bytes (budget $budget for Xcode $major; $xcode)"
 if [ "$size" -gt "$budget" ]; then
   echo "ERROR: the one-operation app is over its size budget by $((size - budget)) bytes." >&2
   echo "  Something it links grew: most likely a service's models moved into BasecampCore." >&2
