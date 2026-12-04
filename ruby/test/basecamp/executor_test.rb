@@ -815,6 +815,78 @@ class ExecutorTest < Minitest::Test
     assert_equal "defghij", body.read_all, "a resend seeks back to the starting position, not to 0"
   end
 
+  # --- operation hooks fire once per call -----------------------------------
+
+  class OperationCounter
+    include Basecamp::Hooks
+
+    attr_reader :events
+
+    def initialize
+      @events = []
+    end
+
+    def on_operation_start(info)
+      @events << [ :start, info.operation ]
+    end
+
+    def on_operation_end(info, result)
+      @events << [ :end, info.operation, result.error&.class ]
+    end
+  end
+
+  OPERATION_CASES = %i[success http_error transport_error cancellation].freeze
+
+  # Runs one call of +kind+ (:get or :list) and returns the operation events.
+  def operation_events(account, hooks, kind)
+    begin
+      Timeout.timeout(0.5) { kind == :get ? account.projects.get(project_id: 1) : account.projects.list.to_a }
+    rescue Exception # rubocop:disable Lint/RescueException -- every outcome, cancellation included
+      nil
+    end
+    hooks.events
+  end
+
+  def assert_one_start_one_end(events, label)
+    assert_equal 1, events.count { |event| event.first == :start }, "#{label}: on_operation_start #{events.inspect}"
+    assert_equal 1, events.count { |event| event.first == :end }, "#{label}: on_operation_end #{events.inspect}"
+  end
+
+  def test_operation_hooks_fire_once_per_call_on_the_default_stack
+    single = Basecamp::Config.new(base_url: BASE_URL, max_retries: 1, timeout: 5)
+    OPERATION_CASES.product(%i[get list]).each do |outcome, kind|
+      WebMock.reset!
+      stub = stub_request(:get, %r{\A#{Regexp.escape(BASE_URL)}/#{ACCOUNT_ID}/projects})
+      case outcome
+      when :success then stub.to_return(status: 200, body: kind == :get ? "{}" : "[]")
+      when :http_error then stub.to_return(status: 404, body: "{}")
+      when :transport_error then stub.to_raise(Errno::ECONNREFUSED)
+      when :cancellation then stub.to_return { sleep 3 && { status: 200, body: "{}" } }
+      end
+      hooks = OperationCounter.new
+      account = Basecamp::Client.new(config: single, token_provider: token_provider, hooks: hooks).for_account(ACCOUNT_ID)
+
+      assert_one_start_one_end(operation_events(account, hooks, kind), "default stack, #{kind}, #{outcome}")
+    end
+  end
+
+  def test_operation_hooks_fire_once_per_call_on_an_app_executor
+    OPERATION_CASES.product(%i[get list]).each do |outcome, kind|
+      executor = FakeExecutor.new do
+        case outcome
+        when :success then reply(200, kind == :get ? "{}" : "[]")
+        when :http_error then reply(404)
+        when :transport_error then raise SocketError, "unreachable"
+        when :cancellation then sleep 3
+        end
+      end
+      hooks = OperationCounter.new
+
+      assert_one_start_one_end(operation_events(account_on(executor, hooks: hooks), hooks, kind),
+        "app executor, #{kind}, #{outcome}")
+    end
+  end
+
   def test_request_options_values_are_a_frozen_copy
     values = { app: 1 }
     options = Basecamp::RequestOptions.new(values: values)

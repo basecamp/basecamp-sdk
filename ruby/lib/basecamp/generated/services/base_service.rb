@@ -48,14 +48,18 @@ module Basecamp
         )
         start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         safe_hook { @hooks.on_operation_start(info) }
-        result = within_operation(info) { yield }
-        duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
-        safe_hook { @hooks.on_operation_end(info, OperationResult.new(duration_ms: duration, error: nil)) }
-        result
-      rescue => e
-        duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
-        safe_hook { @hooks.on_operation_end(info, OperationResult.new(duration_ms: duration, error: e)) }
-        raise
+        error = nil
+        begin
+          within_operation(info) { yield }
+        rescue Exception => e # rubocop:disable Lint/RescueException -- recorded and re-raised
+          # Any exception ends the operation, a cancellation (Timeout's, or
+          # Thread#raise of a non-StandardError) included: once, from ensure.
+          error = e
+          raise
+        ensure
+          duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
+          safe_hook { @hooks.on_operation_end(info, OperationResult.new(duration_ms: duration, error: error)) }
+        end
       end
 
       # Wraps a paginated operation with hooks, preserving the pagination
@@ -76,7 +80,7 @@ module Basecamp
 
         begin
           enum = within_operation(info) { yield } # paginate fetches page 1 here
-        rescue => e
+        rescue Exception => e # rubocop:disable Lint/RescueException -- a cancellation on page 1 ends it too
           duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
           safe_hook { hooks.on_operation_end(info, OperationResult.new(duration_ms: duration, error: e)) }
           raise
@@ -87,7 +91,7 @@ module Basecamp
           error = nil
           begin
             enum.each { |item| yielder.yield(item) }
-          rescue => e
+          rescue Exception => e # rubocop:disable Lint/RescueException -- recorded and re-raised
             error = e
             raise
           ensure
