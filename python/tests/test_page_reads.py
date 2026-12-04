@@ -105,6 +105,13 @@ class TestNextPageUrl:
         with pytest.raises(ApiError, match="different origin"):
             next_page_url('<?page=2>; rel="next"', elsewhere, PROJECTS)
 
+    def test_an_ipv6_host_is_not_confused_with_a_port(self):
+        from basecamp import _security
+
+        assert not _security.same_origin("http://[::1:8080]/12345/projects.json", "http://[::1]:8080")
+        assert not _security.same_origin("https://[2001:db8::1:8443]/x", "https://[2001:db8::1]:8443")
+        assert _security.same_origin("http://[::1]:8080/x", "http://[::1]:8080")
+
     @pytest.mark.parametrize(
         "link",
         [

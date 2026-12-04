@@ -123,6 +123,30 @@ func TestPersonProgress_ChecksNextAgainstTheRequestOrigin(t *testing.T) {
 	}
 }
 
+// A followed person-progress page decodes every event on it before the limit
+// trims them (SPEC §10), so a malformed event past the cap still fails the walk.
+func TestPersonProgress_DecodesEveryEventOnAFollowedPageBeforeTheCap(t *testing.T) {
+	ps := &pageServer{}
+	ps.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ps.mu.Lock()
+		ps.requests = append(ps.requests, r.URL.RequestURI())
+		ps.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("page") == "" {
+			w.Header().Set("Link", `</12345/reports/users/progress/7.json?page=2>; rel="next"`)
+			_, _ = w.Write([]byte(personProgressBody(1)))
+			return
+		}
+		_, _ = w.Write([]byte(`{"person":{"id":1,"name":"Jane"},"events":[{"id":2,"title":"Event 2"},{"id":"three"}]}`))
+	}))
+	t.Cleanup(ps.Close)
+
+	_, err := walkClient(ps.Server).ForAccount("12345").Timeline().PersonProgress(t.Context(), 7, &TimelineListOptions{Limit: 2})
+	if err == nil {
+		t.Errorf("a malformed event past the cap: want a decode error, got none (requests %v)", ps.seen())
+	}
+}
+
 // requestlessTransport answers with a response that records no request, as a
 // transport may: a walk cannot check a next link's origin without one.
 type requestlessTransport struct{ link string }

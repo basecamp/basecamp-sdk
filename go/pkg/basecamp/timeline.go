@@ -563,13 +563,21 @@ func (s *TimelineService) PersonProgressPage(ctx context.Context, personID int64
 }
 
 // personProgressPageEvents decodes one later person-progress page to its raw
-// events, for followWrappedPagination.
+// events, for followWrappedPagination. Every event on the page is decoded here,
+// before the walk's limit trims them (SPEC §10), so a malformed event past the
+// cap still fails the read; the page's person is never read.
 func personProgressPageEvents(data []byte) ([]json.RawMessage, error) {
 	var wrapper struct {
 		Events []json.RawMessage `json:"events"`
 	}
 	if err := json.Unmarshal(data, &wrapper); err != nil {
 		return nil, fmt.Errorf("failed to parse person progress page: %w", err)
+	}
+	for _, raw := range wrapper.Events {
+		var ge generated.TimelineEvent
+		if err := json.Unmarshal(raw, &ge); err != nil {
+			return nil, fmt.Errorf("failed to parse timeline event: %w", err)
+		}
 	}
 	return wrapper.Events, nil
 }

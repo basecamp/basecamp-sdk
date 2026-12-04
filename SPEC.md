@@ -1576,7 +1576,9 @@ FUNCTION normalizeHost(url: URL) → String
   3. If port is empty → return host.
   4. If scheme is "https" and port is 443 → return host (strip default port).
   5. If scheme is "http" and port is 80 → return host (strip default port).
-  6. → host + ":" + port.
+  6. → host + ":" + port, with an IPv6 host in brackets ("[::1]:8080"), so a
+     host whose last group looks like a port never equals another host on
+     that port.
 END
 ```
 

@@ -238,4 +238,7 @@ def _normalize_host(parsed: httpx.URL) -> str:
         return host
     if parsed.scheme.lower() == "http" and port == 80:
         return host
-    return f"{host}:{port}"
+    # Bracket an IPv6 host, so "[::1]:8080" never reads as the host
+    # "::1:8080" on the default port.
+    host_part = f"[{host}]" if ":" in host else host
+    return f"{host_part}:{port}"
