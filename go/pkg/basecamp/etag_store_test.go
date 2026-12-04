@@ -259,3 +259,223 @@ func TestETagStore_CrossOriginNotModifiedIsNotTheStores(t *testing.T) {
 		}
 	}
 }
+
+// policyCtx is a call context carrying policy p.
+func policyCtx(p CachePolicy) context.Context {
+	return WithRequestOptions(context.Background(), RequestOptions{CachePolicy: p})
+}
+
+func (s *storeServer) gets() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.inm)
+}
+
+// SPEC §13 "Cache Policy": CacheOnly answers from the store without sending
+// anything, on the typed and raw paths.
+func TestCachePolicy_CacheOnlyHitSendsNothing(t *testing.T) {
+	s := newStoreServer(t)
+	c := NewClient(&Config{BaseURL: s.URL}, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())))
+	a := c.ForAccount("1")
+	if _, err := a.Projects().Get(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Get(context.Background(), "/projects/7.json"); err != nil {
+		t.Fatal(err)
+	}
+	before := s.gets()
+	p, err := a.Projects().Get(policyCtx(CachePolicyCacheOnly), 7)
+	if err != nil || p.Name != "p" {
+		t.Fatalf("typed cache-only read: %+v, %v", p, err)
+	}
+	resp, err := a.Get(policyCtx(CachePolicyCacheOnly), "/projects/7.json")
+	if err != nil || !resp.FromCache {
+		t.Fatalf("raw cache-only read: %+v, %v", resp, err)
+	}
+	if n := s.gets() - before; n != 0 {
+		t.Fatalf("cache-only reads sent %d requests, want 0", n)
+	}
+}
+
+// A walk answered from the store resolves its pages as the network walk did:
+// the store keeps each page's Link.
+func TestCachePolicy_CacheOnlyWalkFollowsStoredLinks(t *testing.T) {
+	var hits atomic.Int64
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		page := r.URL.Query().Get("page")
+		etag := `"p` + page + `"`
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Content-Type", "application/json")
+		if page == "" {
+			w.Header().Set("Link", "<"+srv.URL+"/1/projects.json?page=2>; rel=\"next\"")
+			_, _ = io.WriteString(w, `[{"id":1,"name":"one"}]`)
+			return
+		}
+		_, _ = io.WriteString(w, `[{"id":2,"name":"two"}]`)
+	}))
+	defer srv.Close()
+	c := NewClient(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())))
+	a := c.ForAccount("1")
+	if _, err := a.Projects().List(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	before := hits.Load()
+	res, err := a.Projects().List(policyCtx(CachePolicyCacheOnly), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Projects) != 2 {
+		t.Fatalf("cache-only walk returned %d projects, want both pages' 2", len(res.Projects))
+	}
+	if n := hits.Load() - before; n != 0 {
+		t.Fatalf("cache-only walk sent %d requests", n)
+	}
+}
+
+// CacheOnly with nothing stored, or with the store stepped aside for a caller
+// header, is cache_miss and sends nothing.
+func TestCachePolicy_CacheOnlyMissSendsNothing(t *testing.T) {
+	for name, opts := range map[string]RequestOptions{
+		"no entry":      {CachePolicy: CachePolicyCacheOnly},
+		"legacy entry":  {CachePolicy: CachePolicyCacheOnly},
+		"caller header": {CachePolicy: CachePolicyCacheOnly, Header: http.Header{"Accept-Language": {"fr"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStoreServer(t)
+			c := NewClient(&Config{BaseURL: s.URL}, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())))
+			a := c.ForAccount("1")
+			if name == "caller header" {
+				if _, err := a.Projects().Get(context.Background(), 7); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if name == "legacy entry" {
+				// An entry an older SDK wrote: ETag and body, no URL or Link.
+				id := c.credentials.identity(http.Header{"Authorization": {"Bearer t"}})
+				for _, u := range []string{s.URL + "/1/projects/7", s.URL + "/1/projects/7.json"} {
+					if err := c.cache.Set(c.cache.Key(u, "", id), []byte(`{"id":7,"name":"p"}`), `"v1"`); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			before := s.gets()
+			ctx := WithRequestOptions(context.Background(), opts)
+			_, err := a.Projects().Get(ctx, 7)
+			if e := asError(t, err); e.Code != CodeCacheMiss {
+				t.Fatalf("typed: %+v, want cache_miss", e)
+			}
+			_, err = a.Get(ctx, "/projects/7.json")
+			if e := asError(t, err); e.Code != CodeCacheMiss {
+				t.Fatalf("raw: %+v, want cache_miss", e)
+			}
+			if n := s.gets() - before; n != 0 {
+				t.Fatalf("a cache-only miss sent %d requests", n)
+			}
+		})
+	}
+}
+
+// NetworkOnly goes to the origin with the stored validator, and stores the
+// answer.
+func TestCachePolicy_NetworkOnlyRevalidatesAndStores(t *testing.T) {
+	s := newStoreServer(t)
+	c := NewClient(&Config{BaseURL: s.URL}, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())))
+	a := c.ForAccount("1")
+	if _, err := a.Projects().Get(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	s.etag.Store(`"v2"`)
+	if _, err := a.Projects().Get(policyCtx(CachePolicyNetworkOnly), 7); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	inm, cc := s.inm[1], s.cc[1]
+	s.mu.Unlock()
+	if inm != `"v1"` || cc != "no-cache" {
+		t.Fatalf("network-only read sent If-None-Match %q, Cache-Control %q; want \"v1\" and no-cache", inm, cc)
+	}
+	if _, err := a.Projects().Get(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.lastINM(); got != `"v2"` {
+		t.Fatalf("read after network-only sent %q, want the stored \"v2\"", got)
+	}
+}
+
+// Without a store, a GET carries the policy's directive, set before the
+// caller's headers; an unknown value is Default; a write carries none.
+func TestCachePolicy_HeaderWithoutAStore(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		opts   RequestOptions
+		method string
+		want   string
+	}{
+		{"default", RequestOptions{}, http.MethodGet, ""},
+		{"cache-only", RequestOptions{CachePolicy: CachePolicyCacheOnly}, http.MethodGet, "only-if-cached"},
+		{"network-only", RequestOptions{CachePolicy: CachePolicyNetworkOnly}, http.MethodGet, "no-cache"},
+		{"unknown", RequestOptions{CachePolicy: CachePolicy(99)}, http.MethodGet, ""},
+		{"caller's own wins", RequestOptions{CachePolicy: CachePolicyCacheOnly, Header: http.Header{"Cache-Control": {"max-age=0"}}}, http.MethodGet, "max-age=0"},
+		{"write", RequestOptions{CachePolicy: CachePolicyCacheOnly}, http.MethodPost, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var cc atomic.Value
+			cc.Store("unsent")
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				cc.Store(r.Header.Get("Cache-Control"))
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method == http.MethodPost {
+					w.WriteHeader(http.StatusCreated)
+				}
+				_, _ = io.WriteString(w, `{"id":7,"name":"p"}`)
+			}))
+			defer srv.Close()
+			a := NewClient(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"}).ForAccount("1")
+			ctx := WithRequestOptions(context.Background(), tc.opts)
+			var err error
+			if tc.method == http.MethodPost {
+				_, err = a.Projects().Create(ctx, &CreateProjectRequest{Name: "p"})
+			} else {
+				_, err = a.Projects().Get(ctx, 7)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cc.Load(); got != tc.want {
+				t.Fatalf("Cache-Control %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// Under an app executor the policy reaches Execute in the request options and
+// the directive is on the request; a write's options carry Default.
+func TestCachePolicy_ReachesTheExecutor(t *testing.T) {
+	f := &fakeExecutor{respond: func(_ int, req *ExecutorRequest) (*http.Response, error) {
+		status := http.StatusOK
+		if req.Method == http.MethodPost {
+			status = http.StatusCreated
+		}
+		return answer(status, `{"id":7,"name":"p"}`), nil
+	}}
+	_, a := executorAccount(t, f, nil)
+	if _, err := a.Projects().Get(policyCtx(CachePolicyCacheOnly), 7); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Projects().Create(policyCtx(CachePolicyCacheOnly), &CreateProjectRequest{Name: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	get, write := f.reqs[0], f.reqs[1]
+	if get.RequestOptions.CachePolicy != CachePolicyCacheOnly || get.Header.Get("Cache-Control") != "only-if-cached" {
+		t.Fatalf("read: policy %v, Cache-Control %q", get.RequestOptions.CachePolicy, get.Header.Get("Cache-Control"))
+	}
+	if write.RequestOptions.CachePolicy != CachePolicyDefault || write.Header.Get("Cache-Control") != "" {
+		t.Fatalf("write: policy %v, Cache-Control %q", write.RequestOptions.CachePolicy, write.Header.Get("Cache-Control"))
+	}
+}

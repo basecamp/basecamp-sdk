@@ -37,6 +37,61 @@ type RequestOptions struct {
 	// validator, nothing stored): a caller If-None-Match, and its 304, are the
 	// caller's.
 	Header http.Header
+	// CachePolicy is the SDK-owned cache policy for the call's GETs (SPEC §13
+	// "Cache Policy and Reactive Reads"); the zero value is Default, and so is
+	// any value not declared below. It is not a caller header: the directive
+	// it sets is the SDK's, and a Cache-Control in Header still wins.
+	CachePolicy CachePolicy
+}
+
+// CachePolicy is how a read uses what is stored, one request wide, with the
+// meaning of the matching HTTP request directive (RFC 9111 §5.2.1).
+type CachePolicy int
+
+const (
+	// CachePolicyDefault revalidates: the ETag store sends its validator and
+	// answers a 304 from what it holds. No directive is sent.
+	CachePolicyDefault CachePolicy = iota
+	// CachePolicyCacheOnly answers from the ETag store without sending
+	// anything, and is a cache_miss error when it holds nothing (or steps
+	// aside for a caller header). Without a store, or under an executor, the
+	// request carries Cache-Control: only-if-cached.
+	CachePolicyCacheOnly
+	// CachePolicyNetworkOnly goes to the origin before using anything
+	// stored: Cache-Control: no-cache, with the store's validator, so a 304
+	// confirms what is stored; the answer is stored.
+	CachePolicyNetworkOnly
+)
+
+// cachePolicyOf is the policy req is sent under: the call's on a GET, and
+// Default on any other method (SPEC §13: the policy has no effect off a GET).
+func cachePolicyOf(req *http.Request) CachePolicy {
+	if req.Method != http.MethodGet {
+		return CachePolicyDefault
+	}
+	opts, _ := req.Context().Value(requestOptionsKey{}).(RequestOptions)
+	return opts.CachePolicy.normalize()
+}
+
+// setCachePolicyHeader sets the directive req's policy means. It runs before
+// the caller's headers, so a caller's own Cache-Control wins.
+func setCachePolicyHeader(req *http.Request) {
+	switch cachePolicyOf(req) {
+	case CachePolicyCacheOnly:
+		req.Header.Set("Cache-Control", "only-if-cached")
+	case CachePolicyNetworkOnly:
+		req.Header.Set("Cache-Control", "no-cache")
+	case CachePolicyDefault:
+	}
+}
+
+// normalize is p, or Default for a value not declared above.
+func (p CachePolicy) normalize() CachePolicy {
+	switch p {
+	case CachePolicyDefault, CachePolicyCacheOnly, CachePolicyNetworkOnly:
+		return p
+	}
+	return CachePolicyDefault
 }
 
 type requestOptionsKey struct{}
@@ -45,7 +100,7 @@ type requestOptionsKey struct{}
 // with it. It replaces any options an outer context carried. The header is
 // copied, so later changes to opts.Header do not reach calls already made.
 func WithRequestOptions(ctx context.Context, opts RequestOptions) context.Context {
-	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: opts.Header.Clone()})
+	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: opts.Header.Clone(), CachePolicy: opts.CachePolicy})
 }
 
 // RequestOptionsFromContext returns the options WithRequestOptions attached to
@@ -55,7 +110,7 @@ func RequestOptionsFromContext(ctx context.Context) (RequestOptions, bool) {
 	if !ok {
 		return RequestOptions{}, false
 	}
-	return RequestOptions{Header: opts.Header.Clone()}, true
+	return RequestOptions{Header: opts.Header.Clone(), CachePolicy: opts.CachePolicy}, true
 }
 
 // ownedRequestHeaders are the SPEC §13 required headers. The SDK sets them on
@@ -235,7 +290,7 @@ func quoteForError(s string) string {
 type mergeReadKey struct{}
 
 // callerSetHeaders reports whether the call on ctx carries any header of the
-// caller's: what the options hold, less the no-cache a merge read adds.
+// caller's, a merge read's included: the Cache-Control it drops counts.
 func callerSetHeaders(ctx context.Context) bool {
 	if callerHad, ok := ctx.Value(mergeReadKey{}).(bool); ok {
 		return callerHad
@@ -245,11 +300,13 @@ func callerSetHeaders(ctx context.Context) bool {
 }
 
 // mergeReadContext is the context for the read a merge-safe composite makes
-// before its write (SPEC §18 rule 7): the caller's options and values, with
-// Cache-Control replaced by no-cache so any HTTP cache beneath the SDK (an app
-// executor's included) revalidates instead of handing back a stale body the
-// write would put back over a concurrent change. Options that fail validation
-// are left as they are, so the read still fails with the caller's usage error.
+// before its write (SPEC §18 rule 7): the caller's options and values, run
+// under CachePolicyNetworkOnly with the caller's Cache-Control replaced by
+// no-cache, so the
+// SDK store and any HTTP cache beneath the SDK (an app executor's included)
+// revalidate instead of handing back a stale body the write would put back
+// over a concurrent change. Options that fail validation are left as they
+// are, so the read still fails with the caller's usage error.
 func mergeReadContext(ctx context.Context) context.Context {
 	opts, ok := ctx.Value(requestOptionsKey{}).(RequestOptions)
 	if ok && len(opts.Header) > 0 && validateRequestHeaders(opts.Header) != nil {
@@ -261,11 +318,12 @@ func mergeReadContext(ctx context.Context) context.Context {
 			h[name] = append([]string(nil), values...)
 		}
 	}
+	// The options keep the directive too, for an executor that reads them.
+	// It is the SDK's, not the caller's: the ETag store revalidates the read
+	// unless the caller set headers of their own.
 	h.Set("Cache-Control", "no-cache")
-	// The no-cache is the SDK's, not the caller's: the ETag store revalidates
-	// the read (SPEC §18 rule 7) unless the caller set headers of their own.
 	ctx = context.WithValue(ctx, mergeReadKey{}, len(opts.Header) > 0)
-	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: h})
+	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: h, CachePolicy: CachePolicyNetworkOnly})
 }
 
 // hasControlByte reports whether v holds a byte net/http refuses in a header

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -78,22 +79,62 @@ func (c *Cache) GetBody(key string) []byte {
 // entry returns a key's ETag and body, both from one stored response. Both are
 // empty when the key has no entry.
 func (c *Cache) entry(key string) (etag string, body []byte) {
+	if e := c.stored(key); e != nil {
+		return e.etag, e.body
+	}
+	return "", nil
+}
+
+// storedEntry is one stored response: its ETag and body, and what a walk
+// answered from the store reads (SPEC §13): Link, X-Total-Count and the
+// response's final URL.
+type storedEntry struct {
+	etag string
+	body []byte
+	meta entryMeta
+}
+
+type entryMeta struct {
+	Link       string `json:"link,omitempty"`
+	TotalCount string `json:"total_count,omitempty"`
+	URL        string `json:"url,omitempty"`
+}
+
+// metaPrefix opens an entry's optional second line. No body starts with a
+// NUL, so an entry written without it reads as ETag and body.
+const metaPrefix = "\x00meta "
+
+// stored returns a key's entry, or nil.
+func (c *Cache) stored(key string) *storedEntry {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
 	data, err := os.ReadFile(c.entryFile(key)) // #nosec G703 -- cache dir is caller-configured
 	if err != nil {
-		return "", nil
+		return nil
 	}
 	i := bytes.IndexByte(data, '\n')
 	if i < 1 {
-		return "", nil
+		return nil
 	}
-	return string(data[:i]), data[i+1:]
+	e := &storedEntry{etag: string(data[:i]), body: data[i+1:]}
+	if bytes.HasPrefix(e.body, []byte(metaPrefix)) {
+		j := bytes.IndexByte(e.body, '\n')
+		if j < 0 || json.Unmarshal(e.body[len(metaPrefix):j], &e.meta) != nil {
+			return nil
+		}
+		e.body = e.body[j+1:]
+	}
+	return e
 }
 
 // Set stores a response body and ETag for a key.
 func (c *Cache) Set(key string, body []byte, etag string) error {
+	return c.set(key, body, etag, entryMeta{})
+}
+
+// set stores a response body and ETag for a key, with what a walk reads.
+func (c *Cache) set(key string, body []byte, etag string, meta entryMeta) error {
 	if etag == "" || strings.ContainsAny(etag, "\r\n") {
 		return fmt.Errorf("basecamp: cache: unusable ETag %q", etag)
 	}
@@ -111,6 +152,12 @@ func (c *Cache) Set(key string, body []byte, etag string) error {
 		return err
 	}
 	_, err = tmp.WriteString(etag + "\n")
+	if err == nil && meta != (entryMeta{}) {
+		var m []byte
+		if m, err = json.Marshal(meta); err == nil {
+			_, err = tmp.WriteString(metaPrefix + string(m) + "\n")
+		}
+	}
 	if err == nil {
 		_, err = tmp.Write(body)
 	}

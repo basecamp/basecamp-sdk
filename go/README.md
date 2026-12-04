@@ -1176,6 +1176,16 @@ projects, err := client.ForAccount(accountID).Projects().List(ctx, nil)
 
 `RequestOptions.Header` is sent on every request to the API. `Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's: naming one, or a value containing a control character other than tab, fails the call with a `usage` error before anything is sent. Any caller header (`If-None-Match` and `Accept-Language` alike) turns the ETag cache off for that request: no stored validator is sent and nothing is stored. See SPEC.md §13 "Per-Call Request Options".
 
+`RequestOptions.CachePolicy` sets how a GET uses what is stored (SPEC.md §13 "Cache Policy and Reactive Reads"):
+
+| Value | With the ETag cache (`WithCache`) | Without it, or under an executor |
+|-------|-----------------------------------|----------------------------------|
+| `CachePolicyDefault` (zero value, and any undeclared value) | Sends the stored validator; a 304 is answered from the store | No directive |
+| `CachePolicyCacheOnly` | Answered from the store with nothing sent; a `cache_miss` error when nothing is stored, or when a caller header turns the store off | `Cache-Control: only-if-cached` |
+| `CachePolicyNetworkOnly` | `Cache-Control: no-cache` with the stored validator; the answer is stored | `Cache-Control: no-cache` |
+
+The directive is the SDK's, set before the caller's headers, so it does not turn the store off and a caller's own `Cache-Control` wins. It applies to GETs only: an executor is handed `CachePolicyDefault` for any other method. The merge-safe composites read under `CachePolicyNetworkOnly` whatever the call's policy. A cache-only list walk follows the `Link` each stored page kept; an entry an older SDK version stored, without it, is a miss.
+
 ## Bring your own executor
 
 An app with a network runtime of its own (token refresh and replay, a retry policy per method, a disk cache, several signed-in identities) should not sit *below* the SDK as a `WithTransport` round-tripper: the SDK's own retry, auth and cache loop runs above a transport, so retries multiply, a 401 is answered before the app can replay it, and a cache-only miss looks like a retryable 504. Give the client an `Executor` instead. The SDK still builds each request, validates your headers, fires the hooks, follows pagination and maps every response to a `*basecamp.Error`; the executor decides how to send it.
