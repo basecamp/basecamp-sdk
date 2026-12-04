@@ -32,6 +32,26 @@
  */
 import { Errors, truncateErrorMessage, type BasecampError } from "../errors.js";
 import { personIdNumber, scanPersonId } from "../person-id.js";
+import { CACHE_POLICY } from "../cache.js";
+import type { RequestOptions } from "../request-options.js";
+
+/**
+ * The options for the read a merge-safe composite makes before its write
+ * (SPEC §18 rule 7): the caller's headers, values, configure and signal, with
+ * the cache policy replaced by network-only and `Cache-Control: no-cache`
+ * replacing any caller `Cache-Control`, so every cache beneath (an app
+ * executor's included, even one that ignores the policy key) revalidates. A
+ * merge read served from a cache would write stale fields back over a
+ * concurrent change.
+ */
+export function mergeReadOptions(options: RequestOptions | undefined): RequestOptions {
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(options?.headers ?? {})) {
+    if (name.toLowerCase() !== "cache-control") headers[name] = value;
+  }
+  headers["Cache-Control"] = "no-cache";
+  return { ...options, headers, values: { ...options?.values, [CACHE_POLICY]: "network-only" } };
+}
 
 const resendHint = (escape: string): string =>
   "The merge-safe update/edit resend this field verbatim, so a coerced or empty value " +

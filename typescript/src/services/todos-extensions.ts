@@ -1,6 +1,7 @@
 import { TodosService as GeneratedTodosService } from "../generated/services/todos.js";
+import type { RequestOptions } from "../request-options.js";
 import type { Todo } from "../generated/services/todos.js";
-import { requireRecord, writableIdList, writableString } from "./merge-safe.js";
+import { mergeReadOptions, requireRecord, writableIdList, writableString } from "./merge-safe.js";
 
 /** The deliberate-overwrite escape hatch named in this composite's error hints. */
 const ESCAPE = "replace()";
@@ -76,6 +77,7 @@ export class TodosService extends GeneratedTodosService {
    *
    * @param todoId - The todo ID
    * @param req - Fields to set; omitted fields are preserved
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every generated call this makes
    * @returns The updated Todo
    * @throws {BasecampError} If the request fails
    *
@@ -85,8 +87,8 @@ export class TodosService extends GeneratedTodosService {
    * await client.todos.update(123, { content: "New title" });
    * ```
    */
-  async update(todoId: number, req: UpdateTodoRequest): Promise<Todo> {
-    const fields = await this.currentFields(todoId);
+  async update(todoId: number, req: UpdateTodoRequest, requestOptions?: RequestOptions): Promise<Todo> {
+    const fields = await this.currentFields(todoId, requestOptions);
     if (req.content !== undefined) fields.content = req.content;
     if (req.description !== undefined) fields.description = req.description;
     if (req.assigneeIds !== undefined) fields.assigneeIds = req.assigneeIds;
@@ -96,7 +98,7 @@ export class TodosService extends GeneratedTodosService {
     if (req.dueOn !== undefined) fields.dueOn = req.dueOn;
     if (req.startsOn !== undefined) fields.startsOn = req.startsOn;
     if (req.notify !== undefined) fields.notify = req.notify;
-    return this.putFields(todoId, fields);
+    return this.putFields(todoId, fields, requestOptions);
   }
 
   /**
@@ -113,6 +115,7 @@ export class TodosService extends GeneratedTodosService {
    *
    * @param todoId - The todo ID
    * @param fn - Callback that mutates the todo's writable fields in place
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every generated call this makes
    * @returns The updated Todo
    * @throws {BasecampError} If the request fails
    *
@@ -124,10 +127,14 @@ export class TodosService extends GeneratedTodosService {
    * });
    * ```
    */
-  async edit(todoId: number, fn: (t: TodoFields) => void | Promise<void>): Promise<Todo> {
-    const fields = await this.currentFields(todoId);
+  async edit(
+    todoId: number,
+    fn: (t: TodoFields) => void | Promise<void>,
+    requestOptions?: RequestOptions,
+  ): Promise<Todo> {
+    const fields = await this.currentFields(todoId, requestOptions);
     await fn(fields);
-    return this.putFields(todoId, fields);
+    return this.putFields(todoId, fields, requestOptions);
   }
 
   /**
@@ -142,8 +149,8 @@ export class TodosService extends GeneratedTodosService {
    * this rejects them: `schema.d.ts` is erased at build time, so `Todo` is a
    * compile-time claim about runtime data. See `merge-safe.ts` and #576.
    */
-  private async currentFields(todoId: number): Promise<TodoFields> {
-    const current = requireRecord(await this.get(todoId), {
+  private async currentFields(todoId: number, requestOptions?: RequestOptions): Promise<TodoFields> {
+    const current = requireRecord(await this.get(todoId, mergeReadOptions(requestOptions)), {
       record: "Todo",
       operation: "GetTodo",
       escape: ESCAPE,
@@ -166,7 +173,7 @@ export class TodosService extends GeneratedTodosService {
    * dates are sent only when non-empty (the server clears an omitted date,
    * and `""` is a format error); notify is sent only when true.
    */
-  private putFields(todoId: number, f: TodoFields): Promise<Todo> {
+  private putFields(todoId: number, f: TodoFields, requestOptions?: RequestOptions): Promise<Todo> {
     return this.replace(todoId, {
       content: f.content,
       description: f.description,
@@ -175,6 +182,6 @@ export class TodosService extends GeneratedTodosService {
       dueOn: f.dueOn === "" ? undefined : f.dueOn,
       startsOn: f.startsOn === "" ? undefined : f.startsOn,
       notify: f.notify ? true : undefined,
-    });
+    }, requestOptions);
   }
 }
