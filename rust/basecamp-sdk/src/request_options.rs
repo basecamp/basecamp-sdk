@@ -36,6 +36,21 @@ pub struct RequestOptions {
     configure: Option<Configure>,
 }
 
+/// SPEC §18 rule 7: the options the read before a merge write carries. The caller's
+/// values, headers and `configure` stay; its `Cache-Control`, in any spelling, is replaced
+/// by `no-cache`, so any cache beneath the read revalidates instead of handing back a body
+/// the write would put back over a concurrent change.
+pub(crate) fn revalidating(options: Option<&RequestOptions>) -> RequestOptions {
+    let mut revalidating = options.cloned().unwrap_or_default();
+    revalidating
+        .headers
+        .retain(|(name, _)| !name.eq_ignore_ascii_case("cache-control"));
+    revalidating
+        .headers
+        .push(("Cache-Control".to_string(), "no-cache".to_string()));
+    revalidating
+}
+
 impl RequestOptions {
     /// Empty options.
     pub fn new() -> RequestOptions {
@@ -92,6 +107,11 @@ impl RequestOptions {
         self.headers
             .iter()
             .map(|(name, value)| (name.as_str(), value.as_str()))
+    }
+
+    /// Whether a `configure` hook is set.
+    pub fn has_configure(&self) -> bool {
+        self.configure.is_some()
     }
 
     /// Whether these are the empty options: no value, no header, no hook.

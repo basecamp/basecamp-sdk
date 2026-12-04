@@ -94,7 +94,14 @@ impl DocumentsService<'_> {
         document_id: i64,
         request: &UpdateDocumentRequest,
     ) -> Result<Document, Error> {
-        let mut fields = DocumentFields::from_document(&self.get(document_id).await?)?;
+        let mut fields = DocumentFields::from_document(
+            &self
+                .client()
+                .revalidating()
+                .documents()
+                .get(document_id)
+                .await?,
+        )?;
         fields.apply(request);
         self.replace(document_id, &fields.into_body()).await
     }
@@ -123,7 +130,14 @@ impl DocumentsService<'_> {
     where
         F: FnOnce(&mut DocumentFields) -> Result<(), Error>,
     {
-        let mut fields = DocumentFields::from_document(&self.get(document_id).await?)?;
+        let mut fields = DocumentFields::from_document(
+            &self
+                .client()
+                .revalidating()
+                .documents()
+                .get(document_id)
+                .await?,
+        )?;
         mutate(&mut fields)?;
         self.replace(document_id, &fields.into_body()).await
     }

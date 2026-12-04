@@ -36,6 +36,10 @@ pub mod config;
 mod deadline;
 pub mod download;
 pub mod error;
+pub mod executor;
+#[cfg(feature = "executor-conformance")]
+#[cfg_attr(docsrs, doc(cfg(feature = "executor-conformance")))]
+pub mod executor_conformance;
 #[doc(hidden)]
 pub mod generated;
 pub mod hooks;
@@ -61,6 +65,9 @@ pub use client::{AccountClient, Client, ClientBuilder, Response};
 pub use config::Config;
 pub use download::DownloadResult;
 pub use error::{Error, ErrorCode};
+pub use executor::{
+    DefaultExecutor, ExecutorError, ExecutorRequest, ExecutorResponse, RequestBody, RequestExecutor,
+};
 pub use generated::OPERATION_COUNT;
 pub use hooks::Hooks;
 pub use http::HttpClient;

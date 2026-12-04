@@ -28,6 +28,21 @@ pub struct OperationInfo {
     pub resource_id: Option<i64>,
 }
 
+impl OperationInfo {
+    /// An identity for a request built outside a generated operation — an executor test,
+    /// a wrapper's own request. It names no project or record and is not a mutation.
+    pub fn new(service: &'static str, operation: &'static str) -> OperationInfo {
+        OperationInfo {
+            service,
+            operation,
+            resource_type: "",
+            is_mutation: false,
+            project_id: None,
+            resource_id: None,
+        }
+    }
+}
+
 /// One HTTP request the SDK is about to make, or has just made. `attempt` counts from 1
 /// across the whole operation, the resend after a credential refresh included.
 #[derive(Debug, Clone)]

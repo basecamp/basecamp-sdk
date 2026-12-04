@@ -12,6 +12,7 @@ use bytes::Bytes;
 
 use crate::client::AccountClient;
 use crate::error::Error;
+use crate::executor::RequestBody;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
@@ -108,6 +109,26 @@ impl<'a> CampfiresService<'a> {
             .operation(&routes::CREATE_CAMPFIRE_UPLOAD, &[&campfire_id]);
         operation.query("name", name);
         operation.bytes(content_type, body);
+        self.client.send(operation).await
+    }
+
+    /// Upload a file to a campfire
+    ///
+    /// [`Self::create_upload`] with a [`RequestBody`]: a file or a stream, read as it is sent and
+    /// reopened for each attempt, reporting progress; its content type is the body's own.
+    ///
+    /// `POST /chats/{campfireId}/uploads.json` — not idempotent, sent exactly once.
+    pub async fn create_upload_with_body(
+        &self,
+        campfire_id: i64,
+        name: &str,
+        body: RequestBody,
+    ) -> Result<CreateCampfireUploadResponseContent, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::CREATE_CAMPFIRE_UPLOAD, &[&campfire_id]);
+        operation.query("name", name);
+        operation.request_body(body);
         self.client.send(operation).await
     }
 

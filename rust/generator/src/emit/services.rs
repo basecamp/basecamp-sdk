@@ -27,8 +27,15 @@ pub(crate) fn render_service(service: &Service, model: &Model) -> Result<String,
     {
         out.push_str("use bytes::Bytes;\n\n");
     }
+    let streams = service
+        .operations
+        .iter()
+        .any(|operation| matches!(operation.body, Body::Octet));
     out.push_str("use crate::client::AccountClient;\n");
     out.push_str("use crate::error::Error;\n");
+    if streams {
+        out.push_str("use crate::executor::RequestBody;\n");
+    }
     out.push_str("use crate::generated::routes;\n");
     if service.operations.iter().any(uses_types) {
         out.push_str("#[allow(unused_imports)]\nuse crate::generated::types::*;\n");
@@ -61,7 +68,12 @@ pub(crate) fn render_service(service: &Service, model: &Model) -> Result<String,
     out.push_str("    /// The client this service sends through.\n");
     out.push_str("    pub fn client(&self) -> &'a AccountClient {\n        self.client\n    }\n\n");
     for operation in &service.operations {
-        render_method(&mut out, operation, model)?;
+        render_method(&mut out, operation, model, false)?;
+        // A raw-body upload also takes a body the caller builds — a file or a stream,
+        // sent as it is read, with progress (SPEC §13 "Bodies").
+        if matches!(operation.body, Body::Octet) {
+            render_method(&mut out, operation, model, true)?;
+        }
     }
     out.push_str("}\n");
     Ok(out)
@@ -99,7 +111,12 @@ fn render_params(out: &mut String, operation: &Operation) {
 }
 
 #[allow(clippy::too_many_lines)]
-fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Result<(), String> {
+fn render_method(
+    out: &mut String,
+    operation: &Operation,
+    model: &Model,
+    streaming: bool,
+) -> Result<(), String> {
     let mut arguments = vec!["&self".to_string()];
     for param in &operation.path_params {
         arguments.push(format!(
@@ -122,6 +139,7 @@ fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Resu
     match &operation.body {
         Body::None => {}
         Body::Json(body) => arguments.push(format!("body: &{body}")),
+        Body::Octet if streaming => arguments.push("body: RequestBody".to_string()),
         Body::Octet => {
             arguments.push("content_type: &str".to_string());
             arguments.push("body: Bytes".to_string());
@@ -136,6 +154,14 @@ fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Resu
     out.push_str(&doc_comment(operation.description.as_deref(), "    "));
     if operation.description.is_some() {
         out.push_str("    ///\n");
+    }
+    if streaming {
+        writeln!(
+            out,
+            "    /// [`Self::{}`] with a [`RequestBody`]: a file or a stream, read as it is sent and\n    /// reopened for each attempt, reporting progress; its content type is the body's own.\n    ///",
+            operation.method_name
+        )
+        .unwrap();
     }
     if let Some((key, _)) = wrapped_items(operation, model)? {
         writeln!(
@@ -185,8 +211,9 @@ fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Resu
     }
     writeln!(
         out,
-        "    pub async fn {}({}) -> Result<{}, Error> {{",
+        "    pub async fn {}{}({}) -> Result<{}, Error> {{",
         operation.method_name,
+        if streaming { "_with_body" } else { "" },
         arguments.join(", "),
         return_type(operation)
     )
@@ -232,6 +259,7 @@ fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Resu
     match &operation.body {
         Body::None => {}
         Body::Json(_) => out.push_str("        operation.json(body)?;\n"),
+        Body::Octet if streaming => out.push_str("        operation.request_body(body);\n"),
         Body::Octet => out.push_str("        operation.bytes(content_type, body);\n"),
         Body::Multipart { field } => writeln!(
             out,

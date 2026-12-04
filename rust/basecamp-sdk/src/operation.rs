@@ -8,6 +8,7 @@ use serde::Serialize;
 use url::Url;
 
 use crate::error::Error;
+use crate::executor::RequestBody;
 use crate::hooks::OperationInfo;
 use crate::http::Method;
 use crate::request_options::{Carried, RequestOptions};
@@ -24,16 +25,10 @@ pub struct Operation {
     /// An absolute URL to send to instead of the path: a follow-on page.
     pub(crate) url: Option<Url>,
     pub(crate) query: Vec<(String, String)>,
-    pub(crate) body: Option<Body>,
+    pub(crate) body: Option<RequestBody>,
     /// The call's request options (SPEC §13), carried to every request it makes; `None`
     /// is the empty default.
     pub(crate) options: Carried,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct Body {
-    pub(crate) content_type: String,
-    pub(crate) bytes: Bytes,
 }
 
 impl Operation {
@@ -166,11 +161,20 @@ impl Operation {
 
     /// A body the caller encoded, with its content type.
     pub fn bytes(&mut self, content_type: &str, bytes: Bytes) -> &mut Operation {
-        self.body = Some(Body {
-            content_type: content_type.to_string(),
-            bytes,
-        });
+        self.body = Some(RequestBody::bytes(content_type, bytes));
         self
+    }
+
+    /// A body the caller built: a file or a stream sent as it is read, with progress
+    /// (SPEC §13 "Bodies"). Its content type is the body's own.
+    pub fn request_body(&mut self, body: RequestBody) -> &mut Operation {
+        self.body = Some(body);
+        self
+    }
+
+    /// The body, as it will go out, if one has been set.
+    pub fn body(&self) -> Option<&RequestBody> {
+        self.body.as_ref()
     }
 
     /// One file under a multipart form field. The field, filename and content type are
@@ -203,16 +207,16 @@ impl Operation {
         );
         body.extend_from_slice(bytes);
         body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-        self.body = Some(Body {
-            content_type: format!("multipart/form-data; boundary={boundary}"),
-            bytes: body.freeze(),
-        });
+        self.body = Some(RequestBody::bytes(
+            format!("multipart/form-data; boundary={boundary}"),
+            body.freeze(),
+        ));
         self
     }
 
     /// The body as it will go out, if one has been set.
     pub fn body_bytes(&self) -> Option<&Bytes> {
-        self.body.as_ref().map(|body| &body.bytes)
+        self.body.as_ref().and_then(RequestBody::as_bytes)
     }
 
     /// Whether the query selects exactly one page: SPEC §8's positive `page`, whose
