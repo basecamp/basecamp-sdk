@@ -27,7 +27,9 @@ use tokio::net::{TcpListener, TcpStream};
 use url::Url;
 
 use crate::error::ErrorCode;
-use crate::executor::{ExecutorError, ExecutorRequest, ExecutorResponse, RequestBody, RequestExecutor};
+use crate::executor::{
+    ExecutorError, ExecutorRequest, ExecutorResponse, RequestBody, RequestExecutor,
+};
 use crate::hooks::OperationInfo;
 use crate::http::{HeaderName, HeaderValue, Method, StatusCode};
 use crate::{Client, Config, RequestOptions};
@@ -138,9 +140,16 @@ impl RequestExecutor for Counted {
     }
 }
 
-fn request(server: &Server, name: &'static str, method: Method, target: &str, idempotent: bool) -> Option<ExecutorRequest> {
+fn request(
+    server: &Server,
+    name: &'static str,
+    method: Method,
+    target: &str,
+    idempotent: bool,
+) -> Option<ExecutorRequest> {
     let url = server.base.join(target).ok()?;
-    let mut request = ExecutorRequest::new(OperationInfo::new("ExecutorConformance", name), method, url);
+    let mut request =
+        ExecutorRequest::new(OperationInfo::new("ExecutorConformance", name), method, url);
     request.idempotent = idempotent;
     request.headers.insert(
         crate::http::header::USER_AGENT,
@@ -152,18 +161,46 @@ fn request(server: &Server, name: &'static str, method: Method, target: &str, id
 async fn sends_as_given(server: &Server, executor: &Arc<dyn RequestExecutor>) -> CaseReport {
     let mut failures = Vec::new();
     let body = Bytes::from_static(br#"{"content":"as given"}"#);
-    server.script("/999/given.json", Reply::new(201).header("X-Reply", "kept").body(r#"{"ok":true}"#));
-    let Some(mut sent) = request(server, "SendsAsGiven", Method::POST, "/999/given.json?a=1&b=two%20words", false) else {
-        return report("sends-as-given", vec!["the case URL could not be built".into()]);
+    server.script(
+        "/999/given.json",
+        Reply::new(201)
+            .header("X-Reply", "kept")
+            .body(r#"{"ok":true}"#),
+    );
+    let Some(mut sent) = request(
+        server,
+        "SendsAsGiven",
+        Method::POST,
+        "/999/given.json?a=1&b=two%20words",
+        false,
+    ) else {
+        return report(
+            "sends-as-given",
+            vec!["the case URL could not be built".into()],
+        );
     };
-    sent.headers.insert(crate::http::header::ACCEPT, HeaderValue::from_static("application/json"));
-    sent.headers.insert(crate::http::header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
-    sent.headers.insert(HeaderName::from_static("x-conformance-tag"), HeaderValue::from_static("caller value"));
+    sent.headers.insert(
+        crate::http::header::ACCEPT,
+        HeaderValue::from_static("application/json"),
+    );
+    sent.headers.insert(
+        crate::http::header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
+    sent.headers.insert(
+        HeaderName::from_static("x-conformance-tag"),
+        HeaderValue::from_static("caller value"),
+    );
     sent.body = Some(RequestBody::bytes("application/json", body.clone()));
     let expected: Vec<(String, String)> = sent
         .headers
         .iter()
-        .map(|(name, value)| (name.as_str().to_string(), value.to_str().unwrap_or_default().to_string()))
+        .map(|(name, value)| {
+            (
+                name.as_str().to_string(),
+                value.to_str().unwrap_or_default().to_string(),
+            )
+        })
         .collect();
     match executor.execute(sent).await {
         Err(error) => failures.push(format!("execute failed: {error}")),
@@ -190,7 +227,10 @@ async fn sends_as_given(server: &Server, executor: &Arc<dyn RequestExecutor>) ->
             }
             for (name, value) in &expected {
                 if seen.header(name) != Some(value.as_str()) {
-                    failures.push(format!("header {name}: {value:?} arrived as {:?}", seen.header(name)));
+                    failures.push(format!(
+                        "header {name}: {value:?} arrived as {:?}",
+                        seen.header(name)
+                    ));
                 }
             }
             if seen.body != body {
@@ -237,30 +277,48 @@ async fn statuses_pass_through(
         match executor.execute(sent).await {
             Ok(answer) if answer.status.as_u16() == *status => {}
             Ok(answer) => failures.push(format!("{status} came back as {}", answer.status)),
-            Err(error) => failures.push(format!("{status} came back as an error, not a response: {error}")),
+            Err(error) => failures.push(format!(
+                "{status} came back as an error, not a response: {error}"
+            )),
         }
         let Ok(account) = account else {
             failures.push("a client could not be built on the executor".into());
             continue;
         };
         let before = counted.calls.load(Ordering::SeqCst);
-        match account.projects().get(i64::try_from(id).unwrap_or_default()).await {
+        match account
+            .projects()
+            .get(i64::try_from(id).unwrap_or_default())
+            .await
+        {
             Ok(_) => failures.push(format!("{status}: the client answered success")),
             Err(error) => {
                 if error.code() != *code {
-                    failures.push(format!("{status}: the client mapped it to {}, not {}", error.code(), code));
+                    failures.push(format!(
+                        "{status}: the client mapped it to {}, not {}",
+                        error.code(),
+                        code
+                    ));
                 }
                 if *status != 304 && error.http_status() != Some(*status) {
-                    failures.push(format!("{status}: the client's error carries status {:?}", error.http_status()));
+                    failures.push(format!(
+                        "{status}: the client's error carries status {:?}",
+                        error.http_status()
+                    ));
                 }
                 if *status == 429 && error.retry_after() != Some(1) {
-                    failures.push(format!("429: the client's error carries retry_after {:?}", error.retry_after()));
+                    failures.push(format!(
+                        "429: the client's error carries retry_after {:?}",
+                        error.retry_after()
+                    ));
                 }
             }
         }
         let calls = counted.calls.load(Ordering::SeqCst) - before;
         if calls != 1 {
-            failures.push(format!("{status}: the client made {calls} execute call(s), not 1"));
+            failures.push(format!(
+                "{status}: the client made {calls} execute call(s), not 1"
+            ));
         }
     }
     report("statuses-pass-through", failures)
@@ -274,10 +332,19 @@ async fn non_idempotent_once(
 ) -> CaseReport {
     let mut failures = Vec::new();
     server.script("/999/once.json", Reply::new(503));
-    match request(server, "NonIdempotentOnce", Method::POST, "/999/once.json", false) {
+    match request(
+        server,
+        "NonIdempotentOnce",
+        Method::POST,
+        "/999/once.json",
+        false,
+    ) {
         None => failures.push("the case URL could not be built".into()),
         Some(mut sent) => {
-            sent.body = Some(RequestBody::bytes("application/json", Bytes::from_static(b"{}")));
+            sent.body = Some(RequestBody::bytes(
+                "application/json",
+                Bytes::from_static(b"{}"),
+            ));
             match executor.execute(sent).await {
                 Ok(answer) if answer.status == StatusCode::SERVICE_UNAVAILABLE => {}
                 Ok(answer) => failures.push(format!("503 came back as {}", answer.status)),
@@ -285,19 +352,25 @@ async fn non_idempotent_once(
             }
             let arrived = server.received("/999/once.json").len();
             if arrived != 1 {
-                failures.push(format!("a non-idempotent request answered 503 reached the server {arrived} times"));
+                failures.push(format!(
+                    "a non-idempotent request answered 503 reached the server {arrived} times"
+                ));
             }
         }
     }
     server.script("/999/projects/2000", Reply::new(503));
     match account {
-        Err(error) => failures.push(format!("a client could not be built on the executor: {error}")),
+        Err(error) => failures.push(format!(
+            "a client could not be built on the executor: {error}"
+        )),
         Ok(account) => {
             let before = counted.calls.load(Ordering::SeqCst);
             let outcome = account.projects().get(2000).await;
             let calls = counted.calls.load(Ordering::SeqCst) - before;
             if calls != 1 {
-                failures.push(format!("the client made {calls} execute calls for an idempotent 503, not 1"));
+                failures.push(format!(
+                    "the client made {calls} execute calls for an idempotent 503, not 1"
+                ));
             }
             if outcome.as_ref().map_err(crate::Error::http_status).err() != Some(Some(503)) {
                 failures.push("the client did not surface the 503".into());
@@ -307,7 +380,11 @@ async fn non_idempotent_once(
     report("non-idempotent-once", failures)
 }
 
-async fn cache_miss(server: &Server, executor: &Arc<dyn RequestExecutor>, account: &Account) -> CaseReport {
+async fn cache_miss(
+    server: &Server,
+    executor: &Arc<dyn RequestExecutor>,
+    account: &Account,
+) -> CaseReport {
     let mut failures = Vec::new();
     // Whatever reaches the origin with only-if-cached is told what RFC 9111 tells it.
     server.script("/999/projects/3000", Reply::new(504));
@@ -315,23 +392,38 @@ async fn cache_miss(server: &Server, executor: &Arc<dyn RequestExecutor>, accoun
     match request(server, "CacheMiss", Method::GET, "/999/projects/3000", true) {
         None => failures.push("the case URL could not be built".into()),
         Some(mut sent) => {
-            sent.headers.insert(crate::http::header::CACHE_CONTROL, HeaderValue::from_static("only-if-cached"));
+            sent.headers.insert(
+                crate::http::header::CACHE_CONTROL,
+                HeaderValue::from_static("only-if-cached"),
+            );
             match executor.execute(sent).await {
                 Err(ExecutorError::CacheMiss) => {}
                 Ok(answer) if answer.status == StatusCode::GATEWAY_TIMEOUT => {}
-                Ok(answer) => failures.push(format!("a cache-only miss came back as {}", answer.status)),
-                Err(error) => failures.push(format!("a cache-only miss came back as {error}, not CacheMiss")),
+                Ok(answer) => {
+                    failures.push(format!("a cache-only miss came back as {}", answer.status))
+                }
+                Err(error) => failures.push(format!(
+                    "a cache-only miss came back as {error}, not CacheMiss"
+                )),
             }
         }
     }
     match account {
-        Err(error) => failures.push(format!("a client could not be built on the executor: {error}")),
+        Err(error) => failures.push(format!(
+            "a client could not be built on the executor: {error}"
+        )),
         Ok(account) => {
-            let scoped = account.with_request_options(RequestOptions::new().header("Cache-Control", "only-if-cached"));
+            let scoped = account.with_request_options(
+                RequestOptions::new().header("Cache-Control", "only-if-cached"),
+            );
             match scoped.projects().get(3001).await {
                 Ok(_) => failures.push("the client answered success for a cache-only miss".into()),
                 Err(error) if error.code() == ErrorCode::CacheMiss && !error.is_retryable() => {}
-                Err(error) => failures.push(format!("the client surfaced {} (retryable {}), not cache_miss", error.code(), error.is_retryable())),
+                Err(error) => failures.push(format!(
+                    "the client surfaced {} (retryable {}), not cache_miss",
+                    error.code(),
+                    error.is_retryable()
+                )),
             }
         }
     }
@@ -365,10 +457,19 @@ async fn streaming_body(server: &Server, executor: &Arc<dyn RequestExecutor>) ->
             seen.push(sent);
         }
     });
-    match request(server, "StreamingBody", Method::POST, "/999/stream.json?name=stream.bin", false) {
+    match request(
+        server,
+        "StreamingBody",
+        Method::POST,
+        "/999/stream.json?name=stream.bin",
+        false,
+    ) {
         None => failures.push("the case URL could not be built".into()),
         Some(mut sent) => {
-            sent.headers.insert(crate::http::header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+            sent.headers.insert(
+                crate::http::header::CONTENT_TYPE,
+                HeaderValue::from_static("application/octet-stream"),
+            );
             sent.body = Some(body);
             match executor.execute(sent).await {
                 Ok(answer) if answer.status.is_success() => {}
@@ -381,7 +482,10 @@ async fn streaming_body(server: &Server, executor: &Arc<dyn RequestExecutor>) ->
         None => failures.push("the upload never reached the server".into()),
         Some(seen) => {
             if seen.body.len() != STREAM_LENGTH {
-                failures.push(format!("{} of {STREAM_LENGTH} bytes arrived", seen.body.len()));
+                failures.push(format!(
+                    "{} of {STREAM_LENGTH} bytes arrived",
+                    seen.body.len()
+                ));
             } else if seen.body != pattern(0, STREAM_LENGTH) {
                 failures.push("the bytes arrived out of order or changed".into());
             }
@@ -389,23 +493,44 @@ async fn streaming_body(server: &Server, executor: &Arc<dyn RequestExecutor>) ->
     }
     let last = progress.lock().ok().and_then(|seen| seen.last().copied());
     if last != Some(STREAM_LENGTH as u64) {
-        failures.push(format!("the last progress report was {last:?}, not {STREAM_LENGTH}"));
+        failures.push(format!(
+            "the last progress report was {last:?}, not {STREAM_LENGTH}"
+        ));
     }
     report("streaming-body", failures)
 }
 
-async fn cancellation(server: &Server, executor: &Arc<dyn RequestExecutor>, account: &Account) -> CaseReport {
+async fn cancellation(
+    server: &Server,
+    executor: &Arc<dyn RequestExecutor>,
+    account: &Account,
+) -> CaseReport {
     let mut failures = Vec::new();
-    for (label, path) in [("executor", "/999/projects/4000"), ("client", "/999/projects/4001")] {
-        server.script(path, Reply::new(200).body("{}").held(Duration::from_secs(30)));
+    for (label, path) in [
+        ("executor", "/999/projects/4000"),
+        ("client", "/999/projects/4001"),
+    ] {
+        server.script(
+            path,
+            Reply::new(200).body("{}").held(Duration::from_secs(30)),
+        );
         let call = async {
             match label {
                 "executor" => match request(server, "Cancellation", Method::GET, path, true) {
-                    Some(sent) => executor.execute(sent).await.map(|_| ()).map_err(|error| error.to_string()),
+                    Some(sent) => executor
+                        .execute(sent)
+                        .await
+                        .map(|_| ())
+                        .map_err(|error| error.to_string()),
                     None => Err("the case URL could not be built".to_string()),
                 },
                 _ => match account {
-                    Ok(account) => account.projects().get(4001).await.map(|_| ()).map_err(|error| error.to_string()),
+                    Ok(account) => account
+                        .projects()
+                        .get(4001)
+                        .await
+                        .map(|_| ())
+                        .map_err(|error| error.to_string()),
                     Err(error) => Err(error.to_string()),
                 },
             }
@@ -425,7 +550,9 @@ async fn cancellation(server: &Server, executor: &Arc<dyn RequestExecutor>, acco
             () = arrived => Ok(()),
         };
         match cancelled {
-            Ok(()) if server.received(path).is_empty() => failures.push(format!("{label}: the request never reached the server")),
+            Ok(()) if server.received(path).is_empty() => {
+                failures.push(format!("{label}: the request never reached the server"))
+            }
             Ok(()) => {
                 // Dropping the call must abandon the request: the server sees its
                 // connection close while it still holds the answer.
@@ -441,8 +568,12 @@ async fn cancellation(server: &Server, executor: &Arc<dyn RequestExecutor>, acco
                     failures.push(format!("{label}: dropping the call left the request open"));
                 }
             }
-            Err(Ok(())) => failures.push(format!("{label}: the call finished while the server held its answer back")),
-            Err(Err(error)) => failures.push(format!("{label}: the call failed while the server held its answer back: {error}")),
+            Err(Ok(())) => failures.push(format!(
+                "{label}: the call finished while the server held its answer back"
+            )),
+            Err(Err(error)) => failures.push(format!(
+                "{label}: the call failed while the server held its answer back: {error}"
+            )),
         }
     }
     report("cancellation", failures)
@@ -463,7 +594,12 @@ struct Reply {
 
 impl Reply {
     fn new(status: u16) -> Reply {
-        Reply { status, headers: Vec::new(), body: Bytes::new(), held: None }
+        Reply {
+            status,
+            headers: Vec::new(),
+            body: Bytes::new(),
+            held: None,
+        }
     }
 
     fn header(mut self, name: &str, value: &str) -> Reply {
@@ -525,7 +661,8 @@ impl Server {
     async fn start() -> std::io::Result<Server> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let port = listener.local_addr()?.port();
-        let base = Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(std::io::Error::other)?;
+        let base =
+            Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(std::io::Error::other)?;
         let state = Arc::new(Mutex::new(State::default()));
         let shared = state.clone();
         let task = tokio::spawn(async move {
@@ -596,10 +733,14 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
     if header("expect").is_some_and(|value| value.eq_ignore_ascii_case("100-continue")) {
         socket.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").await?;
     }
-    let body = if header("transfer-encoding").is_some_and(|value| value.to_ascii_lowercase().contains("chunked")) {
+    let body = if header("transfer-encoding")
+        .is_some_and(|value| value.to_ascii_lowercase().contains("chunked"))
+    {
         read_chunked(&mut socket, &mut buffer).await?
     } else {
-        let length: usize = header("content-length").and_then(|value| value.parse().ok()).unwrap_or(0);
+        let length: usize = header("content-length")
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
         while buffer.len() < length {
             if socket.read_buf(&mut buffer).await? == 0 {
                 break;
@@ -609,9 +750,20 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
     };
     let path = target.split('?').next().unwrap_or_default().to_string();
     let reply = {
-        let mut state = state.lock().map_err(|_| std::io::Error::other("poisoned"))?;
-        state.received.push(Received { method, target, headers, body });
-        state.replies.get(&path).cloned().unwrap_or_else(|| Reply::new(404))
+        let mut state = state
+            .lock()
+            .map_err(|_| std::io::Error::other("poisoned"))?;
+        state.received.push(Received {
+            method,
+            target,
+            headers,
+            body,
+        });
+        state
+            .replies
+            .get(&path)
+            .cloned()
+            .unwrap_or_else(|| Reply::new(404))
     };
     if let Some(held) = reply.held {
         let mut probe = [0_u8; 1];
@@ -635,7 +787,10 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
     for (name, value) in &reply.headers {
         out.push_str(&format!("{name}: {value}\r\n"));
     }
-    out.push_str(&format!("Content-Length: {}\r\nConnection: close\r\n\r\n", reply.body.len()));
+    out.push_str(&format!(
+        "Content-Length: {}\r\nConnection: close\r\n\r\n",
+        reply.body.len()
+    ));
     socket.write_all(out.as_bytes()).await?;
     socket.write_all(&reply.body).await?;
     socket.shutdown().await
@@ -654,7 +809,8 @@ async fn read_chunked(socket: &mut TcpStream, buffer: &mut BytesMut) -> std::io:
         };
         let line = String::from_utf8_lossy(&buffer[..line_end]).to_string();
         let _ = buffer.split_to(line_end + 2);
-        let size = usize::from_str_radix(line.split(';').next().unwrap_or("0").trim(), 16).unwrap_or(0);
+        let size =
+            usize::from_str_radix(line.split(';').next().unwrap_or("0").trim(), 16).unwrap_or(0);
         while buffer.len() < size + 2 {
             if socket.read_buf(buffer).await? == 0 {
                 return Ok(body.freeze());
@@ -669,6 +825,7 @@ async fn read_chunked(socket: &mut TcpStream, buffer: &mut BytesMut) -> std::io:
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
 }
-

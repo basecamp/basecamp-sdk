@@ -12,14 +12,15 @@ use crate::auth::{AuthStrategy, BearerAuth, StaticTokenProvider, TokenProvider};
 use crate::config::Config;
 use crate::deadline::Deadline;
 use crate::error::{Error, ErrorCode, parse_retry_after_header};
-use crate::executor::{DefaultExecutor, ExecutorRequest, ExecutorResponse, RequestBody, RequestExecutor};
+use crate::executor::{
+    DefaultExecutor, ExecutorRequest, ExecutorResponse, RequestBody, RequestExecutor,
+};
 use crate::hooks::{Hooks, NoopHooks, OperationInfo, OperationResult, RequestInfo, RequestResult};
 use crate::http::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, USER_AGENT};
 use crate::http::{
     Body, HeaderMap, HeaderName, HeaderValue, HttpClient, Method, Request,
     Response as HttpResponse, StatusCode,
 };
-use futures_util::StreamExt;
 use crate::operation::Operation;
 use crate::pagination::Page;
 use crate::request_options::{Carried, RequestOptions};
@@ -28,6 +29,7 @@ use crate::route::{Representation, Route};
 use crate::security::{is_same_origin, require_secure_endpoint};
 use crate::services::campfire_index::CampfireIndex;
 use crate::version::default_user_agent;
+use futures_util::StreamExt;
 
 /// A Basecamp client: one identity, one API origin. Derive an [`AccountClient`] with
 /// [`Client::for_account`] to reach the services.
@@ -585,7 +587,9 @@ impl AccountClient {
             http.status = tracing::field::Empty,
             request_id = tracing::field::Empty,
         );
-        self.send_planned(operation, deadline).instrument(span).await
+        self.send_planned(operation, deadline)
+            .instrument(span)
+            .await
     }
 
     #[cfg(not(feature = "tracing"))]
@@ -704,7 +708,11 @@ pub(crate) async fn execute_default(
     };
     let deadline = Deadline::starting_now(None);
     let response = shared.attempts(&plan, &deadline).await?;
-    Ok(ExecutorResponse::new(response.status, response.headers, response.body))
+    Ok(ExecutorResponse::new(
+        response.status,
+        response.headers,
+        response.body,
+    ))
 }
 
 impl Shared {
@@ -985,7 +993,9 @@ impl Shared {
                                 .finish(plan, url.clone(), response, deadline, only_if_cached)
                                 .await;
                         }
-                        return Err(self.finish_failure(response, deadline, only_if_cached).await);
+                        return Err(self
+                            .finish_failure(response, deadline, only_if_cached)
+                            .await);
                     }
                     if eligible
                         && attempt < attempts
@@ -1131,7 +1141,9 @@ impl Shared {
     ) -> Result<Response, Error> {
         let status = response.status();
         if !status.is_success() && !plan.raw {
-            return Err(self.finish_failure(response, deadline, only_if_cached).await);
+            return Err(self
+                .finish_failure(response, deadline, only_if_cached)
+                .await);
         }
         let headers = response.headers().clone();
         let limit = self.config.max_response_body_bytes;

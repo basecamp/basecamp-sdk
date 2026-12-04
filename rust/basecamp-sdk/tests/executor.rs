@@ -70,12 +70,19 @@ impl RequestExecutor for AppExecutor {
             for (name, value) in headers {
                 map.insert(name, HeaderValue::from_str(&value).unwrap());
             }
-            Ok(ExecutorResponse::new(StatusCode::from_u16(status).unwrap(), map, body))
+            Ok(ExecutorResponse::new(
+                StatusCode::from_u16(status).unwrap(),
+                map,
+                body,
+            ))
         };
         match outcome {
             Outcome::Status(status, headers, body) => answer(
                 status,
-                headers.into_iter().map(|(n, v)| (n, v.to_string())).collect(),
+                headers
+                    .into_iter()
+                    .map(|(n, v)| (n, v.to_string()))
+                    .collect(),
                 body.to_string(),
             ),
             Outcome::Owned(status, headers, body) => answer(status, headers, body),
@@ -113,7 +120,11 @@ fn account_with_hooks(executor: Arc<AppExecutor>, hooks: Arc<HookLog>) -> Accoun
 #[tokio::test]
 async fn a_503_get_is_one_execute_whatever_the_retry_policy() {
     let executor = AppExecutor::new(vec![Outcome::Status(503, vec![], "")]);
-    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    let error = account_on(executor.clone())
+        .projects()
+        .get(1)
+        .await
+        .unwrap_err();
     assert_eq!(executor.calls(), 1);
     assert_eq!(error.code(), ErrorCode::ApiError);
     assert_eq!(error.http_status(), Some(503));
@@ -124,7 +135,11 @@ async fn a_503_get_is_one_execute_whatever_the_retry_policy() {
 #[tokio::test]
 async fn a_429_is_one_execute_and_keeps_its_retry_after() {
     let executor = AppExecutor::new(vec![Outcome::Status(429, vec![("Retry-After", "7")], "")]);
-    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    let error = account_on(executor.clone())
+        .projects()
+        .get(1)
+        .await
+        .unwrap_err();
     assert_eq!(executor.calls(), 1);
     assert_eq!(error.code(), ErrorCode::RateLimit);
     assert_eq!(error.retry_after(), Some(7));
@@ -133,7 +148,11 @@ async fn a_429_is_one_execute_and_keeps_its_retry_after() {
 #[tokio::test]
 async fn a_401_is_one_execute_and_surfaces_auth_required() {
     let executor = AppExecutor::new(vec![Outcome::Status(401, vec![], "")]);
-    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    let error = account_on(executor.clone())
+        .projects()
+        .get(1)
+        .await
+        .unwrap_err();
     assert_eq!(executor.calls(), 1);
     assert_eq!(error.code(), ErrorCode::AuthRequired);
 }
@@ -180,7 +199,11 @@ async fn a_401_through_a_wrapped_default_executor_is_still_one_execute() {
         .for_account("999");
     account.projects().get(12345).await.unwrap();
     assert_eq!(counted.calls.load(Ordering::SeqCst), 1);
-    assert_eq!(script.sent_count(), 2, "the default stack replayed the refreshed 401");
+    assert_eq!(
+        script.sent_count(),
+        2,
+        "the default stack replayed the refreshed 401"
+    );
     let sent = script.sent.lock().unwrap();
     assert_eq!(sent[1].headers()["authorization"], "Bearer token-1");
 }
@@ -201,7 +224,11 @@ impl<E: RequestExecutor> RequestExecutor for Counting<E> {
 #[tokio::test]
 async fn a_network_error_is_one_execute_and_a_retryable_network_error_without_its_text() {
     let executor = AppExecutor::new(vec![Outcome::NetworkError]);
-    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    let error = account_on(executor.clone())
+        .projects()
+        .get(1)
+        .await
+        .unwrap_err();
     assert_eq!(executor.calls(), 1);
     assert_eq!(error.code(), ErrorCode::Network);
     assert!(error.is_retryable());
@@ -227,7 +254,10 @@ async fn a_put_answered_503_is_one_execute() {
     assert_eq!(error.http_status(), Some(503));
     let seen = executor.seen(0);
     assert_eq!(seen.method, "PUT");
-    assert!(seen.idempotent, "a PUT is idempotent; the app executor still gets it once");
+    assert!(
+        seen.idempotent,
+        "a PUT is idempotent; the app executor still gets it once"
+    );
 }
 
 #[tokio::test]
@@ -249,7 +279,11 @@ async fn a_post_answered_503_is_one_execute_and_marked_not_idempotent() {
 #[tokio::test]
 async fn a_timeout_is_a_retryable_network_timeout() {
     let executor = AppExecutor::new(vec![Outcome::Timeout]);
-    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    let error = account_on(executor.clone())
+        .projects()
+        .get(1)
+        .await
+        .unwrap_err();
     assert_eq!(executor.calls(), 1);
     assert_eq!(error.code(), ErrorCode::Network);
     assert!(error.is_retryable());
@@ -259,7 +293,11 @@ async fn a_timeout_is_a_retryable_network_timeout() {
 #[tokio::test]
 async fn a_cache_miss_is_cache_miss_exit_11_not_retryable() {
     let executor = AppExecutor::new(vec![Outcome::CacheMiss]);
-    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    let error = account_on(executor.clone())
+        .projects()
+        .get(1)
+        .await
+        .unwrap_err();
     assert_eq!(error.code(), ErrorCode::CacheMiss);
     assert_eq!(error.code().as_str(), "cache_miss");
     assert_eq!(error.exit_code(), 11);
@@ -275,7 +313,9 @@ async fn a_504_answering_only_if_cached_is_cache_miss_and_otherwise_api_error() 
     ]);
     let account = account_on(executor.clone());
     let error = account
-        .with_request_options(RequestOptions::new().header("Cache-Control", "max-age=0, Only-If-Cached"))
+        .with_request_options(
+            RequestOptions::new().header("Cache-Control", "max-age=0, Only-If-Cached"),
+        )
         .projects()
         .get(1)
         .await
@@ -300,13 +340,24 @@ async fn the_request_carries_the_descriptive_and_caller_headers_and_no_authoriza
     );
     account.projects().get(12345).await.unwrap();
     let seen = executor.seen(0);
-    assert_eq!(seen.url.as_str(), "https://3.basecampapi.com/999/projects/12345");
+    assert_eq!(
+        seen.url.as_str(),
+        "https://3.basecampapi.com/999/projects/12345"
+    );
     assert_eq!(seen.method, "GET");
     assert!(seen.headers.get("authorization").is_none());
-    assert!(seen.headers["user-agent"].to_str().unwrap().starts_with("basecamp-sdk-rust/"));
+    assert!(
+        seen.headers["user-agent"]
+            .to_str()
+            .unwrap()
+            .starts_with("basecamp-sdk-rust/")
+    );
     assert_eq!(seen.headers["accept"], "application/json");
     assert_eq!(seen.headers["x-request-tag"], "home");
-    assert_eq!(seen.request_options.get::<Policy>(), Some(&Policy("cache-then-network")));
+    assert_eq!(
+        seen.request_options.get::<Policy>(),
+        Some(&Policy("cache-then-network"))
+    );
     assert_eq!(seen.operation.operation, "GetProject");
     assert!(seen.body.is_none());
 }
@@ -368,14 +419,20 @@ fn construction_refuses_an_http_client_or_credentials_beside_an_executor() {
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::Usage);
     // No token is needed.
-    let client = Client::builder(config()).executor(executor).build().unwrap();
+    let client = Client::builder(config())
+        .executor(executor)
+        .build()
+        .unwrap();
     assert!(client.default_executor().is_none());
 }
 
 #[tokio::test]
 async fn hooks_fire_once_around_each_execute_with_attempt_one_and_never_retry() {
     let hooks = Arc::new(HookLog::default());
-    let executor = AppExecutor::new(vec![Outcome::Status(503, vec![], ""), Outcome::NetworkError]);
+    let executor = AppExecutor::new(vec![
+        Outcome::Status(503, vec![], ""),
+        Outcome::NetworkError,
+    ]);
     let account = account_with_hooks(executor.clone(), hooks.clone());
     account.projects().get(1).await.unwrap_err();
     account.projects().get(1).await.unwrap_err();
@@ -400,16 +457,29 @@ async fn each_page_of_a_walk_is_one_execute() {
     let executor = AppExecutor::new(vec![
         Outcome::Owned(
             200,
-            vec![("Link", "<https://3.basecampapi.com/999/projects.json?page=2>; rel=\"next\"".to_string())],
+            vec![(
+                "Link",
+                "<https://3.basecampapi.com/999/projects.json?page=2>; rel=\"next\"".to_string(),
+            )],
             page.clone(),
         ),
         Outcome::Owned(200, vec![], page),
     ]);
-    let account = account_on(executor.clone()).with_request_options(RequestOptions::new().header("X-Tag", "walk"));
-    let all = account.collect_all(account.projects().list(&Default::default()).await.unwrap(), None).await.unwrap();
+    let account = account_on(executor.clone())
+        .with_request_options(RequestOptions::new().header("X-Tag", "walk"));
+    let all = account
+        .collect_all(
+            account.projects().list(&Default::default()).await.unwrap(),
+            None,
+        )
+        .await
+        .unwrap();
     assert_eq!(all.items.len(), 2);
     assert_eq!(executor.calls(), 2);
-    assert_eq!(executor.seen(1).url.as_str(), "https://3.basecampapi.com/999/projects.json?page=2");
+    assert_eq!(
+        executor.seen(1).url.as_str(),
+        "https://3.basecampapi.com/999/projects.json?page=2"
+    );
     assert_eq!(executor.seen(1).headers["x-tag"], "walk");
 }
 
@@ -422,8 +492,11 @@ async fn a_composite_carries_the_options_to_every_constituent_execute() {
     ]);
     #[derive(Clone)]
     struct Tag;
-    let account = account_on(executor.clone())
-        .with_request_options(RequestOptions::new().header("X-Tag", "composite").value(Tag));
+    let account = account_on(executor.clone()).with_request_options(
+        RequestOptions::new()
+            .header("X-Tag", "composite")
+            .value(Tag),
+    );
     account
         .todos()
         .update(
@@ -439,7 +512,10 @@ async fn a_composite_carries_the_options_to_every_constituent_execute() {
     for index in 0..2 {
         let seen = executor.seen(index);
         assert_eq!(seen.headers["x-tag"], "composite", "request {index}");
-        assert!(seen.request_options.get::<Tag>().is_some(), "request {index}");
+        assert!(
+            seen.request_options.get::<Tag>().is_some(),
+            "request {index}"
+        );
     }
     assert_eq!(executor.seen(0).method, "GET");
     assert_eq!(executor.seen(1).method, "PUT");
@@ -447,9 +523,16 @@ async fn a_composite_carries_the_options_to_every_constituent_execute() {
 
 #[tokio::test]
 async fn a_streamed_upload_reaches_the_executor_as_its_stream() {
-    let executor = AppExecutor::new(vec![Outcome::Status(200, vec![], r#"{"attachable_sgid":"sgid"}"#)]);
+    let executor = AppExecutor::new(vec![Outcome::Status(
+        200,
+        vec![],
+        r#"{"attachable_sgid":"sgid"}"#,
+    )]);
     let body = RequestBody::stream("image/png", || {
-        futures_util::stream::iter([Ok(Bytes::from_static(b"pix")), Ok(Bytes::from_static(b"els"))])
+        futures_util::stream::iter([
+            Ok(Bytes::from_static(b"pix")),
+            Ok(Bytes::from_static(b"els")),
+        ])
     })
     .with_length(6);
     account_on(executor.clone())
@@ -459,12 +542,19 @@ async fn a_streamed_upload_reaches_the_executor_as_its_stream() {
         .unwrap();
     let seen = executor.seen(0);
     assert_eq!(seen.headers["content-type"], "image/png");
-    assert!(seen.url.as_str().ends_with("/999/attachments.json?name=a.png"));
+    assert!(
+        seen.url
+            .as_str()
+            .ends_with("/999/attachments.json?name=a.png")
+    );
     let body = seen.body.unwrap();
     assert_eq!(body.length(), Some(6));
     use futures_util::StreamExt;
     let chunks: Vec<_> = body.open().await.unwrap().collect().await;
-    let joined: Vec<u8> = chunks.into_iter().flat_map(|c| c.unwrap().to_vec()).collect();
+    let joined: Vec<u8> = chunks
+        .into_iter()
+        .flat_map(|c| c.unwrap().to_vec())
+        .collect();
     assert_eq!(joined, b"pixels");
 }
 
@@ -473,7 +563,10 @@ async fn cancellation_is_the_dropped_future() {
     let executor = AppExecutor::new(vec![Outcome::Hang]);
     let account = account_on(executor.clone());
     let outcome = tokio::time::timeout(Duration::from_millis(50), account.projects().get(1)).await;
-    assert!(outcome.is_err(), "the call was still pending when it was dropped");
+    assert!(
+        outcome.is_err(),
+        "the call was still pending when it was dropped"
+    );
     assert_eq!(executor.calls(), 1);
 }
 
@@ -508,7 +601,9 @@ mod over_the_wire {
             .and(header("content-type", "application/octet-stream"))
             .and(header("content-length", "300000"))
             .and(body_bytes(content.clone()))
-            .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"attachable_sgid":"sgid"}"#))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string(r#"{"attachable_sgid":"sgid"}"#),
+            )
             .expect(1)
             .mount(&server)
             .await;
@@ -539,7 +634,11 @@ mod over_the_wire {
             .mount(&storage)
             .await;
         let location = format!("{}/signed/file.bin?sig=abc", storage.uri());
-        let executor = AppExecutor::new(vec![Outcome::Owned(302, vec![("Location", location)], String::new())]);
+        let executor = AppExecutor::new(vec![Outcome::Owned(
+            302,
+            vec![("Location", location)],
+            String::new(),
+        )]);
         let account = account_on(executor.clone());
         let result = account
             .download_url("https://3.basecampapi.com/999/blobs/abc/download/file.bin")
@@ -556,7 +655,11 @@ mod over_the_wire {
 
     #[tokio::test]
     async fn a_download_the_executor_answered_directly_is_the_file() {
-        let executor = AppExecutor::new(vec![Outcome::Status(200, vec![("Content-Type", "text/plain")], "direct")]);
+        let executor = AppExecutor::new(vec![Outcome::Status(
+            200,
+            vec![("Content-Type", "text/plain")],
+            "direct",
+        )]);
         let result = account_on(executor.clone())
             .download_url("https://3.basecampapi.com/999/blobs/abc/download/notes.txt")
             .await
@@ -592,7 +695,10 @@ mod conformance {
 
     #[async_trait]
     impl RequestExecutor for RetriesWrites {
-        async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
             let first = self.0.execute(request.clone()).await?;
             if first.status == StatusCode::SERVICE_UNAVAILABLE {
                 return self.0.execute(request).await;
@@ -606,7 +712,10 @@ mod conformance {
 
     #[async_trait]
     impl RequestExecutor for ThrowsOn404 {
-        async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
             let answer = self.0.execute(request).await?;
             if answer.status == StatusCode::NOT_FOUND {
                 return Err(ExecutorError::other(std::io::Error::other("not found")));
@@ -620,8 +729,15 @@ mod conformance {
 
     #[async_trait]
     impl RequestExecutor for DropsStreams {
-        async fn execute(&self, mut request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
-            if request.body.as_ref().is_some_and(|body| body.as_bytes().is_none()) {
+        async fn execute(
+            &self,
+            mut request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            if request
+                .body
+                .as_ref()
+                .is_some_and(|body| body.as_bytes().is_none())
+            {
                 request.body = Some(RequestBody::bytes("application/octet-stream", Bytes::new()));
             }
             self.0.execute(request).await
@@ -631,13 +747,19 @@ mod conformance {
     #[tokio::test]
     async fn the_suite_catches_an_executor_that_retries_a_non_idempotent_503() {
         let report = executor_conformance::run(RetriesWrites(default_executor())).await;
-        assert!(!report.case("non-idempotent-once").unwrap().passed(), "{report}");
+        assert!(
+            !report.case("non-idempotent-once").unwrap().passed(),
+            "{report}"
+        );
     }
 
     #[tokio::test]
     async fn the_suite_catches_an_executor_that_throws_on_404() {
         let report = executor_conformance::run(ThrowsOn404(default_executor())).await;
-        assert!(!report.case("statuses-pass-through").unwrap().passed(), "{report}");
+        assert!(
+            !report.case("statuses-pass-through").unwrap().passed(),
+            "{report}"
+        );
         assert!(report.case("sends-as-given").unwrap().passed(), "{report}");
     }
 

@@ -205,7 +205,8 @@ impl Error {
         let mut error = Error::from_response(status, headers, body);
         if only_if_cached && status == StatusCode::GATEWAY_TIMEOUT {
             error.inner.code = ErrorCode::CacheMiss;
-            error.inner.message = "cache miss: nothing stored answers this cache-only request".into();
+            error.inner.message =
+                "cache miss: nothing stored answers this cache-only request".into();
             error.inner.retryable = false;
         }
         error

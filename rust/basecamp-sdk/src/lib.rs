@@ -66,8 +66,7 @@ pub use config::Config;
 pub use download::DownloadResult;
 pub use error::{Error, ErrorCode};
 pub use executor::{
-    DefaultExecutor, ExecutorError, ExecutorRequest, ExecutorResponse, RequestBody,
-    RequestExecutor,
+    DefaultExecutor, ExecutorError, ExecutorRequest, ExecutorResponse, RequestBody, RequestExecutor,
 };
 pub use generated::OPERATION_COUNT;
 pub use hooks::Hooks;

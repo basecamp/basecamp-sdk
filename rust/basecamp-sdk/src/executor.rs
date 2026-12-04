@@ -399,11 +399,12 @@ impl From<Error> for ExecutorError {
 pub(crate) fn map_executor_error(error: ExecutorError) -> Error {
     match error {
         ExecutorError::CacheMiss => Error::cache_miss(),
-        ExecutorError::Timeout => {
-            Error::new(ErrorCode::Network, "Network error: the request executor timed out")
-                .retryable(true)
-                .timed_out()
-        }
+        ExecutorError::Timeout => Error::new(
+            ErrorCode::Network,
+            "Network error: the request executor timed out",
+        )
+        .retryable(true)
+        .timed_out(),
         ExecutorError::Other(cause) => match cause.downcast::<Error>() {
             Ok(error) => *error,
             Err(cause) => Error::new(ErrorCode::Network, "Network error")
@@ -470,13 +471,19 @@ mod tests {
         let reports = Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = reports.clone();
         let body = RequestBody::stream("application/octet-stream", || {
-            stream::iter([Ok(Bytes::from_static(b"abc")), Ok(Bytes::from_static(b"de"))])
+            stream::iter([
+                Ok(Bytes::from_static(b"abc")),
+                Ok(Bytes::from_static(b"de")),
+            ])
         })
         .with_length(5)
         .on_progress(move |sent, total| seen.lock().unwrap().push((sent, total)));
         for _ in 0..2 {
             let chunks: Vec<_> = body.open_with_progress().await.unwrap().collect().await;
-            let joined: Vec<u8> = chunks.into_iter().flat_map(|c| c.unwrap().to_vec()).collect();
+            let joined: Vec<u8> = chunks
+                .into_iter()
+                .flat_map(|c| c.unwrap().to_vec())
+                .collect();
             assert_eq!(joined, b"abcde");
         }
         assert_eq!(
