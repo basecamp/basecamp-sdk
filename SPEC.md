@@ -2083,7 +2083,11 @@ A redirect that leaves the API origin carries **no credential**: not `Authorizat
 `Cookie`, and not any other header the auth strategy (§4) set on the request. An SDK
 records what its strategy added and strips exactly those, or, simpler where the stack
 allows, does not follow a cross-origin redirect of an API request at all and surfaces the
-3xx (§6 maps it). A strategy is caller code: a cookie or a signed header it adds is as much
+3xx (§6 maps it). Under the default stack a 3xx answering an API request (outside the §14
+download hops, and other than a 304 the SDK's own cache revalidated) is never success:
+the stack follows it same-origin, or raises `api_error` carrying the status, with a
+message naming the `Location`'s origin and never the whole `Location`, whose path or
+query may be signed. An SDK that doesn't follow redirects pins this with a unit test. A strategy is caller code: a cookie or a signed header it adds is as much
 a credential as a bearer token, and an HTTP stack's own policy (Ktor's `HttpRedirect`,
 `fetch`, URLSession) strips only `Authorization`. `[manual]`: the conformance mock server
 has one origin, so each SDK pins this with a unit test over two loopback origins (an auth
