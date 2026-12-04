@@ -360,8 +360,10 @@ module Basecamp
 
       def read_request(socket)
         line = socket.gets("\r\n")
-        return nil if line.nil?
+        line && read_request_after(socket, line)
+      end
 
+      def read_request_after(socket, line)
         method, target, = line.split(" ", 3)
         headers = {}
         while (header = socket.gets("\r\n")) && header != "\r\n"

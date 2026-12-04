@@ -1168,8 +1168,10 @@ module Basecamp
       begin
         headers = base_headers ? authenticated(base_headers) : request_headers.merge("Content-Type" => content_type)
         payload = body
-        if body.is_a?(RequestBody)
-          payload, stream = streamed_payload(body, headers)
+        # An IO is framed as a stream too: handed to Net::HTTP bare, it has
+        # neither Content-Length nor chunked framing and is refused.
+        if body.is_a?(RequestBody) || (!body.is_a?(String) && body.respond_to?(:read))
+          payload, stream = streamed_payload(RequestBody.coerce(body), headers)
         end
         response = @faraday.run_request(method, url, payload, headers) do |req|
           apply_request_options(req, request_options)
@@ -1201,7 +1203,8 @@ module Basecamp
       rescue Faraday::Error => e
         transport_failure(e, info: info, start_time: start_time)
       ensure
-        stream&.close
+        # A stream factory may hand back anything that reads; close it when it can.
+        stream.close if stream.respond_to?(:close)
       end
     end
 

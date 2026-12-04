@@ -50,6 +50,17 @@ class ExecutorTest < Minitest::Test
     end
   end
 
+  # Readable and nothing more, so no layer can learn its length in advance.
+  class SizelessReader
+    def initialize(data)
+      @io = StringIO.new(data)
+    end
+
+    def read(length = nil, buffer = nil)
+      @io.read(length, buffer)
+    end
+  end
+
   class RecordingHooks
     include Basecamp::Hooks
 
@@ -372,6 +383,56 @@ class ExecutorTest < Minitest::Test
     assert(executor.requests.all? { |r| r.request_options.equal?(options) })
   end
 
+  def test_chat_line_summary_passes_options_to_the_ping_and_listing_reads
+    options = Basecamp::RequestOptions.new(headers: { "X-Composite" => "yes" })
+    ping = { "id" => 3, "room_url" => "#{BASE_URL}/#{ACCOUNT_ID}/chats/77.json" }
+    listing = [ { "id" => 88, "bucket" => { "id" => 3 } } ]
+    line = { "id" => 5, "bucket" => { "id" => 3 }, "content" => "hello", "parent" => { "id" => 88 } }
+    executor = FakeExecutor.new do |request|
+      case request.operation_id
+      when "GetProject" then reply(404)
+      when "GetPing" then reply(200, JSON.generate(ping))
+      when "ListCampfires" then reply(200, JSON.generate(listing))
+      when "GetCampfireLine"
+        request.url.include?("/chats/88/") ? reply(200, JSON.generate(line)) : reply(404)
+      else reply(500)
+      end
+    end
+    account_on(executor).recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Chat::Lines::Text",
+      request_options: options)
+
+    assert_equal %w[GetCampfireLine GetPing GetProject ListCampfires], executor.requests.map(&:operation_id).uniq.sort
+    assert(executor.requests.all? { |r| r.request_options.equal?(options) })
+  end
+
+  def test_edit_composites_pass_options_to_the_read_and_the_write
+    options = Basecamp::RequestOptions.new(headers: { "X-Composite" => "yes" })
+    bodies = {
+      "GetTodo" => { "content" => "Old", "description" => "", "assignees" => [], "completion_subscribers" => [] },
+      "GetTodolistOrGroup" => { "name" => "List", "description" => "" }
+    }
+    executor = FakeExecutor.new { |request| reply(200, JSON.generate(bodies.fetch(request.operation_id, {}))) }
+    account = account_on(executor)
+    account.todos.edit(todo_id: 1, request_options: options) { |todo| todo.content = "New" }
+    account.todolists.edit(id: 1, request_options: options) { |list| list.name = "New" }
+
+    assert_equal %w[GetTodo ReplaceTodo GetTodolistOrGroup UpdateTodolistOrGroup], executor.requests.map(&:operation_id)
+    assert(executor.requests.all? { |r| r.request_options.equal?(options) })
+  end
+
+  # --- downloads, continued -------------------------------------------------
+
+  def test_a_download_whose_executor_followed_the_redirect_is_the_file
+    executor = FakeExecutor.new { reply(200, "PDF", { "Content-Type" => "application/pdf", "Content-Length" => "3" }) }
+    result = account_on(executor).download_url("#{BASE_URL}/#{ACCOUNT_ID}/blobs/abc/download/file.pdf")
+
+    assert_equal "PDF", result.body
+    assert_equal "application/pdf", result.content_type
+    assert_equal 3, result.content_length
+    assert_equal 1, executor.requests.size
+    assert_not_requested :get, %r{storage}
+  end
+
   # --- streaming bodies ----------------------------------------------------
 
   def test_attachment_create_hands_a_request_body_to_the_executor
@@ -416,11 +477,14 @@ class ExecutorTest < Minitest::Test
 
   # --- executor conformance ------------------------------------------------
 
+  # Real sockets, with WebMock out of the way entirely: allowing localhost is
+  # not enough, since WebMock still buffers a streamed body into a String
+  # (and so a Content-Length) to build its request signature.
   def with_loopback
-    WebMock.disable_net_connect!(allow_localhost: true)
+    WebMock.disable!
     yield
   ensure
-    WebMock.disable_net_connect!
+    WebMock.enable!
   end
 
   def default_executor
@@ -471,6 +535,49 @@ class ExecutorTest < Minitest::Test
     report = with_loopback { Basecamp::ExecutorConformance.run(swallowing, cases: %w[cancellation]) }
 
     assert_not report.passed?
+  end
+
+  def test_an_unknown_length_stream_arrives_whole_on_a_real_socket
+    data = Random.new(7).bytes(200_000)
+    report = nil
+    received = with_loopback do
+      server = Basecamp::ExecutorConformance::LoopbackServer.new
+      begin
+        executor = default_executor
+        # An IO with no size, as a pipe or socket is: nothing can measure it up front.
+        body = Basecamp::RequestBody.stream(content_type: "application/octet-stream") { SizelessReader.new(data) }
+        request = Basecamp::ExecutorRequest.new(method: "POST", url: "#{server.base_url}/upload/unknown",
+          headers: { "Content-Type" => "application/octet-stream" }, body: body)
+        report = executor.call(request)
+        server.requests_for("/upload/unknown")
+      ensure
+        server.stop
+      end
+    end
+
+    assert_equal 200, report.status
+    assert_equal 1, received.size
+    assert_equal "chunked", received.first[:headers]["transfer-encoding"], received.first[:headers].inspect
+    assert_equal data, received.first[:body]
+  end
+
+  def test_a_bare_io_upload_arrives_whole_without_an_executor
+    data = Random.new(8).bytes(100_000)
+    received = with_loopback do
+      server = Basecamp::ExecutorConformance::LoopbackServer.new
+      begin
+        client = Basecamp::Client.new(config: Basecamp::Config.new(base_url: server.base_url),
+          token_provider: token_provider)
+        client.for_account("1").attachments.create(data: StringIO.new(data), content_type: "image/png", name: "a.png")
+        server.requests_for("/attachments.json")
+      ensure
+        server.stop
+      end
+    end
+
+    assert_equal 1, received.size
+    assert_equal data, received.first[:body]
+    assert_equal "Bearer #{ACCESS_TOKEN}", received.first[:headers]["authorization"]
   end
 
   def test_unknown_conformance_cases_are_refused

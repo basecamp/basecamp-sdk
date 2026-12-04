@@ -648,7 +648,9 @@ never `on_retry`. No token is needed to build the client. A call whose
 options carry `configure:` is refused (there is no Faraday request to
 configure), as is `executor:` together with `faraday:`. A download's first
 hop goes through the executor; its signed second hop does not. OAuth,
-discovery and `get_absolute` never do.
+discovery never do, and `get_absolute` (with `authorization.get`, which uses
+it) is refused with a `UsageError`: it is a credentialed read off the API
+origin, which an app executor would have to authenticate blind.
 
 ```ruby
 class AppExecutor
