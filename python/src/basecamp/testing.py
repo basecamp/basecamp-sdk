@@ -275,6 +275,11 @@ def _check_sends(state: _State, request: ExecutorRequest, response: ExecutorResp
     _check(seen["method"] == "POST", f"method {seen['method']!r} reached the server, not 'POST'")
     _check(seen["target"] == "/sends?alpha=1&beta=two%20words", f"request target {seen['target']!r} changed")
     received = {k.lower(): v for k, v in seen["headers"]}
+    # The request's headers are the complete set: an executor sets them, and one
+    # that appends (an interceptor adding its own User-Agent) doubles them.
+    for name in ("user-agent", "accept", "content-type"):
+        count = sum(1 for k, _ in seen["headers"] if k.lower() == name)
+        _check(count == 1, f"header {name} arrived {count} times, not exactly once")
     for name, value in request.headers.items():
         _check(received.get(name.lower()) == value, f"header {name} arrived as {received.get(name.lower())!r}")
     _check(seen["body"] == (request.body.data if request.body else b""), "the body arrived changed")

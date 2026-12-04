@@ -296,6 +296,25 @@ def _checked_iter(stream: Any) -> Iterator[bytes]:
 
 
 @dataclass(frozen=True)
+class RetryPolicy:
+    """An operation's own retry policy (SPEC section 7), read-only.
+
+    What the default executor would do with this request, for an executor that
+    wants to retry the same way: up to ``max_attempts`` sends (1 when the
+    operation is not retry-eligible), on a status in ``retry_on`` or a
+    network error, waiting ``base_delay_ms`` grown by ``backoff``
+    ("exponential", "linear" or "constant"); a ``Retry-After`` at a retried
+    status replaces the computed delay. Under an app executor the SDK itself
+    never retries, and does not check what the executor did with this.
+    """
+
+    max_attempts: int = 1
+    retry_on: frozenset[int] = frozenset()
+    base_delay_ms: int = 1000
+    backoff: str = "exponential"
+
+
+@dataclass(frozen=True)
 class ExecutorRequest:
     """What one call (one page of a walk) asks an executor to send.
 
@@ -304,6 +323,12 @@ class ExecutorRequest:
     absolute, with the query. ``idempotent`` says whether a resend after a lost
     answer is safe (GET, HEAD, PUT, DELETE, or an operation marked idempotent).
     ``request_options`` are the call's options, values untouched.
+    ``retry_policy`` is the operation's own retry policy (see :class:`RetryPolicy`).
+
+    ``headers`` is the complete set: an executor SETS each one, replacing any
+    value its own stack would add under the same name (an interceptor that
+    appends a User-Agent or Accept doubles the header). It may add headers the
+    request does not carry, such as Authorization.
     """
 
     method: str
@@ -316,6 +341,8 @@ class ExecutorRequest:
     #: Python method name.
     operation_id: str | None = None
     request_options: RequestOptions = field(default_factory=RequestOptions)
+    #: The operation's own retry policy; the SDK never retries under an app executor.
+    retry_policy: RetryPolicy = field(default_factory=RetryPolicy)
 
     def __post_init__(self) -> None:
         if not isinstance(self.headers, MappingProxyType):

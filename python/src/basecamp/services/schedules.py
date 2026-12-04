@@ -64,6 +64,7 @@ from basecamp.services._merge_safe import (
     require_mapping,
     required_writable_boolean,
     required_writable_string,
+    revalidating,
     writable_boolean,
     writable_id_list,
     writable_string,
@@ -269,7 +270,9 @@ class ScheduleEntryEdit(_ScheduleEntryEditBase):
         self._request_options = request_options
 
     def __enter__(self) -> ScheduleEntryEdit:
-        self._load(self._service.get_entry(entry_id=self._entry_id, request_options=self._request_options))
+        self._load(
+            self._service.get_entry(entry_id=self._entry_id, request_options=revalidating(self._request_options))
+        )
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
@@ -293,7 +296,9 @@ class AsyncScheduleEntryEdit(_ScheduleEntryEditBase):
         self._request_options = request_options
 
     async def __aenter__(self) -> AsyncScheduleEntryEdit:
-        self._load(await self._service.get_entry(entry_id=self._entry_id, request_options=self._request_options))
+        self._load(
+            await self._service.get_entry(entry_id=self._entry_id, request_options=revalidating(self._request_options))
+        )
         return self
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
@@ -347,7 +352,9 @@ class SchedulesService(_GeneratedSchedulesService):
         one round-trip). Use :meth:`replace_entry` to overwrite deliberately.
         """
         fields = _overlay(
-            _fields_from_entry(_require_entry(self.get_entry(entry_id=entry_id, request_options=request_options))),
+            _fields_from_entry(
+                _require_entry(self.get_entry(entry_id=entry_id, request_options=revalidating(request_options)))
+            ),
             summary=summary,
             starts_at=starts_at,
             ends_at=ends_at,
@@ -408,7 +415,7 @@ class AsyncSchedulesService(_GeneratedAsyncSchedulesService):
         """Async twin of :meth:`SchedulesService.update_entry`."""
         fields = _overlay(
             _fields_from_entry(
-                _require_entry(await self.get_entry(entry_id=entry_id, request_options=request_options))
+                _require_entry(await self.get_entry(entry_id=entry_id, request_options=revalidating(request_options)))
             ),
             summary=summary,
             starts_at=starts_at,

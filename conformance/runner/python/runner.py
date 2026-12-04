@@ -395,7 +395,7 @@ PROBE_KEY = object()
 # The operations whose dispatch below forwards request options. A case carrying
 # requestOptions for any other operation fails instead of silently running with
 # the options dropped.
-REQUEST_OPTIONS_OPERATIONS = frozenset({"ListProjects", "GetProject", "CreateProject", "TrashProject"})
+REQUEST_OPTIONS_OPERATIONS = frozenset({"ListProjects", "GetProject", "CreateProject", "TrashProject", "UpdateTodo"})
 
 
 class ProbeTransport(httpx.BaseTransport):
@@ -1100,6 +1100,7 @@ class OperationMapper:
             case "UpdateTodo":
                 return self._account.todos.update(
                     todo_id=path_params["todoId"],
+                    request_options=ro,
                     **{k: body[k] for k in _TODO_WRITE_FIELDS if k in body},
                 )
             case "UpdateTodolist":
