@@ -17,7 +17,6 @@ import com.basecamp.sdk.generated.services.CreateProjectBody
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
-import kotlinx.datetime.LocalDate
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -212,12 +211,12 @@ class TypedValuesTest {
     fun dateDecodesToADateAndReencodesIdentically() {
         for (wire in listOf("2024-02-29", "2024-12-31", "2024-01-01", "0999-01-01")) {
             val p = project(startDate = wire)
-            assertEquals(LocalDate.parse(wire), p.startDate)
+            assertEquals(CalendarDate.parse(wire), p.startDate)
             assertEquals(wire, p.startDate.toString())
             assertEquals(wire, reencoded(p)["start_date"]!!.jsonPrimitive.content, "re-encode of $wire")
         }
         // A calendar date, not a midnight instant: no time, no zone to shift it.
-        assertEquals(LocalDate(2024, 2, 29), project(startDate = "2024-02-29").startDate)
+        assertEquals(CalendarDate(2024, 2, 29), project(startDate = "2024-02-29").startDate)
     }
 
     @Test

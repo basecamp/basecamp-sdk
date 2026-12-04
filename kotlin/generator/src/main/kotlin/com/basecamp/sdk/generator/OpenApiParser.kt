@@ -71,7 +71,7 @@ class OpenApiParser(private val root: JsonObject) {
     fun stringFormatType(schema: JsonObject): String =
         when ((schema["format"] as? JsonPrimitive)?.contentOrNull) {
             "date-time" -> "Instant"
-            "date" -> "LocalDate"
+            "date" -> "CalendarDate"
             else -> "String"
         }
 

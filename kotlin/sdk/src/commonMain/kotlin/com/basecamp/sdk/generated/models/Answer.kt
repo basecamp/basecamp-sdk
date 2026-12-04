@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
-import kotlinx.datetime.LocalDate
+import com.basecamp.sdk.CalendarDate
 
 /**
  * Answer entity from the Basecamp API.
@@ -33,7 +33,7 @@ data class Answer(
     @SerialName("subscription_url") val subscriptionUrl: String? = null,
     @SerialName("comments_count") val commentsCount: Int? = null,
     @SerialName("comments_url") val commentsUrl: String? = null,
-    @SerialName("group_on") val groupOn: LocalDate? = null,
+    @SerialName("group_on") val groupOn: CalendarDate? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
     @SerialName("boosts_url") val boostsUrl: String? = null
 )

@@ -71,8 +71,27 @@ class OpenEnumTest {
     fun stringFormatsMapToDateTypesAndEnumRefsToTheirClass() {
         val a = api("ProjectStatus" to enumSchema("active"))
         assertEquals("Instant", a.stringFormatType(buildJsonObject { put("type", "string"); put("format", "date-time") }))
-        assertEquals("LocalDate", a.stringFormatType(buildJsonObject { put("type", "string"); put("format", "date") }))
+        assertEquals("CalendarDate", a.stringFormatType(buildJsonObject { put("type", "string"); put("format", "date") }))
         assertEquals("String", a.stringFormatType(buildJsonObject { put("type", "string"); put("x-basecamp-date-or-date-time", true) }))
         assertEquals("ProjectStatus", a.schemaToKotlinType(buildJsonObject { put("\$ref", "#/components/schemas/ProjectStatus") }))
+    }
+
+    @Test
+    fun aModelWithDatesImportsTheSdkCalendarDateAndTheStdlibInstant() {
+        val a = api("Dated" to buildJsonObject {
+            put("type", "object")
+            putJsonArray("required") { add("on") }
+            putJsonObject("properties") {
+                putJsonObject("on") { put("type", "string"); put("format", "date") }
+                putJsonObject("at") { put("type", "string"); put("format", "date-time") }
+            }
+        })
+        val src = ModelEmitter(a).generateModel("Dated", "Dated")!!
+        assertTrue("import com.basecamp.sdk.CalendarDate" in src, src)
+        assertTrue("import kotlin.time.Instant" in src, src)
+        assertTrue("val on: CalendarDate," in src, src)
+        assertTrue("val at: Instant? = null" in src, src)
+        // No date library beyond the stdlib (SPEC.md §10).
+        assertTrue("kotlinx.datetime" !in src, src)
     }
 }

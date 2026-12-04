@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
-import kotlinx.datetime.LocalDate
+import com.basecamp.sdk.CalendarDate
 
 /**
  * Project entity from the Basecamp API.
@@ -24,8 +24,8 @@ data class Project(
     @SerialName("app_url") val appUrl: String,
     val description: String? = null,
     val purpose: ProjectPurpose? = null,
-    @SerialName("start_date") val startDate: LocalDate? = null,
-    @SerialName("end_date") val endDate: LocalDate? = null,
+    @SerialName("start_date") val startDate: CalendarDate? = null,
+    @SerialName("end_date") val endDate: CalendarDate? = null,
     @SerialName("clients_enabled") val clientsEnabled: Boolean? = null,
     @SerialName("timesheet_enabled") val timesheetEnabled: Boolean? = null,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,

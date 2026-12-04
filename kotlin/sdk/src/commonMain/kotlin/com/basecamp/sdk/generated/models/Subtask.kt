@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
-import kotlinx.datetime.LocalDate
+import com.basecamp.sdk.CalendarDate
 
 /**
  * Subtask entity from the Basecamp API.
@@ -29,7 +29,7 @@ data class Subtask(
     val creator: Person,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,
     val position: Int? = null,
-    @SerialName("due_on") val dueOn: LocalDate? = null,
+    @SerialName("due_on") val dueOn: CalendarDate? = null,
     val completed: Boolean? = null,
     val completion: RecordingCompletion? = null,
     @Deprecated("This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead")

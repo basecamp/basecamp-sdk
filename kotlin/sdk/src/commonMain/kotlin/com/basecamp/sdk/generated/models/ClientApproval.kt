@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
-import kotlinx.datetime.LocalDate
+import com.basecamp.sdk.CalendarDate
 
 /**
  * ClientApproval entity from the Basecamp API.
@@ -32,7 +32,7 @@ data class ClientApproval(
     @SerialName("subscription_url") val subscriptionUrl: String? = null,
     val content: String? = null,
     val subject: String? = null,
-    @SerialName("due_on") val dueOn: LocalDate? = null,
+    @SerialName("due_on") val dueOn: CalendarDate? = null,
     @SerialName("replies_count") val repliesCount: Int? = null,
     @SerialName("replies_url") val repliesUrl: String? = null,
     @SerialName("approval_status") val approvalStatus: String? = null,

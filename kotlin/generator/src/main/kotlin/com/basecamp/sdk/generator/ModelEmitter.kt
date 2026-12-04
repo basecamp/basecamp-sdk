@@ -65,8 +65,8 @@ class ModelEmitter(private val api: OpenApiParser) {
         if (resolvedTypes.any { Regex("\\bInstant\\b").containsMatchIn(it) }) {
             lines += "import kotlin.time.Instant"
         }
-        if (resolvedTypes.any { Regex("\\bLocalDate\\b").containsMatchIn(it) }) {
-            lines += "import kotlinx.datetime.LocalDate"
+        if (resolvedTypes.any { Regex("\\bCalendarDate\\b").containsMatchIn(it) }) {
+            lines += "import com.basecamp.sdk.CalendarDate"
         }
 
         // Check if any property needs FlexibleLongSerializer

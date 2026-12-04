@@ -96,7 +96,7 @@ class TodosService(client: AccountClient) :
         description = todo.description ?: "",
         assigneeIds = todo.assignees.orEmpty().map { it.id },
         completionSubscriberIds = todo.completionSubscribers.orEmpty().map { it.id },
-        // A LocalDate renders as the YYYY-MM-DD it was read from, so an
+        // A CalendarDate renders as the YYYY-MM-DD it was read from, so an
         // untouched date is resent byte-identical.
         dueOn = todo.dueOn?.toString() ?: "",
         startsOn = todo.startsOn?.toString() ?: "",

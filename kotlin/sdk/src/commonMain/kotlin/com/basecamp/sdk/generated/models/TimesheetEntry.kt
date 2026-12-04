@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
-import kotlinx.datetime.LocalDate
+import com.basecamp.sdk.CalendarDate
 
 /**
  * TimesheetEntry entity from the Basecamp API.
@@ -28,7 +28,7 @@ data class TimesheetEntry(
     val bucket: TodoBucket,
     val creator: Person,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,
-    val date: LocalDate? = null,
+    val date: CalendarDate? = null,
     val description: String? = null,
     val hours: String? = null,
     val person: Person? = null

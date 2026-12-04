@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.datetime.LocalDate
+import com.basecamp.sdk.CalendarDate
 
 /**
  * UpcomingAssignable entity from the Basecamp API.
@@ -27,7 +27,7 @@ data class UpcomingAssignable(
     val completed: Boolean,
     val repeating: Boolean,
     @SerialName("comments_count") val commentsCount: Int,
-    @SerialName("starts_on") val startsOn: LocalDate? = null,
-    @SerialName("due_on") val dueOn: LocalDate? = null,
+    @SerialName("starts_on") val startsOn: CalendarDate? = null,
+    @SerialName("due_on") val dueOn: CalendarDate? = null,
     val completion: UpcomingAssignableCompletion? = null
 )

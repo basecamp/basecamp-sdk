@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
-import kotlinx.datetime.LocalDate
+import com.basecamp.sdk.CalendarDate
 
 /**
  * Recording entity from the Basecamp API.
@@ -41,7 +41,7 @@ data class Recording(
     @SerialName("subtasks_url") val subtasksUrl: String? = null,
     val subject: String? = null,
     val category: RecordingCategory? = null,
-    @SerialName("group_on") val groupOn: LocalDate? = null,
+    @SerialName("group_on") val groupOn: CalendarDate? = null,
     val from: String? = null,
     @SerialName("replies_count") val repliesCount: Int? = null,
     @SerialName("replies_url") val repliesUrl: String? = null,

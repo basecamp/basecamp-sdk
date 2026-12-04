@@ -30,10 +30,11 @@ kotlin {
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
             api(libs.kotlinx.serialization.json)
-            // LocalDate for `format: date` fields (SPEC.md §10, Date/Time
-            // Fields). Instants are the stdlib's kotlin.time.Instant. `api`
-            // because the generated models expose it.
-            api(libs.kotlinx.datetime)
+            // No date library (SPEC.md §10, Date/Time Fields): `format: date`
+            // is the SDK's own com.basecamp.sdk.CalendarDate and `format:
+            // date-time` the stdlib's kotlin.time.Instant, both of which
+            // convert to java.time on the JVM. Keep it that way: a date
+            // library here becomes every app's dependency.
             implementation(libs.kotlinx.coroutines.core)
         }
         jvmMain.dependencies {

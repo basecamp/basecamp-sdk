@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
-import kotlinx.datetime.LocalDate
+import com.basecamp.sdk.CalendarDate
 
 /**
  * Card entity from the Basecamp API.
@@ -33,7 +33,7 @@ data class Card(
     val position: Int? = null,
     val content: String? = null,
     val description: String? = null,
-    @SerialName("due_on") val dueOn: LocalDate? = null,
+    @SerialName("due_on") val dueOn: CalendarDate? = null,
     val completed: Boolean? = null,
     val completion: RecordingCompletion? = null,
     @Deprecated("This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead")

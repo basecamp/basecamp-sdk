@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
-import kotlinx.datetime.LocalDate
+import com.basecamp.sdk.CalendarDate
 
 /**
  * LineupMarker entity from the Basecamp API.
@@ -16,7 +16,7 @@ import kotlinx.datetime.LocalDate
 data class LineupMarker(
     val id: Long,
     val name: String,
-    val date: LocalDate,
+    val date: CalendarDate,
     @SerialName("created_at") val createdAt: Instant,
     @SerialName("updated_at") val updatedAt: Instant
 )
