@@ -30,6 +30,9 @@ class DefaultExecutor internal constructor(private val client: BasecampClient) :
     override suspend fun execute(request: ExecutorRequest): ExecutorResponse =
         client.httpClient.executeOnStack(request)
 
+    /** Ktor reports a body's upload progress, which the stack forwards to [RequestBody.onProgress]. */
+    override val supportsUploadProgress: Boolean get() = true
+
     override fun close() = client.close()
 }
 

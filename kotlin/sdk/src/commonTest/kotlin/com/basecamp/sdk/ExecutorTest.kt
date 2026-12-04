@@ -1,0 +1,560 @@
+package com.basecamp.sdk
+
+import com.basecamp.sdk.generated.attachments
+import com.basecamp.sdk.generated.projects
+import com.basecamp.sdk.generated.services.CreateProjectBody
+import com.basecamp.sdk.generated.services.ReplaceTodoBody
+import com.basecamp.sdk.generated.services.UpdateTodoBody
+import com.basecamp.sdk.generated.todos
+import com.basecamp.sdk.services.BaseService
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.respondOk
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
+import io.ktor.http.headersOf
+import io.ktor.util.AttributeKey
+import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/** SPEC.md §13 "Request Executor": the app-executor path. */
+class ExecutorTest {
+
+    private val base = "https://3.basecampapi.com"
+
+    private val project = """{"id":1,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
+        """"updated_at":"2025-01-01T00:00:00Z","name":"P","url":"https://x/1.json","app_url":"https://x/1"}"""
+
+    private val todo = """{"id":100,"content":"Buy milk","completed":false,"status":"active",""" +
+        """"title":"Buy milk","type":"Todo","visible_to_clients":false,"inherits_status":true,""" +
+        """"created_at":"2025-01-01T00:00:00Z","updated_at":"2025-01-01T00:00:00Z",""" +
+        """"url":"https://3.basecampapi.com/1/buckets/1/todos/100.json",""" +
+        """"app_url":"https://3.basecamp.com/1/buckets/1/todos/100",""" +
+        """"creator":{"id":1,"name":"Test","created_at":"2025-01-01T00:00:00Z","updated_at":"2025-01-01T00:00:00Z"},""" +
+        """"bucket":{"id":1,"name":"Project","type":"Project"},""" +
+        """"parent":{"id":2,"title":"Todolist","type":"Todolist",""" +
+        """"url":"https://3.basecampapi.com/1/buckets/1/todolists/2.json",""" +
+        """"app_url":"https://3.basecamp.com/1/buckets/1/todolists/2"},"description_attachments":[]}"""
+
+    private val json = headersOf(HttpHeaders.ContentType, "application/json")
+
+    /** A scripted executor: records every request and answers from [answer]. */
+    private class Recording(val answer: suspend (ExecutorRequest, Int) -> ExecutorResponse) : RequestExecutor {
+        val requests = mutableListOf<ExecutorRequest>()
+        override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
+            requests.add(request)
+            return answer(request, requests.size)
+        }
+    }
+
+    private fun client(
+        executor: RequestExecutor,
+        block: BasecampClientBuilder.() -> Unit = {},
+    ): BasecampClient = testBasecampClient {
+        this.executor = executor
+        block()
+    }
+
+    private fun status(code: Int, body: String = "") = ExecutorResponse(code, json, body.encodeToByteArray())
+
+    // -- What the executor is handed --
+
+    @Test
+    fun buildsTheRequestWithoutAuthAndNeedsNoToken() = runTest {
+        val ex = Recording { _, _ -> status(200, "[$project]") }
+        val projects = client(ex).forAccount("12345").projects.list()
+
+        assertEquals(1, projects.size)
+        assertEquals(1, ex.requests.size)
+        val r = ex.requests.single()
+        assertEquals(HttpMethod.Get, r.method)
+        assertEquals("$base/12345/projects.json", r.url)
+        assertEquals("ListProjects", r.operation.operation)
+        assertTrue(r.idempotent)
+        assertNull(r.body)
+        assertEquals(setOf("user-agent", "accept"), r.headers.names().map { it.lowercase() }.toSet())
+    }
+
+    @Test
+    fun callerHeadersAndOptionsReachTheExecutor() = runTest {
+        val key = AttributeKey<String>("AppTag")
+        val ex = Recording { _, _ -> status(200, "[$project]") }
+        val options = RequestOptions.Default.withHeader("X-Request-Tag", "t1").with(key, "v")
+        client(ex).forAccount("12345").projects.list(requestOptions = options)
+
+        val r = ex.requests.single()
+        assertEquals("t1", r.headers["X-Request-Tag"])
+        assertEquals("v", r.requestOptions[key])
+    }
+
+    @Test
+    fun cachePolicyRidesTheOptionsAndTheHeader() = runTest {
+        val ex = Recording { _, _ -> status(200, "[$project]") }
+        val account = client(ex).forAccount("12345")
+        account.projects.list(requestOptions = RequestOptions.Default.with(CachePolicy.Key, CachePolicy.CacheOnly))
+        account.projects.list(requestOptions = RequestOptions.Default.with(CachePolicy.Key, CachePolicy.NetworkOnly))
+        account.projects.list()
+
+        assertEquals("only-if-cached", ex.requests[0].headers[HttpHeaders.CacheControl])
+        assertEquals(CachePolicy.CacheOnly, ex.requests[0].requestOptions[CachePolicy.Key])
+        assertEquals("no-cache", ex.requests[1].headers[HttpHeaders.CacheControl])
+        assertNull(ex.requests[2].headers[HttpHeaders.CacheControl])
+    }
+
+    // -- One execute per call: no retry, no auth refresh --
+
+    @Test
+    fun a503GetExecutesOnce() = runTest {
+        val ex = Recording { _, _ -> status(503) }
+        val e = assertFailsWith<BasecampException> { client(ex).forAccount("12345").projects.list() }
+        assertEquals(503, e.httpStatus)
+        assertEquals(1, ex.requests.size)
+    }
+
+    @Test
+    fun a401WithARefreshableTokenExecutesOnceAndNeverAsksForAToken() = runTest {
+        var tokenCalls = 0
+        val ex = Recording { _, _ -> status(401) }
+        val c = client(ex) { accessToken { tokenCalls++; "t" } }
+        assertFailsWith<BasecampException.Auth> { c.forAccount("12345").projects.list() }
+        assertEquals(1, ex.requests.size)
+        assertEquals(0, tokenCalls)
+        assertNull(ex.requests.single().headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun aThrownNetworkErrorExecutesOnceAndKeepsItsCause() = runTest {
+        val boom = IllegalStateException("connection reset")
+        val ex = Recording { _, _ -> throw boom }
+        val e = assertFailsWith<BasecampException.Network> { client(ex).forAccount("12345").projects.list() }
+        assertSame(boom, e.cause)
+        assertTrue(e.retryable)
+        assertEquals(1, ex.requests.size)
+    }
+
+    @Test
+    fun aPutExecutesOnce() = runTest {
+        val ex = Recording { _, _ -> status(503) }
+        assertFailsWith<BasecampException> {
+            client(ex).forAccount("12345").todos.replace(100, ReplaceTodoBody(content = "x"))
+        }
+        assertEquals(1, ex.requests.size)
+        val r = ex.requests.single()
+        assertEquals(HttpMethod.Put, r.method)
+        assertTrue(r.idempotent)
+        assertEquals("application/json", r.body?.contentType)
+    }
+
+    @Test
+    fun aPostIsMarkedNotIdempotent() = runTest {
+        val ex = Recording { _, _ -> status(201, project) }
+        client(ex).forAccount("12345").projects.create(CreateProjectBody(name = "P"))
+        assertFalse(ex.requests.single().idempotent)
+    }
+
+    // -- Hooks --
+
+    @Test
+    fun hooksFireOncePerExecuteWithAttemptOneAndNeverRetry() = runTest {
+        val starts = mutableListOf<Int>()
+        var ends = 0
+        var retries = 0
+        val hooks = object : BasecampHooks {
+            override fun onRequestStart(info: RequestInfo) { starts.add(info.attempt) }
+            override fun onRequestEnd(info: RequestInfo, result: RequestResult) { ends++ }
+            override fun onRetry(info: RequestInfo, attempt: Int, error: Throwable, delayMs: Long) { retries++ }
+        }
+        val ex = Recording { _, _ -> status(503) }
+        assertFailsWith<BasecampException> {
+            client(ex) { this.hooks = hooks }.forAccount("12345").projects.list()
+        }
+        assertEquals(listOf(1), starts)
+        assertEquals(1, ends)
+        assertEquals(0, retries)
+    }
+
+    @Test
+    fun anAppExecutorClientBuildsNoNetworkEngine() = runTest {
+        val ex = Recording { _, _ -> status(200, "[$project]") }
+        val c = client(ex)
+        c.forAccount("12345").projects.list()
+        assertTrue(c.httpClient.httpClient.engine is com.basecamp.sdk.http.MaterializerEngine)
+        assertFalse(c.downloadClientBuilt)
+    }
+
+    // -- Refusals --
+
+    @Test
+    fun configureIsRefusedBeforeExecute() = runTest {
+        val ex = Recording { _, _ -> status(200, "[$project]") }
+        val e = assertFailsWith<BasecampException.Usage> {
+            client(ex).forAccount("12345").projects.list(requestOptions = RequestOptions.Default.withConfigure { })
+        }
+        assertTrue(e.message!!.contains("configure"))
+        assertEquals(0, ex.requests.size)
+    }
+
+    @Test
+    fun anExecutorWithAnHttpClientIsRefused() {
+        assertFailsWith<BasecampException.Usage> {
+            client(Recording { _, _ -> status(200) }) { httpClient = HttpClient(MockEngine { respondOk() }) }
+        }
+    }
+
+    @Test
+    fun anExecutorWithAnEngineIsRefused() {
+        assertFailsWith<BasecampException.Usage> {
+            client(Recording { _, _ -> status(200) }) { engine = MockEngine { respondOk() } }
+        }
+    }
+
+    @Test
+    fun anExecutorWithTheCacheIsRefused() {
+        assertFailsWith<BasecampException.Usage> {
+            client(Recording { _, _ -> status(200) }) { enableCache = true }
+        }
+    }
+
+    @Test
+    fun aDefaultExecutorRefusesAnExecutorInside() {
+        assertFailsWith<BasecampException.Usage> {
+            DefaultExecutor { executor = Recording { _, _ -> status(200) } }
+        }
+    }
+
+    // -- Error mapping --
+
+    @Test
+    fun anExecutorCacheMissIsCacheMiss() = runTest {
+        val miss = ExecutorException.CacheMiss()
+        val ex = Recording { _, _ -> throw miss }
+        val e = assertFailsWith<BasecampException.CacheMiss> { client(ex).forAccount("12345").projects.list() }
+        assertEquals(BasecampException.CODE_CACHE_MISS, e.code)
+        assertFalse(e.retryable)
+        assertSame(miss, e.cause)
+        assertEquals(1, ex.requests.size)
+    }
+
+    @Test
+    fun a504AnsweringOnlyIfCachedIsCacheMiss() = runTest {
+        val ex = Recording { _, _ -> status(504) }
+        val e = assertFailsWith<BasecampException.CacheMiss> {
+            client(ex).forAccount("12345").projects.list(
+                requestOptions = RequestOptions.Default.with(CachePolicy.Key, CachePolicy.CacheOnly),
+            )
+        }
+        assertEquals(504, e.httpStatus)
+        assertFalse(e.retryable)
+        assertEquals(1, ex.requests.size)
+    }
+
+    @Test
+    fun a504WithoutOnlyIfCachedIsNotCacheMiss() = runTest {
+        val ex = Recording { _, _ -> status(504) }
+        val e = assertFailsWith<BasecampException> { client(ex).forAccount("12345").projects.list() }
+        assertFalse(e is BasecampException.CacheMiss)
+    }
+
+    @Test
+    fun anExecutorTimeoutIsARetryableNetworkError() = runTest {
+        val timeout = ExecutorException.Timeout()
+        val ex = Recording { _, _ -> throw timeout }
+        val e = assertFailsWith<BasecampException.Network> { client(ex).forAccount("12345").projects.list() }
+        assertTrue(e.retryable)
+        assertSame(timeout, e.cause)
+    }
+
+    @Test
+    fun cancellationPropagatesUnwrapped() = runTest {
+        val ex = Recording { _, _ -> throw CancellationException("caller went away") }
+        val e = assertFailsWith<CancellationException> { client(ex).forAccount("12345").projects.list() }
+        assertEquals("caller went away", e.message)
+    }
+
+    // -- Composites carry the options to every constituent request --
+
+    @Test
+    fun todosUpdateCarriesOptionsToTheGetAndThePut() = runTest {
+        val ex = Recording { _, _ -> status(200, todo) }
+        val options = RequestOptions.Default.withHeader("X-Request-Tag", "t")
+        client(ex).forAccount("12345").todos.update(100, UpdateTodoBody(content = "y"), options)
+
+        assertEquals(listOf(HttpMethod.Get, HttpMethod.Put), ex.requests.map { it.method })
+        assertEquals(listOf("GetTodo", "ReplaceTodo"), ex.requests.map { it.operation.operation })
+        assertTrue(ex.requests.all { it.headers["X-Request-Tag"] == "t" })
+        // The merge read revalidates (SPEC §18 rule 7); the write carries the caller's options as given.
+        assertEquals(CachePolicy.NetworkOnly, ex.requests[0].requestOptions[CachePolicy.Key])
+        assertEquals("no-cache", ex.requests[0].headers[HttpHeaders.CacheControl])
+        assertSame(options, ex.requests[1].requestOptions)
+    }
+
+    @Test
+    fun todosEditCarriesOptionsToTheGetAndThePut() = runTest {
+        val ex = Recording { _, _ -> status(200, todo) }
+        val options = RequestOptions.Default.withHeader("X-Request-Tag", "t")
+        client(ex).forAccount("12345").todos.edit(100, options) { content = "z" }
+
+        assertEquals(listOf(HttpMethod.Get, HttpMethod.Put), ex.requests.map { it.method })
+        assertTrue(ex.requests.all { it.headers["X-Request-Tag"] == "t" })
+        assertEquals("no-cache", ex.requests[0].headers[HttpHeaders.CacheControl])
+        assertSame(options, ex.requests[1].requestOptions)
+    }
+
+    @Test
+    fun aMergeReadReachesTheOriginThroughAnAppCacheWhateverTheCallersPolicy() = runTest {
+        // An app cache that serves a GET from its store unless the request says no-cache.
+        val stale = todo.replace("""{"id":100,""", """{"id":100,"description":"<p>stale</p>",""")
+        val fresh = todo.replace("""{"id":100,""", """{"id":100,"description":"<p>fresh</p>",""")
+        var originGets = 0
+        val ex = Recording { r, _ ->
+            when {
+                r.method == HttpMethod.Get && r.headers[HttpHeaders.CacheControl] != "no-cache" -> status(200, stale)
+                r.method == HttpMethod.Get -> { originGets++; status(200, fresh) }
+                else -> status(200, fresh)
+            }
+        }
+        val options = RequestOptions.Default
+            .with(CachePolicy.Key, CachePolicy.CacheOnly)
+            .withHeader("Cache-Control", "max-age=600")
+        client(ex).forAccount("12345").todos.update(100, UpdateTodoBody(content = "y"), options)
+
+        assertEquals(1, originGets)
+        val put = ex.requests[1]
+        val sent = (put.body!!.source as RequestBody.Source.Bytes).bytes.decodeToString()
+        assertTrue(sent.contains("<p>fresh</p>"), sent)
+        assertFalse(sent.contains("stale"), sent)
+        // The write is sent, never refused as a miss: a non-GET carries the
+        // default policy, the caller's headers otherwise as given.
+        assertEquals(CachePolicy.Default, put.requestOptions[CachePolicy.Key])
+        assertEquals("max-age=600", put.headers[HttpHeaders.CacheControl])
+        assertEquals(CachePolicy.NetworkOnly, ex.requests[0].requestOptions[CachePolicy.Key])
+    }
+
+    @Test
+    fun aNonGetNeverCarriesACachePolicyToTheExecutor() = runTest {
+        val ex = Recording { _, _ -> status(204, "") }
+        val options = RequestOptions.Default.with(CachePolicy.Key, CachePolicy.CacheOnly).withHeader("X-Request-Tag", "t")
+        client(ex).forAccount("12345").todos.complete(100, requestOptions = options)
+        val sent = ex.requests.single()
+        assertEquals(HttpMethod.Post, sent.method)
+        assertEquals(CachePolicy.Default, sent.requestOptions[CachePolicy.Key])
+        assertEquals("t", sent.requestOptions.headers["X-Request-Tag"])
+        assertNull(sent.headers[HttpHeaders.CacheControl])
+    }
+
+    @Test
+    fun uploadProgressIsDeclaredNotAssumed() {
+        assertFalse(client(Recording { _, _ -> status(200, "") }).supportsUploadProgress)
+        val declares = object : RequestExecutor {
+            override val supportsUploadProgress = true
+            override suspend fun execute(request: ExecutorRequest) = ExecutorResponse(200)
+        }
+        assertTrue(client(declares).supportsUploadProgress)
+        assertTrue(testBasecampClient { accessToken("t"); engine = MockEngine { respond("") } }.supportsUploadProgress)
+        val sdkStack = DefaultExecutor { accessToken("t"); engine = MockEngine { respond("") } }
+        assertTrue(sdkStack.supportsUploadProgress)
+        sdkStack.close()
+    }
+
+    @Test
+    fun theOperationsRetryPolicyReachesTheExecutor() = runTest {
+        val ex = Recording { _, _ -> status(200, "[$project]") }
+        val account = client(ex).forAccount("12345")
+        account.projects.list()
+        val get = ex.requests.single().retryPolicy
+        assertEquals(3, get.maxAttempts)
+        assertEquals(setOf(429, 503), get.retryOn)
+        assertEquals(1000L, get.baseDelayMs)
+        assertEquals(RetryPolicy.Backoff.Exponential, get.backoff)
+
+        ex.requests.clear()
+        val sgid = """{"attachable_sgid":"s"}"""
+        val ex2 = Recording { _, _ -> status(200, sgid) }
+        client(ex2).forAccount("12345").attachments.create("x".encodeToByteArray(), "text/plain", "a.txt")
+        val upload = ex2.requests.single().retryPolicy
+        // CreateAttachment is not idempotent: one attempt, with its own declared values.
+        assertEquals(1, upload.maxAttempts)
+        assertEquals(2000L, upload.baseDelayMs)
+        assertEquals(setOf(429, 503), upload.retryOn)
+    }
+
+    // -- Walks: every page goes through the executor with the options --
+
+    private class Walker(account: AccountClient) : BaseService(account) {
+        fun walk(options: RequestOptions) = requestPaginatedAsFlow(
+            OperationInfo("Todos", "ListTodos", "todo", false),
+            options,
+            { httpGet("/buckets/1/todolists/2/todos.json") },
+        ) { body -> json.decodeFromString<List<JsonElement>>(body) }
+    }
+
+    private fun page(r: ExecutorRequest, body: String, next: String?) = ExecutorResponse(
+        200,
+        Headers.build {
+            appendAll(json)
+            if (next != null) append("Link", "<$next>; rel=\"next\"")
+        },
+        body.encodeToByteArray(),
+        r.url,
+    )
+
+    @Test
+    fun aFlowWalkCarriesOptionsToEveryPage() = runTest {
+        val ex = Recording { r, n ->
+            page(r, "[$todo]", if (n < 3) "$base/12345/buckets/1/todolists/2/todos.json?page=" + (n + 1) else null)
+        }
+        val options = RequestOptions.Default.withHeader("X-Request-Tag", "t")
+        val items = Walker(client(ex).forAccount("12345")).walk(options).toList()
+
+        assertEquals(3, items.size)
+        assertEquals(3, ex.requests.size)
+        assertTrue(ex.requests.all { it.requestOptions === options && it.headers["X-Request-Tag"] == "t" })
+        assertTrue(ex.requests.all { it.operation.operation == "ListTodos" })
+    }
+
+    @Test
+    fun aListWalkExecutesOncePerPage() = runTest {
+        val ex = Recording { r, n -> page(r, "[$project]", if (n < 2) "$base/12345/projects.json?page=2" else null) }
+        val options = RequestOptions.Default.withHeader("X-Request-Tag", "t")
+        val projects = client(ex).forAccount("12345").projects.list(requestOptions = options)
+        assertEquals(2, projects.size)
+        assertEquals(2, ex.requests.size)
+        assertTrue(ex.requests.all { it.requestOptions === options })
+    }
+
+    // -- Streaming bodies --
+
+    @Test
+    fun aStreamingBodyIsHandedToTheExecutorAsGiven() = runTest {
+        val ex = Recording { _, _ -> status(200, """{"attachable_sgid":"s"}""") }
+        val body = RequestBody.stream("image/png", length = 3) { ByteReadChannel(byteArrayOf(1, 2, 3)) }
+        client(ex).forAccount("12345").attachments.create(body, "a.png")
+
+        val r = ex.requests.single()
+        assertSame(body, r.body)
+        assertEquals(HttpMethod.Post, r.method)
+        assertEquals("image/png", r.headers[HttpHeaders.ContentType])
+        assertTrue(r.url.contains("name=a.png"))
+        assertFalse(r.idempotent)
+    }
+
+    // -- Downloads: hop 1 through the executor --
+
+    @Test
+    fun downloadHopOneGoesThroughTheExecutor() = runTest {
+        val ex = Recording { _, _ ->
+            ExecutorResponse(200, headersOf(HttpHeaders.ContentType, "application/pdf"), "file-content".encodeToByteArray())
+        }
+        val result = client(ex).forAccount("12345")
+            .downloadURL("https://3.basecampapi.com/12345/attachments/abc/download/report.pdf")
+        assertEquals(1, ex.requests.size)
+        assertEquals("/12345/attachments/abc/download/report.pdf", Url(ex.requests.single().url).encodedPath)
+        assertNull(ex.requests.single().headers[HttpHeaders.Authorization])
+        assertEquals("report.pdf", result.filename)
+    }
+
+    // -- Observe over a fake caching executor --
+
+    /** A fake app cache: answers a CacheOnly read from [cached], or misses. */
+    private fun caching(cached: String?, network: suspend () -> ExecutorResponse) = Recording { r, _ ->
+        if (r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) {
+            check(r.headers[HttpHeaders.CacheControl] == "only-if-cached")
+            if (cached == null) throw ExecutorException.CacheMiss() else status(200, cached)
+        } else {
+            network()
+        }
+    }
+
+    @Test
+    fun observeEmitsCacheThenNetworkOnAHit() = runTest {
+        val ex = caching("[$project]") { status(200, "[$project,$project]") }
+        val c = client(ex)
+        val seen = c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.toList()
+
+        assertEquals(listOf(ObservedSource.Cache, ObservedSource.Network), seen.map { it.source })
+        assertEquals(listOf(1, 2), seen.map { it.value.size })
+        assertEquals(2, ex.requests.size)
+        assertEquals(CachePolicy.NetworkOnly, ex.requests[1].requestOptions[CachePolicy.Key])
+        assertEquals("no-cache", ex.requests[1].headers[HttpHeaders.CacheControl])
+    }
+
+    @Test
+    fun theNetworkPassFillsAnExecutorCacheForTheNextObserve() = runTest {
+        // A cache that stores only what a networkOnly read brings back, and
+        // answers cacheOnly from storage; a default read stores nothing.
+        val store = mutableMapOf<String, String>()
+        val ex = Recording { r, _ ->
+            when (r.requestOptions[CachePolicy.Key]) {
+                CachePolicy.CacheOnly -> store[r.url]?.let { status(200, it) }
+                    ?: throw ExecutorException.CacheMiss("nothing stored")
+                CachePolicy.NetworkOnly -> "[$project]".also { store[r.url] = it }.let { status(200, it) }
+                else -> status(200, "[$project]")
+            }
+        }
+        val c = client(ex)
+        val read: suspend (RequestOptions) -> List<*> = { o -> c.forAccount("12345").projects.list(requestOptions = o) }
+
+        assertEquals(listOf(ObservedSource.Network), c.observe(read = read).toList().map { it.source })
+        assertEquals(
+            listOf(ObservedSource.Cache, ObservedSource.Network),
+            c.observe(read = read).toList().map { it.source },
+        )
+    }
+
+    @Test
+    fun observeEmitsOnlyTheNetworkOnAMiss() = runTest {
+        val ex = caching(null) { status(200, "[$project]") }
+        val c = client(ex)
+        val seen = c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.toList()
+        assertEquals(listOf(ObservedSource.Network), seen.map { it.source })
+        assertEquals(2, ex.requests.size)
+    }
+
+    @Test
+    fun observeKeepsTheCachedEmissionWhenTheNetworkFails() = runTest {
+        val boom = IllegalStateException("offline")
+        val ex = caching("[$project]") { throw boom }
+        val c = client(ex)
+        val seen = mutableListOf<Observed<*>>()
+        val e = assertFailsWith<BasecampException.Network> {
+            c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.collect { seen.add(it) }
+        }
+        assertSame(boom, e.cause)
+        assertEquals(listOf(ObservedSource.Cache), seen.map { it.source })
+    }
+
+    @Test
+    fun observePropagatesCancellation() = runTest {
+        val ex = caching("[$project]") { throw CancellationException("stop") }
+        val c = client(ex)
+        assertFailsWith<CancellationException> {
+            c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.toList()
+        }
+    }
+
+    @Test
+    fun observeWithoutAnExecutorMakesOnlyTheNetworkPass() = runTest {
+        var calls = 0
+        val c = testBasecampClient {
+            accessToken("t")
+            engine = MockEngine { calls++; respond("[$project]", HttpStatusCode.OK, json) }
+        }
+        val seen = c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.toList()
+        assertEquals(listOf(ObservedSource.Network), seen.map { it.source })
+        assertEquals(1, calls)
+    }
+}

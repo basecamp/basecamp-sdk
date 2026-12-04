@@ -65,7 +65,7 @@ class TodolistsService(client: AccountClient) :
         body: UpdateTodolistBody,
         requestOptions: RequestOptions = RequestOptions.Default,
     ): Todolist {
-        val fields = fieldsFromTodolist(fetchTodolist(id, requestOptions))
+        val fields = fieldsFromTodolist(fetchTodolist(id, requestOptions.forMergeRead()))
         body.name?.let { fields.name = it }
         body.description?.let { fields.description = it }
         return putFields(id, fields, requestOptions)
@@ -94,7 +94,7 @@ class TodolistsService(client: AccountClient) :
      * PUT. Options come before the block so the trailing-lambda form stays.
      */
     suspend fun edit(id: Long, requestOptions: RequestOptions, block: TodolistFields.() -> Unit): Todolist {
-        val fields = fieldsFromTodolist(fetchTodolist(id, requestOptions))
+        val fields = fieldsFromTodolist(fetchTodolist(id, requestOptions.forMergeRead()))
         fields.block()
         return putFields(id, fields, requestOptions)
     }

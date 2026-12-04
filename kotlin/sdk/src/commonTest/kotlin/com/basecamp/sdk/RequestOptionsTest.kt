@@ -352,12 +352,16 @@ class RequestOptionsTest {
             baseUrl = "http://localhost:3000"
             engine = redirectingEngine(seen, "http://other.example:4000/elsewhere.json")
         }
-        assertFailsWith<BasecampException.Usage> {
+        val refused = assertFailsWith<BasecampException.Api> {
             client.forAccount("12345").projects.get(1L, requestOptions = RequestOptions(configure = {
                 headers["X-API-Key"] = "secret"
             }))
         }
         assertEquals(1, seen.requests.size, "the cross-origin hop must not be sent")
+        // SPEC §13 "Redirect Handling": the unfollowed 3xx is api_error, naming the origin only.
+        assertEquals(302, refused.httpStatus)
+        assertTrue("http://other.example:4000" in refused.message!!, refused.message)
+        assertFalse("elsewhere" in refused.message!!, refused.message)
 
         // A same-origin hop is still followed, configure and all.
         val same = Seen()

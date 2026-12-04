@@ -1,6 +1,7 @@
 package com.basecamp.sdk
 
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.http.HttpHeaders
 import io.ktor.http.URLBuilder
 import io.ktor.util.AttributeKey
 import io.ktor.util.Attributes
@@ -83,6 +84,20 @@ class RequestOptions private constructor(
     /** A copy whose configure hook is [block], replacing any already set. */
     fun withConfigure(block: HttpRequestBuilder.() -> Unit): RequestOptions =
         RequestOptions(headers, block, values)
+
+    /**
+     * The options for the read a merge-safe composite makes before its write
+     * (SPEC.md §18 rule 7): the caller's headers, values and configure, but the
+     * cache policy forced to [CachePolicy.NetworkOnly] and `Cache-Control:
+     * no-cache` replacing any caller Cache-Control, so no cache beneath can
+     * hand the composite a stale body to write back.
+     */
+    internal fun forMergeRead(): RequestOptions = RequestOptions(
+        headers.filterKeys { !it.equals(HttpHeaders.CacheControl, ignoreCase = true) } +
+            (HttpHeaders.CacheControl to "no-cache"),
+        configure,
+        values + (CachePolicy.Key to Value(CachePolicy.Key, CachePolicy.NetworkOnly)),
+    )
 
     /** Names keys and header names only: values and header values never print. */
     override fun toString(): String =

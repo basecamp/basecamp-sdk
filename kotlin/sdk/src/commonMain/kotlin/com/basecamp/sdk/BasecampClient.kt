@@ -257,18 +257,21 @@ class BasecampClient internal constructor(
 
     private fun HttpClientConfig<*>.configureClient() {
         expectSuccess = false
-        // SPEC §13 "Never across an origin": Ktor's HttpRedirect drops
-        // Authorization on a cross-origin hop but copies every other header,
-        // so a caller's request-option headers would follow a redirect to
-        // another origin. On the client the SDK builds, this runs inside the
+        // SPEC §13 "Never across an origin" / "Redirect Handling": Ktor's
+        // HttpRedirect drops Authorization on a cross-origin hop but copies
+        // every other header, so a Cookie or other header the auth strategy
+        // set, and a caller's request-option headers, would follow a redirect
+        // to another origin. On the client the SDK builds, this runs inside the
         // redirect loop (installed after HttpRedirect, so on every hop) and
         // strips them there. An injected HttpClient's redirect policy is the
         // app's; the SDK installs nothing on it.
         val apiBaseUrl = config.baseUrl
         install(createClientPlugin("BasecampRequestOptionsOrigin") {
             on(Send) { request ->
-                request.attributes.getOrNull(RequestOptions.Key)?.stripHeadersOffOrigin(request, apiBaseUrl)
-                proceed(request)
+                BasecampHttpClient.stripCredentialsOffOrigin(request, apiBaseUrl)
+                val call = proceed(request)
+                BasecampHttpClient.refuseUnfollowedRedirect(request, call.response, apiBaseUrl)
+                call
             }
         })
         if (config.timeout.isFinite()) {
@@ -330,6 +333,16 @@ class BasecampClient internal constructor(
     internal val downloadClient: HttpClient by downloadClientDelegate
 
     /**
+     * Whether a stream body's [RequestBody.onProgress] fires on this client:
+     * always on the SDK's own stack, and under an app executor only when the
+     * executor declares [RequestExecutor.supportsUploadProgress].
+     */
+    val supportsUploadProgress: Boolean get() = executor?.supportsUploadProgress ?: true
+
+    /** Whether [downloadClient] has been built: under an app executor, only by a download's hop 2. */
+    internal val downloadClientBuilt: Boolean get() = downloadClientDelegate.isInitialized()
+
+    /**
      * Reads with the cached value first, then the fresh one (SPEC.md §13
      * "Reactive Reads"): a cold [Flow] that, when the client has an app
      * executor, runs [read] once under [CachePolicy.CacheOnly] (the executor
@@ -369,7 +382,9 @@ class BasecampClient internal constructor(
             }
             if (cached != null) emit(cached)
         }
-        val fresh = read(options.with(CachePolicy.Key, CachePolicy.Default))
+        // networkOnly, not default (SPEC §13 step 2): the pass exists for the
+        // origin's answer, stored for the next observe's cache pass.
+        val fresh = read(options.with(CachePolicy.Key, CachePolicy.NetworkOnly))
         emit(Observed(fresh, ObservedSource.Network))
     }
 }

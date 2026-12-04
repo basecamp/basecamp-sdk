@@ -62,7 +62,7 @@ class TodosService(client: AccountClient) :
         body: UpdateTodoBody,
         requestOptions: RequestOptions = RequestOptions.Default,
     ): Todo {
-        val fields = fieldsFromTodo(get(todoId, requestOptions = requestOptions))
+        val fields = fieldsFromTodo(get(todoId, requestOptions = requestOptions.forMergeRead()))
         body.content?.let { fields.content = it }
         body.description?.let { fields.description = it }
         body.assigneeIds?.let { fields.assigneeIds = it }
@@ -98,7 +98,7 @@ class TodosService(client: AccountClient) :
      * `edit(todoId, options) { … }`.
      */
     suspend fun edit(todoId: Long, requestOptions: RequestOptions, block: TodoFields.() -> Unit): Todo {
-        val fields = fieldsFromTodo(get(todoId, requestOptions = requestOptions))
+        val fields = fieldsFromTodo(get(todoId, requestOptions = requestOptions.forMergeRead()))
         fields.block()
         return putFields(todoId, fields, requestOptions)
     }
