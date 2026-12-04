@@ -37,6 +37,7 @@ func conformanceCode(_ error: BasecampError) -> String {
     case .usage: "usage"
     case .ambiguous: "ambiguous"
     case .limitExceeded: "limit_exceeded"
+    case .cacheMiss: "cache_miss"
     }
 }
 

@@ -3058,6 +3058,13 @@ RECORD CachedResponse
   body          : Bytes                      -- the body as received
   headers       : Map<String, List<String>>  -- the STORED_HEADERS the response carried
 END
+```
+
+(Swift holds `headers` as `[String: String]`: `HTTPURLResponse` already joins a
+repeated header into one comma-separated value, and none of STORED_HEADERS repeats in
+practice.)
+
+```
 
 INTERFACE ResponseCache
   get(partition: String, url: String) → CachedResponse?
@@ -3116,8 +3123,17 @@ sent to, query included, and
 
 ```
 partition ← config.cache_identity
-            if null: "credential:" + hex(SHA256(Authorization header value))[0:16]
+            if null: "credential:" + hex(SHA256(credential))[0:16]
+            where credential is the Authorization header value the auth strategy set
 ```
+
+**No credential, no partition.** With no `cacheIdentity` and an auth strategy that sets
+no `Authorization` header (cookie or custom-header auth), there is nothing to tell
+identities apart, so there is no partition: default and networkOnly reads bypass the
+store (neither read nor write it), and cacheOnly fails with `cache_miss` without
+sending. Kotlin instead hashes every header its auth strategy set (and bypasses only
+when it set none), which partitions custom-header auth too; both are safe, and an app
+on such auth sets `cacheIdentity` to get a store at all.
 
 The account is in the URL (§3), so two accounts of one identity never share an entry
 either.
@@ -3128,7 +3144,9 @@ either.
   fine for a memory store, wrong for a persistent one.
 - **A persistent store needs an identity.** Building a client with a store whose
   `persistent` is true and no `cacheIdentity` is a `usage` error (§6), raised at
-  construction. The app names the identity (a user id, an account-and-user pair) so the
+  construction (Swift's client initializers do not throw, so Swift stops with a
+  precondition failure there, as it does for a malformed base URL). The app names the
+  identity (a user id, an account-and-user pair) so the
   store survives token refresh, and so it can clear exactly that identity.
 - `cacheIdentity` must be non-empty and must not begin with `credential:` (`usage`
   otherwise), so an explicit partition never collides with a derived one.
@@ -3181,7 +3199,8 @@ FUNCTION cachedSend(request, options, store) → Response
        → send(request)                                -- §13 then applies caller headers
   2. If request.method ≠ GET → send(request).
   3. If the caller's headers name If-None-Match (§13) → send(request), and neither
-     read nor write the store.
+     read nor write the store. This precedes the policy, cacheOnly included: a caller
+     doing its own conditional GET has said it wants the wire.
   4. key ← (partition, request.url); entry ← store.get(key), a miss on any failure.
   5. If policy = cacheOnly:
        entry ≠ null → (cached response: status 200, entry.headers, entry.body); no
@@ -3199,7 +3218,8 @@ FUNCTION cachedSend(request, options, store) → Response
        2xx with ETag or Last-Modified →
          store.set(key, CachedResponse(etag, last_modified, body, STORED_HEADERS of response))
        2xx without either → store.remove(key)          -- its old validator is stale
-       401 (after §4's refresh, if any, has failed), 403, 404, 410 → store.remove(key)
+       401 (after §4's refresh, if any, has failed; Kotlin and TypeScript have no
+         refresh, so any 401), 403, 404, 410 → store.remove(key)
        anything else (429, 5xx, a network error) → the entry stays
   9. → response
 END
@@ -3214,9 +3234,20 @@ END
   for a 304, sends the request again under networkOnly, once; for cacheOnly the call
   fails with `cache_miss`. A corrupt entry never surfaces as a decode error and is never
   served twice.
-- **Hooks.** A 304 answered from the store reports `from_cache = true` (§12
-  RequestResult). A cacheOnly answer sends nothing, so no request-level hook fires; the
-  operation-level hooks fire as for any call.
+- **Hooks (§12).** A cacheOnly answer sends nothing: the operation hooks fire
+  (`on_operation_start` / `on_operation_end`) and no request hook does. A 304 answered
+  from the store fires the request hooks as any request does, its RequestResult
+  reporting status 200 and `from_cache = true`, as the ETag cache this section
+  replaces already did in Swift and TypeScript: `status_code` is the status the call
+  saw, and `from_cache = true` is what says the wire answered 304 (it is set for
+  nothing else), so an observer loses nothing and existing hook consumers see no
+  change. A cache-only miss fires the operation hooks, ending with the `cache_miss`
+  error. Where an SDK already fires no request hooks for a walk's later pages (Swift,
+  TypeScript), a later page answered 304 from the store fires none either. Pagination hooks are unchanged: a walk
+  fires its per-page hook for each page whether the page came from the store or the
+  network, and a page read (§8 "Single-Page Reads") fires none either way. `observe`
+  adds no hooks of its own: each of its two passes is an ordinary call and fires what
+  that call fires.
 - **A 304 with no entry** (another process cleared the store mid-flight, or the caller
   sent its own `If-None-Match`) is surfaced as §11 surfaces a 304.
 
@@ -3475,6 +3506,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | recordings-filing-wait | `recordings_filing_wait.json` | §18 Hand-Written Composite Methods, Appendix F (Filing Waits — Go only so far; the six other runners skip it by name) |
 | project-logo | `project_logo.json` | §10 Type Fidelity |
 | request-options | `request_options.json` | §13 HTTP Transport (Per-Call Request Options) |
+| response-cache | `response_cache.json` | §17 Response Cache and Reactive Reads (TypeScript runs it; the other runners skip it by name until their cache, or their runner's `cacheCalls` support, lands), §6 Error Taxonomy (`cache_miss`) |
 | retry | `retry.json` | §7 Retry |
 | schedule-entries-write | `schedule_entries_write.json` | §5 Merge-Safe Write Surface (Schedule Entries), §18 Hand-Written Composite Methods, §10 Type Fidelity (explicit-empty vs. omitted wire semantics) |
 | search | `search.json` | §10 Type Fidelity — the polymorphic search projection, whose file-attachment branch is recognized by the ABSENCE of the recording envelope's `id`/`title`/`type`/`url`/`app_url` |
@@ -3605,15 +3637,37 @@ or a case the loader dropped, which is why the enumeration waited for the
 manifests rather than being checked on its own.
 
 <!-- @zero-skip-roster:begin -->
-**Go** (`conformance/runner/go/main.go` `goSDKSkips`) — architectural; same-origin logic is covered by `TestIsSameOrigin` unit tests:
-- "Mixed-case host and explicit default port stay on the mocked origin" — Go runner dials `configOverrides.baseUrl` directly; its `httptest` mock owns its origin, so origin-interception normalization does not apply.
+**Go** (`conformance/runner/go/main.go` `goSDKSkips`) — same-origin logic is covered by `TestIsSameOrigin` unit tests:
+- "Mixed-case host and explicit default port stay on the mocked origin" — architectural: the Go runner dials `configOverrides.baseUrl` directly; its `httptest` mock owns its origin, so origin-interception normalization does not apply.
 - "Bracketed IPv6 loopback origin stays on the mocked origin" — same as above.
+- "A second read revalidates with If-None-Match and a 304 is answered from the store" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A walk revalidated page by page returns every page when both pages answer 304" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A cache-only read with nothing stored fails with cache_miss and sends nothing" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A cache-only read of a stored entry sends nothing" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A network-only read sends no validators and stores what comes back" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A second credential over the same store sends no validators" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Two cache identities over the same store never share an entry" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe yields the stored value, then the fresh one" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe with nothing stored yields one network emission" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe reports notModified when revalidation answers 304" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A failed revalidation ends observe with the error after the cached emission" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
 
 **Python** (`conformance/runner/python/runner.py` `SKIPS`) — the `link-header` fixture above runs; only its `requestCount` assertion is suppressed:
 - "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "A second read revalidates with If-None-Match and a 304 is answered from the store" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A walk revalidated page by page returns every page when both pages answer 304" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A cache-only read with nothing stored fails with cache_miss and sends nothing" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A cache-only read of a stored entry sends nothing" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A network-only read sends no validators and stores what comes back" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A second credential over the same store sends no validators" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Two cache identities over the same store never share an entry" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe yields the stored value, then the fresh one" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe with nothing stored yields one network emission" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe reports notModified when revalidation answers 304" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A failed revalidation ends observe with the error after the cached emission" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
 
 **Ruby** (`conformance/runner/ruby/runner.rb` `RUBY_SKIPS`):
 - "PUT operation is naturally idempotent" — GET-only retry (waiver 2B.3).
@@ -3639,6 +3693,17 @@ manifests rather than being checked on its own.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "A second read revalidates with If-None-Match and a 304 is answered from the store" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A walk revalidated page by page returns every page when both pages answer 304" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A cache-only read with nothing stored fails with cache_miss and sends nothing" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A cache-only read of a stored entry sends nothing" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A network-only read sends no validators and stores what comes back" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A second credential over the same store sends no validators" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Two cache identities over the same store never share an entry" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe yields the stored value, then the fresh one" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe with nothing stored yields one network emission" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe reports notModified when revalidation answers 304" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A failed revalidation ends observe with the error after the cached emission" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
 
 **TypeScript** (`conformance/runner/typescript/runner.test.ts` `TS_SDK_SKIPS`):
 - "Large integer IDs preserved without precision loss" — `Number` is 53-bit (waiver 1B.6).
@@ -3655,6 +3720,17 @@ manifests rather than being checked on its own.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "A second read revalidates with If-None-Match and a 304 is answered from the store" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A walk revalidated page by page returns every page when both pages answer 304" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A cache-only read with nothing stored fails with cache_miss and sends nothing" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A cache-only read of a stored entry sends nothing" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A network-only read sends no validators and stores what comes back" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A second credential over the same store sends no validators" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "Two cache identities over the same store never share an entry" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "Observe yields the stored value, then the fresh one" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "Observe with nothing stored yields one network emission" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "Observe reports notModified when revalidation answers 304" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A failed revalidation ends observe with the error after the cached emission" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
 
 **Swift** (`conformance/runner/swift/.../Runner.swift` — `temporarySkips` holds the Go-first filing waits; the `link-header` entry comes from the tag branch):
 - "List operation returns first page with Link header" — architectural, same as Kotlin: auto-pagination plus a last-consumed-response status model.
@@ -3662,12 +3738,34 @@ manifests rather than being checked on its own.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "A second read revalidates with If-None-Match and a 304 is answered from the store" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A walk revalidated page by page returns every page when both pages answer 304" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A cache-only read with nothing stored fails with cache_miss and sends nothing" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A cache-only read of a stored entry sends nothing" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A network-only read sends no validators and stores what comes back" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A second credential over the same store sends no validators" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "Two cache identities over the same store never share an entry" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "Observe yields the stored value, then the fresh one" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "Observe with nothing stored yields one network emission" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "Observe reports notModified when revalidation answers 304" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
+- "A failed revalidation ends observe with the error after the cached emission" — SPEC §17 cacheCalls; runner support lands with this SDK's cache port.
 
 **Rust** (`conformance/runner/rust/src/main.rs` `RUST_SKIPS`) — the `link-header` fixture above runs; only its `requestCount` assertion is suppressed:
 - "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "A second read revalidates with If-None-Match and a 304 is answered from the store" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A walk revalidated page by page returns every page when both pages answer 304" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A cache-only read with nothing stored fails with cache_miss and sends nothing" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A cache-only read of a stored entry sends nothing" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A network-only read sends no validators and stores what comes back" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A second credential over the same store sends no validators" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Two cache identities over the same store never share an entry" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe yields the stored value, then the fresh one" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe with nothing stored yields one network emission" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "Observe reports notModified when revalidation answers 304" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
+- "A failed revalidation ends observe with the error after the cached emission" — SPEC §17 response cache; not implemented in this SDK yet (Appendix F).
 
 <!-- @zero-skip-roster:end -->
 
@@ -5592,8 +5690,8 @@ Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-const
 | `MAX_BACKOFF_DELAY` | 30,000 (30s) | milliseconds | All seven SDKs; ceiling on the §7 backoff term, jitter added on top. Was Go's generated `RetryConfig.MaxDelay` before #577 generalized it |
 | `MAX_RETRY_AFTER_SECONDS` | 2,147,483,647 | seconds | §6 Retry-After Parsing Algorithm — the value a parsed `Retry-After` saturates at, in both wire forms; a representability bound (the narrowest `retry_after` integer any SDK ships, and §16's shared ceiling), not a policy cap. All seven SDKs — `maxRetryAfterSeconds` (Go hand-written and generated, Swift), `MAX_RETRY_AFTER_SECONDS` (TypeScript, Python, Ruby, Kotlin, Rust) |
 | `DEFAULT_MAX_PAGES` | 10,000 | — | All seven SDKs |
-| `MAX_CACHE_ENTRIES` | 1000 | entries | `typescript/src/client.ts` |
-| `MAX_TOKEN_HASH_ENTRIES` | 100 | entries | `typescript/src/client.ts` |
+| `MAX_CACHE_ENTRIES` | 1000 | entries | §17 `InMemoryCache` bound (FIFO). `typescript/src/cache.ts` `MAX_CACHE_ENTRIES`, `kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/Cache.kt` `InMemoryCache.MAX_CACHE_ENTRIES`, `swift/Sources/Basecamp/HTTP/ResponseCache.swift` `InMemoryCache.defaultMaxEntries` |
+| `MAX_TOKEN_HASH_ENTRIES` | 100 | entries | §17 credential-partition hash memo. `typescript/src/cache.ts` `MAX_TOKEN_HASH_ENTRIES` |
 | `API_VERSION` | `2026-11-29` | — | `openapi.json` `info.version` <!-- @api-version --> |
 | `TOKEN_REFRESH_BUFFER` | 300 | seconds | Go OAuth token refresh threshold (5-minute buffer); Ruby refreshes only on expiry (no buffer); TS/Kotlin/Swift delegate expiry to caller |
 | `EVENT_FEED_HANDSHAKE_DEADLINE` | 10 | seconds | §23 timers — dial-to-`welcome` deadline |
@@ -5732,6 +5830,17 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `request_options.json` | A caller Authorization header is refused before any request | §13, §6 |
 | `request_options.json` | A caller User-Agent header is refused before any request | §13, §6 |
 | `request_options.json` | A caller header value carrying a line break is refused before any request | §13, §6 |
+| `response_cache.json` | A second read revalidates with If-None-Match and a 304 is answered from the store | §17 |
+| `response_cache.json` | A walk revalidated page by page returns every page when both pages answer 304 | §17, §8 |
+| `response_cache.json` | A cache-only read with nothing stored fails with cache_miss and sends nothing | §17, §6 |
+| `response_cache.json` | A cache-only read of a stored entry sends nothing | §17 |
+| `response_cache.json` | A network-only read sends no validators and stores what comes back | §17 |
+| `response_cache.json` | A second credential over the same store sends no validators | §17 |
+| `response_cache.json` | Two cache identities over the same store never share an entry | §17 |
+| `response_cache.json` | Observe yields the stored value, then the fresh one | §17 |
+| `response_cache.json` | Observe with nothing stored yields one network emission | §17 |
+| `response_cache.json` | Observe reports notModified when revalidation answers 304 | §17 |
+| `response_cache.json` | A failed revalidation ends observe with the error after the cached emission | §17, §6 |
 | `security.json` | Cross-origin Link rejected | §8, §9 |
 | `security.json` | HTTPS enforced (non-localhost) | §9 |
 | `security.json` | HTTP allowed for localhost | §9 |
