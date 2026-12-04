@@ -87,6 +87,7 @@ export class TimelineService extends BaseService {
    * continuation reads the first page.
    * @param projectId - The project ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -99,7 +100,7 @@ export class TimelineService extends BaseService {
    * }
    * ```
    */
-  async projectTimelinePage(projectId: number, options?: ProjectTimelinePageTimelineOptions): Promise<Page<TimelineEvent>> {
+  async projectTimelinePage(projectId: number, options?: ProjectTimelinePageTimelineOptions, requestOptions?: RequestOptions): Promise<Page<TimelineEvent>> {
     return this.requestPage<TimelineEvent>(
       {
         service: "Timeline",
@@ -116,7 +117,7 @@ export class TimelineService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/projects/{projectId}/timeline.json", params: { projectId } }
+      , options?.continuation, { path: "/projects/{projectId}/timeline.json", params: { projectId } }, requestOptions
     );
   }
 }

@@ -281,6 +281,7 @@ export class GaugesService extends BaseService {
    * continuation reads the first page.
    * @param projectId - The project ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -293,7 +294,7 @@ export class GaugesService extends BaseService {
    * }
    * ```
    */
-  async listGaugeNeedlesPage(projectId: number, options?: ListGaugeNeedlesPageGaugeOptions): Promise<Page<components["schemas"]["GaugeNeedle"]>> {
+  async listGaugeNeedlesPage(projectId: number, options?: ListGaugeNeedlesPageGaugeOptions, requestOptions?: RequestOptions): Promise<Page<components["schemas"]["GaugeNeedle"]>> {
     return this.requestPage<components["schemas"]["GaugeNeedle"]>(
       {
         service: "Gauges",
@@ -310,7 +311,7 @@ export class GaugesService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/projects/{projectId}/gauge/needles.json", params: { projectId } }
+      , options?.continuation, { path: "/projects/{projectId}/gauge/needles.json", params: { projectId } }, requestOptions
     );
   }
 
@@ -400,6 +401,7 @@ export class GaugesService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -412,7 +414,7 @@ export class GaugesService extends BaseService {
    * }
    * ```
    */
-  async listGaugesPage(options?: ListGaugesPageGaugeOptions): Promise<Page<components["schemas"]["Gauge"]>> {
+  async listGaugesPage(options?: ListGaugesPageGaugeOptions, requestOptions?: RequestOptions): Promise<Page<components["schemas"]["Gauge"]>> {
     return this.requestPage<components["schemas"]["Gauge"]>(
       {
         service: "Gauges",
@@ -427,7 +429,7 @@ export class GaugesService extends BaseService {
             query: { "bucket_ids": options?.bucketIds, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/reports/gauges.json", params: {} }
+      , options?.continuation, { path: "/reports/gauges.json", params: {} }, requestOptions
     );
   }
 }

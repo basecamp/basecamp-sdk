@@ -54,7 +54,12 @@ class ForwardsService(BaseService):
         )
 
     def list_replies_page(
-        self, *, forward_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        forward_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all replies to a forward.
 
@@ -81,6 +86,7 @@ class ForwardsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListForwardReplies",
+            request_options=request_options,
         )
 
     def get_reply(
@@ -153,6 +159,7 @@ class ForwardsService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all forwards in an inbox.
 
@@ -181,6 +188,7 @@ class ForwardsService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListForwards",
+            request_options=request_options,
         )
 
 
@@ -227,7 +235,12 @@ class AsyncForwardsService(AsyncBaseService):
         )
 
     async def list_replies_page(
-        self, *, forward_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        forward_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all replies to a forward.
 
@@ -254,6 +267,7 @@ class AsyncForwardsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListForwardReplies",
+            request_options=request_options,
         )
 
     async def get_reply(
@@ -326,6 +340,7 @@ class AsyncForwardsService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all forwards in an inbox.
 
@@ -354,4 +369,5 @@ class AsyncForwardsService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListForwards",
+            request_options=request_options,
         )

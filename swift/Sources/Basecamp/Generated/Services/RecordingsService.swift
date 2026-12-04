@@ -136,7 +136,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
     /// build, throws a usage error before any request.
     /// `type` may be nil when a continuation is given: it carries the
     /// query. Nil with no continuation throws a usage error before any request.
-    public func listPage(type: String? = nil, options: ListPageRecordingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
+    public func listPage(type: String? = nil, options: ListPageRecordingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
         if let type {
             queryItems.append(URLQueryItem(name: "type", value: type))
@@ -163,7 +163,8 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
             path: "/projects/recordings.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListRecordings")
+            retryConfig: Metadata.retryConfig(for: "ListRecordings"),
+            requestOptions: requestOptions
         )
     }
 

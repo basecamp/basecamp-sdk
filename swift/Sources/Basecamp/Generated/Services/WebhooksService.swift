@@ -59,12 +59,13 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(bucketId: Int, continuation: String? = nil) async throws -> Page<Webhook> {
+    public func listPage(bucketId: Int, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Webhook> {
         return try await requestPage(
             OperationInfo(service: "Webhooks", operation: "ListWebhooks", resourceType: "webhook", isMutation: false, projectId: bucketId),
             path: "/buckets/\(bucketId)/webhooks.json",
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListWebhooks")
+            retryConfig: Metadata.retryConfig(for: "ListWebhooks"),
+            requestOptions: requestOptions
         )
     }
 

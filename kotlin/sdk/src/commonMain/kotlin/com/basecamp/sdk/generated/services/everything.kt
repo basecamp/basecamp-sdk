@@ -53,8 +53,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingCompletedCardsPage(options: GetEverythingCompletedCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
+    suspend fun everythingCompletedCardsPage(options: GetEverythingCompletedCardsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<BucketCardsGroup> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingCompletedCards",
@@ -68,7 +69,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/cards/completed.json", {
+        return requestPage(info, continuation, "/cards/completed.json", requestOptions, {
             httpGet("/cards/completed.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -116,8 +117,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingNoDueDateCardsPage(options: GetEverythingNoDueDateCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
+    suspend fun everythingNoDueDateCardsPage(options: GetEverythingNoDueDateCardsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<BucketCardsGroup> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingNoDueDateCards",
@@ -131,7 +133,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/cards/no_due_date.json", {
+        return requestPage(info, continuation, "/cards/no_due_date.json", requestOptions, {
             httpGet("/cards/no_due_date.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -179,8 +181,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingNotNowCardsPage(options: GetEverythingNotNowCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
+    suspend fun everythingNotNowCardsPage(options: GetEverythingNotNowCardsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<BucketCardsGroup> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingNotNowCards",
@@ -194,7 +197,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/cards/not_now.json", {
+        return requestPage(info, continuation, "/cards/not_now.json", requestOptions, {
             httpGet("/cards/not_now.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -242,8 +245,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingOpenCardsPage(options: GetEverythingOpenCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
+    suspend fun everythingOpenCardsPage(options: GetEverythingOpenCardsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<BucketCardsGroup> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingOpenCards",
@@ -257,7 +261,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/cards/open.json", {
+        return requestPage(info, continuation, "/cards/open.json", requestOptions, {
             httpGet("/cards/open.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -330,8 +334,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingUnassignedCardsPage(options: GetEverythingUnassignedCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
+    suspend fun everythingUnassignedCardsPage(options: GetEverythingUnassignedCardsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<BucketCardsGroup> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingUnassignedCards",
@@ -345,7 +350,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/cards/unassigned.json", {
+        return requestPage(info, continuation, "/cards/unassigned.json", requestOptions, {
             httpGet("/cards/unassigned.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -391,8 +396,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingCheckinsPage(options: GetEverythingCheckinsPageOptions? = null, continuation: String? = null): Page<Recording> {
+    suspend fun everythingCheckinsPage(options: GetEverythingCheckinsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Recording> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingCheckins",
@@ -404,7 +410,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/checkins.json", {
+        return requestPage(info, continuation, "/checkins.json", requestOptions, {
             httpGet("/checkins.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)
@@ -450,8 +456,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingCommentsPage(options: GetEverythingCommentsPageOptions? = null, continuation: String? = null): Page<Recording> {
+    suspend fun everythingCommentsPage(options: GetEverythingCommentsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Recording> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingComments",
@@ -463,7 +470,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/comments.json", {
+        return requestPage(info, continuation, "/comments.json", requestOptions, {
             httpGet("/comments.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)
@@ -511,8 +518,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingFilesPage(options: GetEverythingFilesPageOptions? = null, continuation: String? = null): Page<EverythingFile> {
+    suspend fun everythingFilesPage(options: GetEverythingFilesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<EverythingFile> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingFiles",
@@ -526,7 +534,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "people_ids[]" to options?.peopleIds,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/files.json", {
+        return requestPage(info, continuation, "/files.json", requestOptions, {
             httpGet("/files.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<EverythingFile>>(body)
@@ -572,8 +580,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingForwardsPage(options: GetEverythingForwardsPageOptions? = null, continuation: String? = null): Page<Recording> {
+    suspend fun everythingForwardsPage(options: GetEverythingForwardsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Recording> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingForwards",
@@ -585,7 +594,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/forwards.json", {
+        return requestPage(info, continuation, "/forwards.json", requestOptions, {
             httpGet("/forwards.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)
@@ -631,8 +640,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingMessagesPage(options: GetEverythingMessagesPageOptions? = null, continuation: String? = null): Page<Recording> {
+    suspend fun everythingMessagesPage(options: GetEverythingMessagesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Recording> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingMessages",
@@ -644,7 +654,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/messages.json", {
+        return requestPage(info, continuation, "/messages.json", requestOptions, {
             httpGet("/messages.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)
@@ -692,8 +702,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingCompletedTodosPage(options: GetEverythingCompletedTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
+    suspend fun everythingCompletedTodosPage(options: GetEverythingCompletedTodosPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<BucketTodosGroup> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingCompletedTodos",
@@ -707,7 +718,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/todos/completed.json", {
+        return requestPage(info, continuation, "/todos/completed.json", requestOptions, {
             httpGet("/todos/completed.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketTodosGroup>>(body)
@@ -755,8 +766,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingNoDueDateTodosPage(options: GetEverythingNoDueDateTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
+    suspend fun everythingNoDueDateTodosPage(options: GetEverythingNoDueDateTodosPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<BucketTodosGroup> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingNoDueDateTodos",
@@ -770,7 +782,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/todos/no_due_date.json", {
+        return requestPage(info, continuation, "/todos/no_due_date.json", requestOptions, {
             httpGet("/todos/no_due_date.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketTodosGroup>>(body)
@@ -818,8 +830,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingOpenTodosPage(options: GetEverythingOpenTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
+    suspend fun everythingOpenTodosPage(options: GetEverythingOpenTodosPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<BucketTodosGroup> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingOpenTodos",
@@ -833,7 +846,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/todos/open.json", {
+        return requestPage(info, continuation, "/todos/open.json", requestOptions, {
             httpGet("/todos/open.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketTodosGroup>>(body)
@@ -906,8 +919,9 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun everythingUnassignedTodosPage(options: GetEverythingUnassignedTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
+    suspend fun everythingUnassignedTodosPage(options: GetEverythingUnassignedTodosPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<BucketTodosGroup> {
         val info = OperationInfo(
             service = "Everything",
             operation = "GetEverythingUnassignedTodos",
@@ -921,7 +935,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/todos/unassigned.json", {
+        return requestPage(info, continuation, "/todos/unassigned.json", requestOptions, {
             httpGet("/todos/unassigned.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketTodosGroup>>(body)

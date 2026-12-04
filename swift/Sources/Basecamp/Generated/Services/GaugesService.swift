@@ -102,7 +102,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listGaugeNeedlesPage(projectId: Int, options: ListGaugeNeedlesPageGaugeOptions? = nil, continuation: String? = nil) async throws -> Page<GaugeNeedle> {
+    public func listGaugeNeedlesPage(projectId: Int, options: ListGaugeNeedlesPageGaugeOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<GaugeNeedle> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -112,7 +112,8 @@ public final class GaugesService: BaseService, @unchecked Sendable {
             path: "/projects/\(projectId)/gauge/needles.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListGaugeNeedles")
+            retryConfig: Metadata.retryConfig(for: "ListGaugeNeedles"),
+            requestOptions: requestOptions
         )
     }
 
@@ -141,7 +142,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listGaugesPage(options: ListGaugesPageGaugeOptions? = nil, continuation: String? = nil) async throws -> Page<Gauge> {
+    public func listGaugesPage(options: ListGaugesPageGaugeOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Gauge> {
         var queryItems: [URLQueryItem] = []
         if let bucketIds = options?.bucketIds {
             queryItems.append(URLQueryItem(name: "bucket_ids", value: bucketIds))
@@ -154,7 +155,8 @@ public final class GaugesService: BaseService, @unchecked Sendable {
             path: "/reports/gauges.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListGauges")
+            retryConfig: Metadata.retryConfig(for: "ListGauges"),
+            requestOptions: requestOptions
         )
     }
 

@@ -1077,13 +1077,15 @@ class ServiceGenerator
       name ? line.sub(/\A(      # @param #{name} \[)([^\]]+)\]/) { "#{::Regexp.last_match(1)}#{::Regexp.last_match(2)}, nil]" } : line
     end)
     lines << '      # @param continuation [String, nil] a previous page\'s #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page'
+    lines << '      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport'
     lines << if op[:pagination_key]
       "      # @return [Hash] this response's wrapper fields merged with a Basecamp::Page of its #{op[:pagination_key].inspect}"
     else
       '      # @return [Basecamp::Page<Hash>] this page\'s items and the continuation for the next one'
     end
 
-    params = [ build_params(op, page_sibling: true), 'continuation: nil' ].reject(&:empty?).join(', ')
+    # continuation before request_options, which stays last as on every method
+    params = build_params(op, page_sibling: true).sub(/request_options: nil\z/, 'continuation: nil, request_options: nil')
     lines << "      def #{page_method_name(op)}(#{params})"
     required_query.each do |name|
       lines << "        if #{name}.nil? && continuation.to_s.empty?"
@@ -1097,9 +1099,11 @@ class ServiceGenerator
     if op[:query_params].any?
       param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
       lines << "          params = compact_query_params(#{param_names.join(', ')})"
-      lines << "          #{reader}params: params, operation: \"#{op[:operation_id]}\", continuation: continuation)"
+      lines << "          #{reader}params: params, operation: \"#{op[:operation_id]}\", continuation: continuation, " \
+               'request_options: request_options)'
     else
-      lines << "          #{reader}operation: \"#{op[:operation_id]}\", continuation: continuation)"
+      lines << "          #{reader}operation: \"#{op[:operation_id]}\", continuation: continuation, " \
+               'request_options: request_options)'
     end
 
     lines << '        end'
@@ -1172,8 +1176,7 @@ class ServiceGenerator
     params << 'max_items: nil' if paginated
 
     # Per-call request options (SPEC §13), last so every other signature is unchanged
-    # (not yet on page siblings, which keep main's #1139 signature for now)
-    params << 'request_options: nil' unless page_sibling
+    params << 'request_options: nil'
 
     params.join(', ')
   end

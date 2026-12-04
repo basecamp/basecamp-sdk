@@ -56,7 +56,7 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions? = nil, continuation: String? = nil) async throws -> Page<Todolist> {
+    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Todolist> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -66,7 +66,8 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
             path: "/todolists/\(todolistId)/groups.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListTodolistGroups")
+            retryConfig: Metadata.retryConfig(for: "ListTodolistGroups"),
+            requestOptions: requestOptions
         )
     }
 

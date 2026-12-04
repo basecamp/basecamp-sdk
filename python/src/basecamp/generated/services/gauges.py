@@ -102,7 +102,12 @@ class GaugesService(BaseService):
         )
 
     def list_gauge_needles_page(
-        self, *, project_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        project_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List gauge needles for a project, ordered newest first.
 
@@ -129,6 +134,7 @@ class GaugesService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListGaugeNeedles",
+            request_options=request_options,
         )
 
     def create_gauge_needle(
@@ -191,7 +197,12 @@ class GaugesService(BaseService):
         )
 
     def list_gauges_page(
-        self, *, bucket_ids: str | None = None, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        bucket_ids: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List gauges across all projects the authenticated user has access to.
         Gauges are sorted by risk level (red, yellow, green), then alphabetically.
@@ -220,6 +231,7 @@ class GaugesService(BaseService):
             params=self._compact(bucket_ids=bucket_ids, page=page),
             continuation=continuation,
             operation="ListGauges",
+            request_options=request_options,
         )
 
 
@@ -318,7 +330,12 @@ class AsyncGaugesService(AsyncBaseService):
         )
 
     async def list_gauge_needles_page(
-        self, *, project_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        project_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List gauge needles for a project, ordered newest first.
 
@@ -345,6 +362,7 @@ class AsyncGaugesService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListGaugeNeedles",
+            request_options=request_options,
         )
 
     async def create_gauge_needle(
@@ -407,7 +425,12 @@ class AsyncGaugesService(AsyncBaseService):
         )
 
     async def list_gauges_page(
-        self, *, bucket_ids: str | None = None, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        bucket_ids: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List gauges across all projects the authenticated user has access to.
         Gauges are sorted by risk level (red, yellow, green), then alphabetically.
@@ -436,4 +459,5 @@ class AsyncGaugesService(AsyncBaseService):
             params=self._compact(bucket_ids=bucket_ids, page=page),
             continuation=continuation,
             operation="ListGauges",
+            request_options=request_options,
         )

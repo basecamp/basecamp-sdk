@@ -233,7 +233,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions? = nil, continuation: String? = nil) async throws -> Page<CampfireLine> {
+    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<CampfireLine> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -249,7 +249,8 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
             path: "/chats/\(campfireId)/lines.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListCampfireLines")
+            retryConfig: Metadata.retryConfig(for: "ListCampfireLines"),
+            requestOptions: requestOptions
         )
     }
 
@@ -281,7 +282,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions? = nil, continuation: String? = nil) async throws -> Page<CampfireLine> {
+    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<CampfireLine> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -297,7 +298,8 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
             path: "/chats/\(campfireId)/uploads.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListCampfireUploads")
+            retryConfig: Metadata.retryConfig(for: "ListCampfireUploads"),
+            requestOptions: requestOptions
         )
     }
 
@@ -323,7 +325,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(options: ListPageCampfireOptions? = nil, continuation: String? = nil) async throws -> Page<Campfire> {
+    public func listPage(options: ListPageCampfireOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Campfire> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -333,7 +335,8 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
             path: "/chats.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListCampfires")
+            retryConfig: Metadata.retryConfig(for: "ListCampfires"),
+            requestOptions: requestOptions
         )
     }
 
@@ -354,12 +357,13 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String? = nil) async throws -> Page<Chatbot> {
+    public func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Chatbot> {
         return try await requestPage(
             OperationInfo(service: "Campfires", operation: "ListChatbots", resourceType: "chatbot", isMutation: false, projectId: bucketId, resourceId: campfireId),
             path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations.json",
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListChatbots")
+            retryConfig: Metadata.retryConfig(for: "ListChatbots"),
+            requestOptions: requestOptions
         )
     }
 

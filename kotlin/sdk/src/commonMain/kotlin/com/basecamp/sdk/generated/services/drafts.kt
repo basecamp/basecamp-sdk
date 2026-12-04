@@ -51,8 +51,9 @@ class DraftsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listMyDraftsPage(options: ListMyDraftsPageOptions? = null, continuation: String? = null): Page<Draft> {
+    suspend fun listMyDraftsPage(options: ListMyDraftsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Draft> {
         val info = OperationInfo(
             service = "Drafts",
             operation = "ListMyDrafts",
@@ -64,7 +65,7 @@ class DraftsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/my/drafts.json", {
+        return requestPage(info, continuation, "/my/drafts.json", requestOptions, {
             httpGet("/my/drafts.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Draft>>(body)

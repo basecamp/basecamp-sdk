@@ -33,7 +33,9 @@ class ReportsService(BaseService):
             request_options=request_options,
         )
 
-    def progress_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def progress_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """Get account-wide activity feed (progress report).
 
         Single-page read of ``progress``: sends exactly one request and does not follow the Link
@@ -58,6 +60,7 @@ class ReportsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetProgressReport",
+            request_options=request_options,
         )
 
     def upcoming(
@@ -160,7 +163,12 @@ class ReportsService(BaseService):
         )
 
     def person_progress_page(
-        self, *, person_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        person_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get a person's activity timeline.
 
@@ -188,6 +196,7 @@ class ReportsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetPersonProgress",
+            request_options=request_options,
         )
 
 
@@ -213,7 +222,9 @@ class AsyncReportsService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def progress_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    async def progress_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """Get account-wide activity feed (progress report).
 
         Single-page read of ``progress``: sends exactly one request and does not follow the Link
@@ -238,6 +249,7 @@ class AsyncReportsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetProgressReport",
+            request_options=request_options,
         )
 
     async def upcoming(
@@ -342,7 +354,12 @@ class AsyncReportsService(AsyncBaseService):
         )
 
     async def person_progress_page(
-        self, *, person_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        person_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get a person's activity timeline.
 
@@ -370,4 +387,5 @@ class AsyncReportsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetPersonProgress",
+            request_options=request_options,
         )

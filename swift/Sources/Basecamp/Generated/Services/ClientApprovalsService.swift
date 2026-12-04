@@ -78,7 +78,7 @@ public final class ClientApprovalsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(bucketId: Int, options: ListPageClientApprovalOptions? = nil, continuation: String? = nil) async throws -> Page<ClientApproval> {
+    public func listPage(bucketId: Int, options: ListPageClientApprovalOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<ClientApproval> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -94,7 +94,8 @@ public final class ClientApprovalsService: BaseService, @unchecked Sendable {
             path: "/buckets/\(bucketId)/client/approvals.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListClientApprovals")
+            retryConfig: Metadata.retryConfig(for: "ListClientApprovals"),
+            requestOptions: requestOptions
         )
     }
 }

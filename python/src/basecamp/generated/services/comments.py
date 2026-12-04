@@ -69,7 +69,14 @@ class CommentsService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, recording_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List comments on a recording.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -95,6 +102,7 @@ class CommentsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListComments",
+            request_options=request_options,
         )
 
     def create(
@@ -177,7 +185,12 @@ class AsyncCommentsService(AsyncBaseService):
         )
 
     async def list_page(
-        self, *, recording_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List comments on a recording.
 
@@ -204,6 +217,7 @@ class AsyncCommentsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListComments",
+            request_options=request_options,
         )
 
     async def create(

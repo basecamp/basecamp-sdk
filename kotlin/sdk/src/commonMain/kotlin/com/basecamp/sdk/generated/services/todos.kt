@@ -86,8 +86,9 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(todolistId: Long, options: ListTodosPageOptions? = null, continuation: String? = null): Page<Todo> {
+    suspend fun listPage(todolistId: Long, options: ListTodosPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Todo> {
         val info = OperationInfo(
             service = "Todos",
             operation = "ListTodos",
@@ -101,7 +102,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
             "completed" to options?.completed,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/todolists/${todolistId}/todos.json", {
+        return requestPage(info, continuation, "/todolists/${todolistId}/todos.json", requestOptions, {
             httpGet("/todolists/${todolistId}/todos.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Todo>>(body)

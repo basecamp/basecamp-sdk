@@ -29,11 +29,12 @@ module Basecamp
       # this call's path parameters build, raises UsageError before any request.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def progress_page(page: nil, continuation: nil)
+      def progress_page(page: nil, continuation: nil, request_options: nil)
         with_operation(service: "reports", operation: "progress", is_mutation: false) do
           params = compact_query_params(page: page)
-          read_page("/reports/progress.json", params: params, operation: "GetProgressReport", continuation: continuation)
+          read_page("/reports/progress.json", params: params, operation: "GetProgressReport", continuation: continuation, request_options: request_options)
         end
       end
 
@@ -95,11 +96,12 @@ module Basecamp
       # @param person_id [Integer] person id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] this response's wrapper fields merged with a Basecamp::Page of its "events"
-      def person_progress_page(person_id:, page: nil, continuation: nil)
+      def person_progress_page(person_id:, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "reports", operation: "person_progress", is_mutation: false, resource_id: person_id) do
           params = compact_query_params(page: page)
-          read_page_wrapped("/reports/users/progress/#{person_id}.json", key: "events", params: params, operation: "GetPersonProgress", continuation: continuation)
+          read_page_wrapped("/reports/users/progress/#{person_id}.json", key: "events", params: params, operation: "GetPersonProgress", continuation: continuation, request_options: request_options)
         end
       end
     end

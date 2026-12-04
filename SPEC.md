@@ -2381,6 +2381,8 @@ them at the transport.
 | Kotlin | `requestOptions: RequestOptions = RequestOptions.Default` | Ktor `AttributeKey<T>`, `RequestOptions.with(key, value)` | each value copied into `HttpRequestBuilder.attributes` (the whole set under `RequestOptions.Key`), readable from any Ktor plugin on the injected `HttpClient` |
 | Rust | none — scope: `account.with_request_options(RequestOptions::new()…)` returns an `AccountClient` whose every call, composites included, carries them | `http::Extensions` via `.value(v)`, keyed by the value's type | `HttpClient::send_with_options(request, &options)`, defaulting to `send`; a call with empty options still uses `send` |
 
+In TypeScript, `requestOptionsFor(request)` and an executor's `ExecutorRequest.requestOptions` return the call's own frozen snapshot of the options, taken when the call starts. It equals what the caller passed but is not the same object. A change to the caller's object during a call, a walk's later pages included, reaches nothing downstream.
+
 The conformance cases are `conformance/tests/request_options.json`. The mock server sees
 only the wire, and a value never reaches it, so each runner installs a **probe** at its
 transport seam for these cases: the runner passes the fixture's `requestOptions.probe`
@@ -2678,8 +2680,11 @@ overridden.
 | SDK | Form | Stream |
 |-----|------|--------|
 | Swift | `client.observe { options in try await … (requestOptions: options) }` | `AsyncThrowingStream<Observed<T>, Error>` |
+| Swift | `client.observePages { continuation, options in try await …Page(continuation: continuation, requestOptions: options) }` | `AsyncThrowingStream<ObservedPages<T>, Error>` |
 | Kotlin | `client.observe { options -> … (requestOptions = options) }` | cold `Flow<Observed<T>>` |
+| Kotlin | `client.observePages { continuation, options -> …Page(continuation = continuation, requestOptions = options) }` | cold `Flow<ObservedPages<T>>` |
 | TypeScript | `client.observe((options) => …(…, options))` | `AsyncIterable<Observed<T>>` |
+| TypeScript | `client.observePages((continuation, options) => …Page({ continuation }, options))` | `AsyncIterable<ObservedPages<T>>` |
 
 - **Two emissions when there is something stored**, one when there is not. Under an app
   executor, "stored" is the executor's to say: the cache pass is one `execute` carrying
@@ -2700,7 +2705,8 @@ overridden.
   TypeScript, leaving a `for await` loop early (or calling the iterator's
   `return()`) — an iterator merely dropped is not closed, so pass an `AbortSignal`
   in the request options to cancel one that is.
-- **Pages.** Observe one page at a time: `observe { listPage(continuation, options) }`.
+- **Pages.** Observe one page at a time: `observe { listPage(continuation, options) }`,
+  or a walk with `observePages` (below) where the client has it.
   The cached and fresh emissions each carry their own `next`; follow the fresh one
   when it arrives. If it differs from the cached one, the list shifted, and later pages
   read from the store may overlap or skip items, so re-observe them from the fresh
@@ -2718,14 +2724,15 @@ FUNCTION observePages(readPage: (Continuation?, RequestOptions) → Page<T>, opt
      policy cacheOnly, then each next page from its continuation, stopping at the first
      cache_miss or error. If at least one page hit, emit
      ObservedPages(pages: the hits, source: "cache", complete: whether the last hit had no next).
-  2. Network pass: walk from the first page with policy networkOnly; emit
-     ObservedPages(pages: all of them, source: "network", complete: true); the stream ends.
+  2. Network pass: walk from the first page with policy networkOnly, up to the client's
+     maxPages; emit ObservedPages(pages: all of them, source: "network", complete: whether
+     the last page read had no next); the stream ends.
      An error ends the stream with it; a cache emission already made stands.
 END
 
 `observePages` keeps the cached prefix where `observe` over a whole walk is all or nothing
-(a miss on page 2 would discard page 1). It takes a page sibling (§8 single-page reads) and
-lands with them: until a client has page siblings it has only `observe`. Same SDKs as `observe`.
+(a miss on page 2 would discard page 1). `complete` means the walk reached a page with no next link, in either pass. A walk that `maxPages` stops with a next link still present is not complete; it is truncated, as in §8. So an app that reconciles its own copy against the walk, removing what the walk didn't return, may do so only on a complete emission. It takes a page sibling (§8 single-page reads) and
+lands with them, in the same SDKs as `observe`: Swift, Kotlin and TypeScript.
 
 
 ---

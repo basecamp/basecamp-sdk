@@ -145,7 +145,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<Answer> {
+    public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Answer> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -155,7 +155,8 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/questions/\(questionId)/answers/by/\(personId)",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetAnswersByPerson")
+            retryConfig: Metadata.retryConfig(for: "GetAnswersByPerson"),
+            requestOptions: requestOptions
         )
     }
 
@@ -191,7 +192,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func remindersPage(options: RemindersPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<QuestionReminder> {
+    public func remindersPage(options: RemindersPageCheckinOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<QuestionReminder> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -201,7 +202,8 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/my/question_reminders.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetQuestionReminders")
+            retryConfig: Metadata.retryConfig(for: "GetQuestionReminders"),
+            requestOptions: requestOptions
         )
     }
 
@@ -237,7 +239,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<Answer> {
+    public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Answer> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -247,7 +249,8 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/questions/\(questionId)/answers.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListAnswers")
+            retryConfig: Metadata.retryConfig(for: "ListAnswers"),
+            requestOptions: requestOptions
         )
     }
 
@@ -268,12 +271,13 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func answerersPage(questionId: Int, continuation: String? = nil) async throws -> Page<Person> {
+    public func answerersPage(questionId: Int, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Person> {
         return try await requestPage(
             OperationInfo(service: "Checkins", operation: "ListQuestionAnswerers", resourceType: "question_answerer", isMutation: false, resourceId: questionId),
             path: "/questions/\(questionId)/answers/by.json",
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListQuestionAnswerers")
+            retryConfig: Metadata.retryConfig(for: "ListQuestionAnswerers"),
+            requestOptions: requestOptions
         )
     }
 
@@ -299,7 +303,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<Question> {
+    public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Question> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -309,7 +313,8 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
             path: "/questionnaires/\(questionnaireId)/questions.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListQuestions")
+            retryConfig: Metadata.retryConfig(for: "ListQuestions"),
+            requestOptions: requestOptions
         )
     }
 

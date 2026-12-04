@@ -51,6 +51,7 @@ class ClientApprovalsService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all client approvals in a project.
 
@@ -79,6 +80,7 @@ class ClientApprovalsService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListClientApprovals",
+            request_options=request_options,
         )
 
     def get(self, *, approval_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -136,6 +138,7 @@ class AsyncClientApprovalsService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all client approvals in a project.
 
@@ -164,6 +167,7 @@ class AsyncClientApprovalsService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListClientApprovals",
+            request_options=request_options,
         )
 
     async def get(self, *, approval_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:

@@ -58,6 +58,7 @@ class TimesheetsService(BaseService):
         person_id: int | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Get timesheet for a specific project.
 
@@ -91,6 +92,7 @@ class TimesheetsService(BaseService):
             },
             continuation=continuation,
             operation="GetProjectTimesheet",
+            request_options=request_options,
         )
 
     def for_recording(
@@ -139,6 +141,7 @@ class TimesheetsService(BaseService):
         person_id: int | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Get timesheet for a specific recording.
 
@@ -172,6 +175,7 @@ class TimesheetsService(BaseService):
             },
             continuation=continuation,
             operation="GetRecordingTimesheet",
+            request_options=request_options,
         )
 
     def create(
@@ -329,6 +333,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         person_id: int | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Get timesheet for a specific project.
 
@@ -362,6 +367,7 @@ class AsyncTimesheetsService(AsyncBaseService):
             },
             continuation=continuation,
             operation="GetProjectTimesheet",
+            request_options=request_options,
         )
 
     async def for_recording(
@@ -410,6 +416,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         person_id: int | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Get timesheet for a specific recording.
 
@@ -443,6 +450,7 @@ class AsyncTimesheetsService(AsyncBaseService):
             },
             continuation=continuation,
             operation="GetRecordingTimesheet",
+            request_options=request_options,
         )
 
     async def create(

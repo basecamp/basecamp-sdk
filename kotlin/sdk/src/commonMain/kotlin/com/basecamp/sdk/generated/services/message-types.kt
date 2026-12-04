@@ -48,8 +48,9 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(bucketId: Long, continuation: String? = null): Page<MessageType> {
+    suspend fun listPage(bucketId: Long, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<MessageType> {
         val info = OperationInfo(
             service = "MessageTypes",
             operation = "ListMessageTypes",
@@ -58,7 +59,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = null,
         )
-        return requestPage(info, continuation, "/buckets/${bucketId}/categories.json", {
+        return requestPage(info, continuation, "/buckets/${bucketId}/categories.json", requestOptions, {
             httpGet("/buckets/${bucketId}/categories.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<MessageType>>(body)

@@ -50,8 +50,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listChatbotsPage(bucketId: Long, campfireId: Long, continuation: String? = null): Page<Chatbot> {
+    suspend fun listChatbotsPage(bucketId: Long, campfireId: Long, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Chatbot> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListChatbots",
@@ -60,7 +61,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = campfireId,
         )
-        return requestPage(info, continuation, "/buckets/${bucketId}/chats/${campfireId}/integrations.json", {
+        return requestPage(info, continuation, "/buckets/${bucketId}/chats/${campfireId}/integrations.json", requestOptions, {
             httpGet("/buckets/${bucketId}/chats/${campfireId}/integrations.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Chatbot>>(body)
@@ -216,8 +217,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(options: ListCampfiresPageOptions? = null, continuation: String? = null): Page<Campfire> {
+    suspend fun listPage(options: ListCampfiresPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Campfire> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfires",
@@ -229,7 +231,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/chats.json", {
+        return requestPage(info, continuation, "/chats.json", requestOptions, {
             httpGet("/chats.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Campfire>>(body)
@@ -300,8 +302,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listLinesPage(campfireId: Long, options: ListCampfireLinesPageOptions? = null, continuation: String? = null): Page<CampfireLine> {
+    suspend fun listLinesPage(campfireId: Long, options: ListCampfireLinesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<CampfireLine> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfireLines",
@@ -315,7 +318,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             "direction" to options?.direction,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/chats/${campfireId}/lines.json", {
+        return requestPage(info, continuation, "/chats/${campfireId}/lines.json", requestOptions, {
             httpGet("/chats/${campfireId}/lines.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<CampfireLine>>(body)
@@ -455,8 +458,9 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listUploadsPage(campfireId: Long, options: ListCampfireUploadsPageOptions? = null, continuation: String? = null): Page<CampfireLine> {
+    suspend fun listUploadsPage(campfireId: Long, options: ListCampfireUploadsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<CampfireLine> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfireUploads",
@@ -470,7 +474,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             "direction" to options?.direction,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/chats/${campfireId}/uploads.json", {
+        return requestPage(info, continuation, "/chats/${campfireId}/uploads.json", requestOptions, {
             httpGet("/chats/${campfireId}/uploads.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<CampfireLine>>(body)

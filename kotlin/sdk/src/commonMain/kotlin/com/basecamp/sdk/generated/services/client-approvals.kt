@@ -55,8 +55,9 @@ class ClientApprovalsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(bucketId: Long, options: ListClientApprovalsPageOptions? = null, continuation: String? = null): Page<ClientApproval> {
+    suspend fun listPage(bucketId: Long, options: ListClientApprovalsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<ClientApproval> {
         val info = OperationInfo(
             service = "ClientApprovals",
             operation = "ListClientApprovals",
@@ -70,7 +71,7 @@ class ClientApprovalsService(client: AccountClient) : BaseService(client) {
             "direction" to options?.direction,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/buckets/${bucketId}/client/approvals.json", {
+        return requestPage(info, continuation, "/buckets/${bucketId}/client/approvals.json", requestOptions, {
             httpGet("/buckets/${bucketId}/client/approvals.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<ClientApproval>>(body)

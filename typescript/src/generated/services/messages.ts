@@ -127,6 +127,7 @@ export class MessagesService extends BaseService {
    * continuation reads the first page.
    * @param boardId - The board ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -139,7 +140,7 @@ export class MessagesService extends BaseService {
    * }
    * ```
    */
-  async listPage(boardId: number, options?: ListPageMessageOptions): Promise<Page<Message>> {
+  async listPage(boardId: number, options?: ListPageMessageOptions, requestOptions?: RequestOptions): Promise<Page<Message>> {
     return this.requestPage<Message>(
       {
         service: "Messages",
@@ -156,7 +157,7 @@ export class MessagesService extends BaseService {
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/message_boards/{boardId}/messages.json", params: { boardId } }
+      , options?.continuation, { path: "/message_boards/{boardId}/messages.json", params: { boardId } }, requestOptions
     );
   }
 

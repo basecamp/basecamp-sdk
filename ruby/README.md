@@ -433,7 +433,8 @@ Every list method that follows Link headers has a page sibling named with a
 `items` (it is `Enumerable` over them), `next` — the continuation for the
 page after it, a plain `String`, or `nil` on the last page — and
 `total_count` (`X-Total-Count`, or `nil` when the header is absent). Page
-siblings take no `max_items`.
+siblings take no `max_items`; they take `request_options:` last, as the walk
+does, and the one request carries them.
 
 ```ruby
 page = account.projects.list_page

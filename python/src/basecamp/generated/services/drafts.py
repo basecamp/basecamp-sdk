@@ -37,7 +37,9 @@ class DraftsService(BaseService):
             request_options=request_options,
         )
 
-    def list_my_drafts_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_my_drafts_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List the current user's drafts across their active projects, most recently
         updated first (paginated, capped at 250 like /my/assignments). Five draft
         kinds are returned: messages, documents, uploads, client approvals, and
@@ -66,6 +68,7 @@ class DraftsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListMyDrafts",
+            request_options=request_options,
         )
 
 
@@ -95,7 +98,9 @@ class AsyncDraftsService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_my_drafts_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    async def list_my_drafts_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List the current user's drafts across their active projects, most recently
         updated first (paginated, capped at 250 like /my/assignments). Five draft
         kinds are returned: messages, documents, uploads, client approvals, and
@@ -124,4 +129,5 @@ class AsyncDraftsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListMyDrafts",
+            request_options=request_options,
         )

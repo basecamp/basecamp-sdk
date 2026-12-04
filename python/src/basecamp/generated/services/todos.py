@@ -105,6 +105,7 @@ class TodosService(BaseService):
         completed: bool | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List todos in a todolist.
 
@@ -133,6 +134,7 @@ class TodosService(BaseService):
             params=self._compact(status=status, completed=completed, page=page),
             continuation=continuation,
             operation="ListTodos",
+            request_options=request_options,
         )
 
     def create(
@@ -438,6 +440,7 @@ class AsyncTodosService(AsyncBaseService):
         completed: bool | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List todos in a todolist.
 
@@ -466,6 +469,7 @@ class AsyncTodosService(AsyncBaseService):
             params=self._compact(status=status, completed=completed, page=page),
             continuation=continuation,
             operation="ListTodos",
+            request_options=request_options,
         )
 
     async def create(

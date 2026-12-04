@@ -67,7 +67,9 @@ class MyNotificationsService(BaseService):
             request_options=request_options,
         )
 
-    def get_bubble_ups_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def get_bubble_ups_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
         Current bubble-ups are returned first, ordered by most recently bubbled up;
         scheduled bubble-ups follow, ordered by scheduled bubble-up time. Each item
@@ -95,6 +97,7 @@ class MyNotificationsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetBubbleUps",
+            request_options=request_options,
         )
 
     def mark_as_read(self, *, readables: list[str], request_options: RequestOptions | None = None) -> None:
@@ -254,7 +257,9 @@ class AsyncMyNotificationsService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def get_bubble_ups_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    async def get_bubble_ups_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
         Current bubble-ups are returned first, ordered by most recently bubbled up;
         scheduled bubble-ups follow, ordered by scheduled bubble-up time. Each item
@@ -282,6 +287,7 @@ class AsyncMyNotificationsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetBubbleUps",
+            request_options=request_options,
         )
 
     async def mark_as_read(self, *, readables: list[str], request_options: RequestOptions | None = None) -> None:

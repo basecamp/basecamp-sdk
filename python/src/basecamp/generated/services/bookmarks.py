@@ -36,7 +36,9 @@ class BookmarksService(BaseService):
             request_options=request_options,
         )
 
-    def list_my_bookmarks_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_my_bookmarks_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List the current user's bookmarks, most recently bookmarked first (paginated).
         A bookmark is a personal link between the current user and a single recording,
         visible only to its creator; each entry wraps the shared recording projection.
@@ -63,6 +65,7 @@ class BookmarksService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListMyBookmarks",
+            request_options=request_options,
         )
 
     def bookmark_readable(self, *, readable_sgid: str, request_options: RequestOptions | None = None) -> None:
@@ -226,7 +229,9 @@ class AsyncBookmarksService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_my_bookmarks_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    async def list_my_bookmarks_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List the current user's bookmarks, most recently bookmarked first (paginated).
         A bookmark is a personal link between the current user and a single recording,
         visible only to its creator; each entry wraps the shared recording projection.
@@ -253,6 +258,7 @@ class AsyncBookmarksService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListMyBookmarks",
+            request_options=request_options,
         )
 
     async def bookmark_readable(self, *, readable_sgid: str, request_options: RequestOptions | None = None) -> None:

@@ -89,7 +89,7 @@ public final class MessagesService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(boardId: Int, options: ListPageMessageOptions? = nil, continuation: String? = nil) async throws -> Page<Message> {
+    public func listPage(boardId: Int, options: ListPageMessageOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Message> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -105,7 +105,8 @@ public final class MessagesService: BaseService, @unchecked Sendable {
             path: "/message_boards/\(boardId)/messages.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListMessages")
+            retryConfig: Metadata.retryConfig(for: "ListMessages"),
+            requestOptions: requestOptions
         )
     }
 

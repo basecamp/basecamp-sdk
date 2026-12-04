@@ -233,6 +233,7 @@ export class TodolistsService extends BaseService {
    * continuation reads the first page.
    * @param todosetId - The todoset ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -245,7 +246,7 @@ export class TodolistsService extends BaseService {
    * }
    * ```
    */
-  async listPage(todosetId: number, options?: ListPageTodolistOptions): Promise<Page<Todolist>> {
+  async listPage(todosetId: number, options?: ListPageTodolistOptions, requestOptions?: RequestOptions): Promise<Page<Todolist>> {
     return this.requestPage<Todolist>(
       {
         service: "Todolists",
@@ -262,7 +263,7 @@ export class TodolistsService extends BaseService {
             query: { status: options?.status, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/todosets/{todosetId}/todolists.json", params: { todosetId } }
+      , options?.continuation, { path: "/todosets/{todosetId}/todolists.json", params: { todosetId } }, requestOptions
     );
   }
 

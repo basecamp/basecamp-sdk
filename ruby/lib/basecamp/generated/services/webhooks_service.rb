@@ -28,10 +28,11 @@ module Basecamp
       # this call's path parameters build, raises UsageError before any request.
       # @param bucket_id [Integer] bucket id ID
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def list_page(bucket_id:, continuation: nil)
+      def list_page(bucket_id:, continuation: nil, request_options: nil)
         with_operation(service: "webhooks", operation: "list", is_mutation: false, project_id: bucket_id) do
-          read_page("/buckets/#{bucket_id}/webhooks.json", operation: "ListWebhooks", continuation: continuation)
+          read_page("/buckets/#{bucket_id}/webhooks.json", operation: "ListWebhooks", continuation: continuation, request_options: request_options)
         end
       end
 

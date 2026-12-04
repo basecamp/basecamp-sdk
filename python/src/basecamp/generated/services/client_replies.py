@@ -48,7 +48,13 @@ class ClientRepliesService(BaseService):
         )
 
     def list_page(
-        self, *, bucket_id: int, recording_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        bucket_id: int,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all client replies for a recording (correspondence or approval).
 
@@ -82,6 +88,7 @@ class ClientRepliesService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListClientReplies",
+            request_options=request_options,
         )
 
     def get(
@@ -142,7 +149,13 @@ class AsyncClientRepliesService(AsyncBaseService):
         )
 
     async def list_page(
-        self, *, bucket_id: int, recording_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        bucket_id: int,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all client replies for a recording (correspondence or approval).
 
@@ -176,6 +189,7 @@ class AsyncClientRepliesService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListClientReplies",
+            request_options=request_options,
         )
 
     async def get(

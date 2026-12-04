@@ -42,7 +42,12 @@ class TimelineService(BaseService):
         )
 
     def get_project_timeline_page(
-        self, *, project_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        project_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Get project timeline.
 
@@ -71,6 +76,7 @@ class TimelineService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetProjectTimeline",
+            request_options=request_options,
         )
 
 
@@ -105,7 +111,12 @@ class AsyncTimelineService(AsyncBaseService):
         )
 
     async def get_project_timeline_page(
-        self, *, project_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        project_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Get project timeline.
 
@@ -134,4 +145,5 @@ class AsyncTimelineService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetProjectTimeline",
+            request_options=request_options,
         )

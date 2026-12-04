@@ -66,7 +66,7 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(vaultId: Int, options: ListPageDocumentOptions? = nil, continuation: String? = nil) async throws -> Page<Document> {
+    public func listPage(vaultId: Int, options: ListPageDocumentOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Document> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -76,7 +76,8 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
             path: "/vaults/\(vaultId)/documents.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListDocuments")
+            retryConfig: Metadata.retryConfig(for: "ListDocuments"),
+            requestOptions: requestOptions
         )
     }
 

@@ -379,13 +379,16 @@ open class BaseService: @unchecked Sendable {
     ///     the first page. Must be an absolute URL on the configured base URL's
     ///     origin, or the read fails with `.usage` before any request is sent.
     ///   - retryConfig: Optional per-operation retry configuration.
+    ///   - requestOptions: Per-call options (SPEC §13), carried to the page's
+    ///     one request exactly as the walk carries them to each of its pages.
     /// - Returns: The page's items, its continuation and `X-Total-Count`.
     public func requestPage<T: Decodable & Sendable>(
         _ info: OperationInfo,
         path: String,
         queryItems: [URLQueryItem]? = nil,
         continuation: String? = nil,
-        retryConfig: RetryConfig? = nil
+        retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init()
     ) async throws -> Page<T> {
         let startTime = CFAbsoluteTimeGetCurrent()
 
@@ -394,7 +397,7 @@ open class BaseService: @unchecked Sendable {
         do {
             let (data, response, url) = try await readOnePage(
                 info, path: path, queryItems: queryItems,
-                continuation: continuation, retryConfig: retryConfig)
+                continuation: continuation, retryConfig: retryConfig, requestOptions: requestOptions)
             let items: [T] = try Self.decodeArrayItems(info.operation, data: data)
             let page = Page(
                 items,
@@ -424,6 +427,7 @@ open class BaseService: @unchecked Sendable {
         queryItems: [URLQueryItem]? = nil,
         continuation: String? = nil,
         retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init(),
         buildResult: (Data, Page<T>) throws -> R
     ) async throws -> R {
         let startTime = CFAbsoluteTimeGetCurrent()
@@ -433,7 +437,7 @@ open class BaseService: @unchecked Sendable {
         do {
             let (data, response, url) = try await readOnePage(
                 info, path: path, queryItems: queryItems,
-                continuation: continuation, retryConfig: retryConfig)
+                continuation: continuation, retryConfig: retryConfig, requestOptions: requestOptions)
             let items: [T] = try Self.decodeWrappedItems(info.operation, data: data, key: itemsKey)
             let page = Page(
                 items,
@@ -461,7 +465,8 @@ open class BaseService: @unchecked Sendable {
         path: String,
         queryItems: [URLQueryItem]?,
         continuation: String?,
-        retryConfig: RetryConfig?
+        retryConfig: RetryConfig?,
+        requestOptions: RequestOptions
     ) async throws -> (Data, HTTPURLResponse, String) {
         let url: String
         if let continuation, !continuation.isEmpty {
@@ -469,7 +474,8 @@ open class BaseService: @unchecked Sendable {
         } else {
             url = try firstPageURL(path, queryItems: queryItems)
         }
-        let (data, response) = try await getPage(info, url: url, retryConfig: retryConfig)
+        let (data, response) = try await getPage(
+            info, url: url, retryConfig: retryConfig, requestOptions: requestOptions)
         return (data, response, url)
     }
 
@@ -571,7 +577,7 @@ open class BaseService: @unchecked Sendable {
     /// options) with the non-2xx mapping applied (SPEC §6, §13).
     private func getPage(
         _ info: OperationInfo, url: String, retryConfig: RetryConfig?,
-        requestOptions: RequestOptions = .init()
+        requestOptions: RequestOptions
     ) async throws -> (Data, HTTPURLResponse) {
         let (data, response, sent) = try await send(
             info, method: "GET", url: url, body: nil,

@@ -88,8 +88,9 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(todolistId: Long, options: ListTodolistGroupsPageOptions? = null, continuation: String? = null): Page<Todolist> {
+    suspend fun listPage(todolistId: Long, options: ListTodolistGroupsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Todolist> {
         val info = OperationInfo(
             service = "TodolistGroups",
             operation = "ListTodolistGroups",
@@ -101,7 +102,7 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/todolists/${todolistId}/groups.json", {
+        return requestPage(info, continuation, "/todolists/${todolistId}/groups.json", requestOptions, {
             httpGet("/todolists/${todolistId}/groups.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Todolist>>(body)

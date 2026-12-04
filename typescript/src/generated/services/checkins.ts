@@ -197,6 +197,7 @@ export class CheckinsService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -209,7 +210,7 @@ export class CheckinsService extends BaseService {
    * }
    * ```
    */
-  async remindersPage(options?: RemindersPageCheckinOptions): Promise<Page<components["schemas"]["QuestionReminder"]>> {
+  async remindersPage(options?: RemindersPageCheckinOptions, requestOptions?: RequestOptions): Promise<Page<components["schemas"]["QuestionReminder"]>> {
     return this.requestPage<components["schemas"]["QuestionReminder"]>(
       {
         service: "Checkins",
@@ -224,7 +225,7 @@ export class CheckinsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/my/question_reminders.json", params: {} }
+      , options?.continuation, { path: "/my/question_reminders.json", params: {} }, requestOptions
     );
   }
 
@@ -385,6 +386,7 @@ export class CheckinsService extends BaseService {
    * continuation reads the first page.
    * @param questionnaireId - The questionnaire ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -397,7 +399,7 @@ export class CheckinsService extends BaseService {
    * }
    * ```
    */
-  async listQuestionsPage(questionnaireId: number, options?: ListQuestionsPageCheckinOptions): Promise<Page<Question>> {
+  async listQuestionsPage(questionnaireId: number, options?: ListQuestionsPageCheckinOptions, requestOptions?: RequestOptions): Promise<Page<Question>> {
     return this.requestPage<Question>(
       {
         service: "Checkins",
@@ -414,7 +416,7 @@ export class CheckinsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/questionnaires/{questionnaireId}/questions.json", params: { questionnaireId } }
+      , options?.continuation, { path: "/questionnaires/{questionnaireId}/questions.json", params: { questionnaireId } }, requestOptions
     );
   }
 
@@ -582,6 +584,7 @@ export class CheckinsService extends BaseService {
    * continuation reads the first page.
    * @param questionId - The question ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -594,7 +597,7 @@ export class CheckinsService extends BaseService {
    * }
    * ```
    */
-  async listAnswersPage(questionId: number, options?: ListAnswersPageCheckinOptions): Promise<Page<Answer>> {
+  async listAnswersPage(questionId: number, options?: ListAnswersPageCheckinOptions, requestOptions?: RequestOptions): Promise<Page<Answer>> {
     return this.requestPage<Answer>(
       {
         service: "Checkins",
@@ -611,7 +614,7 @@ export class CheckinsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/questions/{questionId}/answers.json", params: { questionId } }
+      , options?.continuation, { path: "/questions/{questionId}/answers.json", params: { questionId } }, requestOptions
     );
   }
 
@@ -703,6 +706,7 @@ export class CheckinsService extends BaseService {
    * continuation reads the first page.
    * @param questionId - The question ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -715,7 +719,7 @@ export class CheckinsService extends BaseService {
    * }
    * ```
    */
-  async answerersPage(questionId: number, options?: AnswerersPageCheckinOptions): Promise<Page<Person>> {
+  async answerersPage(questionId: number, options?: AnswerersPageCheckinOptions, requestOptions?: RequestOptions): Promise<Page<Person>> {
     return this.requestPage<Person>(
       {
         service: "Checkins",
@@ -731,7 +735,7 @@ export class CheckinsService extends BaseService {
             path: { questionId },
           },
         })
-      , options?.continuation, { path: "/questions/{questionId}/answers/by.json", params: { questionId } }
+      , options?.continuation, { path: "/questions/{questionId}/answers/by.json", params: { questionId } }, requestOptions
     );
   }
 
@@ -782,6 +786,7 @@ export class CheckinsService extends BaseService {
    * @param questionId - The question ID
    * @param personId - The person ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -794,7 +799,7 @@ export class CheckinsService extends BaseService {
    * }
    * ```
    */
-  async byPersonPage(questionId: number, personId: number, options?: ByPersonPageCheckinOptions): Promise<Page<Answer>> {
+  async byPersonPage(questionId: number, personId: number, options?: ByPersonPageCheckinOptions, requestOptions?: RequestOptions): Promise<Page<Answer>> {
     return this.requestPage<Answer>(
       {
         service: "Checkins",
@@ -811,7 +816,7 @@ export class CheckinsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/questions/{questionId}/answers/by/{personId}", params: { questionId, personId } }
+      , options?.continuation, { path: "/questions/{questionId}/answers/by/{personId}", params: { questionId, personId } }, requestOptions
     );
   }
 

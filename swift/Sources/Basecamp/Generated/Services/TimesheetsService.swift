@@ -153,7 +153,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func forProjectPage(projectId: Int, options: ForProjectPageTimesheetOptions? = nil, continuation: String? = nil) async throws -> Page<TimesheetEntry> {
+    public func forProjectPage(projectId: Int, options: ForProjectPageTimesheetOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
         if let from = options?.from {
             queryItems.append(URLQueryItem(name: "from", value: from))
@@ -172,7 +172,8 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
             path: "/projects/\(projectId)/timesheet.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetProjectTimesheet")
+            retryConfig: Metadata.retryConfig(for: "GetProjectTimesheet"),
+            requestOptions: requestOptions
         )
     }
 
@@ -207,7 +208,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func forRecordingPage(recordingId: Int, options: ForRecordingPageTimesheetOptions? = nil, continuation: String? = nil) async throws -> Page<TimesheetEntry> {
+    public func forRecordingPage(recordingId: Int, options: ForRecordingPageTimesheetOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
         if let from = options?.from {
             queryItems.append(URLQueryItem(name: "from", value: from))
@@ -226,7 +227,8 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/timesheet.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetRecordingTimesheet")
+            retryConfig: Metadata.retryConfig(for: "GetRecordingTimesheet"),
+            requestOptions: requestOptions
         )
     }
 

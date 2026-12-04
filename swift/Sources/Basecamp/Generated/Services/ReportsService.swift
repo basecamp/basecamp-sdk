@@ -131,7 +131,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func personProgressPage(personId: Int, options: PersonProgressPageReportOptions? = nil, continuation: String? = nil) async throws -> PersonProgressPageResult {
+    public func personProgressPage(personId: Int, options: PersonProgressPageReportOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> PersonProgressPageResult {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -145,7 +145,8 @@ public final class ReportsService: BaseService, @unchecked Sendable {
             itemsKey: "events",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetPersonProgress")
+            retryConfig: Metadata.retryConfig(for: "GetPersonProgress"),
+            requestOptions: requestOptions
         ) { (wrapperData: Data, items: Page<TimelineEvent>) -> PersonProgressPageResult in
             let wrapper = try Self.decoder.decode(Wrapper.self, from: wrapperData)
             return PersonProgressPageResult(events: items, person: wrapper.person)
@@ -174,7 +175,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func progressPage(options: ProgressPageReportOptions? = nil, continuation: String? = nil) async throws -> Page<TimelineEvent> {
+    public func progressPage(options: ProgressPageReportOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<TimelineEvent> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -184,7 +185,8 @@ public final class ReportsService: BaseService, @unchecked Sendable {
             path: "/reports/progress.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetProgressReport")
+            retryConfig: Metadata.retryConfig(for: "GetProgressReport"),
+            requestOptions: requestOptions
         )
     }
 

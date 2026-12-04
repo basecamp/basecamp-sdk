@@ -218,6 +218,7 @@ export class UploadsService extends BaseService {
    * continuation reads the first page.
    * @param uploadId - The upload ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -230,7 +231,7 @@ export class UploadsService extends BaseService {
    * }
    * ```
    */
-  async listVersionsPage(uploadId: number, options?: ListVersionsPageUploadOptions): Promise<Page<UploadVersion>> {
+  async listVersionsPage(uploadId: number, options?: ListVersionsPageUploadOptions, requestOptions?: RequestOptions): Promise<Page<UploadVersion>> {
     return this.requestPage<UploadVersion>(
       {
         service: "Uploads",
@@ -246,7 +247,7 @@ export class UploadsService extends BaseService {
             path: { uploadId },
           },
         })
-      , options?.continuation, { path: "/uploads/{uploadId}/versions.json", params: { uploadId } }
+      , options?.continuation, { path: "/uploads/{uploadId}/versions.json", params: { uploadId } }, requestOptions
     );
   }
 
@@ -342,6 +343,7 @@ export class UploadsService extends BaseService {
    * continuation reads the first page.
    * @param vaultId - The vault ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -354,7 +356,7 @@ export class UploadsService extends BaseService {
    * }
    * ```
    */
-  async listPage(vaultId: number, options?: ListPageUploadOptions): Promise<Page<Upload>> {
+  async listPage(vaultId: number, options?: ListPageUploadOptions, requestOptions?: RequestOptions): Promise<Page<Upload>> {
     return this.requestPage<Upload>(
       {
         service: "Uploads",
@@ -371,7 +373,7 @@ export class UploadsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/vaults/{vaultId}/uploads.json", params: { vaultId } }
+      , options?.continuation, { path: "/vaults/{vaultId}/uploads.json", params: { vaultId } }, requestOptions
     );
   }
 

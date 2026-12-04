@@ -64,8 +64,9 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun remindersPage(options: GetQuestionRemindersPageOptions? = null, continuation: String? = null): Page<JsonElement> {
+    suspend fun remindersPage(options: GetQuestionRemindersPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<JsonElement> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "GetQuestionReminders",
@@ -77,7 +78,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/my/question_reminders.json", {
+        return requestPage(info, continuation, "/my/question_reminders.json", requestOptions, {
             httpGet("/my/question_reminders.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<JsonElement>>(body)
@@ -203,8 +204,9 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listQuestionsPage(questionnaireId: Long, options: ListQuestionsPageOptions? = null, continuation: String? = null): Page<Question> {
+    suspend fun listQuestionsPage(questionnaireId: Long, options: ListQuestionsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Question> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "ListQuestions",
@@ -216,7 +218,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/questionnaires/${questionnaireId}/questions.json", {
+        return requestPage(info, continuation, "/questionnaires/${questionnaireId}/questions.json", requestOptions, {
             httpGet("/questionnaires/${questionnaireId}/questions.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Question>>(body)
@@ -349,8 +351,9 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listAnswersPage(questionId: Long, options: ListAnswersPageOptions? = null, continuation: String? = null): Page<Answer> {
+    suspend fun listAnswersPage(questionId: Long, options: ListAnswersPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Answer> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "ListAnswers",
@@ -362,7 +365,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/questions/${questionId}/answers.json", {
+        return requestPage(info, continuation, "/questions/${questionId}/answers.json", requestOptions, {
             httpGet("/questions/${questionId}/answers.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Answer>>(body)
@@ -430,8 +433,9 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun answerersPage(questionId: Long, continuation: String? = null): Page<Person> {
+    suspend fun answerersPage(questionId: Long, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Person> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "ListQuestionAnswerers",
@@ -440,7 +444,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = questionId,
         )
-        return requestPage(info, continuation, "/questions/${questionId}/answers/by.json", {
+        return requestPage(info, continuation, "/questions/${questionId}/answers/by.json", requestOptions, {
             httpGet("/questions/${questionId}/answers/by.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Person>>(body)
@@ -503,8 +507,9 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun byPersonPage(questionId: Long, personId: Long, options: GetAnswersByPersonPageOptions? = null, continuation: String? = null): Page<Answer> {
+    suspend fun byPersonPage(questionId: Long, personId: Long, options: GetAnswersByPersonPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Answer> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "GetAnswersByPerson",
@@ -516,7 +521,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/questions/${questionId}/answers/by/${personId}", {
+        return requestPage(info, continuation, "/questions/${questionId}/answers/by/${personId}", requestOptions, {
             httpGet("/questions/${questionId}/answers/by/${personId}" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Answer>>(body)

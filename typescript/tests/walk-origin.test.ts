@@ -83,6 +83,34 @@ for (const stack of ["default", "executor"] as const) {
         expect((refused as BasecampError).message).toBe((reference as BasecampError).message);
         expect(urls).toHaveLength(1);
       });
+
+      // Ported from Go's TestExecutor_WalksResolveAgainstFinalURLAndCheckTheAPIOrigin
+      // (go/pkg/basecamp/executor_test.go): an executor's final URL carries no
+      // redirect history, and the walk still resolves against it and checks the
+      // API origin (SPEC section 8, after "Cross-origin pagination Link headers
+      // are rejected").
+      it("resolves each relative link against its own page's final URL", async () => {
+        const { client, urls } = clientOn(stack, [
+          { body: walk.page(1), finalUrl: `${API}/moved/first.json`, link: "next.json?page=2" },
+          { body: walk.page(2), finalUrl: `${API}/elsewhere/second.json`, link: "after.json?page=3" },
+          { body: walk.page(3) },
+        ]);
+        expect(await walk.run(client)).toEqual([1, 2, 3]);
+        expect(urls.slice(1)).toEqual([`${API}/moved/next.json?page=2`, `${API}/elsewhere/after.json?page=3`]);
+      });
+
+      it("refuses an absolute link on the final URL's foreign origin, with the default stack's error", async () => {
+        const foreign = `${CDN}/999${walk.path}?page=2`;
+        const reference = await error(walk.run(clientOn("default", [{ body: walk.page(1), link: foreign }]).client));
+        const { client, urls } = clientOn(stack, [
+          { body: walk.page(1), finalUrl: `${CDN}/999${walk.path}`, link: foreign },
+        ]);
+        const refused = await error(walk.run(client));
+        expect(refused).toBeInstanceOf(BasecampError);
+        expect((refused as BasecampError).code).toBe((reference as BasecampError).code);
+        expect((refused as BasecampError).message).toBe((reference as BasecampError).message);
+        expect(urls).toHaveLength(1);
+      });
     });
   }
 }

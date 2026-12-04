@@ -55,7 +55,7 @@ public final class ClientRepliesService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(bucketId: Int, recordingId: Int, options: ListPageClientReplyOptions? = nil, continuation: String? = nil) async throws -> Page<ClientReply> {
+    public func listPage(bucketId: Int, recordingId: Int, options: ListPageClientReplyOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<ClientReply> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -65,7 +65,8 @@ public final class ClientRepliesService: BaseService, @unchecked Sendable {
             path: "/buckets/\(bucketId)/client/recordings/\(recordingId)/replies.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListClientReplies")
+            retryConfig: Metadata.retryConfig(for: "ListClientReplies"),
+            requestOptions: requestOptions
         )
     }
 }

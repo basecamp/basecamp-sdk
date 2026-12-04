@@ -140,6 +140,7 @@ export class MyNotificationsService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -152,7 +153,7 @@ export class MyNotificationsService extends BaseService {
    * }
    * ```
    */
-  async bubbleUpsPage(options?: BubbleUpsPageMyNotificationOptions): Promise<Page<Notification>> {
+  async bubbleUpsPage(options?: BubbleUpsPageMyNotificationOptions, requestOptions?: RequestOptions): Promise<Page<Notification>> {
     return this.requestPage<Notification>(
       {
         service: "MyNotifications",
@@ -167,7 +168,7 @@ export class MyNotificationsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/my/readings/bubble_ups.json", params: {} }
+      , options?.continuation, { path: "/my/readings/bubble_ups.json", params: {} }, requestOptions
     );
   }
 
