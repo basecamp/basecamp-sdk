@@ -44,4 +44,13 @@ class GenerateTypesOpenEnumsTest < Minitest::Test
   def test_refuses_a_value_spelling_the_all_constant
     assert_match(/reserved constant ALL/, refusal("E" => enum(%w[all])))
   end
+
+  def test_an_open_enum_member_and_an_array_of_them_keep_the_raw_strings
+    schemas = { "Status" => enum(%w[active]), "Person" => { "type" => "object" } }
+    ref = ->(name) { { "$ref" => "#/components/schemas/#{name}" } }
+
+    assert_equal 'data["status"]', member_converter("status", ref.("Status"), schemas)
+    assert_equal 'data["statuses"]', member_converter("statuses", { "type" => "array", "items" => ref.("Status") }, schemas)
+    assert_equal 'parse_array(data["people"], "Person")', member_converter("people", { "type" => "array", "items" => ref.("Person") }, schemas)
+  end
 end

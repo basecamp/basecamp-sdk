@@ -189,6 +189,35 @@ def open_enums(schemas)
   end
 end
 
+# The Ruby expression initialize assigns a member from data[prop_name]. An
+# open-enum member keeps the raw String (SPEC.md §10, Open Enums), and so does
+# an array of them; only object refs become model instances. Instants key off
+# the OpenAPI format, never the member name or a Go type spelling.
+def member_converter(prop_name, prop_schema, schemas)
+  raw = "data[\"#{prop_name}\"]"
+  if WireFormats.enum_ref_name(prop_schema, schemas)
+    raw
+  elsif prop_schema['$ref']
+    "parse_type(#{raw}, \"#{prop_schema['$ref'].split('/').last}\")"
+  elsif prop_schema['type'] == 'array' && WireFormats.enum_ref_name(prop_schema['items'], schemas)
+    raw
+  elsif prop_schema['type'] == 'array' && prop_schema.dig('items', '$ref')
+    "parse_array(#{raw}, \"#{prop_schema['items']['$ref'].split('/').last}\")"
+  elsif prop_schema['x-go-type']&.include?('FlexibleInt64')
+    "parse_flexible_person_id(#{raw})"
+  elsif prop_schema['type'] == 'integer'
+    "parse_integer(#{raw})"
+  elsif prop_schema['type'] == 'number'
+    "parse_float(#{raw})"
+  elsif prop_schema['type'] == 'boolean'
+    "parse_boolean(#{raw})"
+  elsif WireFormats.wire_format(prop_schema) == :date_time
+    "parse_datetime(#{raw})"
+  else
+    raw
+  end
+end
+
 def ruby_attr_name(prop_name)
   prop_name.gsub(/([A-Z])/, '_\1').downcase.gsub(/^_/, '')
 end
@@ -350,30 +379,7 @@ if __FILE__ == $PROGRAM_NAME
       prop_schema = properties[prop_name]
       attr_name = ruby_attr_name(prop_name)
 
-      # An open-enum member keeps the raw String (SPEC.md §10, Open Enums);
-      # only object refs become model instances. Instants key off the
-      # OpenAPI format, never the member name or a Go type spelling.
-      converter = if WireFormats.enum_ref_name(prop_schema, schemas)
-                    "data[\"#{prop_name}\"]"
-      elsif prop_schema['$ref']
-                    ref_name = prop_schema['$ref'].split('/').last
-                    "parse_type(data[\"#{prop_name}\"], \"#{ref_name}\")"
-      elsif prop_schema['type'] == 'array' && prop_schema.dig('items', '$ref')
-                    ref_name = prop_schema['items']['$ref'].split('/').last
-                    "parse_array(data[\"#{prop_name}\"], \"#{ref_name}\")"
-      elsif prop_schema['x-go-type']&.include?('FlexibleInt64')
-                    "parse_flexible_person_id(data[\"#{prop_name}\"])"
-      elsif prop_schema['type'] == 'integer'
-                    "parse_integer(data[\"#{prop_name}\"])"
-      elsif prop_schema['type'] == 'number'
-                    "parse_float(data[\"#{prop_name}\"])"
-      elsif prop_schema['type'] == 'boolean'
-                    "parse_boolean(data[\"#{prop_name}\"])"
-      elsif WireFormats.wire_format(prop_schema) == :date_time
-                    "parse_datetime(data[\"#{prop_name}\"])"
-      else
-                    "data[\"#{prop_name}\"]"
-      end
+      converter = member_converter(prop_name, prop_schema, schemas)
 
       puts "        @#{attr_name} = #{converter}"
       # Add system_label after flexible integer id fields

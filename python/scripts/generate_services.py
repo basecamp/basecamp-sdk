@@ -461,7 +461,7 @@ def parse_operation(
             path_params.append({
                 "name": p["name"],
                 "python_name": to_snake_case(p["name"]),
-                "type": schema_to_python_type(p.get("schema")),
+                "type": schema_to_python_type(p.get("schema"), schemas),
                 "description": p.get("description"),
             })
 
@@ -478,7 +478,7 @@ def parse_operation(
             query_params.append({
                 "name": p["name"],
                 "python_name": safe_python_name(snake),
-                "type": schema_to_python_type(p.get("schema")),
+                "type": schema_to_python_type(p.get("schema"), schemas),
                 "required": p.get("required", False),
                 "deprecated": bool(p.get("deprecated") or schema.get("deprecated")),
                 "deprecation_reason": p.get("x-deprecated-reason") or schema.get("x-deprecated-reason"),
