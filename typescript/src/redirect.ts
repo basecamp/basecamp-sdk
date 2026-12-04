@@ -31,7 +31,7 @@
 
 import type { AuthStrategy } from "./auth-strategy.js";
 import { BasecampError } from "./errors.js";
-import { callerHeaderNames, requestOptionsFor, type RequestOptions } from "./request-options.js";
+import { boundRequestOptions, callerHeaderNames, type RequestOptions } from "./request-options.js";
 
 /** Most hops the default transport follows outside a browser (fetch's own limit is 20). */
 export const MAX_REDIRECTS = 10;
@@ -174,7 +174,7 @@ export function createDefaultTransport(
   credentialHeaders: ReadonlySet<string> = new Set(),
 ): (request: Request) => Promise<Response> {
   return async (request) => {
-    const options = requestOptionsFor(request);
+    const options = boundRequestOptions(request);
     // A request built not to be followed (a download's hop 1) goes out as it
     // is, and its 3xx comes back to the caller.
     if (request.redirect === "manual") {

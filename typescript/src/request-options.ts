@@ -87,7 +87,41 @@ const bound = new WeakMap<Request, RequestOptions>();
  * ```
  */
 export function requestOptionsFor(request: Request): RequestOptions | undefined {
+  const options = bound.get(request);
+  return options && (callOriginals.get(options) ?? options);
+}
+
+/**
+ * The options the SDK bound to `request` as its call uses them: the per-call
+ * copy {@link snapshotRequestOptions} made, whose caller headers are the
+ * snapshot taken when the call began. For the SDK's own reads of a request's
+ * options; {@link requestOptionsFor} hands a transport the caller's object.
+ */
+export function boundRequestOptions(request: Request): RequestOptions | undefined {
   return bound.get(request);
+}
+
+/** Each per-call copy's caller-given options object. */
+const callOriginals = new WeakMap<RequestOptions, RequestOptions>();
+
+/**
+ * Validates a call's options and returns the copy the call uses from then on
+ * (SPEC §13: the caller headers are a per-call snapshot). The copy carries the
+ * headers as validated, frozen, so a caller who edits a reused options object
+ * and starts another call with it changes what that call sends, never what
+ * this one sends on a later page or attempt. Options without headers are
+ * returned as given.
+ */
+export function snapshotRequestOptions(options: RequestOptions | undefined): RequestOptions | undefined {
+  validateRequestOptions(options);
+  if (!options?.headers) return options;
+  const headers = validatedHeaders.get(options)!;
+  const call: RequestOptions = { ...options, headers };
+  validatedHeaders.set(call, headers);
+  const sdk = sdkSetHeaders.get(options);
+  if (sdk) sdkSetHeaders.set(call, sdk);
+  callOriginals.set(call, callOriginals.get(options) ?? options);
+  return call;
 }
 
 const OWNED_HEADERS = new Set(["authorization", "user-agent", "accept", "content-type"]);

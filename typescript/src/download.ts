@@ -2,7 +2,7 @@ import type { AuthStrategy } from "./auth-strategy.js";
 import type { BasecampHooks, OperationInfo, RequestInfo } from "./hooks.js";
 import { BasecampError, Errors, errorFromResponse, noteCacheDirective } from "./errors.js";
 import { safeInvoke } from "./hooks.js";
-import { applyRequestOptions, bindOperation, bindRequestOptions, validateRequestOptions, type RequestOptions } from "./request-options.js";
+import { applyRequestOptions, bindOperation, bindRequestOptions, snapshotRequestOptions, type RequestOptions } from "./request-options.js";
 import {
   DOWNLOAD_RETRY_CONFIG,
   TerminalRetryError,
@@ -132,8 +132,9 @@ export function createDownloadURL(
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       throw new BasecampError("usage", "download URL must be an absolute URL");
     }
-    // The call's options are refused as usage before anything is sent.
-    validateRequestOptions(requestOptions);
+    // The call's options are refused as usage before anything is sent, and
+    // the call uses its own snapshot of them from here on.
+    requestOptions = snapshotRequestOptions(requestOptions);
 
     // Operation hooks
     const op: OperationInfo = {
