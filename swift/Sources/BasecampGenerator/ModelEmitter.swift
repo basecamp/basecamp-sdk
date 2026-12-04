@@ -465,6 +465,15 @@ private func emitRequiredNullableCoding(orderedProps: [String], properties: [Str
             } else {
                 lines.append("        self.\(camelName) = try container.decodePeopleIfPresent([\(person)].self, forKey: .\(camelName))")
             }
+        } else if isPerson && required && !nullable && baseType == "FlexibleInt" && properties["personable_type"] != nil {
+            // One pass over the person for its id and its system actor label
+            // (`decodePersonID`, PersonList.swift), which replaced the pre-decode
+            // rewrite of every body that mentioned `personable_type`. Absent is
+            // still Go's zero value and a present `null` still fails.
+            lines.append("        let \(camelName)Reading = try container.decodePersonID(id: .\(camelName), systemLabel: .systemLabel, personableType: .personableType)")
+            lines.append("        self.\(camelName) = \(camelName)Reading.id")
+            lines.append("        self.systemLabel = \(camelName)Reading.systemLabel")
+            continue
         } else if isPerson && required && !nullable && baseType == "FlexibleInt" {
             // Absent is Go's zero value, `0`: `FlexibleInt64`'s reader only runs
             // for a key that is there. A present `null` still reaches the reader

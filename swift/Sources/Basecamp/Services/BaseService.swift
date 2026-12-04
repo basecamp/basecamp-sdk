@@ -66,9 +66,8 @@ open class BaseService: @unchecked Sendable {
                 )
             }
 
-            let normalizedData = Self.normalizePersonIds(in: data)
             let decoded = try Self.decoding(info.operation) {
-                try Self.decoder.decode(T.self, from: normalizedData)
+                try Self.decoder.decode(T.self, from: data)
             }
             safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
             return decoded
@@ -175,7 +174,7 @@ open class BaseService: @unchecked Sendable {
             }
 
             let firstPageItems = try Self.decoding(info.operation) {
-                try Self.decoder.decode([T].self, from: Self.normalizePersonIds(in: data))
+                try Self.decoder.decode([T].self, from: data)
             }
             let totalCount = parseTotalCount(response)
             let maxItems = paginationOpts?.maxItems
@@ -412,7 +411,7 @@ open class BaseService: @unchecked Sendable {
             }
 
             let pageItems = try Self.decoding(operation) {
-                try Self.decoder.decode([T].self, from: Self.normalizePersonIds(in: data))
+                try Self.decoder.decode([T].self, from: data)
             }
             allItems.append(contentsOf: pageItems)
 
@@ -549,7 +548,7 @@ open class BaseService: @unchecked Sendable {
                         debugDescription: "member '\(key)' is not an array"))
             }
             let itemsData = try JSONSerialization.data(withJSONObject: itemsArray)
-            return try decoder.decode([T].self, from: Self.normalizePersonIds(in: itemsData))
+            return try decoder.decode([T].self, from: itemsData)
         }
     }
 
@@ -676,6 +675,12 @@ open class BaseService: @unchecked Sendable {
     }
 
     /// Normalizes Person-shaped objects in raw JSON data.
+    ///
+    /// **Not on the decode path.** Every response body used to pass through
+    /// this before decoding; a generated person now labels its own sentinel
+    /// while it decodes (`KeyedDecodingContainer.decodePersonID`), so a body is
+    /// decoded once. This stays as the statement of the rule that decoder is
+    /// held to, row for row, by `PersonIdDecodeTests`.
     ///
     /// The BC3 API conflates real Person records (numeric id) with system
     /// actors like LocalPerson (symbolic id: "basecamp", "campfire").

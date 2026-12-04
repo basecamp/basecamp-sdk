@@ -107,8 +107,9 @@ public struct Person: Codable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.id = try container.contains(.id) ? container.decode(FlexibleInt.self, forKey: .id) : FlexibleInt(0)
-        self.systemLabel = try container.decodeIfPresent(String.self, forKey: .systemLabel)
+        let idReading = try container.decodePersonID(id: .id, systemLabel: .systemLabel, personableType: .personableType)
+        self.id = idReading.id
+        self.systemLabel = idReading.systemLabel
         self.name = try container.decode(String.self, forKey: .name)
         self.admin = try container.decodeIfPresent(Bool.self, forKey: .admin)
         self.attachableSgid = try container.decodeIfPresent(String.self, forKey: .attachableSgid)

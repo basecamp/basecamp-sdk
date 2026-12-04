@@ -65,6 +65,17 @@ class ModelEmitter(private val api: OpenApiParser) {
         if (hasFlexible) {
             lines += "import com.basecamp.sdk.serialization.FlexibleLongSerializer"
         }
+        // A person: its id is the flexible person id. Its serializer is the
+        // plugin's own plus the one-pass system-actor label
+        // (OnePassPersonSerializer), which replaced the pre-decode rewrite of
+        // every response body that mentioned personable_type.
+        val isPerson = properties["id"]?.jsonObject?.get("x-go-type")?.jsonPrimitive?.content
+            ?.contains("FlexibleInt64") == true
+        if (isPerson) {
+            lines += "import kotlinx.serialization.ExperimentalSerializationApi"
+            lines += "import kotlinx.serialization.KeepGeneratedSerializer"
+            lines += "import com.basecamp.sdk.serialization.OnePassPersonSerializer"
+        }
         // Check if any property needs FlexibleIntSerializer (float-spelled,
         // nullable pixel dimensions). "FlexibleInt64" does not contain the
         // substring "FlexInt", so the two markers never collide.
@@ -95,7 +106,13 @@ class ModelEmitter(private val api: OpenApiParser) {
         if (schema["deprecated"]?.jsonPrimitive?.booleanOrNull == true) {
             lines += "@Deprecated(${kotlinStringLiteral(schema["x-deprecated-reason"]?.jsonPrimitive?.content ?: "deprecated")})"
         }
-        lines += "@Serializable"
+        if (isPerson) {
+            lines += "@OptIn(ExperimentalSerializationApi::class)"
+            lines += "@KeepGeneratedSerializer"
+            lines += "@Serializable(with = ${typeName}Serializer::class)"
+        } else {
+            lines += "@Serializable"
+        }
         lines += "data class $typeName("
 
         // Required fields first (no defaults), then optional fields (with defaults)
@@ -150,6 +167,16 @@ class ModelEmitter(private val api: OpenApiParser) {
 
         lines += propLines.joinToString(",\n")
         lines += ")"
+
+        if (isPerson) {
+            lines += ""
+            lines += "/** [$typeName]'s serializer: the generated one, labelling a system actor in the same pass. */"
+            lines += "@OptIn(ExperimentalSerializationApi::class)"
+            lines += "internal object ${typeName}Serializer : OnePassPersonSerializer<$typeName>($typeName.generatedSerializer()) {"
+            lines += "    override fun withSystemLabel(value: $typeName, systemLabel: String?): $typeName ="
+            lines += "        value.copy(systemLabel = systemLabel)"
+            lines += "}"
+        }
 
         return lines.joinToString("\n") + "\n"
     }

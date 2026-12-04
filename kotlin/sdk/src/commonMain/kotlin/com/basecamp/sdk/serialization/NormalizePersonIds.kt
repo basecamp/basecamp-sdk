@@ -5,6 +5,13 @@ import kotlinx.serialization.json.*
 /**
  * Normalizes Person-shaped objects in raw JSON text.
  *
+ * **Not on the decode path.** `BaseService` used to run every response body
+ * through this before decoding it; a generated person now labels its own
+ * sentinel while it decodes ([OnePassPersonSerializer]), so a body is read
+ * once. This stays as the statement of the rule that serializer is held to,
+ * row for row, by `OnePassPersonDecodeTest`, and for a caller holding a
+ * body as text that wants the rewrite itself.
+ *
  * The BC3 API conflates real Person records (numeric id) with system
  * actors like LocalPerson (symbolic id: "basecamp", "campfire").
  * For objects with `personable_type` and a string `id`:

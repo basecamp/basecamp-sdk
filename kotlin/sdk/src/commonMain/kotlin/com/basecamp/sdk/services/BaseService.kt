@@ -8,7 +8,6 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import com.basecamp.sdk.serialization.normalizePersonIds
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
@@ -198,7 +197,7 @@ abstract class BaseService(
             // whatever site first uses the value — or never, if the caller
             // discards it. Letting the empty body reach the decoder makes it
             // what it is, where it happens: a malformed response.
-            val bodyText = normalizePersonIds(response.bodyAsText(), json)
+            val bodyText = response.bodyAsText()
             val result = decodeOrApiError(info.operation) { parse(bodyText) }
             hooks.safeOnOperationEnd(info, OperationResult(duration))
             return result
@@ -245,7 +244,7 @@ abstract class BaseService(
                 throw error
             }
 
-            val bodyText = normalizePersonIds(response.bodyAsText(), json)
+            val bodyText = response.bodyAsText()
             val firstPageItems = decodeOrApiError(info.operation) { parseItems(bodyText) }
             val totalCount = parseTotalCount(response.headers.toMap())
 
@@ -296,7 +295,7 @@ abstract class BaseService(
                     throw errorFromResponse(currentResponse)
                 }
 
-                val pageBody = normalizePersonIds(currentResponse.bodyAsText(), json)
+                val pageBody = currentResponse.bodyAsText()
                 val pageItems = decodeOrApiError(info.operation) { parseItems(pageBody) }
                 allItems.addAll(pageItems)
 
@@ -376,7 +375,7 @@ abstract class BaseService(
                 throw error
             }
 
-            val firstPageBody = normalizePersonIds(response.bodyAsText(), json)
+            val firstPageBody = response.bodyAsText()
             val firstPageItems = decodeOrApiError(info.operation) { parseItems(firstPageBody) }
             val totalCount = parseTotalCount(response.headers.toMap())
 
@@ -426,7 +425,7 @@ abstract class BaseService(
                     throw errorFromResponse(currentResponse)
                 }
 
-                val pageBody = normalizePersonIds(currentResponse.bodyAsText(), json)
+                val pageBody = currentResponse.bodyAsText()
                 val pageItems = decodeOrApiError(info.operation) { parseItems(pageBody) }
                 allItems.addAll(pageItems)
 
@@ -547,7 +546,7 @@ abstract class BaseService(
                     throw errorFromResponse(currentResponse)
                 }
 
-                val pageBody = normalizePersonIds(currentResponse.bodyAsText(), json)
+                val pageBody = currentResponse.bodyAsText()
                 val pageItems = decodeOrApiError(info.operation) { parseItems(pageBody) }
                 for (item in pageItems) emit(item)
             }
@@ -646,7 +645,7 @@ abstract class BaseService(
      */
     private suspend fun errorFromResponse(response: HttpResponse): BasecampException {
         val bodyText = try {
-            normalizePersonIds(response.bodyAsText(), json)
+            response.bodyAsText()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

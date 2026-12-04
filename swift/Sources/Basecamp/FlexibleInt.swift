@@ -205,17 +205,27 @@ public struct FlexibleInt: Codable, Sendable, Hashable, CustomStringConvertible,
     /// actor `0` where Go fails the read. Closing it needs the raw number
     /// literal, which only a pre-decode pass over the bytes can see.
     public init(from decoder: Decoder) throws {
+        value = try Self.read(from: decoder).value
+    }
+
+    /// The reader itself: the id, and the string it was read from when that
+    /// string was the non-numeric sentinel. ``init(from:)`` keeps the value; a
+    /// generated person's decoder (`KeyedDecodingContainer.decodePersonID`)
+    /// keeps both, because the sentinel's text is its `system_label`, and
+    /// reading the id a second time to recover it is the cost it exists to
+    /// avoid.
+    static func read(from decoder: Decoder) throws -> (value: Int, sentinel: String?) {
         let container = try decoder.singleValueContainer()
         if let i = try? container.decode(Int.self) {
-            value = i
+            return (i, nil)
         } else if let s = try? container.decode(String.self) {
             switch parsePersonID(s) {
             case .value(let n):
-                value = n
+                return (n, nil)
             case .syntax:
                 // Non-numeric sentinel (e.g. "basecamp"): Go's system actor
                 // (`go/pkg/types/flexible_int64.go:46`).
-                value = 0
+                return (0, s)
             case .range:
                 // `go/pkg/types/flexible_int64.go:43-44` — the caller should know.
                 throw DecodingError.dataCorruptedError(
