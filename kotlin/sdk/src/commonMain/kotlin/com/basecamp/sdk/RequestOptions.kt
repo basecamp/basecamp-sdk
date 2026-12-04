@@ -155,14 +155,20 @@ class RequestOptions private constructor(
     }
 
     /**
-     * Removes this call's caller headers from [builder] when it is bound for
-     * an origin other than [apiBaseUrl]'s: a redirect hop off the API origin
-     * (SPEC §13 "Never across an origin"). Headers `configure` added are not
-     * known by name and are not touched.
+     * Keeps this call's caller data off a redirect hop bound for an origin
+     * other than [apiBaseUrl]'s (SPEC §13 "Never across an origin"): the
+     * caller's headers are removed, and when [configure] is set the hop is
+     * refused outright, since what `configure` changed on the request is not
+     * known by name and could be a credential.
      */
     internal fun stripHeadersOffOrigin(builder: HttpRequestBuilder, apiBaseUrl: String) {
-        if (headers.isEmpty()) return
+        if (headers.isEmpty() && configure == null) return
         if (originOf(builder.url) == originOf(URLBuilder(apiBaseUrl))) return
+        if (configure != null) {
+            throw BasecampException.Usage(
+                "A redirect off the API origin is not followed for a call whose request options set configure"
+            )
+        }
         for (name in headers.keys) builder.headers.remove(name)
     }
 
