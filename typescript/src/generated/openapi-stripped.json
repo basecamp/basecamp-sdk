@@ -451,10 +451,10 @@
           {
             "name": "people_only",
             "in": "query",
-            "description": "Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it.",
+            "description": "Leave out existing Pings; groups of the offered people stay. BC3 treats any value as true, so pass true or omit it.",
             "schema": {
               "type": "boolean",
-              "description": "Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it."
+              "description": "Leave out existing Pings; groups of the offered people stay. BC3 treats any value as true, so pass true or omit it."
             }
           },
           {

@@ -417,6 +417,21 @@ func TestReportsService_MyUpcomingSchedule_RejectsMissingWindowBounds(t *testing
 	}
 }
 
+// A 200 that is not JSON (a proxy's HTML page, an empty body) leaves the
+// generated JSON200 nil; that must be an error, not a nil result with no error.
+func TestReportsService_MyUpcomingSchedule_NonJSON200IsAnError(t *testing.T) {
+	svc := testReportsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("<html></html>"))
+	})
+
+	result, err := svc.MyUpcomingSchedule(context.Background(), "2026-12-01", "2026-12-31")
+	if err == nil || result != nil {
+		t.Fatalf("expected an error and no result, got %+v, %v", result, err)
+	}
+}
+
 func TestReportsService_MyUpcomingSchedule_Error(t *testing.T) {
 	svc := testReportsServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

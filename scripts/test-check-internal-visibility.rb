@@ -86,6 +86,14 @@ expect('a public Go service calling an internal operation', false, 'GetNavigatio
   run_gate(go: edit_go('pings.go', 'gen.ListPingsWithResponse(', 'gen.GetNavigationPingsWithResponse('))
 end
 
+expect('a public Go service calling an internal operation without WithResponse', false, 'GetNavigationPings', 'pings.go') do
+  run_gate(go: edit_go('pings.go', 'gen.ListPingsWithResponse(', 'gen.GetNavigationPings('))
+end
+
+expect('a public Go service building an internal request', false, 'GetNavigationPings', 'pings.go') do
+  run_gate(go: edit_go('pings.go', 'gen.ListPingsWithResponse(', 'generated.NewGetNavigationPingsRequest('))
+end
+
 expect('internal.go calling a public operation', false, 'ListPings', 'not an internal operation') do
   run_gate(go: edit_go('internal.go', 'gen.GetNavigationAssignmentsWithResponse(', 'gen.ListPingsWithResponse('))
 end

@@ -17,7 +17,7 @@ use crate::generated::types::*;
 /// Optional query parameters for `ListPingAutocompletables`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListPingAutocompletablesParams {
-    /// Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it.
+    /// Leave out existing Pings; groups of the offered people stay. BC3 treats any value as true, so pass true or omit it.
     pub people_only: Option<bool>,
     /// Offer existing group Pings as `circle` entries and add `rank` to every entry.
     pub include_circle_entries: Option<bool>,

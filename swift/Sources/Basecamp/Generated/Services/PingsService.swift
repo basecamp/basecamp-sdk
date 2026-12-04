@@ -2,7 +2,7 @@
 import Foundation
 
 public struct ListPingAutocompletablesPingOptions: Sendable {
-    /// Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it.
+    /// Leave out existing Pings; groups of the offered people stay. BC3 treats any value as true, so pass true or omit it.
     public var peopleOnly: Bool?
     /// Offer existing group Pings as `circle` entries and add `rank` to every entry.
     public var includeCircleEntries: Bool?

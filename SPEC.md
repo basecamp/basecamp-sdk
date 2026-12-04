@@ -565,8 +565,8 @@ it, on the `Internal` service and on every internal method:
 disappear in any release, without a major version and without a deprecation
 window. The release classification (AGENTS.md, "Debounced release of spec
 merges") does not tell them apart, so dropping one still reads as a dropped
-operation there; the promise is to callers, and callers outside Basecamp's own
-apps have no contract to break.
+operation there; the promise is to callers, and callers outside Basecamp's
+first-party clients have no contract to break.
 
 **Rosters and counts include them.** Internal operations are operations: the
 operation count, the service roster above, `behavior-model.json`, the route

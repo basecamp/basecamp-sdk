@@ -40,8 +40,8 @@ class PingsService(BaseService):
         answers `403 Forbidden` when that person cannot ping.
 
         Args:
-            people_only: Only people: no groups or Pings. BC3 treats any value as true, so pass true
-                or omit it.
+            people_only: Leave out existing Pings; groups of the offered people stay. BC3 treats any
+                value as true, so pass true or omit it.
             include_circle_entries: Offer existing group Pings as `circle` entries and add `rank` to
                 every entry.
             include_unnamed_circles: With include_circle_entries, also offer group Pings nobody has
@@ -146,8 +146,8 @@ class AsyncPingsService(AsyncBaseService):
         answers `403 Forbidden` when that person cannot ping.
 
         Args:
-            people_only: Only people: no groups or Pings. BC3 treats any value as true, so pass true
-                or omit it.
+            people_only: Leave out existing Pings; groups of the offered people stay. BC3 treats any
+                value as true, so pass true or omit it.
             include_circle_entries: Offer existing group Pings as `circle` entries and add `rank` to
                 every entry.
             include_unnamed_circles: With include_circle_entries, also offer group Pings nobody has

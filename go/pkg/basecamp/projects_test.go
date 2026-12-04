@@ -1062,17 +1062,14 @@ func TestProjectsService_UpdateColorPurposeTimesheet(t *testing.T) {
 	}
 }
 
-func projectDirectoryEntryJSON(id int64, name, color string) string {
-	c := "null"
-	if color != "" {
-		c = `"` + color + `"`
-	}
+// projectDirectoryEntryJSON is an uncolored directory entry: color is null.
+func projectDirectoryEntryJSON(id int64, name string) string {
 	idStr := strconv.FormatInt(id, 10)
 	return `{"id":` + idStr + `,"status":"active","name":"` + name + `",` +
 		`"app_url":"https://3.basecamp.com/99999/projects/` + idStr + `",` +
 		`"bookmark_url":"https://3.basecampapi.com/99999/my/bookmarks/BAh7.json",` +
 		`"star_url":"https://3.basecampapi.com/99999/projects/` + idStr + `/star.json",` +
-		`"bookmarked":false,"color":` + c + `,"can_join":true}`
+		`"bookmarked":false,"color":null,"can_join":true}`
 }
 
 func TestProjectsService_Directory(t *testing.T) {
@@ -1087,10 +1084,10 @@ func TestProjectsService_Directory(t *testing.T) {
 				`{"id":2085958499,"status":"active","name":"Launch","app_url":"https://3.basecamp.com/99999/projects/2085958499",` +
 				`"bookmark_url":"https://3.basecampapi.com/99999/my/bookmarks/BAh7.json","star_url":"https://3.basecampapi.com/99999/projects/2085958499/star.json",` +
 				`"bookmarked":true,"color":"#3b8fd8","can_join":false,"description":"Ship it","purpose":"topic","clients_enabled":true,"client_name":"Honcho Design"},` +
-				projectDirectoryEntryJSON(2085958500, "Launch party", "") + `]`))
+				projectDirectoryEntryJSON(2085958500, "Launch party") + `]`))
 			return
 		}
-		_, _ = w.Write([]byte(`[` + projectDirectoryEntryJSON(2085958501, "Launch retro", "") + `]`))
+		_, _ = w.Write([]byte(`[` + projectDirectoryEntryJSON(2085958501, "Launch retro") + `]`))
 	})
 
 	result, err := svc.Directory(context.Background(), &ProjectDirectoryOptions{NameFilter: "Launch", ShowArchivedAndTrashed: true})
@@ -1142,7 +1139,7 @@ func TestProjectsService_Directory_SinglePageSendsOnlyThePage(t *testing.T) {
 		rawQuery = r.URL.RawQuery
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Link", `<http://`+r.Host+`/99999/projects/directory.json?page=3>; rel="next"`)
-		_, _ = w.Write([]byte(`[` + projectDirectoryEntryJSON(2085958500, "Launch party", "") + `]`))
+		_, _ = w.Write([]byte(`[` + projectDirectoryEntryJSON(2085958500, "Launch party") + `]`))
 	})
 
 	result, err := svc.Directory(context.Background(), &ProjectDirectoryOptions{Page: 2})
@@ -1164,7 +1161,7 @@ func TestProjectsService_Directory_SendsInactiveView(t *testing.T) {
 	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
 		query = r.URL.Query()
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[` + projectDirectoryEntryJSON(2085958500, "Launch party", "") + `]`))
+		_, _ = w.Write([]byte(`[` + projectDirectoryEntryJSON(2085958500, "Launch party") + `]`))
 	})
 
 	_, err := svc.Directory(context.Background(), &ProjectDirectoryOptions{View: ProjectDirectoryViewInactive, ShowArchivedAndTrashed: true})

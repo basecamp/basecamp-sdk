@@ -4,7 +4,7 @@
 # Guard: internal operations stay in the Internal service, in the spec and in Go.
 #
 # An operation marked `x-basecamp-visibility: internal` is one only Basecamp's
-# own apps may call (SPEC.md section 5, "Internal Operations"). The six generated
+# first-party clients (its apps and CLI) may call (SPEC.md section 5, "Internal Operations"). The six generated
 # SDKs fail closed on it themselves: each service generator refuses a marked
 # operation outside Internal and an unmarked one inside it
 # (scripts/test-compiled-generator-refusal and
@@ -82,27 +82,36 @@ end
 failures << 'openapi.json has no internal operation; this gate reads nothing (expected at least one).' \
   if internal_ids.empty?
 
+# Every spelling of a generated call that names its operation: the client's
+# <Op>, <Op>WithBody, <Op>WithResponse and <Op>WithBodyWithResponse methods, and
+# the package's New<Op>Request and New<Op>RequestWithBody builders.
+def generated_calls(source)
+  methods = source.scan(/\.gen\.(\w+)\(/).flatten.map { |m| m.sub(/WithResponse\z/, '').sub(/WithBody\z/, '') }
+  builders = source.scan(/\bgenerated\.New(\w+?)Request(?:WithBody)?\(/).flatten
+  methods + builders
+end
+
 go_files = Dir.glob(File.join(GO_DIR, '*.go')).reject { |f| f.end_with?('_test.go') }
 internal_go = File.join(GO_DIR, 'internal.go')
 calls = Hash.new { |h, k| h[k] = [] }
 go_files.each do |file|
-  read(file).scan(/\.gen\.(\w+?)WithResponse\(/) { |(op)| calls[op] << File.basename(file) }
+  generated_calls(read(file)).each { |op| calls[op] << File.basename(file) }
 end
 
 internal_ids.each do |id|
   callers = calls[id].uniq
-  failures << "#{id} is internal but no Go wrapper in internal.go calls #{id}WithResponse." \
+  failures << "#{id} is internal but no Go wrapper in internal.go calls #{id}." \
     unless callers.include?('internal.go')
   (callers - ['internal.go']).each do |file|
-    failures << "#{id} is internal but go/pkg/basecamp/#{file} calls #{id}WithResponse; " \
+    failures << "#{id} is internal but go/pkg/basecamp/#{file} calls #{id}; " \
                 'internal operations are wrapped only on InternalService (internal.go).'
   end
 end
 
 if File.exist?(internal_go)
   source = read(internal_go)
-  source.scan(/\.gen\.(\w+?)WithResponse\(/).flatten.uniq.each do |id|
-    failures << "go/pkg/basecamp/internal.go calls #{id}WithResponse, which is not an internal operation." \
+  generated_calls(source).uniq.each do |id|
+    failures << "go/pkg/basecamp/internal.go calls #{id}, which is not an internal operation." \
       if public_ids.include?(id)
   end
 

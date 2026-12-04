@@ -53,8 +53,9 @@ What #14803 adds:
   gain `serves_api_requests`, and their views move to `app/views/api/my/navigation/`
   so the API host's view-path restriction can render them. Both also gain
   `serves_first_party_clients_only` (`FirstPartyOnly`), which answers 404 to any
-  signed-in caller that is neither a browser session nor a trusted native OAuth
-  client: the CLI, personal access tokens, agents and third parties are refused.
+  signed-in caller that is not a first-party client: browser sessions, the
+  native apps, the CLI and legacy Launchpad tokens from trusted clients pass;
+  personal access tokens, agents and third parties are refused.
   The SDK marks both `x-basecamp-visibility: internal` (SPEC.md §5, "Internal
   Operations") and generates them only into the Internal service.
 - **`GET /autocompletables/circles/people.json`** gains `serves_api_requests`. It is
@@ -87,10 +88,11 @@ URI fixes `?ungroup=true` so no caller can send the archive form by mistake.
 ## Implementation notes for BC3
 
 #14803 leaves `doc/api` silent on the two navigation endpoints,
-which are first-party only, and documents the other five. Whether the gate admits only the native apps or
-every first-party client (the CLI too) is still open; the branch currently
-refuses the CLI. `people_only` and `ungroup` are read by presence, so
-`people_only=false` means true.
+which are first-party only, and documents the other five. The gate admits every first-party client except
+personal access tokens (settled for #1144: the native apps, the CLI, browser
+sessions and legacy Launchpad tokens). `people_only` and `ungroup` are read
+by presence, so `people_only=false` means true; `people_only` drops existing
+Pings but keeps the groups built from the offered people.
 
 ## SDK absorption plan when this lands
 

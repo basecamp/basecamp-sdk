@@ -123,10 +123,10 @@ func (s *PingsService) List(ctx context.Context) (result []Ping, err error) {
 // OutOfOffice) are absent on the others.
 type PingAutocompletable = generated.PingAutocompletable
 
-// PingAutocompletablesOptions narrows PingsService.Autocompletables. BC3 reads
-// each flag by presence, so only true is sent.
+// PingAutocompletablesOptions narrows PingsService.Autocompletables. Only true
+// is sent: BC3 reads PeopleOnly by presence, so false would read as true.
 type PingAutocompletablesOptions struct {
-	// PeopleOnly returns only people: no groups or Pings.
+	// PeopleOnly leaves out existing Pings. Groups of the offered people stay.
 	PeopleOnly bool
 	// IncludeCircleEntries includes existing Pings.
 	IncludeCircleEntries bool

@@ -2,6 +2,7 @@ package basecamp
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -326,6 +327,10 @@ func (s *ReportsService) MyUpcomingSchedule(ctx context.Context, startDate, endD
 		return nil, err
 	}
 	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
 		return nil, err
 	}
 
