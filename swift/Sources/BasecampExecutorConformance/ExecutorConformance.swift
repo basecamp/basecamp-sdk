@@ -398,8 +398,16 @@ private struct Suite {
         } catch {
             failures.append("cache-only read threw \(error), not CacheMiss")
         }
+        // A miss may cost at most the one request an executor makes to its
+        // own cache layer; a second means it went to the origin for it.
+        let direct = server.count(path: "/cache/never-fetched")
+        if direct > 1 { failures.append("the cache-only read reached the server \(direct) times (at most 1)") }
         do {
             let client = try self.client(executor)
+            defer {
+                let hits = server.count(path: "/200/projects.json")
+                if hits > 1 { failures.append("client: the cache-only read reached the server \(hits) times (at most 1)") }
+            }
             _ = try await client.forAccount("200").projects.list(requestOptions: options)
             failures.append("client: the cache-only read succeeded")
         } catch let error as BasecampError {
@@ -474,14 +482,16 @@ private struct Suite {
         // executor that never sent it could pass by throwing on cancel alone.
         guard await waitForRequest(path: "/hold", count: 1) else {
             task.cancel()
-            _ = await task.result
+            _ = await bounded(task)
             return ["the request never reached the server, so cancelling it tested nothing"]
         }
         task.cancel()
-        switch await task.result {
-        case .success(let response):
+        switch await bounded(task) {
+        case nil:
+            failures.append("a cancelled execute did not end within \(Int(Self.cancellationBound)) seconds")
+        case .success(let response)?:
             failures.append("a cancelled execute returned \(response.status)")
-        case .failure(let error):
+        case .failure(let error)?:
             if !isCancellation(error) { failures.append("a cancelled execute threw \(error), not cancellation") }
         }
 
@@ -490,21 +500,44 @@ private struct Suite {
             let call = Task { try await client.forAccount("7777").projects.list() }
             guard await waitForRequest(path: "/7777/projects.json", count: 1) else {
                 call.cancel()
-                _ = await call.result
+                _ = await bounded(call)
                 failures.append("client: the request never reached the server, so cancelling it tested nothing")
                 return failures
             }
             call.cancel()
-            switch await call.result {
-            case .success:
+            switch await bounded(call) {
+            case nil:
+                failures.append("client: a cancelled call did not end within \(Int(Self.cancellationBound)) seconds")
+            case .success?:
                 failures.append("client: a cancelled call succeeded")
-            case .failure(let error):
+            case .failure(let error)?:
                 if !isCancellation(error) { failures.append("client: a cancelled call threw \(error), not cancellation") }
             }
         } catch {
             failures.append("client construction threw \(error)")
         }
         return failures
+    }
+
+    /// How long a cancelled call may take to end.
+    static let cancellationBound: Double = 5
+
+    /// The task's result, or nil when it has not ended `cancellationBound`
+    /// seconds after this is called: an executor that ignores cancellation
+    /// fails the case rather than hanging the suite. The task itself is left
+    /// to end on its own.
+    func bounded<T: Sendable>(_ task: Task<T, any Error>) async -> Result<T, any Error>? {
+        let once = ResumeOnce()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Result<T, any Error>?, Never>) in
+            Task {
+                let result = await task.result
+                if once.claim() { continuation.resume(returning: result) }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(Self.cancellationBound * 1_000_000_000))
+                if once.claim() { continuation.resume(returning: nil) }
+            }
+        }
     }
 
     /// Whether the server saw `count` requests for `path` within 3 seconds.
@@ -537,5 +570,19 @@ func conformanceCode(_ error: BasecampError) -> String {
     case .ambiguous: "ambiguous"
     case .limitExceeded: "limit_exceeded"
     case .cacheMiss: "cache_miss"
+    }
+}
+
+/// Lets exactly one of two racers resume a continuation.
+private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+
+    func claim() -> Bool {
+        lock.withLock {
+            if claimed { return false }
+            claimed = true
+            return true
+        }
     }
 }

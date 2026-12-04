@@ -317,12 +317,15 @@ final class ExecutorTests: XCTestCase {
         let transport = MockTransport(statusCode: 504)
         let client = makeTestClient(transport: transport, enableRetry: true)
 
-        // performRequest hands the 504 back; the service layer maps it to
-        // cacheMiss (the test below). What is under test here is the retry.
-        let (_, response) = try await client.httpClient.performRequest(
-            method: "GET", url: url, retryConfig: retries504, idempotent: true,
-            requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
-        XCTAssertEqual(response.statusCode, 504)
+        // performRequest maps the 504 itself, from the request as sent.
+        do {
+            _ = try await client.httpClient.performRequest(
+                method: "GET", url: url, retryConfig: retries504, idempotent: true,
+                requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+            XCTFail("expected cacheMiss")
+        } catch let error as BasecampError {
+            guard case .cacheMiss(_, 504) = error else { return XCTFail("expected cacheMiss(504), got \(error)") }
+        }
         XCTAssertEqual(transport.requests.count, 1, "the only-if-cached 504 is not retried")
         XCTAssertEqual(transport.requests.first?.request.value(forHTTPHeaderField: "Cache-Control"), "only-if-cached")
 
@@ -625,6 +628,22 @@ final class ExecutorTests: XCTestCase {
             report.description)
     }
 
+    func testAnExecutorThatIgnoresCancellationFailsCancellationWithoutHanging() async throws {
+        let started = Date()
+        let report = await ExecutorConformance.run(IgnoresCancellation())
+        XCTAssertEqual(report["cancellation"]?.passed, false, report.description)
+        XCTAssertTrue(
+            report["cancellation"]?.failures.contains { $0.contains("did not end") } ?? false, report.description)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 25, "the case is bounded")
+    }
+
+    func testAnExecutorThatSendsACacheOnlyReadTwiceFailsCacheMiss() async throws {
+        let report = await ExecutorConformance.run(SendsCacheOnlyTwice())
+        XCTAssertEqual(report["cache-miss"]?.passed, false, report.description)
+        XCTAssertTrue(
+            report["cache-miss"]?.failures.contains { $0.contains("reached the server") } ?? false, report.description)
+    }
+
     func testAnExecutorThatDropsHeadersAndMasksStatusesFailsTheSuite() async throws {
         let report = await ExecutorConformance.run(Sloppy(DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")))
         XCTAssertFalse(report.passed)
@@ -773,6 +792,40 @@ private final class ETagExecutor: RequestExecutor, @unchecked Sendable {
             lock.withLock { stored[request.url] = (etag, result) }
         }
         return result
+    }
+}
+
+/// Sends a request over URLSession as given.
+private func sendOverURLSession(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+    var urlRequest = URLRequest(url: request.url, timeoutInterval: 20)
+    urlRequest.httpMethod = request.method
+    for (name, value) in request.headers where name.caseInsensitiveCompare("Cache-Control") != .orderedSame {
+        urlRequest.setValue(value, forHTTPHeaderField: name)
+    }
+    urlRequest.httpBody = try request.body?.readAll()
+    let session = URLSession(configuration: .ephemeral)
+    let (data, response) = try await session.data(for: urlRequest)
+    let http = response as! HTTPURLResponse
+    var headers: [String: String] = [:]
+    for (name, value) in http.allHeaderFields { headers[String(describing: name)] = String(describing: value) }
+    return ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
+}
+
+/// Sends every request, but in a detached task, so cancelling the caller
+/// never reaches it: the request runs on to its own timeout.
+private struct IgnoresCancellation: RequestExecutor {
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        try await Task.detached { try await sendOverURLSession(request) }.value
+    }
+}
+
+/// Sends a cache-only read to the origin twice before calling it a miss.
+private struct SendsCacheOnlyTwice: RequestExecutor {
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        guard request.requestOptions[CachePolicy.Key.self] == .cacheOnly else { return try await sendOverURLSession(request) }
+        _ = try? await sendOverURLSession(request)
+        _ = try? await sendOverURLSession(request)
+        throw ExecutorError.cacheMiss
     }
 }
 

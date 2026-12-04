@@ -443,8 +443,10 @@ open class BaseService: @unchecked Sendable {
 
             let nextURL = resolveURL(base: response.url?.absoluteString ?? initialURL, target: rawNextURL)
 
-            // Validate same-origin to prevent SSRF / token leakage
-            guard isSameOrigin(nextURL, initialURL) else {
+            // Validate against the configured base URL to prevent SSRF /
+            // token leakage (SPEC §8, §13): a link resolved against a page an
+            // executor redirected off-origin is refused here.
+            guard isSameOrigin(nextURL, accountClient.baseURL) else {
                 throw BasecampError.api(
                     message: "Pagination Link header points to different origin: \(nextURL)",
                     httpStatus: nil, hint: nil, requestId: nil, decodeFailure: nil, retryAfterSeconds: nil
@@ -501,8 +503,10 @@ open class BaseService: @unchecked Sendable {
 
             let nextURL = resolveURL(base: response.url?.absoluteString ?? initialURL, target: rawNextURL)
 
-            // Validate same-origin to prevent SSRF / token leakage
-            guard isSameOrigin(nextURL, initialURL) else {
+            // Validate against the configured base URL to prevent SSRF /
+            // token leakage (SPEC §8, §13): a link resolved against a page an
+            // executor redirected off-origin is refused here.
+            guard isSameOrigin(nextURL, accountClient.baseURL) else {
                 throw BasecampError.api(
                     message: "Pagination Link header points to different origin: \(nextURL)",
                     httpStatus: nil, hint: nil, requestId: nil, decodeFailure: nil, retryAfterSeconds: nil
@@ -714,7 +718,12 @@ open class BaseService: @unchecked Sendable {
             status: response.statusCode, data: data,
             headers: response.allHeaderFields as? [String: String] ?? [:],
             requestId: response.value(forHTTPHeaderField: "X-Request-Id"),
-            onlyIfCached: BasecampError.carriesOnlyIfCached(request.headers)
+            // Only where the headers are the request as sent: without
+            // configure. With it (the default executor only) the request as
+            // sent is configure's, and the default executor has already
+            // mapped a 504 to only-if-cached from that request.
+            onlyIfCached: request.requestOptions.configure == nil
+                && BasecampError.carriesOnlyIfCached(request.headers)
         )
     }
 
