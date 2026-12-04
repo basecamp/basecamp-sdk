@@ -57,7 +57,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions? = nil, continuation: String? = nil) async throws -> Page<Notification> {
+    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions? = nil, continuation: String? = nil) async throws -> Page<BasecampNotification> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))

@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 /// Whether an embed's preview has been fetched. Values from bc3
 /// app/models/embed.rb (`enum :status`).
