@@ -34,4 +34,7 @@ data class CardColumn(
     @SerialName("cards_url") val cardsUrl: String? = null,
     val subscribers: List<Person>? = null,
     @SerialName("on_hold") val onHold: CardColumnOnHold? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+}

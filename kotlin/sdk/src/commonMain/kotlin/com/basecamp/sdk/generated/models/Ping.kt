@@ -26,4 +26,7 @@ data class Ping(
     val people: List<Person>,
     @SerialName("image_url") val imageUrl: String? = null,
     @SerialName("edit_title_url") val editTitleUrl: String? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink get() = BookmarkLink(bookmarkUrl)
+}

@@ -29,4 +29,7 @@ data class Wormhole(
     val linked: Boolean,
     @SerialName("destination_url") val destinationUrl: String?,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+}

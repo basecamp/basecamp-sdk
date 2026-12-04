@@ -28,4 +28,7 @@ data class Inbox(
     val position: Int? = null,
     @SerialName("forwards_count") val forwardsCount: Int? = null,
     @SerialName("forwards_url") val forwardsUrl: String? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+}
