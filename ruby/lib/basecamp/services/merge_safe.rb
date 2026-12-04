@@ -41,6 +41,21 @@ module Basecamp
 
       module_function
 
+      # The options for the read a merge-safe update/edit makes before its
+      # write (SPEC §18 rule 7): the caller's values, headers and configure,
+      # with Cache-Control replaced by no-cache, so any cache beneath the SDK
+      # (an app executor's included) revalidates. A body served stale here
+      # would be written back over a concurrent change. The write keeps the
+      # caller's options as given.
+      #
+      # @param options [RequestOptions, nil]
+      # @return [RequestOptions]
+      def merge_read_options(options)
+        base = RequestOptions.check!(options) || RequestOptions::EMPTY
+        headers = base.headers.reject { |name, _| name.casecmp?("Cache-Control") }.merge("Cache-Control" => "no-cache")
+        RequestOptions.new(values: base.values, headers: headers, configure: base.configure)
+      end
+
       # Renders a value for an error message without ever throwing.
       #
       # The guard's own error path must not fail while explaining a failure:

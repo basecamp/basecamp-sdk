@@ -1180,10 +1180,12 @@ An app with a network runtime of its own (token refresh and replay, a retry poli
 
 Recipe:
 
-1. Implement `basecamp.Executor`: `Execute(ctx, *basecamp.ExecutorRequest) (*http.Response, error)`. The request carries the method, absolute URL, headers (no `Authorization`: you authenticate), the body, whether a resend is safe (`Idempotent`), the operation (`Operation`, `OperationID`) and the call's `RequestOptions`; your own per-call values ride `ctx`.
-2. Return the final response whatever its status. Return `basecamp.ErrCacheMiss` for a cache-only request you hold nothing for, `basecamp.ErrExecutorTimeout` when you gave up waiting, and `ctx.Err()` when cancelled.
-3. Build the client with `basecamp.WithExecutor(e)`. It needs no token provider, and refuses `WithTransport`, `WithHTTPClient`, `WithTransportWrapper`, `WithCache` and `Config.CacheEnabled`, which belong to the default stack.
-4. Run the conformance suite against your executor in your own tests: `executortest.Run(t, e)`.
+1. Implement `basecamp.Executor`: `Execute(ctx, *basecamp.ExecutorRequest) (*http.Response, error)`. The request carries the method, absolute URL, headers (no `Authorization`: you authenticate), the body, whether a resend is safe (`Idempotent`), the operation's own retry policy (`RetryPolicy`: `MaxAttempts`, 1 when a resend is unsafe, `RetryOn`, `BaseDelay`, `Backoff`), the operation (`Operation`, `OperationID`) and the call's `RequestOptions`; your own per-call values ride `ctx`.
+2. Treat `Header` as the complete set: set each header on the outgoing request, replacing anything your stack would add under the same name, never appending. An interceptor that appends its own `User-Agent` or `Accept` doubles the header, and the conformance suite fails it. Add headers of your own (`Authorization`) freely.
+3. Return the final response whatever its status. Return `basecamp.ErrCacheMiss` for a cache-only request you hold nothing for, `basecamp.ErrExecutorTimeout` when you gave up waiting, and `ctx.Err()` when cancelled.
+4. Build the client with `basecamp.WithExecutor(e)`. It needs no token provider, and refuses `WithTransport`, `WithHTTPClient`, `WithTransportWrapper`, `WithCache` and `Config.CacheEnabled`, which belong to the default stack.
+5. If you cache responses, honour `Cache-Control: no-cache` by going to the origin. The read a merge-safe update makes before its write (`Todos`, `Todolists` and `Documents` `Update`/`Edit`, `Schedules` `UpdateEntry`/`EditEntry`) always sends it, replacing the caller's `Cache-Control`, so a cached body is never written back over someone else's change. Its other headers and the write are the caller's; read-only calls keep the caller's `Cache-Control`.
+6. Run the conformance suite against your executor in your own tests: `executortest.Run(t, e)`.
 
 ```go
 type appExecutor struct {
@@ -1201,7 +1203,8 @@ func (a appExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest)
         return nil, err
     }
     hreq.Header.Set("Authorization", "Bearer "+token)
-    // req.Idempotent tells your retry policy whether a resend is safe.
+    // req.RetryPolicy is the SDK's own policy for this operation, should you
+    // want to honour it; req.Idempotent says whether any resend is safe.
     return a.http.Do(hreq)
 }
 

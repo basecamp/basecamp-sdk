@@ -675,3 +675,21 @@ extension XCTestCase {
         return message
     }
 }
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension TodolistsServiceExtensionsTests {
+    func testUpdateAndEditPassTheirRequestOptionsToEveryRequest() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: flatTodolistJSON()))
+        }
+        let todolists = try makeExecutorClient(executor).forAccount("999999999").todolists
+
+        _ = try await todolists.update(id: 2, req: UpdateTodolistRequest(name: "x"), requestOptions: tracedOptions)
+        _ = try await todolists.edit(id: 2, requestOptions: tracedOptions) { $0.name = "y" }
+
+        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT", "GET", "PUT"])
+        XCTAssertTrue(allTraced(executor.requests))
+    }
+}

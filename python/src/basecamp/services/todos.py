@@ -18,7 +18,7 @@ from basecamp.errors import UsageError
 from basecamp.generated.services.todos import AsyncTodosService as _GeneratedAsyncTodosService
 from basecamp.generated.services.todos import TodosService as _GeneratedTodosService
 from basecamp.request_options import RequestOptions
-from basecamp.services._merge_safe import require_mapping, writable_id_list, writable_string
+from basecamp.services._merge_safe import require_mapping, revalidating, writable_id_list, writable_string
 
 _ESCAPE = "replace()"
 
@@ -132,7 +132,7 @@ class TodoEdit(_TodoEditBase):
         self._request_options = request_options
 
     def __enter__(self) -> TodoEdit:
-        self._load(self._service.get(todo_id=self._todo_id, request_options=self._request_options))
+        self._load(self._service.get(todo_id=self._todo_id, request_options=revalidating(self._request_options)))
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
@@ -152,7 +152,7 @@ class AsyncTodoEdit(_TodoEditBase):
         self._request_options = request_options
 
     async def __aenter__(self) -> AsyncTodoEdit:
-        self._load(await self._service.get(todo_id=self._todo_id, request_options=self._request_options))
+        self._load(await self._service.get(todo_id=self._todo_id, request_options=revalidating(self._request_options)))
         return self
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
@@ -200,7 +200,7 @@ class TodosService(_GeneratedTodosService):
         deliberately, or :meth:`edit` to clear fields.
         """
         fields = _overlay(
-            _fields_from_todo(self.get(todo_id=todo_id, request_options=request_options)),
+            _fields_from_todo(self.get(todo_id=todo_id, request_options=revalidating(request_options))),
             content=content,
             description=description,
             assignee_ids=assignee_ids,
@@ -250,7 +250,7 @@ class AsyncTodosService(_GeneratedAsyncTodosService):
     ) -> dict[str, Any]:
         """Async twin of :meth:`TodosService.update`."""
         fields = _overlay(
-            _fields_from_todo(await self.get(todo_id=todo_id, request_options=request_options)),
+            _fields_from_todo(await self.get(todo_id=todo_id, request_options=revalidating(request_options))),
             content=content,
             description=description,
             assignee_ids=assignee_ids,

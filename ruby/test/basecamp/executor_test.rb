@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "net/http"
 require "stringio"
 require "tempfile"
 
@@ -324,19 +325,45 @@ class ExecutorTest < Minitest::Test
 
   # --- composites: options reach every constituent request -----------------
 
+  MERGE_READS = %w[GetTodo GetTodolistOrGroup GetDocument GetScheduleEntry].freeze
+  VALUES_KEY = Object.new.freeze
+
+  def composite_options
+    Basecamp::RequestOptions.new(values: { VALUES_KEY => :mine },
+      headers: { "X-Composite" => "yes", "cache-control" => "max-age=600" })
+  end
+
+  # Every request carries the caller's options. A merge-safe composite's read
+  # (SPEC §18 rule 7) carries the same values and headers, but always sends
+  # Cache-Control: no-cache in place of the caller's.
+  def assert_options_reach(requests, options)
+    requests.each do |request|
+      if MERGE_READS.include?(request.operation_id)
+        read = request.request_options
+        assert_same options.values, read.values, request.operation_id
+        assert_equal "yes", read.headers["X-Composite"], request.operation_id
+        assert_equal "no-cache", request.header("Cache-Control"), request.operation_id
+        assert_equal 1, request.headers.count { |name, _| name.casecmp?("Cache-Control") }, request.operation_id
+      else
+        assert_same options, request.request_options, request.operation_id
+        assert_equal "max-age=600", request.header("Cache-Control"), request.operation_id
+      end
+    end
+  end
+
   def test_merge_safe_update_passes_options_to_the_read_and_the_write
     todo = { "id" => 1, "content" => "Old", "description" => "", "assignees" => [],
              "completion_subscribers" => [], "due_on" => nil, "starts_on" => nil }
     executor = FakeExecutor.new { |request| reply(200, JSON.generate(todo)) if request }
-    options = Basecamp::RequestOptions.new(headers: { "X-Composite" => "yes" })
+    options = composite_options
     account_on(executor).todos.update(todo_id: 1, content: "New", request_options: options)
 
     assert_equal %w[GetTodo ReplaceTodo], executor.requests.map(&:operation_id)
-    assert(executor.requests.all? { |r| r.request_options.equal?(options) && r.header("X-Composite") == "yes" })
+    assert_options_reach executor.requests, options
   end
 
   def test_each_composite_passes_options_to_each_constituent_request
-    options = Basecamp::RequestOptions.new(headers: { "X-Composite" => "yes" })
+    options = composite_options
     bodies = {
       "GetTodolistOrGroup" => { "name" => "List", "description" => "" },
       "GetDocument" => { "title" => "Doc", "content" => "" },
@@ -361,11 +388,11 @@ class ExecutorTest < Minitest::Test
       GetTodolistOrGroup UpdateTodolistOrGroup GetDocument ReplaceDocument GetScheduleEntry ReplaceScheduleEntry
       UpdateCard GetPerson CreateComment GetComment
     ], executor.requests.map(&:operation_id)
-    assert(executor.requests.all? { |r| r.request_options.equal?(options) })
+    assert_options_reach executor.requests, options
   end
 
   def test_chat_line_summary_passes_options_to_the_discovery_reads
-    options = Basecamp::RequestOptions.new(headers: { "X-Composite" => "yes" })
+    options = composite_options
     project = { "id" => 3, "dock" => [ { "name" => "chat", "id" => 77, "enabled" => true } ] }
     line = { "id" => 5, "bucket" => { "id" => 3 }, "content" => "hello", "parent" => { "id" => 77 } }
     executor = FakeExecutor.new do |request|
@@ -380,11 +407,11 @@ class ExecutorTest < Minitest::Test
 
     assert_includes executor.requests.map(&:operation_id), "GetProject"
     assert_includes executor.requests.map(&:operation_id), "GetCampfireLine"
-    assert(executor.requests.all? { |r| r.request_options.equal?(options) })
+    assert_options_reach executor.requests, options
   end
 
   def test_chat_line_summary_passes_options_to_the_ping_and_listing_reads
-    options = Basecamp::RequestOptions.new(headers: { "X-Composite" => "yes" })
+    options = composite_options
     ping = { "id" => 3, "room_url" => "#{BASE_URL}/#{ACCOUNT_ID}/chats/77.json" }
     listing = [ { "id" => 88, "bucket" => { "id" => 3 } } ]
     line = { "id" => 5, "bucket" => { "id" => 3 }, "content" => "hello", "parent" => { "id" => 88 } }
@@ -402,11 +429,11 @@ class ExecutorTest < Minitest::Test
       request_options: options)
 
     assert_equal %w[GetCampfireLine GetPing GetProject ListCampfires], executor.requests.map(&:operation_id).uniq.sort
-    assert(executor.requests.all? { |r| r.request_options.equal?(options) })
+    assert_options_reach executor.requests, options
   end
 
   def test_edit_composites_pass_options_to_the_read_and_the_write
-    options = Basecamp::RequestOptions.new(headers: { "X-Composite" => "yes" })
+    options = composite_options
     bodies = {
       "GetTodo" => { "content" => "Old", "description" => "", "assignees" => [], "completion_subscribers" => [] },
       "GetTodolistOrGroup" => { "name" => "List", "description" => "" }
@@ -417,7 +444,104 @@ class ExecutorTest < Minitest::Test
     account.todolists.edit(id: 1, request_options: options) { |list| list.name = "New" }
 
     assert_equal %w[GetTodo ReplaceTodo GetTodolistOrGroup UpdateTodolistOrGroup], executor.requests.map(&:operation_id)
-    assert(executor.requests.all? { |r| r.request_options.equal?(options) })
+    assert_options_reach executor.requests, options
+  end
+
+  # An app executor with its own response cache: a GET is served from it
+  # unless the request says Cache-Control: no-cache. The origin is a Hash.
+  class CachingExecutor
+    attr_reader :origin_hits, :writes
+
+    def initialize(origin)
+      @origin = origin
+      @cache = {}
+      @origin_hits = 0
+      @writes = []
+    end
+
+    def call(request)
+      if request.method == "GET"
+        cached = @cache[request.url]
+        no_cache = request.header("Cache-Control").to_s.include?("no-cache")
+        cached && !no_cache ? cached : fetch(request)
+      else
+        @writes << JSON.parse(request.body.read_all)
+        Basecamp::ExecutorResponse.new(status: 200, body: JSON.generate(@origin))
+      end
+    end
+
+    private
+
+    def fetch(request)
+      @origin_hits += 1
+      @cache[request.url] = Basecamp::ExecutorResponse.new(status: 200, body: JSON.generate(@origin))
+    end
+  end
+
+  def test_a_merge_safe_update_reads_past_an_app_cache_and_writes_back_nothing_stale
+    origin = { "id" => 1, "content" => "Old", "description" => "first", "assignees" => [],
+               "completion_subscribers" => [], "due_on" => nil, "starts_on" => nil }
+    executor = CachingExecutor.new(origin)
+    account = account_on(executor)
+    options = Basecamp::RequestOptions.new(headers: { "Cache-Control" => "max-age=600" })
+
+    account.todos.get(todo_id: 1, request_options: options)          # primes the app's cache
+    origin["description"] = "changed elsewhere"                       # a concurrent edit
+    assert_equal "first", account.todos.get(todo_id: 1)["description"] # still served stale
+
+    account.todos.update(todo_id: 1, content: "New", request_options: options)
+
+    assert_equal 2, executor.origin_hits
+    assert_equal "changed elsewhere", executor.writes.last["description"]
+    assert_equal "New", executor.writes.last["content"]
+  end
+
+  def test_a_read_only_composite_keeps_the_callers_cache_control
+    executor = FakeExecutor.new { reply(200, JSON.generate({ "id" => 5, "bucket" => { "id" => 3 }, "content" => "" })) }
+    options = composite_options
+    account_on(executor).recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Comment",
+      request_options: options)
+
+    assert_equal "max-age=600", executor.requests.first.header("Cache-Control")
+  end
+
+  # --- retry policy --------------------------------------------------------
+
+  def test_the_request_carries_the_operations_own_retry_policy
+    executor = FakeExecutor.new
+    account = account_on(executor)
+    account.projects.get(project_id: 1)
+    account.account.update_account_name(name: "N")
+    account.embeds.create(url: "https://example.com")
+    account.cards.create(column_id: 1, title: "T")
+    policies = executor.requests.to_h { |r| [ r.operation_id, r.retry_policy ] }
+
+    assert_equal Basecamp::RetryPolicy.new(max_attempts: 3, retry_on: [ 429, 503 ], base_delay_ms: 1000,
+      backoff: "exponential"), policies["GetProject"]
+    # Ruby's default stack retries only GETs, so no other method is resent,
+    # whatever its idempotent trait or declared maxAttempts.
+    assert_equal 1, policies["UpdateAccountName"].max_attempts, "an idempotent PUT: the default stack sends it once"
+    assert_equal [ 503 ], policies["CreateEmbed"].retry_on
+    assert_equal 1, policies["CreateEmbed"].max_attempts, "an idempotent POST: the default stack sends it once"
+    assert_equal 1, policies["CreateCard"].max_attempts, "not idempotent: one attempt"
+    assert_not policies["CreateCard"].retries?(503)
+    assert policies["GetProject"].retries?(429)
+    assert policies["GetProject"].retry_on.frozen?
+  end
+
+  def test_the_executor_is_still_called_once_whatever_the_retry_policy
+    executor = FakeExecutor.new { reply(503) }
+    assert_raises(Basecamp::ApiError) { account_on(executor).projects.get(project_id: 1) }
+
+    assert_equal 3, executor.requests.first.retry_policy.max_attempts
+    assert_equal 1, executor.requests.size
+  end
+
+  def test_a_download_carries_the_download_status_set
+    executor = FakeExecutor.new { reply(200, "x") }
+    account_on(executor).download_url("#{BASE_URL}/#{ACCOUNT_ID}/blobs/abc/download/f.txt")
+
+    assert_equal Basecamp::Http::DOWNLOAD_RETRY_ON, executor.requests.first.retry_policy.retry_on
   end
 
   # --- downloads, continued -------------------------------------------------
@@ -578,6 +702,67 @@ class ExecutorTest < Minitest::Test
     assert_equal 1, received.size
     assert_equal data, received.first[:body]
     assert_equal "Bearer #{ACCESS_TOKEN}", received.first[:headers]["authorization"]
+  end
+
+  # An executor on bare Net::HTTP, independent of the SDK's Faraday stack.
+  # +extra_user_agent+ makes it the broken one: it appends a second
+  # User-Agent where it should set the request's.
+  class NetHttpExecutor
+    def initialize(extra_user_agent: false)
+      @extra_user_agent = extra_user_agent
+    end
+
+    def call(request)
+      uri = URI(request.url)
+      wire = Net::HTTPGenericRequest.new(request.method, !request.body.nil?, true, uri.request_uri)
+      request.headers.each { |name, value| wire[name] = value }
+      wire.add_field("User-Agent", "app-stack/1.0") if @extra_user_agent
+      stream = attach_body(wire, request.body)
+      response = Net::HTTP.start(uri.host, uri.port) { |http| http.request(wire) }
+      Basecamp::ExecutorResponse.new(status: response.code.to_i, headers: response.to_hash.transform_values(&:first),
+        body: response.body.to_s, url: request.url)
+    ensure
+      stream.close if stream.respond_to?(:close)
+    end
+
+    private
+
+    def attach_body(wire, body)
+      if body.nil?
+        nil
+      elsif body.bytes? && body.on_progress.nil?
+        wire.body = body.data
+        nil
+      else
+        io = body.open
+        sent = 0
+        reader = Object.new
+        reader.define_singleton_method(:read) do |len = nil, buf = nil|
+          chunk = io.read(len, buf)
+          sent += chunk.bytesize if chunk
+          body.on_progress&.call(sent, body.length)
+          chunk
+        end
+        wire.body_stream = reader
+        body.length ? wire.content_length = body.length : wire["Transfer-Encoding"] = "chunked"
+        io
+      end
+    end
+  end
+
+  def test_an_independent_net_http_executor_passes_executor_conformance
+    report = with_loopback { Basecamp::ExecutorConformance.run(NetHttpExecutor.new) }
+
+    assert report.passed?, report.to_s
+  end
+
+  def test_an_executor_that_appends_a_second_user_agent_fails_conformance
+    report = with_loopback do
+      Basecamp::ExecutorConformance.run(NetHttpExecutor.new(extra_user_agent: true), cases: %w[sends-as-given])
+    end
+
+    assert_not report.passed?
+    assert_match(/User-Agent as .*app-stack.*expected exactly once/, report["sends-as-given"].message)
   end
 
   def test_unknown_conformance_cases_are_refused

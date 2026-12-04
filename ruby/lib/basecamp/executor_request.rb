@@ -11,17 +11,22 @@ module Basecamp
   # - +method+: upper-case HTTP method.
   # - +url+: absolute URL with its query, on the API origin.
   # - +headers+: User-Agent, Accept and Content-Type as the SDK sets them, plus
-  #   the caller's validated headers. Never Authorization: the executor
-  #   authenticates.
+  #   the caller's validated headers: the complete set. An executor SETS each
+  #   one, replacing any value its own stack adds under the same name (an
+  #   interceptor that appends a User-Agent doubles it). Never Authorization:
+  #   the executor authenticates, adding headers of its own.
   # - +body+: a {RequestBody}, or nil.
   # - +idempotent+: whether resending after a lost answer is safe (GET, HEAD,
   #   PUT, DELETE, or an operation declared idempotent).
+  # - +retry_policy+: the operation's own {RetryPolicy} (SPEC §7), read-only:
+  #   what the default executor would do. The SDK never retries under an app
+  #   executor; one that wants the SDK's behaviour honours this.
   # - +request_options+: the call's {RequestOptions}, values untouched (an
   #   empty RequestOptions when the call gave none).
   ExecutorRequest = Data.define(:operation, :operation_id, :method, :url, :headers, :body, :idempotent,
-    :request_options) do
+    :retry_policy, :request_options) do
     def initialize(method:, url:, operation: nil, operation_id: nil, headers: {}, body: nil, idempotent: false,
-      request_options: RequestOptions::EMPTY)
+      retry_policy: RetryPolicy.once, request_options: RequestOptions::EMPTY)
       super
     end
 

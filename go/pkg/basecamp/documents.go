@@ -247,7 +247,7 @@ func (s *DocumentsService) Update(ctx context.Context, documentID int64, req *Up
 		return nil, ErrUsage("update request is required")
 	}
 
-	current, err := s.Get(ctx, documentID)
+	current, err := s.Get(mergeReadContext(ctx), documentID)
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +278,7 @@ func (s *DocumentsService) Edit(ctx context.Context, documentID int64, fn func(*
 		return nil, ErrUsage("edit callback is required")
 	}
 
-	current, err := s.Get(ctx, documentID)
+	current, err := s.Get(mergeReadContext(ctx), documentID)
 	if err != nil {
 		return nil, err
 	}
