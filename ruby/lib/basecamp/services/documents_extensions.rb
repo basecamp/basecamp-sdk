@@ -50,11 +50,12 @@ module Basecamp
       # @param title [String, nil] new title (nil = keep current, "" clears)
       # @param content [String, nil] new content (nil = keep current, "" clears)
       # @return [Hash] the updated document
-      def update(document_id:, title: nil, content: nil)
-        fields = fields_from_document(get(document_id: document_id))
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
+      def update(document_id:, title: nil, content: nil, request_options: nil)
+        fields = fields_from_document(get(document_id: document_id, request_options: request_options))
         fields.title = title unless title.nil?
         fields.content = content unless content.nil?
-        put_fields(document_id, fields)
+        put_fields(document_id, fields, request_options)
       end
 
       # Applies a read-modify-write block to a document: GETs the current
@@ -75,12 +76,13 @@ module Basecamp
       # @yieldparam fields [DocumentFields] the document's writable state, to mutate in place
       # @return [Hash] the updated document
       # @raise [ArgumentError] if no block is given
-      def edit(document_id:)
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
+      def edit(document_id:, request_options: nil)
         raise ArgumentError, "edit requires a block" unless block_given?
 
-        fields = fields_from_document(get(document_id: document_id))
+        fields = fields_from_document(get(document_id: document_id, request_options: request_options))
         yield fields
-        put_fields(document_id, fields)
+        put_fields(document_id, fields, request_options)
       end
 
       private
@@ -124,11 +126,12 @@ module Basecamp
       # deliberately out of scope here, exactly as in #576: a value the caller
       # chose is not a value silently substituted for one they asked to
       # preserve.
-      def put_fields(document_id, fields)
+      def put_fields(document_id, fields, request_options = nil)
         replace(
           document_id: document_id,
           title: fields.title.nil? ? "" : fields.title,
-          content: fields.content.nil? ? "" : fields.content
+          content: fields.content.nil? ? "" : fields.content,
+          request_options: request_options
         )
       end
     end
