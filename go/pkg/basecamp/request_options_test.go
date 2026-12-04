@@ -223,6 +223,24 @@ func TestRequestOptions_CallerIfNoneMatchTurnsTheCacheAside(t *testing.T) {
 	assertStrings(t, "requests", s.requests(), []string{`page1:"mine"`, `page2:"mine"`})
 }
 
+func TestRequestOptions_CallerIfModifiedSinceTurnsTheCacheAside(t *testing.T) {
+	s := newETagServer(t)
+	cards := etagCardsService(t, s, "token", WithCache(NewCache(t.TempDir())))
+
+	if _, err := cards.List(context.Background(), 7, nil); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	s.requests()
+
+	// A caller's If-Modified-Since is its own conditional GET too: the cache
+	// adds no If-None-Match of its own, so a 304 it gets is the caller's.
+	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"If-Modified-Since": {"Wed, 21 Oct 2015 07:28:00 GMT"}}})
+	if _, err := cards.List(ctx, 7, nil); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	assertStrings(t, "requests", s.requests(), []string{"page1:", "page2:"})
+}
+
 func TestRequestOptions_HeaderIsCopied(t *testing.T) {
 	h := http.Header{"X-Request-Tag": {"before"}}
 	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: h})

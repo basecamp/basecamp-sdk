@@ -92,14 +92,28 @@ const OWNED_HEADERS = new Set(["authorization", "user-agent", "accept", "content
 // RFC 9110 §5.6.2 token.
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const UNSAFE_VALUE = /[\r\n\0]/;
+// Framing and connection headers fetch manages itself: undici refuses them
+// from inside the send, where the failure would read as a network error and be
+// retried, so they are refused here, before anything is sent.
+const STACK_HEADERS = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade", "expect"]);
+
+// The headers each options object was last validated with, copied and frozen,
+// so a caller who mutates options.headers mid-call (between retries, or
+// between a walk's pages) cannot send what validation never saw.
+const validatedHeaders = new WeakMap<RequestOptions, Readonly<Record<string, string>>>();
 
 /**
  * Refuses, with a `usage` error, caller headers the SDK owns or that the HTTP
  * stack cannot send safely. Called once per call, before any request.
  */
 export function validateRequestOptions(options: RequestOptions | undefined): void {
-  if (!options?.headers) return;
+  if (!options) return;
+  if (!options.headers) {
+    validatedHeaders.delete(options);
+    return;
+  }
   const seen = new Set<string>();
+  const snapshot: Record<string, string> = {};
   for (const [name, value] of Object.entries(options.headers)) {
     if (!TOKEN.test(name)) {
       throw new BasecampError("usage", `Request option header name is not a valid HTTP token: ${JSON.stringify(name)}`);
@@ -118,6 +132,9 @@ export function validateRequestOptions(options: RequestOptions | undefined): voi
       throw new BasecampError("usage", `Request option header ${name} is given more than once (header names are case-insensitive)`);
     }
     seen.add(lower);
+    if (STACK_HEADERS.has(lower)) {
+      throw new BasecampError("usage", `Request option header ${name} is managed by the HTTP stack and cannot be set per call`);
+    }
     if (typeof value !== "string") {
       throw new BasecampError("usage", `Request option header ${name} has a non-string value (${value === null ? "null" : typeof value})`);
     }
@@ -132,14 +149,28 @@ export function validateRequestOptions(options: RequestOptions | undefined): voi
     } catch (error) {
       throw new BasecampError("usage", `Request option header ${name} has a value HTTP cannot carry`, { cause: error as Error });
     }
+    snapshot[name] = value;
   }
+  validatedHeaders.set(options, Object.freeze(snapshot));
+}
+
+/**
+ * The caller headers this call sends: the copy taken when they were
+ * validated, never the live object. Options that reach here unvalidated are
+ * validated now.
+ */
+function callerHeaders(options: RequestOptions): Readonly<Record<string, string>> | undefined {
+  if (!options.headers) return undefined;
+  if (!validatedHeaders.has(options)) validateRequestOptions(options);
+  return validatedHeaders.get(options);
 }
 
 /** True when the call's caller headers include `name` (case-insensitive). */
 export function callerSetsHeader(options: RequestOptions | undefined, name: string): boolean {
-  if (!options?.headers) return false;
+  const headers = options ? callerHeaders(options) : undefined;
+  if (!headers) return false;
   const lower = name.toLowerCase();
-  return Object.keys(options.headers).some((k) => k.toLowerCase() === lower);
+  return Object.keys(headers).some((k) => k.toLowerCase() === lower);
 }
 
 /**
@@ -175,8 +206,9 @@ export function bindRequestOptions(request: Request, options: RequestOptions): v
  */
 export function applyRequestOptions(request: Request, options: RequestOptions | undefined): Request {
   if (!options) return request;
-  if (options.headers) {
-    for (const [name, value] of Object.entries(options.headers)) {
+  const headers = callerHeaders(options);
+  if (headers) {
+    for (const [name, value] of Object.entries(headers)) {
       request.headers.set(name, value);
     }
   }

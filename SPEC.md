@@ -2124,7 +2124,15 @@ backoff between them, and every page. Go's `ctx`, Swift's task cancellation, Kot
 coroutine scope and Python's asyncio cancellation already are this.
 
 An SDK whose stack refuses more header values than CR, LF and NUL (Kotlin's Ktor refuses
-any control character but HTAB) refuses those too, still as `usage` before sending.
+any control character but HTAB; Python's httpx and h11 refuse that, any non-ASCII
+character, and leading or trailing whitespace) refuses those too, still as `usage` before
+sending. Likewise for header names its stack manages and refuses mid-send (Ktor's
+`Content-Length`, `Transfer-Encoding` and `Upgrade`; fetch's `Connection`,
+`Keep-Alive`, `Transfer-Encoding`, `Upgrade` and `Expect`): refused as `usage` before
+sending, never left to fail as a network error that the retry loop would retry. The
+headers sent are the ones validated: an SDK whose options carry a mutable header map
+copies it when it validates, so a caller who mutates the map mid-call (between attempts,
+or between a walk's pages) changes nothing that call sends.
 
 **Every generated operation takes them.** Each generated operation accepts a trailing,
 optional request-options argument that defaults to empty, in the language's idiom (table
@@ -2152,10 +2160,11 @@ before any request is sent; it is never silently dropped or silently allowed to 
 is a header the HTTP stack cannot send safely: a name that is not an RFC 9110 token, or
 a value containing CR, LF or NUL, and two names that are equal ignoring ASCII case (which
 of them the stack would send is the map's iteration order; the same spelling given twice,
-where the language's builder allows it, is a replacement). `If-None-Match` is not owned: a caller that sends it
-is doing its own conditional GET, so the ETag cache (§17) leaves that request alone — it
-adds no `If-None-Match` of its own and does not answer a 304 from its store — and the
-response reaches the caller as §11 says it does.
+where the language's builder allows it, is a replacement). `If-None-Match` and
+`If-Modified-Since` are not owned: a caller that sends either is doing its own
+conditional GET, so the ETag cache (§17) leaves that request alone — it adds no
+validator of its own and does not answer a 304 from its store — and the response
+reaches the caller as §11 says it does.
 
 **Order on each request.** The SDK builds the request (method, URL, body, owned headers,
 any cache `If-None-Match`), then sets the caller's headers (replacing a same-named
@@ -2175,8 +2184,8 @@ API origin. Download hop 2 (§14) and any request to another origin carry neithe
 Ruby and Rust never follow a redirect. Where the SDK owns the redirect policy of a stack
 that follows one (Go; Swift's `URLSessionTransport`; the Kotlin client the SDK builds), a
 hop that leaves the API origin loses the caller's headers as it loses `Authorization`
-(Redirect Handling above), and Swift does not follow such a hop at all when `configure` is
-set, since it cannot tell what `configure` changed. A transport or client the app injects
+(Redirect Handling above), and Swift and Kotlin do not follow such a hop at all when
+`configure` is set, since they cannot tell what `configure` changed. A transport or client the app injects
 (a Swift `Transport`, a Ktor `HttpClient`, a TypeScript `fetch`) follows its own redirect
 policy. TypeScript's default transport is the platform `fetch`, which drops only
 `Authorization` on a cross-origin redirect: a caller header follows it. (The

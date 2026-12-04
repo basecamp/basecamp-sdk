@@ -115,6 +115,11 @@ class RequestOptions private constructor(
                     "Request option header $name is owned by the SDK and cannot be set per call"
                 )
             }
+            if (ENGINE_HEADERS.any { it.equals(name, ignoreCase = true) }) {
+                throw BasecampException.Usage(
+                    "Request option header $name is managed by the HTTP engine and cannot be set per call"
+                )
+            }
             if (value.any { (it < ' ' && it != '\t') || it == '\u007f' }) {
                 throw BasecampException.Usage(
                     "Request option header $name has a value containing a control character (CR, LF, NUL or another)"
@@ -156,14 +161,20 @@ class RequestOptions private constructor(
     }
 
     /**
-     * Removes this call's caller headers from [builder] when it is bound for
-     * an origin other than [apiBaseUrl]'s: a redirect hop off the API origin
-     * (SPEC §13 "Never across an origin"). Headers `configure` added are not
-     * known by name and are not touched.
+     * Keeps this call's caller data off a redirect hop bound for an origin
+     * other than [apiBaseUrl]'s (SPEC §13 "Never across an origin"): the
+     * caller's headers are removed, and when [configure] is set the hop is
+     * refused outright, since what `configure` changed on the request is not
+     * known by name and could be a credential.
      */
     internal fun stripHeadersOffOrigin(builder: HttpRequestBuilder, apiBaseUrl: String) {
-        if (headers.isEmpty()) return
+        if (headers.isEmpty() && configure == null) return
         if (originOf(builder.url) == originOf(URLBuilder(apiBaseUrl))) return
+        if (configure != null) {
+            throw BasecampException.Usage(
+                "A redirect off the API origin is not followed for a call whose request options set configure"
+            )
+        }
         for (name in headers.keys) builder.headers.remove(name)
     }
 
@@ -182,6 +193,14 @@ class RequestOptions private constructor(
 
         /** The SDK's own headers (SPEC.md §13 "Required Headers"), compared case-insensitively. */
         internal val OWNED_HEADERS = listOf("Authorization", "User-Agent", "Accept", "Content-Type")
+
+        /**
+         * Headers Ktor's engines refuse from a request builder (its unsafe
+         * headers, less the owned Content-Type). Refused here, before
+         * anything is sent, rather than mid-send, where the failure would
+         * read as a network error and be retried.
+         */
+        internal val ENGINE_HEADERS = listOf("Content-Length", "Transfer-Encoding", "Upgrade")
 
         /** Scheme, host and effective port, compared case-insensitively where the URL is. */
         private fun originOf(url: URLBuilder): Triple<String, String, Int> {

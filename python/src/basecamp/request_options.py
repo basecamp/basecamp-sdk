@@ -47,6 +47,12 @@ _TOKEN = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
 
 _FORBIDDEN_VALUE_CHARS = ("\r", "\n", "\0")
 
+# What httpx and h11 will send (RFC 9110 field-value, as h11 enforces it, in
+# the ASCII httpx encodes header strings with): visible characters, with
+# spaces and tabs only between them. Anything else fails inside the send,
+# where it would read as a network error and be retried.
+_SENDABLE_VALUE = re.compile(r"(?:[\x21-\x7e](?:[\x21-\x7e \t]*[\x21-\x7e])?)?")
+
 _EMPTY_HEADERS: Mapping[str, str] = MappingProxyType({})
 
 
@@ -136,6 +142,11 @@ def _validated_headers(headers: Mapping[str, str] | None) -> Mapping[str, str]:
             raise UsageError(f"request_options header {name!r} value must be a string")
         if any(c in value for c in _FORBIDDEN_VALUE_CHARS):
             raise UsageError(f"request_options header {name!r} value contains CR, LF or NUL")
+        if not _SENDABLE_VALUE.fullmatch(value):
+            raise UsageError(
+                f"request_options header {name!r} value is not one HTTP can carry "
+                "(a control or non-ASCII character, or leading or trailing whitespace)"
+            )
         snapshot[name] = value
     return MappingProxyType(snapshot)
 

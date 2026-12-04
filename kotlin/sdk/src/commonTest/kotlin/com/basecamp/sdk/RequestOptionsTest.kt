@@ -197,6 +197,19 @@ class RequestOptionsTest {
     }
 
     @Test
+    fun engineManagedHeadersAreRefusedAsUsageBeforeAnyRequest() = runTest {
+        for (name in listOf("Content-Length", "transfer-encoding", "Upgrade")) {
+            val seen = Seen()
+            val client = appClient(seen, engine(seen, ok("[]")))
+            val e = assertFailsWith<BasecampException.Usage>(name) {
+                client.forAccount("12345").projects.list(requestOptions = RequestOptions.Default.withHeader(name, "0"))
+            }
+            assertEquals("usage", e.code)
+            assertEquals(0, seen.requests.size, name)
+        }
+    }
+
+    @Test
     fun unsafeHeadersAreRefusedBeforeAnyRequest() = runTest {
         val bad = listOf(
             "X-Request-Tag" to "a\r\nX-Injected: 1",
@@ -316,6 +329,36 @@ class RequestOptionsTest {
         assertEquals("other.example", hop.url.host)
         assertNull(hop.headers[HttpHeaders.Authorization])
         assertNull(hop.headers["X-Request-Tag"])
+    }
+
+    @Test
+    fun aCrossOriginRedirectIsNotFollowedWhenConfigureIsSet() = runTest {
+        // configure may add a header the SDK does not know by name, so the SDK's
+        // own client refuses the hop rather than strip what it can see.
+        val seen = Seen()
+        val client = testBasecampClient {
+            accessToken("test-token")
+            baseUrl = "http://localhost:3000"
+            engine = redirectingEngine(seen, "http://other.example:4000/elsewhere.json")
+        }
+        assertFailsWith<BasecampException.Usage> {
+            client.forAccount("12345").projects.get(1L, requestOptions = RequestOptions(configure = {
+                headers["X-API-Key"] = "secret"
+            }))
+        }
+        assertEquals(1, seen.requests.size, "the cross-origin hop must not be sent")
+
+        // A same-origin hop is still followed, configure and all.
+        val same = Seen()
+        val sameClient = testBasecampClient {
+            accessToken("test-token")
+            baseUrl = "http://localhost:3000"
+            engine = redirectingEngine(same, "http://localhost:3000/12345/elsewhere.json")
+        }
+        sameClient.forAccount("12345").projects.get(1L, requestOptions = RequestOptions(configure = {
+            headers["X-API-Key"] = "secret"
+        }))
+        assertEquals("secret", same.requests[1].headers["X-API-Key"])
     }
 
     @Test
