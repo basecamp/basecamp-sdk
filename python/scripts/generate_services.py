@@ -795,9 +795,7 @@ def generate_page_method_body(op: dict, service_name: str, *, is_async: bool) ->
     else:
         lines.append(f"        return {_await(is_async)}self._request_page(")
         lines.append(f"            OperationInfo({info_kwargs}), {path_expr},")
-    # Page siblings take no request_options yet (threading them is a follow-up),
-    # so they carry only the operation id.
-    lines.append(f'            {params_kwarg}continuation=continuation, operation="{op["operation_id"]}",')
+    lines.append(f"            {params_kwarg}continuation=continuation{operation_kwarg(op)},")
     lines.append("        )")
     return lines
 
@@ -1110,7 +1108,9 @@ SERVICE_BARREL = "__init__.py"
 
 def _page_sibling_lines(op: dict, service_name: str, *, is_async: bool) -> list[str]:
     params = build_page_params(op)
-    sig_params = ", ".join(["self", f"*, {', '.join(p['sig'] for p in params)}"])
+    # request_options last, keyword-only, as on the walking method (SPEC section 13).
+    sig_fragments = [p["sig"] for p in params] + [REQUEST_OPTIONS_PARAM]
+    sig_params = ", ".join(["self", f"*, {', '.join(sig_fragments)}"])
     prefix = "async def" if is_async else "def"
     lines = ["", f"    {prefix} {page_sibling_name(op)}({sig_params}) -> {page_sibling_return_type(op)}:"]
     lines.extend(page_sibling_docstring(op, params))

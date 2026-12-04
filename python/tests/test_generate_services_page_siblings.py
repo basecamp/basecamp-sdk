@@ -42,13 +42,16 @@ def _sync_sibling(source: str, name: str) -> str:
 
 def test_link_operation_gets_a_page_sibling_without_max_items():
     source = generate_service_file(_service(_list_op("ListWidgets", "/{accountId}/widgets.json", "list")))
-    signature = "list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:"
+    signature = (
+        "list_page(self, *, page: int | None = None, continuation: str | None = None, "
+        "request_options: RequestOptions | None = None) -> Page[Any]:"
+    )
     assert f"    def {signature}" in source
     assert f"    async def {signature}" in source
     sibling = _sync_sibling(source, "list_page")
     assert "max_items" not in sibling.split('"""')[0]
     assert "self._request_page(" in sibling
-    assert 'operation="ListWidgets"' in sibling
+    assert 'operation="ListWidgets", request_options=request_options' in sibling
     compile(source, "widgets.py", "exec")
 
 
@@ -57,7 +60,11 @@ def test_wrapped_operation_sibling_returns_the_wrapper():
         _service(_list_op("GetWidgetProgress", "/{accountId}/widgets/progress.json", "progress", key="events"))
     )
     sibling = _sync_sibling(source, "progress_page")
-    assert sibling.startswith("self, *, page: int | None = None, continuation: str | None = None) -> dict[str, Any]:")
+    assert sibling.startswith(
+        "self, *, page: int | None = None, continuation: str | None = None, "
+        "request_options: RequestOptions | None = None) -> dict[str, Any]:"
+    )
+    assert "request_options=request_options" in sibling
     assert "self._request_page_wrapped(" in sibling
     assert '"events",' in sibling
 

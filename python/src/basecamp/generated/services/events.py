@@ -39,7 +39,14 @@ class EventsService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, recording_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List all events for a recording.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -65,6 +72,7 @@ class EventsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListEvents",
+            request_options=request_options,
         )
 
 
@@ -97,7 +105,12 @@ class AsyncEventsService(AsyncBaseService):
         )
 
     async def list_page(
-        self, *, recording_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all events for a recording.
 
@@ -124,4 +137,5 @@ class AsyncEventsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListEvents",
+            request_options=request_options,
         )

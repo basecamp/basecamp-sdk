@@ -250,14 +250,13 @@ def test_every_generated_operation_takes_request_options_last_and_keyword_only()
         (cls.__name__, name, fn)
         for cls in _generated_service_classes()
         for name, fn in vars(cls).items()
-        if _inspect.isfunction(fn)
-        and not name.startswith("_")
-        # The single-page siblings (SPEC section 8, a `continuation` argument)
-        # take no request_options yet: threading them is a follow-up.
-        and "continuation" not in _inspect.signature(fn).parameters
+        if _inspect.isfunction(fn) and not name.startswith("_")
     ]
-    # 303 operations, each once on a sync and once on an async class.
-    assert len(methods) == 2 * 303
+    # 303 operations, each once on a sync and once on an async class, plus
+    # each paginated operation's single-page sibling (a `continuation` argument).
+    walks = [m for m in methods if "continuation" not in _inspect.signature(m[2]).parameters]
+    assert len(walks) == 2 * 303
+    assert len(methods) > len(walks)
     for cls_name, name, fn in methods:
         last = list(_inspect.signature(fn).parameters.values())[-1]
         assert last.name == "request_options", f"{cls_name}.{name}"

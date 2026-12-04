@@ -98,7 +98,14 @@ class DocumentsService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, vault_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List documents in a vault.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -124,6 +131,7 @@ class DocumentsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListDocuments",
+            request_options=request_options,
         )
 
     def create(
@@ -250,7 +258,14 @@ class AsyncDocumentsService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_page(self, *, vault_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    async def list_page(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List documents in a vault.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -276,6 +291,7 @@ class AsyncDocumentsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListDocuments",
+            request_options=request_options,
         )
 
     async def create(

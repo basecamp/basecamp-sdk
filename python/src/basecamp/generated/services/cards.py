@@ -126,7 +126,14 @@ class CardsService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, column_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self,
+        *,
+        column_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List cards in a column.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -152,6 +159,7 @@ class CardsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListCards",
+            request_options=request_options,
         )
 
     def create(
@@ -303,7 +311,14 @@ class AsyncCardsService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_page(self, *, column_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    async def list_page(
+        self,
+        *,
+        column_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List cards in a column.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -329,6 +344,7 @@ class AsyncCardsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListCards",
+            request_options=request_options,
         )
 
     async def create(

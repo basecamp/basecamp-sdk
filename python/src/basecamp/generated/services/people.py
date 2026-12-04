@@ -30,7 +30,9 @@ class PeopleService(BaseService):
             request_options=request_options,
         )
 
-    def list_pingable_page(self, *, continuation: str | None = None) -> Page[Any]:
+    def list_pingable_page(
+        self, *, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List all account users who can be pinged.
 
         Single-page read of ``list_pingable``: sends exactly one request and does not follow the
@@ -51,6 +53,7 @@ class PeopleService(BaseService):
             "/circles/people.json",
             continuation=continuation,
             operation="ListPingablePeople",
+            request_options=request_options,
         )
 
     def update_my_avatar(
@@ -191,7 +194,9 @@ class PeopleService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List all people visible to the current user.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -216,6 +221,7 @@ class PeopleService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListPeople",
+            request_options=request_options,
         )
 
     def get(self, *, person_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -357,7 +363,12 @@ class PeopleService(BaseService):
         )
 
     def list_for_project_page(
-        self, *, project_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        project_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all active people on a project.
 
@@ -384,6 +395,7 @@ class PeopleService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListProjectPeople",
+            request_options=request_options,
         )
 
     def update_project_client_access(
@@ -490,7 +502,9 @@ class AsyncPeopleService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_pingable_page(self, *, continuation: str | None = None) -> Page[Any]:
+    async def list_pingable_page(
+        self, *, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List all account users who can be pinged.
 
         Single-page read of ``list_pingable``: sends exactly one request and does not follow the
@@ -511,6 +525,7 @@ class AsyncPeopleService(AsyncBaseService):
             "/circles/people.json",
             continuation=continuation,
             operation="ListPingablePeople",
+            request_options=request_options,
         )
 
     async def update_my_avatar(
@@ -653,7 +668,9 @@ class AsyncPeopleService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    async def list_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List all people visible to the current user.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -678,6 +695,7 @@ class AsyncPeopleService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListPeople",
+            request_options=request_options,
         )
 
     async def get(self, *, person_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -821,7 +839,12 @@ class AsyncPeopleService(AsyncBaseService):
         )
 
     async def list_for_project_page(
-        self, *, project_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        project_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all active people on a project.
 
@@ -848,6 +871,7 @@ class AsyncPeopleService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListProjectPeople",
+            request_options=request_options,
         )
 
     async def update_project_client_access(

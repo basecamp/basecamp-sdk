@@ -42,7 +42,14 @@ class SubtasksService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, recording_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List a recording's subtasks, in position order.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -71,6 +78,7 @@ class SubtasksService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListSubtasks",
+            request_options=request_options,
         )
 
     def create(
@@ -242,7 +250,12 @@ class AsyncSubtasksService(AsyncBaseService):
         )
 
     async def list_page(
-        self, *, recording_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List a recording's subtasks, in position order.
 
@@ -272,6 +285,7 @@ class AsyncSubtasksService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListSubtasks",
+            request_options=request_options,
         )
 
     async def create(

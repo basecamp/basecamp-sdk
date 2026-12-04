@@ -92,7 +92,12 @@ class BoostsService(BaseService):
         )
 
     def list_recording_boosts_page(
-        self, *, recording_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List boosts on a recording.
 
@@ -121,6 +126,7 @@ class BoostsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListRecordingBoosts",
+            request_options=request_options,
         )
 
     def create_recording_boost(
@@ -173,7 +179,13 @@ class BoostsService(BaseService):
         )
 
     def list_event_boosts_page(
-        self, *, recording_id: int, event_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        recording_id: int,
+        event_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List boosts on a specific event within a recording. Only boostable events carry boosts: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden; an event on a recording the person cannot see answers 404.
 
@@ -201,6 +213,7 @@ class BoostsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListEventBoosts",
+            request_options=request_options,
         )
 
     def create_event_boost(
@@ -304,7 +317,12 @@ class AsyncBoostsService(AsyncBaseService):
         )
 
     async def list_recording_boosts_page(
-        self, *, recording_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List boosts on a recording.
 
@@ -333,6 +351,7 @@ class AsyncBoostsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListRecordingBoosts",
+            request_options=request_options,
         )
 
     async def create_recording_boost(
@@ -385,7 +404,13 @@ class AsyncBoostsService(AsyncBaseService):
         )
 
     async def list_event_boosts_page(
-        self, *, recording_id: int, event_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        recording_id: int,
+        event_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List boosts on a specific event within a recording. Only boostable events carry boosts: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden; an event on a recording the person cannot see answers 404.
 
@@ -413,6 +438,7 @@ class AsyncBoostsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListEventBoosts",
+            request_options=request_options,
         )
 
     async def create_event_boost(

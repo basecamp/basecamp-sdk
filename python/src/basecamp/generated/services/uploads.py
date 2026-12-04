@@ -69,7 +69,9 @@ class UploadsService(BaseService):
             request_options=request_options,
         )
 
-    def list_versions_page(self, *, upload_id: int, continuation: str | None = None) -> Page[Any]:
+    def list_versions_page(
+        self, *, upload_id: int, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List versions of an upload.
 
         Single-page read of ``list_versions``: sends exactly one request and does not follow the
@@ -91,6 +93,7 @@ class UploadsService(BaseService):
             f"/uploads/{upload_id}/versions.json",
             continuation=continuation,
             operation="ListUploadVersions",
+            request_options=request_options,
         )
 
     def create_version(
@@ -163,7 +166,14 @@ class UploadsService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, vault_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List uploads in a vault.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -189,6 +199,7 @@ class UploadsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListUploads",
+            request_options=request_options,
         )
 
     def create(
@@ -286,7 +297,9 @@ class AsyncUploadsService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_versions_page(self, *, upload_id: int, continuation: str | None = None) -> Page[Any]:
+    async def list_versions_page(
+        self, *, upload_id: int, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List versions of an upload.
 
         Single-page read of ``list_versions``: sends exactly one request and does not follow the
@@ -308,6 +321,7 @@ class AsyncUploadsService(AsyncBaseService):
             f"/uploads/{upload_id}/versions.json",
             continuation=continuation,
             operation="ListUploadVersions",
+            request_options=request_options,
         )
 
     async def create_version(
@@ -380,7 +394,14 @@ class AsyncUploadsService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_page(self, *, vault_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    async def list_page(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List uploads in a vault.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -406,6 +427,7 @@ class AsyncUploadsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListUploads",
+            request_options=request_options,
         )
 
     async def create(

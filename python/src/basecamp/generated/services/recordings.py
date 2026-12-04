@@ -79,6 +79,7 @@ class RecordingsService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List recordings of a given type across projects.
 
@@ -112,6 +113,7 @@ class RecordingsService(BaseService):
             params=self._compact(type=type, bucket=bucket, status=status, sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListRecordings",
+            request_options=request_options,
         )
 
     def get(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -460,6 +462,7 @@ class AsyncRecordingsService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List recordings of a given type across projects.
 
@@ -493,6 +496,7 @@ class AsyncRecordingsService(AsyncBaseService):
             params=self._compact(type=type, bucket=bucket, status=status, sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListRecordings",
+            request_options=request_options,
         )
 
     async def get(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:

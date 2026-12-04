@@ -55,7 +55,14 @@ class TodolistGroupsService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, todolist_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self,
+        *,
+        todolist_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List groups in a todolist.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -81,6 +88,7 @@ class TodolistGroupsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListTodolistGroups",
+            request_options=request_options,
         )
 
     def create(self, *, todolist_id: int, name: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -145,7 +153,12 @@ class AsyncTodolistGroupsService(AsyncBaseService):
         )
 
     async def list_page(
-        self, *, todolist_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        todolist_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List groups in a todolist.
 
@@ -172,6 +185,7 @@ class AsyncTodolistGroupsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListTodolistGroups",
+            request_options=request_options,
         )
 
     async def create(

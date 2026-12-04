@@ -31,7 +31,9 @@ class WebhooksService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, bucket_id: int, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self, *, bucket_id: int, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List all webhooks for a project.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -53,6 +55,7 @@ class WebhooksService(BaseService):
             f"/buckets/{bucket_id}/webhooks.json",
             continuation=continuation,
             operation="ListWebhooks",
+            request_options=request_options,
         )
 
     def create(
@@ -156,7 +159,9 @@ class AsyncWebhooksService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_page(self, *, bucket_id: int, continuation: str | None = None) -> Page[Any]:
+    async def list_page(
+        self, *, bucket_id: int, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List all webhooks for a project.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -178,6 +183,7 @@ class AsyncWebhooksService(AsyncBaseService):
             f"/buckets/{bucket_id}/webhooks.json",
             continuation=continuation,
             operation="ListWebhooks",
+            request_options=request_options,
         )
 
     async def create(

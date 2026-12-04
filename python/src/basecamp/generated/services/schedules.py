@@ -213,7 +213,13 @@ class SchedulesService(BaseService):
         )
 
     def list_entries_page(
-        self, *, schedule_id: int, status: str | None = None, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        schedule_id: int,
+        status: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List entries on a schedule.
 
@@ -241,6 +247,7 @@ class SchedulesService(BaseService):
             params=self._compact(status=status, page=page),
             continuation=continuation,
             operation="ListScheduleEntries",
+            request_options=request_options,
         )
 
     def create_entry(
@@ -532,7 +539,13 @@ class AsyncSchedulesService(AsyncBaseService):
         )
 
     async def list_entries_page(
-        self, *, schedule_id: int, status: str | None = None, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        schedule_id: int,
+        status: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List entries on a schedule.
 
@@ -560,6 +573,7 @@ class AsyncSchedulesService(AsyncBaseService):
             params=self._compact(status=status, page=page),
             continuation=continuation,
             operation="ListScheduleEntries",
+            request_options=request_options,
         )
 
     async def create_entry(
