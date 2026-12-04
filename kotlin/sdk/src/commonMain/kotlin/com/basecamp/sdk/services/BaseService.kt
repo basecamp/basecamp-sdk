@@ -264,11 +264,8 @@ abstract class BaseService(
             val response = callWithRequestOptions(requestOptions, info, fn)
             val duration = (currentTimeMillis() - startTime).millisToDuration()
 
-            if (!response.status.isSuccess()) {
-                val error = errorFromResponse(response)
-                hooks.safeOnOperationEnd(info, OperationResult(duration, error))
-                throw error
-            }
+            // The catch below reports the operation's end, once.
+            if (!response.status.isSuccess()) throw errorFromResponse(response)
 
             // 204 No Content needs no special case. Every void operation the
             // generator emits parses with `{ Unit }`, which ignores the body and
@@ -333,12 +330,8 @@ abstract class BaseService(
         try {
             val response = callWithRequestOptions(requestOptions, info, fn)
 
-            if (!response.status.isSuccess()) {
-                val error = errorFromResponse(response)
-                val duration = (currentTimeMillis() - startTime).millisToDuration()
-                hooks.safeOnOperationEnd(info, OperationResult(duration, error))
-                throw error
-            }
+            // The catch below reports the operation's end, once.
+            if (!response.status.isSuccess()) throw errorFromResponse(response)
 
             val bodyText = normalizePersonIds(response.bodyAsText(), json)
             val firstPageItems = decodeOrApiError(info.operation) { parseItems(bodyText) }
@@ -469,12 +462,8 @@ abstract class BaseService(
         try {
             val response = callWithRequestOptions(requestOptions, info, fn)
 
-            if (!response.status.isSuccess()) {
-                val error = errorFromResponse(response)
-                val duration = (currentTimeMillis() - startTime).millisToDuration()
-                hooks.safeOnOperationEnd(info, OperationResult(duration, error))
-                throw error
-            }
+            // The catch below reports the operation's end, once.
+            if (!response.status.isSuccess()) throw errorFromResponse(response)
 
             val firstPageBody = normalizePersonIds(response.bodyAsText(), json)
             val firstPageItems = decodeOrApiError(info.operation) { parseItems(firstPageBody) }
@@ -739,20 +728,20 @@ abstract class BaseService(
 
     /**
      * The next page of a walk (SPEC §8, §13 "What still happens"): the Link
-     * header's next, resolved against the page's own URL (an executor's url
-     * when it followed a redirect), and on the API origin. A next link off
-     * the API origin is refused as §8 refuses a cross-origin Link, even when
-     * it sits on the origin a redirect took the page to.
+     * header's next, resolved by RFC 3986 against the page's final URL (an
+     * executor's url when it followed a redirect), and on the configured base
+     * URL's origin by §8's same-origin check. A next link off that origin is
+     * refused, even when it sits on the origin a redirect took the page to;
+     * an absolute link back to the API origin is followed. The default stack
+     * and an app executor share this one check and its one error.
      */
     private fun nextPageUrl(page: HttpResponse): String? {
         val raw = parseNextLink(page.headers["Link"]) ?: return null
-        val apiBase = accountClient.parent.config.baseUrl
-        val onApiOrigin = { url: String -> isSameOrigin(url, apiBase) || (isLocalhost(url) && isLocalhost(apiBase)) }
-        val next = resolveUrl(page.request.url.toString(), raw)
-        if (!onApiOrigin(next)) {
+        val next = resolveReference(page.request.url.toString(), raw)
+        if (next == null || !isSameOrigin(next, accountClient.parent.config.baseUrl)) {
             throw BasecampException.Api(
                 "Pagination Link header points to a different origin: " +
-                    (BasecampHttpClient.locationOrigin(page.request.url, next) ?: "an unparsable URL"),
+                    (next?.let { BasecampHttpClient.locationOrigin(page.request.url, it) } ?: "an unparsable URL"),
                 httpStatus = 0,
             )
         }
@@ -789,24 +778,6 @@ abstract class BaseService(
             json = json,
             onlyIfCached = carriesOnlyIfCached(response.request.headers),
         )
-    }
-
-    companion object {
-        /** Resolve a potentially relative URL against a base URL. */
-        internal fun resolveUrl(base: String, relative: String): String {
-            // If it's already absolute, return as-is
-            if (relative.startsWith("http://") || relative.startsWith("https://")) {
-                return relative
-            }
-            // Extract origin from base
-            val schemeEnd = base.indexOf("://")
-            if (schemeEnd < 0) return relative
-            val afterScheme = schemeEnd + 3
-            val pathStart = base.indexOf('/', afterScheme)
-            val origin = if (pathStart < 0) base else base.substring(0, pathStart)
-            val normalizedPath = if (relative.startsWith("/")) relative else "/$relative"
-            return "$origin$normalizedPath"
-        }
     }
 }
 

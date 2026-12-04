@@ -1,5 +1,6 @@
 package com.basecamp.sdk.testing
 
+import com.basecamp.sdk.CachePolicy
 import com.basecamp.sdk.DefaultExecutor
 import com.basecamp.sdk.ExecutorRequest
 import com.basecamp.sdk.ExecutorResponse
@@ -67,6 +68,23 @@ class ExecutorConformanceTest {
             }
         }
         assertTrue("sends-as-given" in failed(report), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatSendsAClientsCacheOnlyReadTwiceIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                // Well behaved on the case's own /cached request; on the
+                // client's cache-only read it reaches the server twice behind
+                // one execute.
+                if (request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly && "/cached" !in request.url) {
+                    runCatching { inner.execute(request) }
+                }
+                inner.execute(request)
+            }
+        }
+        assertEquals(setOf("cache-miss"), failed(report), report.toString())
     }
 
     @Test

@@ -173,6 +173,9 @@ object ExecutorConformance {
         }
     }
 
+    /** The path a client's projects.list reads (with or without the .json suffix). */
+    private fun isProjectsList(path: String): Boolean = path.removeSuffix(".json") == "/1/projects"
+
     private class Failure(message: String) : Exception(message)
 
     private fun describe(thrown: Throwable?): String = when (thrown) {
@@ -361,6 +364,7 @@ object ExecutorConformance {
         }
         val sent = server.count("/cached")
         expect(sent <= 1) { "an only-if-cached miss was sent $sent times" }
+        val readsBefore = server.countWhere(::isProjectsList)
         val (thrown, executes) = readThroughClient(
             executor,
             server,
@@ -370,6 +374,8 @@ object ExecutorConformance {
             "a client on the executor surfaced a cache-only miss as ${describe(thrown)}, not cache_miss"
         }
         expect(executes == 1) { "a client on the executor executed a cache-only miss $executes times" }
+        val reads = server.countWhere(::isProjectsList) - readsBefore
+        expect(reads <= 1) { "a client on the executor's cache-only miss reached the server $reads times" }
         return "$outcome; a client on the executor surfaces cache_miss"
     }
 
@@ -504,6 +510,8 @@ object ExecutorConformance {
         fun last(path: String): Seen? = seen[path]?.lastOrNull()
 
         fun count(path: String): Int = seen[path]?.size ?: 0
+
+        fun countWhere(path: (String) -> Boolean): Int = seen.entries.filter { path(it.key) }.sumOf { it.value.size }
 
         fun lastWhere(path: (String) -> Boolean): Seen? = seen.entries.firstOrNull { path(it.key) }?.value?.lastOrNull()
 

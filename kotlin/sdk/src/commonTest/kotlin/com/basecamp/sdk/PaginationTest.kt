@@ -75,6 +75,24 @@ class PaginationTest {
     }
 
     // =========================================================================
+    // resolveReference: RFC 3986 §5.4's examples
+
+    @Test
+    fun resolveReferenceFollowsRfc3986() {
+        val base = "http://a/b/c/d;p?q"
+        val cases = mapOf(
+            "g" to "http://a/b/c/g", "./g" to "http://a/b/c/g", "g/" to "http://a/b/c/g/",
+            "/g" to "http://a/g", "//g" to "http://g", "?y" to "http://a/b/c/d;p?y",
+            "g?y" to "http://a/b/c/g?y", "#s" to "http://a/b/c/d;p?q#s", "" to "http://a/b/c/d;p?q",
+            "." to "http://a/b/c/", ".." to "http://a/b/", "../g" to "http://a/b/g",
+            "../.." to "http://a/", "../../g" to "http://a/g", "../../../g" to "http://a/g",
+            "/./g" to "http://a/g", "g." to "http://a/b/c/g.", "./../g" to "http://a/b/g",
+            "g;x=1/../y" to "http://a/b/c/y", "HTTPS://Evil.example/x" to "https://Evil.example/x",
+        )
+        for ((reference, expected) in cases) assertEquals(expected, resolveReference(base, reference), reference)
+        assertNull(resolveReference("no-scheme/x", "g"))
+    }
+
     // parseNextLink
     // =========================================================================
 
