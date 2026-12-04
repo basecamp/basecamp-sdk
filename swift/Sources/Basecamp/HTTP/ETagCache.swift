@@ -72,7 +72,9 @@ package final class ETagCache: Sendable {
 
     /// Revalidates `snapshot`, the entry a conditional GET sent the ETag of,
     /// on its 304: each of `headerNames` takes the 304's value when it sent
-    /// one, else keeps the snapshot's; a non-empty ETag likewise. Returns the
+    /// one, else keeps the snapshot's; a non-empty ETag likewise, and the URL
+    /// the 304 answered from, which a stored relative `Link` resolves
+    /// against. Returns the
     /// merge, which answers the request. A merge that changed anything is
     /// stored back, so a later 304 restores the latest continuation rather
     /// than the first 200's, but only over the snapshot itself: an entry a
@@ -83,7 +85,7 @@ package final class ETagCache: Sendable {
     ///   (looked up case-insensitively by the caller), or nil.
     package func revalidate(
         url: String, snapshot: Entry, etag: String?, headerNames: [String],
-        notModifiedValue: (String) -> String?
+        responseURL: URL? = nil, notModifiedValue: (String) -> String?
     ) -> Entry {
         var headers: [String: String] = [:]
         for name in headerNames {
@@ -93,7 +95,7 @@ package final class ETagCache: Sendable {
         }
         let freshETag = etag.flatMap { $0.isEmpty ? nil : $0 }
         let merged = Entry(
-            etag: freshETag ?? snapshot.etag, data: snapshot.data, headers: headers, url: snapshot.url)
+            etag: freshETag ?? snapshot.etag, data: snapshot.data, headers: headers, url: responseURL ?? snapshot.url)
         if merged != snapshot {
             lock.withLock {
                 if entries[url] == snapshot {

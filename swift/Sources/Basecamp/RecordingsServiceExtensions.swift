@@ -800,9 +800,11 @@ extension RecordingsService {
         // A call with a cache policy discovers through an index of its own:
         // the shared one would hand the dock a cacheOnly pass (observe's) read
         // from a cache to the networkOnly pass after it, and publish it as the
-        // client's fresh snapshot. Headers and values alone share the index.
-        let policy = requestOptions[CachePolicy.Key.self] ?? .default
-        let index = policy == .default ? account.client.campfireIndex : CampfireIndex()
+        // client's fresh snapshot. So does one carrying values (an app
+        // executor's identity rides there), configure or a caller
+        // Cache-Control: one identity's dock must not answer another's call.
+        // Other caller headers share the index.
+        let index = requestOptions.sharesClientCaches ? account.client.campfireIndex : CampfireIndex()
         let search = ChatLineSearch(
             service: self, lineId: lineId, budget: Self.maxCampfireCandidates,
             requestOptions: requestOptions)

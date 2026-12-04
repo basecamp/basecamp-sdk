@@ -375,7 +375,16 @@ private struct Suite {
         let counting = CountingExecutor(executor)
         do {
             let client = try self.client(counting)
-            _ = try? await client.forAccount("503").projects.list()
+            do {
+                _ = try await client.forAccount("503").projects.list()
+                failures.append("a client's idempotent call answered 503 succeeded")
+            } catch let error as BasecampError {
+                if conformanceCode(error) != "api_error" || error.httpStatusCode != 503 {
+                    failures.append("a client's idempotent call answered 503 surfaced as \(conformanceCode(error)) (HTTP \(error.httpStatusCode.map(String.init) ?? "nil")), not api_error 503")
+                }
+            } catch {
+                failures.append("a client's idempotent call answered 503 threw \(error), not api_error 503")
+            }
             if counting.count != 1 {
                 failures.append("a client made \(counting.count) executes for one idempotent call answered 503, not 1")
             }
