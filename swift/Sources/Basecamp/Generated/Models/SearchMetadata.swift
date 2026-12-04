@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct SearchMetadata: Codable, Sendable {
     public let defaultBucketLabel: String

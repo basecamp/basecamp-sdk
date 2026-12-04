@@ -1,6 +1,7 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
 
 /// The completed-subtask body is the shared fixture in `spec/fixtures/subtasks/`,
 /// read relative to this source file so it cannot drift from the copy the other

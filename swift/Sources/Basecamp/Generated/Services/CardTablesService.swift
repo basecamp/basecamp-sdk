@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class CardTablesService: BaseService, @unchecked Sendable {
     public func get(cardTableId: Int) async throws -> CardTable {

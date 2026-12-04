@@ -1,6 +1,7 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Moving and copying a recording to another project, and reading back the
 /// filing either one starts. Filing bodies are the shared fixtures in

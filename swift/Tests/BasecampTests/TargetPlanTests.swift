@@ -1,0 +1,134 @@
+import Foundation
+import XCTest
+
+@testable import BasecampGenerator
+
+/// Pins how the generator splits the library into targets (TargetPlan.swift):
+/// where a model lands, what pulls one into core, what a composite depends on,
+/// and the refusals. The committed table itself is held by
+/// scripts/check-swift-service-drift.sh, which regenerates it.
+final class TargetPlanTests: XCTestCase {
+    private func model(_ name: String, refs: [String] = []) -> (String, (path: String, code: String)) {
+        let body = refs.map { "    public let x\($0): \($0)" }.joined(separator: "\n")
+        return (name, ("Generated/Models/\(name).swift", "import Foundation\npublic struct \(name): Codable {\n\(body)\n}\n"))
+    }
+
+    private func service(_ name: String, uses: [String]) -> (String, (service: (path: String, code: String), accessor: (path: String, code: String))) {
+        let body = uses.map { "    public func get\($0)() async throws -> \($0) { fatalError() }" }.joined(separator: "\n")
+        return (name, (
+            ("Generated/Services/\(name)Service.swift", "public final class \(name)Service: BaseService {\n\(body)\n}\n"),
+            ("Generated/Accessors/AccountClient+\(name).swift", emitAccountClientAccessor(serviceName: name, className: "\(name)Service"))))
+    }
+
+    private func plan(
+        models: [(String, (path: String, code: String))],
+        services: [(String, (service: (path: String, code: String), accessor: (path: String, code: String)))],
+        handWritten: [String: String] = ["BasecampClient.swift": "public final class BasecampClient {}"],
+        serviceHandWritten: [String: [String]] = [:],
+        composites: [(name: String, sources: [String], dependencies: [String])] = []
+    ) throws -> [PlannedTarget] {
+        try planTargets(
+            models: Dictionary(uniqueKeysWithValues: models),
+            services: Dictionary(uniqueKeysWithValues: services),
+            handWritten: handWritten,
+            generatedCore: ["Generated/Metadata.swift"],
+            exports: "Generated/Exports.swift",
+            serviceHandWrittenSources: serviceHandWritten,
+            compositeTargets: composites,
+            umbrellaHandWrittenSources: [])
+    }
+
+    func testAModelOneServiceReachesLivesWithThatService() throws {
+        let targets = try plan(
+            models: [model("Bookmark", refs: ["BookmarkStatus"]), model("BookmarkStatus"), model("Person"), model("Orphan")],
+            services: [service("Bookmarks", uses: ["Bookmark", "Person"]), service("People", uses: ["Person"])])
+        let homes = modelHomes(targets)
+        XCTAssertEqual(homes["Bookmark"], "BasecampBookmarks")
+        XCTAssertEqual(homes["BookmarkStatus"], "BasecampBookmarks", "reached through Bookmark")
+        XCTAssertEqual(homes["Person"], "BasecampCore", "two services reach it")
+        XCTAssertEqual(homes["Orphan"], "BasecampCore", "no service reaches it")
+        let bookmarks = try XCTUnwrap(targets.first { $0.name == "BasecampBookmarks" })
+        XCTAssertEqual(bookmarks.dependencies, ["BasecampCore"])
+        XCTAssertTrue(bookmarks.sources.contains("Generated/Accessors/AccountClient+Bookmarks.swift"))
+    }
+
+    func testACoreModelPullsWhatItNamesIntoCore() throws {
+        // Shared reaches Detail; only Todos reaches Detail directly too. Shared
+        // is core (two services), so Detail must be, or core would import a
+        // service target.
+        let targets = try plan(
+            models: [model("Shared", refs: ["Detail"]), model("Detail")],
+            services: [service("Todos", uses: ["Shared"]), service("Cards", uses: ["Shared"])])
+        XCTAssertEqual(modelHomes(targets)["Detail"], "BasecampCore")
+    }
+
+    func testAModelACoreSourceNamesIsCore() throws {
+        let targets = try plan(
+            models: [model("ConfirmationPerson")],
+            services: [service("Templates", uses: ["ConfirmationPerson"])],
+            handWritten: ["BasecampError.swift": "public enum BasecampError { case x([ConfirmationPerson]) }"])
+        XCTAssertEqual(modelHomes(targets)["ConfirmationPerson"], "BasecampCore")
+    }
+
+    func testACoreSourceNamingAServiceIsRefused() {
+        XCTAssertThrowsError(try plan(
+            models: [],
+            services: [service("Todos", uses: [])],
+            handWritten: ["Helper.swift": "func f(_ s: TodosService) {}"])) { error in
+            XCTAssertTrue("\(error)".contains("names TodosService"), "\(error)")
+        }
+    }
+
+    func testAPlacementNamingAMissingSourceIsRefused() {
+        XCTAssertThrowsError(try plan(
+            models: [], services: [service("Todos", uses: [])],
+            serviceHandWritten: ["Todos": ["TodosServiceExtensions.swift"]]))
+    }
+
+    func testACompositeDependsOnTheServicesItCalls() throws {
+        let targets = try plan(
+            models: [model("Todo"), model("Card")],
+            services: [service("Todos", uses: ["Todo"]), service("Cards", uses: ["Card"]), service("People", uses: [])],
+            handWritten: [
+                "BasecampClient.swift": "public final class BasecampClient {}",
+                "Summary.swift": "extension TodosService { func s(_ c: Card) { _ = accountClient.people } }",
+            ],
+            composites: [("BasecampSummaries", ["Summary.swift"], [])])
+        let composite = try XCTUnwrap(targets.first { $0.name == "BasecampSummaries" })
+        XCTAssertEqual(composite.dependencies, ["BasecampCore", "BasecampCards", "BasecampPeople", "BasecampTodos"])
+        let umbrella = try XCTUnwrap(targets.last)
+        XCTAssertEqual(umbrella.name, "Basecamp")
+        XCTAssertEqual(Set(umbrella.dependencies), Set(targets.dropLast().map(\.name)))
+    }
+
+    func testEverySourceIsPlacedExactlyOnce() throws {
+        let targets = try plan(
+            models: [model("A"), model("B", refs: ["A"])],
+            services: [service("Xs", uses: ["B"]), service("Ys", uses: ["A"])])
+        let placed = targets.flatMap(\.sources)
+        XCTAssertEqual(placed.count, Set(placed).count)
+        XCTAssertTrue(placed.contains("BasecampClient.swift"))
+        XCTAssertTrue(placed.contains("Generated/Metadata.swift"))
+    }
+
+    func testFoundationCollidingSchemasGetSwiftOnlyNames() {
+        XCTAssertEqual(swiftTypeName("Calendar"), "BasecampCalendar")
+        XCTAssertEqual(swiftTypeName("Notification"), "BasecampNotification")
+        XCTAssertEqual(swiftTypeName("QuestionAnswer"), "Answer", "typeAliases still win")
+        XCTAssertEqual(swiftTypeName("Todo"), "Todo")
+        XCTAssertEqual(schemaToSwiftType(["$ref": "#/components/schemas/Calendar"]), "BasecampCalendar")
+    }
+
+    func testTheManifestBlockIsReplacedOnlyWhenThereIsExactlyOne() throws {
+        let targets = try plan(models: [], services: [service("Todos", uses: [])])
+        let block = renderManifestBlock(targets)
+        let manifest = "import PackageDescription\n\n\(manifestBlockBegin)\nold\n\(manifestBlockEnd)\nlet package = 1\n"
+        let replaced = try replacingManifestBlock(in: manifest, with: block)
+        XCTAssertTrue(replaced.hasPrefix("import PackageDescription\n\n\(manifestBlockBegin)"))
+        XCTAssertTrue(replaced.hasSuffix("\(manifestBlockEnd)\nlet package = 1\n"))
+        XCTAssertFalse(replaced.contains("\nold\n"))
+        XCTAssertEqual(try replacingManifestBlock(in: replaced, with: block), replaced, "idempotent")
+        XCTAssertThrowsError(try replacingManifestBlock(in: "let package = 1\n", with: block))
+        XCTAssertThrowsError(try replacingManifestBlock(in: manifest + manifest, with: block))
+    }
+}

@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// SPEC §7 "Backoff Ceiling" (#577).
 ///

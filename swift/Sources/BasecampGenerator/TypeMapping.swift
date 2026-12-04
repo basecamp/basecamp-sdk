@@ -106,7 +106,7 @@ func schemaIsNullable(_ schema: [String: Any]) -> Bool {
 
 func schemaToSwiftType(_ schema: [String: Any]) -> String {
     if let ref = schema["$ref"] as? String {
-        return resolveRef(ref)
+        return swiftTypeName(resolveRef(ref))
     }
     // Nullable reference union (anyOf: [$ref, {type: "null"}]): map to the
     // referenced model; nullability is layered on by the emitter via
@@ -115,7 +115,7 @@ func schemaToSwiftType(_ schema: [String: Any]) -> String {
        anyOf.contains(where: { ($0["type"] as? String) == "null" }),
        let refMember = anyOf.first(where: { $0["$ref"] != nil }),
        let ref = refMember["$ref"] as? String {
-        return resolveRef(ref)
+        return swiftTypeName(resolveRef(ref))
     }
     // OpenAPI 3.1 nullable union (type: [..., "null"]): map the non-null member
     // so `integer | null` -> Int, `string | null` -> String, etc. The optional

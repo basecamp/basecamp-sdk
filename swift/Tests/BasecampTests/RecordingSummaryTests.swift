@@ -1,6 +1,9 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
+@testable import BasecampMentions
+@testable import BasecampRecordingSummaries
 
 /// The half of the recording-summary contract the shared fixture cannot reach.
 ///

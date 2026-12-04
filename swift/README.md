@@ -47,6 +47,84 @@ targets: [
 ]
 ```
 
+## Choosing products: link only what you use
+
+The package is one library per service over a shared core, so an app links the
+services it imports and nothing else. `Basecamp` is the umbrella: it re-exports
+everything, exactly as the single module did before, and an app that depends on
+it links every service.
+
+| Product | What it is |
+|---|---|
+| `BasecampCore` | `BasecampClient`, `AccountClient`, configuration, errors, pagination, hooks, transport, and the models more than one service returns (`Person`, `Project`, `Recording`, `Todo`, …) |
+| `Basecamp<Service>` | One per service (`BasecampTodos`, `BasecampProjects`, `BasecampBookmarks`, …): the service, its `account.<service>` accessor, and the models only it returns. Each re-exports `BasecampCore`. |
+| `BasecampMentions` | `Mentions` and `CommentsService.expandMentions` / `createWithMentions` |
+| `BasecampRecordingSummaries` | `RecordingsService.summarize(_:)`, which reads through every recording type's service |
+| `Basecamp` | Everything above, re-exported |
+| `BasecampDynamic` | `Basecamp` as a dynamic framework (below) |
+
+**The size win comes only from the per-service products.** `import Basecamp`
+links every service whatever you call: Swift keeps every public declaration of a
+module it links, and the models' `Codable` conformances keep the rest, so the
+linker strips almost nothing inside a module. Measured on a Release build for
+generic iOS (Xcode 27.2), an app that makes one call:
+
+| The app imports | Linked size |
+|---|---|
+| `Basecamp` before the split (one module) | 4,380 KB |
+| `Basecamp` (the umbrella) | 3,533 KB |
+| `BasecampProjects`, `BasecampTodos`, `BasecampBookmarks` | 861 KB |
+| `BasecampBookmarks` | 735 KB |
+| nothing (an empty app, for scale) | 67 KB |
+
+```swift
+.target(
+    name: "YourApp",
+    dependencies: [
+        .product(name: "BasecampTodos", package: "basecamp-sdk"),
+        .product(name: "BasecampProjects", package: "basecamp-sdk"),
+    ]
+)
+```
+
+```swift
+import BasecampTodos
+import BasecampProjects
+
+let account = BasecampClient(accessToken: token, userAgent: "MyApp/1.0").forAccount(accountId)
+let projects = try await account.projects.list()
+```
+
+A model's module is decided by which services return it, so a model can move
+between `BasecampCore` and a service module when the API changes. Import the
+service modules your code calls, not the module a model happens to live in, and
+a move never breaks you.
+
+### Apps with extensions: `BasecampDynamic`
+
+Each static product is copied into every binary that links it, so an app and a
+widget or share extension that both use the SDK each carry their own copy.
+`BasecampDynamic` is the whole SDK as one dynamic framework that the app and
+its extensions share: the executables shrink to their own code (69 KB for the
+one-call app above) and the framework is 3,912 KB, once, in the app bundle.
+Choose it when two or more of your binaries use the SDK and the per-service
+products would still add up to more than that; import `Basecamp` in code either
+way.
+
+### Names an app shares with the SDK
+
+Two models were renamed because they collided with Foundation: `Calendar` is
+`BasecampCalendar` and `Notification` is `BasecampNotification` (see
+[MIGRATING.md](../MIGRATING.md)). Other model names (`Ping`, `OutOfOffice`)
+keep their names, as do any an app declares itself (a `ProjectStatus`, say):
+an app's own type of the same name wins inside the app's module, and the
+module name reaches the SDK's. Through the umbrella that is `Basecamp.Ping`,
+whichever module the model lives in. An app importing per-service products has
+no `Basecamp` module to qualify with, so it writes the model's own module,
+`BasecampPings.Ping`, and a model that moves to `BasecampCore` later breaks
+that spelling. If you rely on qualified names, `import Basecamp` in the files
+that need them is the stable choice, at the size cost above for the binary.
+
 ## Getting a token
 
 Every Basecamp API request carries an OAuth 2.0 access token. There is no API key and no personal access token, so even a throwaway script starts here:

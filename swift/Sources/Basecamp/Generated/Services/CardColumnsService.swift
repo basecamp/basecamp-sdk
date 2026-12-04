@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class CardColumnsService: BaseService, @unchecked Sendable {
     public func create(cardTableId: Int, req: CreateCardColumnRequest) async throws -> CardColumn {

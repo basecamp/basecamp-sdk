@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class SubscriptionsService: BaseService, @unchecked Sendable {
     public func get(recordingId: Int) async throws -> Subscription {

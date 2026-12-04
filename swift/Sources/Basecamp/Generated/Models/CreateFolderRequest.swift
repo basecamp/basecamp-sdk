@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct CreateFolderRequest: Codable, Sendable {
     public var name: String?

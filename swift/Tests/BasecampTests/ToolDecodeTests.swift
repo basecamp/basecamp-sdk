@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// A dock tool's JSON projection is the **bare** `recordings/recording`
 /// partial: `app/views/api/docks/tools/show.json.jbuilder` renders it and adds

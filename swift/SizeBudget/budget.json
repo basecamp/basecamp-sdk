@@ -1,0 +1,4 @@
+{
+  "_comment": "Linked size, in bytes, of the OneOperation executable built Release for generic iOS (scripts/check-swift-size-budget). It is BasecampCore plus BasecampBookmarks: a change that moves a service's models into core, or makes core name a service, grows it. Measured 734624 on Xcode 27.2 when the package split (one Basecamp module linked 4380136); the budget leaves room for toolchain variation, not for a service's models. Raise it only for a change that belongs in core, and say why in the PR.",
+  "oneOperationMaxBytes": 820000
+}

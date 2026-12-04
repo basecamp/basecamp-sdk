@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class AttachmentsService: BaseService, @unchecked Sendable {
     public func create(data: Data, contentType: String, name: String) async throws -> CreateAttachmentResponseContent {

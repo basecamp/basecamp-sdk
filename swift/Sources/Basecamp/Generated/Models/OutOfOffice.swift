@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct OutOfOffice: Codable, Sendable {
     public var backOnDate: String?
