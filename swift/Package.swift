@@ -832,15 +832,24 @@ let package = Package(
                 .swiftLanguageMode(.v6),
             ]
         ),
-        // Models a customer of the composite products alone: each file imports
-        // one composite module and nothing else, so the module must re-export
-        // what its API is spelled in (BasecampCore, the service it extends).
-        // Like BasecampPublicAPIConsumer, a non-test target `swift build`
-        // compiles and no product builds.
+        // Model a customer of one composite product each: the target depends
+        // on that composite alone and its sources import only that module, so
+        // the module must re-export what its API is spelled in (BasecampCore,
+        // the service it extends). Like BasecampPublicAPIConsumer, non-test
+        // targets `swift build` compiles and no product builds;
+        // PublicInitCoverageTests holds those rules.
         .target(
-            name: "BasecampCompositeConsumer",
+            name: "BasecampMentionsConsumer",
+            dependencies: ["BasecampMentions"],
+            path: "Sources/BasecampMentionsConsumer",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+            ]
+        ),
+        .target(
+            name: "BasecampRecordingSummariesConsumer",
             dependencies: ["BasecampRecordingSummaries"],
-            path: "Sources/BasecampCompositeConsumer",
+            path: "Sources/BasecampRecordingSummariesConsumer",
             swiftSettings: [
                 .swiftLanguageMode(.v6),
             ]

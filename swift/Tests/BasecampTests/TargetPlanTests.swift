@@ -72,6 +72,10 @@ final class TargetPlanTests: XCTestCase {
             #"let s = "\(Bookmark.self)""#,
             #"func f(url: String = "https://x") -> Bookmark { fatalError() }"#,
             #"let a = "/*"; let b: Bookmark? = nil; let c = "*/""#,
+            // A raw one-line string whose text starts with a quote is not a
+            // multi-line string: nothing follows its """ but more code.
+            ##"let q = #"""#; let b: Bookmark? = nil"##,
+            ##"let q = #""""#; let b: Bookmark? = nil"##,
         ]
         for code in cases {
             let targets = try plan(
@@ -93,6 +97,32 @@ final class TargetPlanTests: XCTestCase {
             composites: [("BasecampSummaries", ["Summary.swift"], [coreTargetName])])
         let composite = try XCTUnwrap(targets.first { $0.name == "BasecampSummaries" })
         XCTAssertEqual(composite.dependencies, ["BasecampCore", "BasecampPeople"])
+    }
+
+    func testTheSourceRootDefaultsToTheLibraryNotTheParentOfOutput() {
+        let resolve = { (p: String) in p.hasPrefix("/") ? p : "/repo/swift/" + p }
+        XCTAssertEqual(sourceRoot(sources: nil, resolve: resolve), "/repo/swift/Sources/Basecamp",
+                       "a scratch --output must not make its parent (say /tmp) the source root")
+        XCTAssertEqual(sourceRoot(sources: "/x/Sources/Basecamp", resolve: resolve), "/x/Sources/Basecamp")
+    }
+
+    func testTheWalkSkipsGeneratedAndAnOutputInsideTheRoot() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("targetplan-walk-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        for (path, code) in [
+            ("BasecampClient.swift", "public final class BasecampClient {}"),
+            ("Services/BaseService.swift", "open class BaseService {}"),
+            ("Generated/Models/Todo.swift", "struct Todo {}"),
+            ("Scratch/Models/Todo.swift", "struct Todo {}"),
+            ("README.md", "not swift"),
+        ] {
+            let url = URL(fileURLWithPath: root + "/" + path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try code.write(to: url, atomically: true, encoding: .utf8)
+        }
+        let found = try handWrittenSources(root: root, output: root + "/Scratch")
+        XCTAssertEqual(found.keys.sorted(), ["BasecampClient.swift", "Services/BaseService.swift"])
     }
 
     func testTwoServicesClaimingOneSourceIsRefused() {

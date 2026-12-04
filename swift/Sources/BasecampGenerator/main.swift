@@ -14,7 +14,7 @@ func usage() -> Never {
           --verbs <path>      Generated-verb declaration (default: ../spec/generated-verbs.json)
           --output <path>     Output directory (default: Sources/Basecamp/Generated)
           --sources <path>    Library source root the targets are planned over (default:
-                              the parent of --output)
+                              Sources/Basecamp)
           --manifest <path>   Package manifest whose target table to rewrite (repeatable;
                               none by default, so a run into a scratch --output never
                               touches the committed manifests)
@@ -130,7 +130,7 @@ func run() throws {
     // The library root every target's sources are relative to (Sources/Basecamp).
     // Generated paths are named relative to it as if --output sat at its
     // Generated/, so a drift check emitting elsewhere plans the same table.
-    let sourceRoot = sourcesDir.map(resolvePath) ?? (resolvedOutput as NSString).deletingLastPathComponent
+    let sourceRoot = BasecampGenerator.sourceRoot(sources: sourcesDir, resolve: resolvePath)
     let generatedPrefix = "Generated/"
     func relative(_ path: String) -> String { generatedPrefix + String(path.dropFirst(resolvedOutput.count + 1)) }
 
@@ -223,12 +223,7 @@ func run() throws {
 
     // MARK: - Place every source in a target
 
-    var handWritten: [String: String] = [:]
-    if let walker = fm.enumerator(atPath: sourceRoot) {
-        for case let path as String in walker where path.hasSuffix(".swift") && !path.hasPrefix(generatedPrefix) {
-            handWritten[path] = try String(contentsOfFile: sourceRoot + "/" + path, encoding: .utf8)
-        }
-    }
+    let handWritten = try handWrittenSources(root: sourceRoot, output: resolvedOutput)
 
     let targets: [PlannedTarget]
     do {

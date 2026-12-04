@@ -150,7 +150,14 @@ private struct CodeScanner {
 
     /// A string literal from its opening quote; only interpolations are kept.
     mutating func string(hashes: Int) {
-        let multiLine = at("\"\"\"", i)
+        // """ opens a multi-line string only when nothing but whitespace follows
+        // it on its line; `#"""#` is a one-line raw string holding a quote.
+        var multiLine = at("\"\"\"", i)
+        if multiLine {
+            var j = i + 3
+            while j < chars.count, chars[j] == " " || chars[j] == "\t" { j += 1 }
+            multiLine = j == chars.count || chars[j] == "\n" || chars[j] == "\r"
+        }
         i += multiLine ? 3 : 1
         let close = (multiLine ? "\"\"\"" : "\"") + String(repeating: "#", count: hashes)
         let escape = "\\" + String(repeating: "#", count: hashes)
@@ -176,6 +183,31 @@ private struct CodeScanner {
             }
         }
     }
+}
+
+/// The library source root the targets are planned over: `--sources`, or
+/// Sources/Basecamp beside `--output`'s own default. Never derived from
+/// `--output`: a scratch output's parent (`/tmp`, say) is not a source tree.
+func sourceRoot(sources: String?, resolve: (String) -> String) -> String {
+    resolve(sources ?? "Sources/Basecamp")
+}
+
+/// Hand-written sources under `root`, by path relative to it: every `.swift`
+/// file outside Generated/ and outside `output` when that sits inside the root
+/// (generated files are planned from what this run renders, not from disk).
+func handWrittenSources(root: String, output: String) throws -> [String: String] {
+    let rootURL = URL(fileURLWithPath: root).standardizedFileURL
+    let outputPath = URL(fileURLWithPath: output).standardizedFileURL.path
+    let outputPrefix: String? = outputPath.hasPrefix(rootURL.path + "/")
+        ? String(outputPath.dropFirst(rootURL.path.count + 1)) + "/" : nil
+    var found: [String: String] = [:]
+    if let walker = FileManager.default.enumerator(atPath: rootURL.path) {
+        for case let path as String in walker where path.hasSuffix(".swift") {
+            if path.hasPrefix("Generated/") || outputPrefix.map(path.hasPrefix) == true { continue }
+            found[path] = try String(contentsOfFile: rootURL.path + "/" + path, encoding: .utf8)
+        }
+    }
+    return found
 }
 
 /// Identifier tokens of a source's code (see `codeOnly`).
@@ -258,7 +290,7 @@ func planTargets(
     let umbrellaFiles = Set(umbrellaHandWrittenSources)
     for file in claimedByService.keys.sorted() + compositeFiles.sorted() + umbrellaFiles.sorted()
     where handWritten[file] == nil {
-        throw TargetPlanError(description: "TargetPlan.swift places \(file), which is not a hand-written source in the library source root. Run from swift/ with --output Sources/Basecamp/Generated, or pass --sources Sources/Basecamp when --output is elsewhere")
+        throw TargetPlanError(description: "TargetPlan.swift places \(file), which is not a hand-written source in the library source root. Run from swift/, or pass --sources with the library source root (Sources/Basecamp)")
     }
     for service in serviceHandWrittenSources.keys.sorted() where services[service] == nil {
         throw TargetPlanError(description: "TargetPlan.swift names service \(service), which the spec does not generate")

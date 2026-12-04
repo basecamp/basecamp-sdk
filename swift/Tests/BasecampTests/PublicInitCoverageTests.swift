@@ -451,6 +451,47 @@ final class PublicInitCoverageTests: XCTestCase {
     /// a customer does. `@testable` there would raise internal to visible again
     /// and silently restore the exact gap — and it is the obvious way to make a
     /// compile error in that target go away.
+    /// The composite consumers: each target depends on one composite product
+    /// and its sources plainly import only that module, so the module itself
+    /// must re-export what its API is spelled in. Same rules as the public-API
+    /// consumer: no `@testable`, a plain `.target`, and the one dependency.
+    private static let compositeConsumers = [
+        (target: "BasecampMentionsConsumer", module: "BasecampMentions"),
+        (target: "BasecampRecordingSummariesConsumer", module: "BasecampRecordingSummaries"),
+    ]
+
+    func testCompositeConsumersImportOnlyTheirCompositePlainly() throws {
+        let manifest = try String(
+            contentsOf: repoRoot.appendingPathComponent("Package.swift"), encoding: .utf8)
+        for consumer in Self.compositeConsumers {
+            let dir = repoRoot.appendingPathComponent("Sources/\(consumer.target)")
+            let files = (try? FileManager.default.contentsOfDirectory(atPath: dir.path))?
+                .filter { $0.hasSuffix(".swift") }.sorted() ?? []
+            XCTAssertFalse(files.isEmpty, "\(consumer.target) has no sources")
+            for file in files {
+                let source = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
+                let imports = source.components(separatedBy: "\n")
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { $0.hasPrefix("import ") || $0.hasPrefix("@") && $0.contains("import ") }
+                XCTAssertEqual(imports, ["import \(consumer.module)"], "\(consumer.target)/\(file)")
+            }
+            guard let nameRange = manifest.range(of: "name: \"\(consumer.target)\"") else {
+                XCTFail("Package.swift does not declare \(consumer.target)")
+                continue
+            }
+            let preceding = manifest[manifest.startIndex..<nameRange.lowerBound]
+            let kinds = [".target(", ".testTarget(", ".executableTarget(", ".binaryTarget(", ".plugin("]
+            let nearest = kinds
+                .compactMap { kind in preceding.range(of: kind, options: .backwards).map { (kind, $0.lowerBound) } }
+                .max { $0.1 < $1.1 }?.0
+            XCTAssertEqual(nearest, ".target(", "\(consumer.target) must stay a plain target")
+            let following = manifest[nameRange.upperBound...]
+            let line = following.split(separator: "\n").first { $0.contains("dependencies:") }
+            XCTAssertEqual(line?.trimmingCharacters(in: .whitespaces),
+                           "dependencies: [\"\(consumer.module)\"],", "\(consumer.target) depends on its composite alone")
+        }
+    }
+
     func testConsumerTargetImportsBasecampWithoutTestable() throws {
         let consumerDir = repoRoot.appendingPathComponent("Sources/BasecampPublicAPIConsumer")
         let files = try FileManager.default.contentsOfDirectory(atPath: consumerDir.path)
