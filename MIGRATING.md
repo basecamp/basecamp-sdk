@@ -54,6 +54,15 @@ lineup marker, out-of-office, project schedule, question schedule and template
 construction calls now return a usage error, without sending anything, for a
 date that is not `YYYY-MM-DD`; before, Basecamp answered `422`.
 
+Every enum constant is now named `<Type><Value>`, in `generated` and
+`basecamp` alike. The spellings earlier releases shipped still compile, as
+deprecated aliases of the same typed value, so a linter flags them:
+
+| Deprecated | Use |
+|---|---|
+| `generated.Friday` … `generated.Wednesday` | `generated.FirstWeekDayFriday` …, or `basecamp.FirstWeekDayFriday` … |
+| `basecamp.FilingCompleted`, `FilingFailed`, `FilingPending`, `FilingProcessing` | `basecamp.FilingStatusCompleted`, `FilingStatusFailed`, `FilingStatusPending`, `FilingStatusProcessing` |
+
 **Rust.** The same fields are the open enums (`RecordingStatus::Active`,
 `RecordingType::KanbanCard`, each with `Unknown(String)` and
 `#[non_exhaustive]`), and the 19 dates are `types::Date`.
