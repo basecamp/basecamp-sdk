@@ -578,11 +578,19 @@ describe("recordings.summarize: chat-line discovery carries the options on every
     for (const r of t.seen) expect(r.requestOptions.values?.[mark]).toBe("carried");
   });
 
-  it("a call with a signal or a cache policy discovers outside the shared cache; headers and values share it", async () => {
+  it("a call with a signal, a cache policy, values or a caller Cache-Control discovers outside the shared cache; other headers share it", async () => {
     const projectReads = (t: ReturnType<typeof discovery>) =>
       t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
 
-    for (const own of [{ signal: new AbortController().signal }, { values: { [CACHE_POLICY]: "network-only" } }] as RequestOptions[]) {
+    for (const own of [
+      { signal: new AbortController().signal },
+      { values: { [CACHE_POLICY]: "network-only" } },
+      // Values may route to another identity in an app executor, and a caller
+      // Cache-Control changes what a cache beneath may answer.
+      { values: { [mark]: 1 } },
+      { headers: { "Cache-Control": "no-cache" } },
+      { headers: { "cache-control": "max-age=0", "X-Tag": "t" } },
+    ] as RequestOptions[]) {
       const t = discovery({ project: false });
       const c = client(t.executor);
       await c.recordings.summarize(ref(9), own);
@@ -593,7 +601,7 @@ describe("recordings.summarize: chat-line discovery carries the options on every
 
     const t = discovery({ project: false });
     const c = client(t.executor);
-    await c.recordings.summarize(ref(9), { headers: { "X-Tag": "t" }, values: { [mark]: 1 } });
+    await c.recordings.summarize(ref(9), { headers: { "X-Tag": "t" } });
     await c.recordings.summarize(ref(10));
     expect(projectReads(t)).toBe(1);
   });
