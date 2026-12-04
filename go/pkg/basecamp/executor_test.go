@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
 
 // fakeExecutor records every request and answers with respond.
@@ -691,3 +694,183 @@ func TestRequestBody_Validation(t *testing.T) {
 }
 
 func writeFile(path string, data []byte) error { return os.WriteFile(path, data, 0o600) }
+
+// SPEC §13: ExecutorRequest.RetryPolicy is the operation's own §7 policy.
+func TestExecutor_RetryPolicyArrives(t *testing.T) {
+	f := &fakeExecutor{respond: func(n int, req *ExecutorRequest) (*http.Response, error) {
+		if req.Method == http.MethodPost {
+			return answer(201, `{"id":5,"name":"x"}`), nil
+		}
+		return answer(200, `{"id":9,"content":"t"}`), nil
+	}}
+	_, account := executorAccount(t, f, nil)
+	if _, err := account.Todos().Get(context.Background(), 9); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := account.Projects().Create(context.Background(), &CreateProjectRequest{Name: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	get, create := f.reqs[0].RetryPolicy, f.reqs[1].RetryPolicy
+	if get.MaxAttempts != 3 || fmt.Sprint(get.RetryOn) != "[429 503]" || get.BaseDelay != time.Second || get.Backoff != "exponential" {
+		t.Fatalf("GetTodo policy %+v", get)
+	}
+	if create.MaxAttempts != 1 {
+		t.Fatalf("CreateProject is not idempotent: policy %+v", create)
+	}
+	if f.count() != 2 {
+		t.Fatalf("%d executes", f.count())
+	}
+}
+
+// Every operation's policy matches behavior-model.json, the per-operation
+// source the default stack's tables are generated from.
+func TestRetryPolicyMatchesBehaviorModel(t *testing.T) {
+	raw, err := os.ReadFile("../../../behavior-model.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var model struct {
+		Operations map[string]struct {
+			Retry *struct {
+				Max         int    `json:"max"`
+				BaseDelayMs int    `json:"base_delay_ms"`
+				Backoff     string `json:"backoff"`
+				RetryOn     []int  `json:"retry_on"`
+			} `json:"retry"`
+		} `json:"operations"`
+	}
+	if err := json.Unmarshal(raw, &model); err != nil {
+		t.Fatal(err)
+	}
+	checked, varied := 0, 0
+	for id, op := range model.Operations {
+		if op.Retry == nil {
+			continue
+		}
+		idempotent := generated.IsIdempotent(id)
+		p := retryPolicyFor(id, idempotent)
+		want := op.Retry.Max
+		if !idempotent {
+			want = 1
+		}
+		if p.MaxAttempts != want || fmt.Sprint(p.RetryOn) != fmt.Sprint(op.Retry.RetryOn) ||
+			p.BaseDelay != time.Duration(op.Retry.BaseDelayMs)*time.Millisecond || p.Backoff != op.Retry.Backoff {
+			t.Errorf("%s: policy %+v, model %+v (idempotent %v)", id, p, *op.Retry, idempotent)
+		}
+		if idempotent && op.Retry.Max != 3 {
+			varied++
+		}
+		checked++
+	}
+	if checked < 300 || varied == 0 {
+		t.Fatalf("checked %d operations, %d with a non-default max; is the model being read?", checked, varied)
+	}
+}
+
+// cachingExecutor is an app executor with its own response cache: it answers
+// a GET from the cache unless the request carries Cache-Control: no-cache.
+type cachingExecutor struct {
+	mu          sync.Mutex
+	cache       map[string]string
+	origin      string // the todo as the origin holds it now
+	originGets  int
+	putBodies   []map[string]any
+	cacheHeader []string
+}
+
+func (c *cachingExecutor) Execute(_ context.Context, req *ExecutorRequest) (*http.Response, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := req.URL.String()
+	switch req.Method {
+	case http.MethodGet:
+		c.cacheHeader = append(c.cacheHeader, req.Header.Get("Cache-Control"))
+		if body, ok := c.cache[key]; ok && !strings.Contains(req.Header.Get("Cache-Control"), "no-cache") {
+			return answer(200, body), nil
+		}
+		c.originGets++
+		c.cache[key] = c.origin
+		return answer(200, c.origin), nil
+	case http.MethodPut:
+		var m map[string]any
+		_ = json.Unmarshal(req.Body.Bytes, &m)
+		c.putBodies = append(c.putBodies, m)
+		return answer(200, c.origin), nil
+	}
+	return answer(404, ""), nil
+}
+
+func TestExecutor_MergeReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
+	todo := func(desc string) string {
+		return `{"id":9,"content":"t","description":"` + desc + `","assignees":[],"completion_subscribers":[]}`
+	}
+	e := &cachingExecutor{cache: map[string]string{}, origin: todo("old")}
+	_, account := executorAccount(t, e, nil)
+	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{
+		"Cache-Control": {"max-age=600"},
+		"X-Request-Tag": {"merge"},
+	}})
+
+	// A plain read primes the app's cache, and keeps the caller's policy.
+	if got, err := account.Todos().Get(ctx, 9); err != nil || got.Description != "old" {
+		t.Fatalf("prime: %v %v", got, err)
+	}
+	// Another client changes the description at the origin.
+	e.origin = todo("fresh")
+	// A read-only call still comes from the app's cache.
+	if got, _ := account.Todos().Get(ctx, 9); got.Description != "old" {
+		t.Fatalf("read-only call bypassed the cache: %q", got.Description)
+	}
+
+	if _, err := account.Todos().Update(ctx, 9, &UpdateTodoRequest{Content: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	if e.originGets != 2 {
+		t.Fatalf("the merge read was served from the app cache: %d origin GETs, want 2", e.originGets)
+	}
+	if fmt.Sprint(e.cacheHeader) != "[max-age=600 max-age=600 no-cache]" {
+		t.Fatalf("Cache-Control per GET %q", e.cacheHeader)
+	}
+	if len(e.putBodies) != 1 || e.putBodies[0]["description"] != "fresh" || e.putBodies[0]["content"] != "new" {
+		t.Fatalf("write-back %v", e.putBodies)
+	}
+
+	// Edit, and the other merge-safe composites' reads, carry no-cache too.
+	f := &fakeExecutor{respond: func(n int, req *ExecutorRequest) (*http.Response, error) {
+		return answer(200, `{"id":9,"title":"t","content":"c","name":"n","description":"d","summary":"s","all_day":false,"participants":[],"assignees":[],"completion_subscribers":[],"starts_at":"2024-01-01T00:00:00Z","ends_at":"2024-01-01T01:00:00Z"}`), nil
+	}}
+	_, account2 := executorAccount(t, f, nil)
+	_, err1 := account2.Todos().Edit(ctx, 9, func(*TodoFields) error { return nil })
+	_, err2 := account2.Todolists().Update(ctx, 9, &UpdateTodolistRequest{Name: "n"})
+	_, err3 := account2.Todolists().Edit(ctx, 9, func(*TodolistFields) error { return nil })
+	_, err4 := account2.Documents().Update(ctx, 9, &UpdateDocumentRequest{Title: "t"})
+	_, err5 := account2.Documents().Edit(ctx, 9, func(*DocumentFields) error { return nil })
+	_, err6 := account2.Schedules().UpdateEntry(ctx, 9, &UpdateScheduleEntryRequest{Summary: new("s")})
+	_, err7 := account2.Schedules().EditEntry(ctx, 9, func(*ScheduleEntryFields) error { return nil })
+	for i, err := range []error{err1, err2, err3, err4, err5, err6, err7} {
+		if err != nil {
+			t.Fatalf("composite %d: %v", i+1, err)
+		}
+	}
+	gets, puts := 0, 0
+	for i, r := range f.reqs {
+		if r.Header.Get("X-Request-Tag") != "merge" {
+			t.Fatalf("request %d (%s %s) lost the caller's header", i, r.Method, r.URL)
+		}
+		switch r.Method {
+		case http.MethodGet:
+			gets++
+			if v := r.Header.Values("Cache-Control"); len(v) != 1 || v[0] != "no-cache" || r.RequestOptions.Header.Get("Cache-Control") != "no-cache" {
+				t.Fatalf("merge read %s sent Cache-Control %q", r.URL, v)
+			}
+		case http.MethodPut:
+			puts++
+			if r.Header.Get("Cache-Control") != "max-age=600" {
+				t.Fatalf("the write %s changed: Cache-Control %q", r.URL, r.Header.Get("Cache-Control"))
+			}
+		}
+	}
+	if gets != 7 || puts != 7 {
+		t.Fatalf("%d reads and %d writes, want 7 and 7", gets, puts)
+	}
+}

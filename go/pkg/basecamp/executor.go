@@ -78,9 +78,64 @@ type ExecutorRequest struct {
 	// safe: GET, HEAD, PUT and DELETE, or an operation the spec marks
 	// idempotent.
 	Idempotent bool
+	// RetryPolicy is the operation's own SPEC §7 retry policy, read-only:
+	// what the default executor would do. The SDK never retries under an app
+	// executor; an executor that wants the SDK's behaviour can honour it.
+	RetryPolicy RetryPolicy
 	// RequestOptions are the call's options (WithRequestOptions). Opaque
 	// per-call values ride ctx, which Execute receives.
 	RequestOptions RequestOptions
+}
+
+// RetryPolicy is an operation's SPEC §7 retry policy, from the spec's
+// per-operation x-basecamp-retry values (behavior-model.json).
+type RetryPolicy struct {
+	// MaxAttempts is the total attempts, first included: 1 when the request
+	// is not retry-eligible (not idempotent).
+	MaxAttempts int
+	// RetryOn is the statuses the default executor retries.
+	RetryOn []int
+	// BaseDelay is the delay before the first retry.
+	BaseDelay time.Duration
+	// Backoff is the delay curve: "exponential", "linear" or "constant". A
+	// Retry-After on a retried status replaces the computed delay.
+	Backoff string
+}
+
+// SPEC §7's defaults, for a request no operation declares a policy for.
+const (
+	defaultRetryAttempts  = 3
+	defaultRetryBaseDelay = time.Second
+	defaultRetryBackoff   = "exponential"
+)
+
+// retryPolicyFor is the policy the default executor applies to a request for
+// operationID: the operation's declared values, or §7's defaults for a request
+// outside one (a walk's later pages, the raw Client.Get family).
+func retryPolicyFor(operationID string, idempotent bool) RetryPolicy {
+	p := RetryPolicy{
+		MaxAttempts: defaultRetryAttempts,
+		RetryOn:     []int{http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout},
+		BaseDelay:   defaultRetryBaseDelay,
+		Backoff:     defaultRetryBackoff,
+	}
+	if operationID != "" {
+		p.RetryOn = []int{http.StatusTooManyRequests, http.StatusServiceUnavailable}
+		if declared, ok := generated.GetOperationRetryOn(operationID); ok {
+			p.RetryOn = declared
+		}
+		if m, ok := generated.GetOperationRetryMax(operationID); ok && m > 0 {
+			p.MaxAttempts = m
+		}
+		if ms, backoff, ok := generated.GetOperationRetryDelay(operationID); ok {
+			p.BaseDelay = time.Duration(ms) * time.Millisecond
+			p.Backoff = backoff
+		}
+	}
+	if !idempotent {
+		p.MaxAttempts = 1
+	}
+	return p
 }
 
 // NewHTTPRequest builds an *http.Request for req on ctx, with the body opened
@@ -266,6 +321,7 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 		er.OperationID = id
 		er.Idempotent = idempotent
 	}
+	er.RetryPolicy = retryPolicyFor(er.OperationID, er.Idempotent)
 	if opts, ok := RequestOptionsFromContext(ctx); ok {
 		er.RequestOptions = opts
 	}
@@ -404,14 +460,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			}
 		}
 	}
-	retryOn := []int{http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout}
-	if req.OperationID != "" {
-		if declared, ok := generated.GetOperationRetryOn(req.OperationID); ok {
-			retryOn = declared
-		} else {
-			retryOn = []int{http.StatusTooManyRequests, http.StatusServiceUnavailable}
-		}
-	}
+	retryOn := retryPolicyFor(req.OperationID, req.Idempotent).RetryOn
 
 	doer := &etagDoer{client: c, next: c.httpClient}
 	refreshed := false
