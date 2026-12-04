@@ -70,7 +70,9 @@ struct Runner {
                 tokenProvider: StaticTokenProvider("conformance-test-token"),
                 userAgent: "basecamp-conformance-runner/1.0",
                 config: BasecampConfig(baseURL: CommandLine.arguments[2]),
-                transport: ScriptedTransport(responses: [], autoPaginates: false)
+                transport: ScriptedTransport(
+                    responses: [], autoPaginates: false,
+                    foreignOrigin: foreignOrigin(for: CommandLine.arguments[2]))
             )
             exit(0)
         }
@@ -240,6 +242,11 @@ struct Runner {
                 return .fail("mockResponses[\(i)] must set exactly one of status or networkError (got status=\(mock.status.map(String.init) ?? "nil"), networkError=\(mock.isNetworkError))")
             }
         }
+        // Before dispatch, so an errorRaised case cannot take a resolver error
+        // for the SDK's own (unresolvedHeaderToken).
+        if let failure = unresolvedHeaderToken(tc.responses.map(\.allHeaders)) {
+            return .fail("fixture error: \(failure)")
+        }
 
         // maxItems reaches the SDK only through the per-operation options of
         // the arms that thread it. Any other operation would run UNBOUNDED
@@ -266,8 +273,10 @@ struct Runner {
             }
         }
 
-        let transport = ScriptedTransport(responses: tc.responses, autoPaginates: autoPaginates)
         let baseURL = tc.configOverrides?.baseUrl ?? "http://localhost:3000"
+        let transport = ScriptedTransport(
+            responses: tc.responses, autoPaginates: autoPaginates,
+            foreignOrigin: foreignOrigin(for: baseURL))
 
         var caughtError: BasecampError?
         // A SPEC §18 composite's own error identity, which no BasecampError case

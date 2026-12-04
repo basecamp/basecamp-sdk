@@ -41,8 +41,9 @@ pub struct ConfigOverrides {
     pub base_url: Option<String>,
     pub max_pages: Option<u64>,
     pub max_items: Option<u64>,
-    /// Pins the list operation to a single page (SPEC §8).
-    pub page: Option<u64>,
+    /// Pins the list operation to a single page (SPEC §8). Signed: zero and negatives are
+    /// schema-legal and pin nothing, and a walk dispatch forwards them to the SDK.
+    pub page: Option<i64>,
     /// The client-wide retry cap as a TOTAL attempt count (SPEC §2). An `Option` because
     /// `0` is the value this override exists for — "no retries, exactly one attempt" —
     /// and a plain integer would make it indistinguishable from absent.

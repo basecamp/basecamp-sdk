@@ -3214,8 +3214,20 @@ any serve-to-parse latency under one second, so the fixture asserts `delayBetwee
 `min: N × 1000`; a parser that drops the date form waits the ~1 s local backoff instead and fails.
 The token is deliberately relative and near: an absolute far-future date is not merely slow, it is
 differently behaved per host (one saturates, one clamps, four run long), so a fixture naming one would
-assert six different things. An unrecognised `{{…}}` token is a runner error, never served literally.
+assert six different things. An unrecognised `{{…}}` token is a runner error, never served literally,
+whether it is the whole value or embedded in a longer one, closed or not, and the fixture schema rejects one too: a
+typo'd `{{foreignOrigin}}` inside a `Link` would otherwise resolve as a same-origin path, and a case
+counting foreign requests would pass having never named the foreign origin. A runner checks every
+mock header before it dispatches the case and fails the case as a fixture error: raised while serving,
+the resolver's error would reach the SDK as a transport error, which an `errorRaised` case accepts.
 Each runner's resolver is unit-tested the way `checkDelayGaps` is.
+
+A header value MAY also carry **`{{foreignOrigin}}`**, anywhere inside it (a `Link` target, a
+`Location`), which every runner replaces with its second mock origin: an origin other than the
+API's that the SDK's HTTPS rule admits, answered from the same `mockResponses` queue in the same
+order, whose requests `foreignRequestCount` counts. It lets a fixture point a link or a redirect at
+another origin that a transport, or an SDK whose origin check failed, would really reach, so the
+case observes the reach itself rather than an unresolvable host's dial error.
 
 ### Assertion Types
 
@@ -3237,7 +3249,7 @@ undocumented:
 | `headerValue` | Named header has specific value |
 | `errorType` | Error type classification |
 | `noError` | Operation completed without error |
-| `errorRaised` | Operation failed, without naming how — the code-agnostic inverse of `noError`. For cases the SDKs refuse by *different* mechanisms (a hand-written guard raises `api_error`; a model decoder raises its own language's decode failure), so no single `errorType` is assertable and what all six agree on is that the call fails at all. Declaring it also tells the decoder-backed runners that a decode failure is the behaviour under test rather than a stale fixture body, which switches the stop-on-mismatch policy off for that case — so every fixture declaring it must have a non-`errorRaised` control sibling whose decoded body differs in exactly one field, enforced by `conformance/check_kill_case_controls.py`. |
+| `errorRaised` | Operation failed, without naming how — the code-agnostic inverse of `noError`. For cases the SDKs refuse by *different* mechanisms (a hand-written guard raises `api_error`; a model decoder raises its own language's decode failure), so no single `errorType` is assertable and what all six agree on is that the call fails at all. Declaring it also tells the decoder-backed runners that a decode failure is the behaviour under test rather than a stale fixture body, which switches the stop-on-mismatch policy off for that case — so every fixture declaring it must have a non-`errorRaised` control sibling whose decoded body differs in exactly one field, enforced by `conformance/check_kill_case_controls.py`. A case whose error comes after its first response may instead carry a first body identical to a decoded control's, if it pins a later request with `requestPath` at index 1 or more. |
 | `requestPath` | URL path of the outgoing request |
 | `requestMethod` | HTTP method of the outgoing request |
 | `requestBody` | Value at `path` (dot-notation key) inside the captured JSON request body — or, with `path` omitted, the **whole** body: `expected` must equal it exactly, so a key the SDK added is a failure, not an unnoticed extra. A request that sent no JSON body fails in either form, as does a body that omits the named key. |
@@ -3250,12 +3262,14 @@ undocumented:
 | `requestQueryParam` | Query parameter `path` of the outgoing request: a string `expected` compares its first value, an array every value in order. A parameter the request did not carry fails, even against `""`. |
 | `urlOrigin` | Origin validation result (accepted/rejected) |
 | `responseMeta` | Metadata on paginated response (totalCount, truncated) |
+| `requestQueryAbsent` | The query parameter named by `path` is **not** on the request's URL. A parameter present with an empty value (`page=`) is present and fails. It pins what the SDK leaves off the wire, such as the `page` a walk given a page of 0 or less must not send (§8). |
+| `foreignRequestCount` | How many requests reached the runner's second mock origin, the one `{{foreignOrigin}}` names: exactly `expected`, or with no `expected`, at most `max`. It asserts that a cross-origin link or redirect was not followed past where the case allows, whichever mechanism (the transport's redirect policy or the SDK's origin check) stopped it. |
 
 <!-- @assertion-types:end -->
 
 The per-request assertions — `headerPresent`, `headerAbsent`, `headerInjected`,
 `requestPath`, `requestQueryParam`, `requestMethod`, `requestBody`,
-`requestBodyAbsent` — take an
+`requestBodyAbsent`, `requestQueryAbsent` — take an
 optional `index` naming which recorded request to inspect (0-based; negative
 counts from the end, so `-1` is the last request). It defaults to `0`, and an
 index past the number of recorded requests fails rather than passing vacuously.
@@ -3263,7 +3277,7 @@ index past the number of recorded requests fails rather than passing vacuously.
 `path` is optional for `requestBody` alone, because its path-less form has a
 meaning (the whole body, above). Every other path-taking type — `errorField`,
 `headerAbsent`, `headerInjected`, `headerPresent`, `headerValue`,
-`requestBodyAbsent`, `requestQueryParam`, `responseBody`, `responseMeta` —
+`requestBodyAbsent`, `requestQueryAbsent`, `requestQueryParam`, `responseBody`, `responseMeta` —
 requires it, and `conformance/schema.json` rejects a fixture that omits it, so the form reaches
 `make conformance-fixtures-check` with a message naming the field rather than a
 runner that cannot execute it (#587). The same schema requires `expected` on a
@@ -5563,6 +5577,9 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `pagination.json` | Missing X-Total-Count → 0 | §8 |
 | `pagination.json` | maxItems caps results | §8 |
 | `pagination.json` | maxItems exact landing not truncated | §8 |
+| `pagination.json` | Walk given page 0 or less sends no `page` (`requestQueryAbsent`) | §8 |
+| `pagination.json` | Walk after a same-origin redirect never reaches a foreign next link and fails (`foreignRequestCount`, `errorRaised`) | §8, §9 |
+| `pagination.json` | Walk refuses a next link on the origin a redirect landed on | §8, §9 |
 | `pagination.json` | Page read: one request, next continuation, relative link resolved, last page | §8 |
 | `pagination.json` | Page read: continuation followed verbatim | §8 |
 | `pagination.json` | Page read: continuation for another path, operation or account refused | §8 |

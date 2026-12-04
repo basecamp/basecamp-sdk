@@ -20,7 +20,7 @@ from basecamp._pagination import (
     selects_single_page,
     validate_continuation,
 )
-from basecamp.errors import ApiError
+from basecamp.errors import ApiError, error_from_response
 
 # Normalizes Person-shaped objects in API responses: the BC3 API conflates real
 # Person records (numeric id) with system actors like LocalPerson (symbolic id:
@@ -318,6 +318,16 @@ class BaseService:
         """GET one page of a link-paginated list, size-checked: every page request a walk or page read sends."""
         response = self._client.http.get(url, params=params, operation=operation)
         _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
+        if not 200 <= response.status_code < 300:
+            # The transport follows no redirect and raises only from 400 up, so a
+            # 3xx arrives here. It is not a page: decoding its body would hand the
+            # walk whatever items and Link the redirect carried. It fails the read
+            # as the status it is.
+            raise error_from_response(
+                response.status_code,
+                response.content[: _security.MAX_ERROR_BODY_BYTES] or None,
+                dict(response.headers),
+            )
         return response
 
     def _read_page(
