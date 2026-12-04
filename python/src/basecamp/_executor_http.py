@@ -11,7 +11,6 @@ hooks once with attempt 1, and maps what comes back as SPEC section 6 does.
 
 from __future__ import annotations
 
-import inspect
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -38,7 +37,7 @@ from basecamp.executor import (
     RetryPolicy,
 )
 from basecamp.hooks import BasecampHooks, OperationInfo, RequestInfo, RequestResult, safe_hook
-from basecamp.request_options import RequestOptions
+from basecamp.request_options import RequestOptions, _is_async_callable
 
 #: Where a walk resolves its next link from: the URL the executor says the
 #: final response came from, when it followed a redirect.
@@ -112,7 +111,7 @@ def check_sync_executor(executor: object) -> None:
     execute = getattr(executor, "execute", None)
     if not callable(execute):
         raise UsageError("executor must have an execute(request) method")
-    if inspect.iscoroutinefunction(execute):
+    if _is_async_callable(execute):
         raise UsageError("Client(executor=...) needs a sync execute(); give an async executor to AsyncClient")
 
 
@@ -120,8 +119,47 @@ def check_async_executor(executor: object) -> None:
     execute = getattr(executor, "execute", None)
     if not callable(execute):
         raise UsageError("executor must have an async execute(request) method")
-    if not inspect.iscoroutinefunction(execute):
+    if not _is_async_callable(execute):
         raise UsageError("AsyncClient(executor=...) needs an async execute(); give a sync executor to Client")
+
+
+def _malformed(what: str) -> UsageError:
+    # SPEC section 13: a reply the client cannot read is the app's executor
+    # misbehaving, not the API answering — usage, as Ruby's executor_reply
+    # maps it, never a raw TypeError past the request hook.
+    return UsageError(f"executor.execute returned a malformed ExecutorResponse: {what}")
+
+
+def _well_formed(result: object) -> tuple[int, list[tuple[str, str]], bytes, str | None]:
+    """An executor's reply, checked field by field before httpx sees any of it."""
+    if not isinstance(result, ExecutorResponse):
+        raise UsageError(f"executor.execute must return an ExecutorResponse, got {type(result).__name__}")
+    status = result.status
+    if type(status) is not int or not 100 <= status <= 599:
+        raise _malformed(f"status must be an int from 100 to 599, got {status!r}")
+    raw = result.headers
+    if isinstance(raw, Mapping):
+        pairs: list = list(raw.items())
+    elif isinstance(raw, list | tuple):
+        pairs = list(raw)
+    else:
+        raise _malformed(f"headers must be a mapping or a list of (name, value) pairs, got {type(raw).__name__}")
+    headers: list[tuple[str, str]] = []
+    for pair in pairs:
+        if not (isinstance(pair, tuple | list) and len(pair) == 2 and all(isinstance(p, str) for p in pair)):
+            raise _malformed("every header name and value must be a str")
+        headers.append((pair[0], pair[1]))
+    body = result.body
+    if body is None:
+        body = b""
+    elif isinstance(body, bytes | bytearray | memoryview):
+        body = bytes(body)
+    else:
+        raise _malformed(f"body must be bytes, got {type(body).__name__}")
+    url = result.url
+    if url is not None and not isinstance(url, str):
+        raise _malformed(f"url must be a str or None, got {type(url).__name__}")
+    return status, headers, body, url or None
 
 
 class _Prepared:
@@ -243,23 +281,18 @@ class _ExecutorHttpBase:
         return _Prepared(request, display, download)
 
     def _response(self, prepared: _Prepared, result: object) -> httpx.Response:
-        if not isinstance(result, ExecutorResponse):
-            raise UsageError(f"executor.execute must return an ExecutorResponse, got {type(result).__name__}")
+        status, headers, body, final_url = _well_formed(result)
         request = prepared.request
-        final_url = result.url
         try:
             native_request = httpx.Request(request.method, final_url or request.url)
         except Exception:  # noqa: BLE001 - an unparseable final URL is no URL to resolve against
             native_request = httpx.Request(request.method, request.url)
             final_url = None
         extensions = {FINAL_URL_EXTENSION: final_url} if final_url else {}
-        return httpx.Response(
-            result.status,
-            headers=result.headers,
-            content=result.body or b"",
-            request=native_request,
-            extensions=extensions,
-        )
+        try:
+            return httpx.Response(status, headers=headers, content=body, request=native_request, extensions=extensions)
+        except Exception as e:  # noqa: BLE001 - anything httpx still refuses is the same malformed reply
+            raise _malformed(f"httpx refused it ({type(e).__name__})") from e
 
     def _error_for(self, prepared: _Prepared, response: httpx.Response) -> BasecampError | None:
         status = response.status_code
@@ -297,6 +330,25 @@ class _ExecutorHttpBase:
         info = RequestInfo(method=prepared.request.method, url=prepared.display_url, attempt=1)
         safe_hook(self._hooks.on_request_start, info)
         return info
+
+    def _finish(self, prepared: _Prepared, info: RequestInfo, start: float, result: object) -> httpx.Response:
+        """Map an executor's reply and end the request hook, whatever it was."""
+        try:
+            response = self._response(prepared, result)
+        except BasecampError as e:
+            self._end(info, start, error=e)
+            raise
+        error = self._error_for(prepared, response)
+        self._end(
+            info,
+            start,
+            status=response.status_code,
+            error=error,
+            retry_after=error.retry_after if error is not None else None,
+        )
+        if error is not None:
+            raise error
+        return response
 
     def _end(self, info: RequestInfo, start: float, *, status: int | None = None, error=None, retry_after=None):
         safe_hook(
@@ -400,7 +452,7 @@ class ExecutorHttpClient(_ExecutorHttpBase):
         prepared = self._prepare(method, url, **kwargs)
         info = self._start(prepared)
         start = time.monotonic()
-        failure: BasecampError | None = None
+        severed: BasecampError
         try:
             result = self._executor.execute(prepared.request)
         except Exception as e:  # noqa: BLE001 - every executor failure is mapped below
@@ -410,31 +462,18 @@ class ExecutorHttpClient(_ExecutorHttpBase):
                 raise
             if not prepared.download:
                 raise failure from e
+            severed = failure
         except BaseException:
             # Cancellation and interrupts propagate unwrapped.
             self._end(info, start)
             raise
-        if failure is not None:
-            # SPEC section 9: download hop 1's executor error may render the
-            # signed URL. Raised here, outside the handler, so neither
-            # __cause__ nor __context__ keeps it (as _http.py severs it).
-            raise failure
-        try:
-            response = self._response(prepared, result)
-        except BasecampError as e:
-            self._end(info, start, error=e)
-            raise
-        error = self._error_for(prepared, response)
-        self._end(
-            info,
-            start,
-            status=response.status_code,
-            error=error,
-            retry_after=error.retry_after if error is not None else None,
-        )
-        if error is not None:
-            raise error
-        return response
+        else:
+            return self._finish(prepared, info, start, result)
+        # Only a download hop-1 failure gets here. SPEC section 9: the
+        # executor's error may render the signed URL, so it is raised outside
+        # the handler, where neither __cause__ nor __context__ keeps it (as
+        # _http.py severs it).
+        raise severed
 
 
 class AsyncExecutorHttpClient(_ExecutorHttpBase):
@@ -526,7 +565,7 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
         prepared = self._prepare(method, url, **kwargs)
         info = self._start(prepared)
         start = time.monotonic()
-        failure: BasecampError | None = None
+        severed: BasecampError
         try:
             result = await self._executor.execute(prepared.request)
         except Exception as e:  # noqa: BLE001 - every executor failure is mapped below
@@ -536,31 +575,18 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
                 raise
             if not prepared.download:
                 raise failure from e
+            severed = failure
         except BaseException:
             # asyncio.CancelledError propagates unwrapped.
             self._end(info, start)
             raise
-        if failure is not None:
-            # SPEC section 9: download hop 1's executor error may render the
-            # signed URL. Raised here, outside the handler, so neither
-            # __cause__ nor __context__ keeps it (as _http.py severs it).
-            raise failure
-        try:
-            response = self._response(prepared, result)
-        except BasecampError as e:
-            self._end(info, start, error=e)
-            raise
-        error = self._error_for(prepared, response)
-        self._end(
-            info,
-            start,
-            status=response.status_code,
-            error=error,
-            retry_after=error.retry_after if error is not None else None,
-        )
-        if error is not None:
-            raise error
-        return response
+        else:
+            return self._finish(prepared, info, start, result)
+        # Only a download hop-1 failure gets here. SPEC section 9: the
+        # executor's error may render the signed URL, so it is raised outside
+        # the handler, where neither __cause__ nor __context__ keeps it (as
+        # _http.py severs it).
+        raise severed
 
 
 __all__ = [
