@@ -629,9 +629,18 @@ internal class BasecampHttpClient(
         requestRetrying(
             request.method, request.url, 1, request.operation.operation, request.idempotent,
             // The request's own policy, as the SDK built it: for a download's
-            // hop 1 that is §14's set, which no operation lookup finds.
-            request.retryPolicy,
+            // hop 1 that is §14's set, which no operation lookup finds. A
+            // hand-built request with none gets the operation's declared one.
+            if (request.retryPolicy === RetryPolicy.OPERATION_DEFAULT) declaredPolicy(request) else request.retryPolicy,
         ) { sendOnStack(request, client) }
+
+    /** The operation's declared policy for [request], under this client's settings (SPEC §13 item 2). */
+    private fun declaredPolicy(request: ExecutorRequest): RetryPolicy =
+        if (request.operation.operation == DOWNLOAD_OPERATION) {
+            downloadRetryPolicy(config)
+        } else {
+            retryPolicyFor(Metadata.operations[request.operation.operation]?.retry, request.idempotent)
+        }
 
     private suspend fun answerOf(request: ExecutorRequest, response: HttpResponse): ExecutorResponse {
         val finalUrl = response.request.url.toString()
