@@ -8,6 +8,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,8 +25,8 @@ func defaultExecutor() *basecamp.DefaultExecutor {
 
 func TestExecutorConformance_DefaultExecutor(t *testing.T) {
 	report := executortest.Run(t, defaultExecutor())
-	if len(report.Cases) != 6 {
-		t.Fatalf("%d cases, want 6", len(report.Cases))
+	if len(report.Cases) != 7 {
+		t.Fatalf("%d cases, want 7", len(report.Cases))
 	}
 	if !report.Passed() {
 		t.Log(report.String())
@@ -141,6 +143,93 @@ func (x silentExecutor) Execute(ctx context.Context, req *basecamp.ExecutorReque
 type boastingExecutor struct{ silentExecutor }
 
 func (boastingExecutor) SupportsUploadProgress() bool { return true }
+
+// etagCachingExecutor keeps each GET's 200 and revalidates it with
+// If-None-Match; resolve says whether it turns a 304 into the stored 200.
+type etagCachingExecutor struct {
+	inner   basecamp.Executor
+	resolve bool
+	mu      sync.Mutex
+	stored  map[string]stored200
+	sentINM int
+}
+
+type stored200 struct {
+	header http.Header
+	body   []byte
+}
+
+func (x *etagCachingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	if req.Method != http.MethodGet {
+		return x.inner.Execute(ctx, req)
+	}
+	key := req.URL.String()
+	x.mu.Lock()
+	entry, ok := x.stored[key]
+	x.mu.Unlock()
+	clone := *req
+	clone.Header = req.Header.Clone()
+	if ok {
+		clone.Header.Set("If-None-Match", entry.header.Get("ETag"))
+		x.mu.Lock()
+		x.sentINM++
+		x.mu.Unlock()
+	}
+	resp, err := x.inner.Execute(ctx, &clone)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case resp.StatusCode == http.StatusNotModified && ok && x.resolve:
+		_ = resp.Body.Close()
+		return &http.Response{StatusCode: http.StatusOK, Header: entry.header.Clone(), Body: io.NopCloser(bytes.NewReader(entry.body))}, nil
+	case resp.StatusCode == http.StatusOK && resp.Header.Get("ETag") != "":
+		body, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		x.mu.Lock()
+		if x.stored == nil {
+			x.stored = map[string]stored200{}
+		}
+		x.stored[key] = stored200{resp.Header.Clone(), body}
+		x.mu.Unlock()
+		resp.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	return resp, nil
+}
+
+// passThroughExecutor sends with net/http as given: no validators, no cache.
+type passThroughExecutor struct{}
+
+func (passThroughExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	hr, err := req.NewHTTPRequest(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return http.DefaultClient.Do(hr)
+}
+
+func TestExecutorConformance_Revalidation(t *testing.T) {
+	if r := executortest.Check(passThroughExecutor{}); !r.Passed() {
+		t.Fatalf("a pass-through executor failed:\n%s", r.String())
+	}
+	caching := &etagCachingExecutor{inner: defaultExecutor(), resolve: true}
+	if r := executortest.Check(caching); !r.Passed() {
+		t.Fatalf("a caching executor that resolves its 304 failed:\n%s", r.String())
+	}
+	if caching.sentINM == 0 {
+		t.Fatal("the caching executor never revalidated, so it proved nothing")
+	}
+	broken := &etagCachingExecutor{inner: defaultExecutor(), resolve: false}
+	r := executortest.Check(broken)
+	c, _ := r.Case(executortest.CaseRevalidation)
+	if c.Passed || !strings.Contains(strings.Join(c.Failures, " "), "304") {
+		t.Fatalf("an executor handing back its raw 304 passed revalidation:\n%s", r.String())
+	}
+	t.Log(c.Failures)
+}
 
 func TestExecutorConformance_AllowedVariations(t *testing.T) {
 	for name, e := range map[string]basecamp.Executor{
