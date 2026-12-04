@@ -113,10 +113,13 @@ public struct RequestOptions: Sendable {
         }
     }
 
-    /// True when the caller sent its own `If-None-Match`, so the response cache
-    /// must leave the request alone (SPEC §13, §17).
+    /// True when the caller sent its own `If-None-Match` or `If-Modified-Since`,
+    /// so the response cache must leave the request alone (SPEC §13, §17 step 3).
     var hasConditionalHeader: Bool {
-        headers.keys.contains { $0.caseInsensitiveCompare("If-None-Match") == .orderedSame }
+        headers.keys.contains {
+            $0.caseInsensitiveCompare("If-None-Match") == .orderedSame
+                || $0.caseInsensitiveCompare("If-Modified-Since") == .orderedSame
+        }
     }
 
     /// The request as the transport receives it: caller headers set over the

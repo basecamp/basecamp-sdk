@@ -383,16 +383,25 @@ package final class HTTPClient: Sendable {
         return "credential:" + sha256Hex(Data(authorization.utf8)).prefix(16)
     }
 
-    /// The plan for the request as last authenticated. A retry re-authenticates,
-    /// and a refreshed credential derives another partition: the answer is
-    /// stored under the credential that fetched it, not the one the plan was
-    /// made with. The validators sent stay right, being for the same URL and
-    /// the same account. Unchanged when the partition is (always, under a
-    /// cacheIdentity), or when the refreshed request derives none.
-    private func rebound(_ plan: CachePlan, to request: URLRequest) -> CachePlan {
-        guard case .send(let planned, let url, let entry) = plan,
-              let current = partition(for: request), current != planned
-        else { return plan }
+    /// SPEC §17 "Retries re-key": the plan for a request a retry re-signed.
+    /// When the new credential derives another partition, the attempt reads
+    /// its validators from, and stores into, that partition, never the first
+    /// one's: the entry is re-read there and the validators set from it, or
+    /// cleared. A re-signed request that derives no partition steps aside.
+    /// Unchanged when the partition is (always, under a cacheIdentity).
+    private func rebound(
+        _ plan: CachePlan, to request: inout URLRequest, requestOptions: RequestOptions
+    ) -> CachePlan {
+        guard case .send(let planned, let url, _) = plan, let store else { return plan }
+        let current = partition(for: request)
+        guard current != planned else { return plan }
+        guard let current else {
+            Self.setValidators(of: nil, on: &request)
+            return .bypass
+        }
+        let entry = requestOptions[CachePolicy.Key.self] == .networkOnly
+            ? nil : readEntry(store, partition: current, url: url)
+        Self.setValidators(of: entry, on: &request)
         return .send(partition: current, url: url, entry: entry)
     }
 
@@ -411,8 +420,8 @@ package final class HTTPClient: Sendable {
             }
             return .bypass
         }
-        // A caller If-None-Match is its own conditional GET: the store is
-        // neither read nor written (SPEC §13, §17 step 3). Not under
+        // A caller If-None-Match or If-Modified-Since is its own conditional
+        // GET: the store is neither read nor written (SPEC §13, §17 step 3). Not under
         // cacheOnly, which never sends: it is answered from the store or
         // fails cache_miss, whatever the caller's headers say.
         if requestOptions.hasConditionalHeader && policy != .cacheOnly { return .bypass }
@@ -423,25 +432,47 @@ package final class HTTPClient: Sendable {
             return .bypass
         }
 
-        let entry = readEntry(store, partition: partition, url: url)
         switch policy {
         case .cacheOnly:
-            guard let entry else { throw Self.cacheMiss(url) }
-            return .answered(Exchange(
-                data: entry.body,
-                response: Self.synthesizedResponse(url: url, headers: entry.headers),
-                storeAnswer: StoreAnswer(partition: partition, url: url, kind: .cacheOnly)))
+            return .answered(try answerFromStore(store, partition: partition, url: url))
         case .networkOnly:
             return .send(partition: partition, url: url, entry: nil)
         case .default:
-            if let etag = entry?.etag {
-                request.setValue(etag, forHTTPHeaderField: "If-None-Match")
-            }
-            if let lastModified = entry?.lastModified {
-                request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since")
-            }
+            let entry = readEntry(store, partition: partition, url: url)
+            Self.setValidators(of: entry, on: &request)
             return .send(partition: partition, url: url, entry: entry)
         }
+    }
+
+    /// A cache-only answer: the stored entry, or cache_miss. Sends nothing.
+    private func answerFromStore(_ store: any ResponseCache, partition: String, url: String) throws -> Exchange {
+        guard let entry = readEntry(store, partition: partition, url: url) else { throw Self.cacheMiss(url) }
+        return Exchange(
+            data: entry.body,
+            response: Self.synthesizedResponse(url: url, headers: entry.headers),
+            storeAnswer: StoreAnswer(partition: partition, url: url, kind: .cacheOnly))
+    }
+
+    /// SPEC §17 "Offline reads": under a cacheIdentity the partition needs no
+    /// credential, so a cache-only GET is answered, or misses, before the auth
+    /// strategy runs. An offline app with an expired token and a refreshing
+    /// provider still reads what it stored. Nil where that does not apply.
+    private func offlineAnswer(method: String, url: String, requestOptions: RequestOptions) throws -> Exchange? {
+        guard let store, let cacheIdentity, method.uppercased() == "GET",
+              requestOptions[CachePolicy.Key.self] == .cacheOnly
+        else { return nil }
+        return try answerFromStore(store, partition: cacheIdentity, url: url)
+    }
+
+    /// Sets the entry's validators on the request, or clears them.
+    private static func setValidators(of entry: CachedResponse?, on request: inout URLRequest) {
+        request.setValue(entry?.etag, forHTTPHeaderField: "If-None-Match")
+        request.setValue(entry?.lastModified, forHTTPHeaderField: "If-Modified-Since")
+    }
+
+    /// Whether a 304 to this plan is answered from its entry.
+    private static func answersNotModified(_ plan: CachePlan) -> Bool {
+        if case .send(_, _, let entry) = plan { entry != nil } else { false }
     }
 
     /// SPEC §17 cache algorithm steps 8–9: answer a 304 from the entry, store
@@ -554,6 +585,9 @@ package final class HTTPClient: Sendable {
 
         // Set auth and standard headers
         try assertSameOrigin(url)
+        if let answer = try offlineAnswer(method: method, url: url, requestOptions: requestOptions) {
+            return answer
+        }
         try await authStrategy.authenticate(&request)
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -565,9 +599,8 @@ package final class HTTPClient: Sendable {
 
         // Response cache (SPEC §17): validators, or a cache-only answer that
         // sends nothing and so fires no request hooks.
-        let plan = try planCache(method: method, url: url, request: &request, requestOptions: requestOptions)
+        var plan = try planCache(method: method, url: url, request: &request, requestOptions: requestOptions)
         if case .answered(let exchange) = plan { return exchange }
-        let answersNotModified = if case .send(_, _, let entry) = plan { entry != nil } else { false }
 
         // Retry loop — gated on operation idempotency (SPEC §7). An operation is
         // retry-eligible iff its method is naturally idempotent OR the operation
@@ -613,7 +646,7 @@ package final class HTTPClient: Sendable {
 
                 // A 304 the store answers reports as the 200 the caller sees,
                 // from cache; finishCache below builds that 200 from the entry.
-                if httpResponse.statusCode == 304, answersNotModified {
+                if httpResponse.statusCode == 304, Self.answersNotModified(plan) {
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
                             statusCode: 200, durationMs: durationMs, fromCache: true))
@@ -704,7 +737,7 @@ package final class HTTPClient: Sendable {
             // events for an attempt that already ended, no wrapping.
             switch directive {
             case .done(let data, let response):
-                return finishCache(rebound(plan, to: request), data: data, response: response)
+                return finishCache(plan, data: data, response: response)
             case .fail(let error):
                 throw error
             case .retry(let error, let delaySeconds):
@@ -712,8 +745,10 @@ package final class HTTPClient: Sendable {
 
                 try await Task.sleep(nanoseconds: Self.sleepNanoseconds(delaySeconds))
 
-                // Re-authenticate for retry (e.g. refresh expired token)
+                // Re-authenticate for retry (e.g. refresh expired token), and
+                // re-key the cache plan to the credential it signed with.
                 try await authStrategy.authenticate(&request)
+                plan = rebound(plan, to: &request, requestOptions: requestOptions)
             }
         }
 
@@ -733,6 +768,9 @@ package final class HTTPClient: Sendable {
         request.timeoutInterval = config.timeoutInterval
 
         try assertSameOrigin(url)
+        if let answer = try offlineAnswer(method: "GET", url: url, requestOptions: requestOptions) {
+            return answer
+        }
         try await authStrategy.authenticate(&request)
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")

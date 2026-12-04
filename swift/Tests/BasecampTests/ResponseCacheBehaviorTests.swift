@@ -529,6 +529,80 @@ final class ResponseCacheBehaviorTests: XCTestCase {
         XCTAssertEqual(store.get(partition: partition("Bearer rotated-2"), url: Self.projectURL)?.etag, "\"v1\"")
     }
 
+    func testCacheOnlyUnderACacheIdentityNeverRunsTheAuthStrategy() async throws {
+        let store = InMemoryCache()
+        store.set(partition: "me", url: Self.projectURL, response: CachedResponse(
+            etag: "\"v1\"", lastModified: nil, body: Self.project("offline"), headers: [:]))
+        let transport = server { _, _ in (200, Self.project("network"), [:]) }
+        let auth = CountingAuth()
+        let account = BasecampClient(
+            auth: auth, userAgent: "test-suite",
+            config: BasecampConfig(enableRetry: false, cache: store, cacheIdentity: "me"), transport: transport
+        ).forAccount("999999999")
+
+        let cached = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+        XCTAssertEqual(cached.name, "offline")
+        await assertCacheMiss { _ = try await account.projects.get(projectId: 2, requestOptions: Self.cacheOnly) }
+
+        // observe's cache emission survives an auth strategy that cannot run.
+        let (emissions, error) = await Self.collect(account.observe { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        })
+        XCTAssertEqual(emissions.map(\.source), [.cache])
+        XCTAssertEqual(emissions.first?.value.name, "offline")
+        XCTAssertNotNil(error, "the network pass fails at the auth strategy")
+
+        try await account.client.clearCache()
+        XCTAssertEqual(store.count, 0)
+        XCTAssertEqual(auth.calls, 1, "only observe's network pass ran the auth strategy")
+        XCTAssertEqual(transport.requests.count, 0)
+    }
+
+    func testARetryReSignedWithAnotherCredentialReadsValidatorsFromItsOwnPartition() async throws {
+        func partition(_ authorization: String) -> String {
+            "credential:" + sha256Hex(Data(authorization.utf8)).prefix(16)
+        }
+        let store = InMemoryCache()
+        store.set(partition: partition("Bearer rotated-1"), url: Self.projectURL, response: CachedResponse(
+            etag: "\"a\"", lastModified: "Wed, 01 Jan 2025 00:00:00 GMT", body: Self.project("A's"), headers: [:]))
+        let transport = server { n, _ in n == 1 ? (503, Data(), [:]) : (200, Self.project("B's"), ["ETag": "\"b\""]) }
+        let account = BasecampClient(
+            auth: RotatingAuth(), userAgent: "test-suite",
+            config: BasecampConfig(enableRetry: true, cache: store), transport: transport
+        ).forAccount("999999999")
+
+        let project = try await account.projects.get(projectId: 1)
+
+        XCTAssertEqual(project.name, "B's")
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(header(transport, 0, "If-None-Match"), "\"a\"", "attempt 1 is signed A")
+        XCTAssertNil(header(transport, 1, "If-None-Match"), "B has no entry, so attempt 2 sends no validators")
+        XCTAssertNil(header(transport, 1, "If-Modified-Since"))
+        XCTAssertEqual(store.get(partition: partition("Bearer rotated-1"), url: Self.projectURL)?.etag, "\"a\"")
+        XCTAssertEqual(store.get(partition: partition("Bearer rotated-2"), url: Self.projectURL)?.etag, "\"b\"")
+    }
+
+    func testCallerIfModifiedSinceStepsAsideExceptUnderCacheOnly() async throws {
+        let transport = server { n, _ in (200, Self.project("v\(n)"), ["ETag": "\"v\(n)\""]) }
+        let store = InMemoryCache()
+        let account = client(transport, store: store, identity: "me")
+        let since = "Wed, 01 Jan 2025 00:00:00 GMT"
+        let conditional = RequestOptions(headers: ["If-Modified-Since": since])
+
+        _ = try await account.projects.get(projectId: 1)
+        _ = try await account.projects.get(projectId: 1, requestOptions: conditional)
+
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertNil(header(transport, 1, "If-None-Match"), "the store adds no validators")
+        XCTAssertEqual(header(transport, 1, "If-Modified-Since"), since)
+        XCTAssertEqual(store.get(partition: "me", url: Self.projectURL)?.etag, "\"v1\"", "nor stores the answer")
+
+        let cached = try await account.projects.get(
+            projectId: 1, requestOptions: conditional.with(CachePolicy.Key.self, .cacheOnly))
+        XCTAssertEqual(cached.name, "v1")
+        XCTAssertEqual(transport.requests.count, 2, "cache-only sends nothing")
+    }
+
     func testCacheOnlyIgnoresCallerIfNoneMatchAndNeverSends() async throws {
         let transport = server { _, _ in (200, Self.project("stored"), ["ETag": "\"v1\""]) }
         let account = client(transport)
@@ -732,6 +806,19 @@ private struct RotatingAuth: AuthStrategy {
     let counter = Counter()
     func authenticate(_ request: inout URLRequest) async throws {
         request.setValue("Bearer rotated-\(counter.next())", forHTTPHeaderField: "Authorization")
+    }
+}
+
+/// Counts its calls and fails each one, as a provider refreshing an expired
+/// token while offline would.
+private final class CountingAuth: AuthStrategy, @unchecked Sendable {
+    struct Offline: Error {}
+    private let lock = NSLock()
+    private var count = 0
+    var calls: Int { lock.withLock { count } }
+    func authenticate(_ request: inout URLRequest) async throws {
+        lock.withLock { count += 1 }
+        throw Offline()
     }
 }
 
