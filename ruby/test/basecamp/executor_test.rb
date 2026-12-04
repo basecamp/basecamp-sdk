@@ -1201,6 +1201,33 @@ class ExecutorTest < Minitest::Test
     assert_requested :get, hop1, times: 2
   end
 
+  def test_the_default_executor_honours_the_whole_retry_policy_it_is_handed
+    url = "#{BASE_URL}/#{ACCOUNT_ID}/projects/1"
+    fast = Basecamp::Config.new(base_url: BASE_URL, max_retries: 3, base_delay: 0.001)
+    inner = Basecamp::DefaultExecutor.new(config: fast, token_provider: token_provider)
+    narrowed = lambda do |change|
+      ->(request) { inner.call(request.with(retry_policy: request.retry_policy.with(**change))) }
+    end
+    sent = lambda do |executor|
+      WebMock.reset!
+      stub_request(:get, url).to_return(status: 503, body: "")
+      assert_raises(Basecamp::ApiError) { account_on(executor).projects.get(project_id: 1) }
+      WebMock::RequestRegistry.instance.times_executed(WebMock::RequestPattern.new(:get, url))
+    end
+
+    assert_equal 1, sent.call(narrowed.call(max_attempts: 1)), "a capped policy"
+    assert_equal 1, sent.call(narrowed.call(retry_on: [ 429 ])), "a narrowed set"
+    assert_equal 3, sent.call(->(request) { inner.call(request) }), "the policy as the SDK built it"
+
+    WebMock.reset!
+    stub_request(:get, url).to_return(status: 503, body: "")
+    hand_built = Basecamp::ExecutorRequest.new(method: "GET", url: url, operation_id: "GetProject", idempotent: true,
+      headers: { "Accept" => "application/json" })
+
+    assert_equal 503, inner.call(hand_built).status
+    assert_requested :get, url, times: 3
+  end
+
   def test_upload_progress_capability
     assert Basecamp::DefaultExecutor.new(config: config, token_provider: token_provider).supports_upload_progress?
     assert create_client.supports_upload_progress?, "the default stack reports progress"

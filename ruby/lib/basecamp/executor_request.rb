@@ -20,13 +20,17 @@ module Basecamp
   #   PUT, DELETE, or an operation declared idempotent).
   # - +retry_policy+: the operation's own {RetryPolicy} (SPEC §7), read-only:
   #   what the default executor would do. The SDK never retries under an app
-  #   executor; one that wants the SDK's behaviour honours this.
+  #   executor; one that wants the SDK's behaviour honours this. The SDK
+  #   always sets it, and {DefaultExecutor} honours the whole policy, so a
+  #   wrapper may narrow it. Left nil on a request built by hand, the default
+  #   executor applies the operation's declared policy (SPEC §13); to send
+  #   once, give {RetryPolicy.once}.
   # - +request_options+: the call's {RequestOptions}, values untouched (an
   #   empty RequestOptions when the call gave none).
   ExecutorRequest = Data.define(:operation, :operation_id, :method, :url, :headers, :body, :idempotent,
     :retry_policy, :request_options) do
     def initialize(method:, url:, operation: nil, operation_id: nil, headers: {}, body: nil, idempotent: false,
-      retry_policy: RetryPolicy.once, request_options: RequestOptions::EMPTY)
+      retry_policy: nil, request_options: RequestOptions::EMPTY)
       super
     end
 

@@ -24,13 +24,15 @@ module Basecamp
     # @param method [String] the upper-case HTTP method
     # @param idempotent [Boolean]
     # @return [RetryPolicy]
-    def self.for(operation_id, method:, idempotent:)
+    def self.for(operation_id, method:, idempotent:, cap: Config::DEFAULT_MAX_RETRIES)
       declared = Http.operation_retry(operation_id)
+      # Under the client's cap (SPEC §13): a declared ceiling only lowers it.
+      cap = [ cap, 1 ].max
       fields = if declared
-        { max_attempts: declared.fetch("maxAttempts"), retry_on: declared.fetch("retryOn"),
+        { max_attempts: [ cap, declared.fetch("maxAttempts") ].min, retry_on: declared.fetch("retryOn"),
           base_delay_ms: declared.fetch("baseDelayMs"), backoff: declared.fetch("backoff") }
       else
-        { max_attempts: Config::DEFAULT_MAX_RETRIES,
+        { max_attempts: cap,
           retry_on: operation_id == "DownloadURL" ? Http::DOWNLOAD_RETRY_ON : [ 429, 500, 502, 503, 504 ],
           base_delay_ms: (Config::DEFAULT_BASE_DELAY * 1000).to_i, backoff: "exponential" }
       end

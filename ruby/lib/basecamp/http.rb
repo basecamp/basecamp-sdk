@@ -519,7 +519,7 @@ module Basecamp
         elsif method == :get && request.idempotent
           request_with_retry(method, request.url, operation: download ? nil : request.operation_id, \
             retry_on: download ? DOWNLOAD_RETRY_ON : nil, download: download, request_options: options, \
-            base_headers: request.headers)
+            base_headers: request.headers, policy: executor_retry_policy(request))
         else
           # JSON bytes with no progress to report: read_all is the bytes
           # themselves, with no side effect before the request's guards run.
@@ -867,7 +867,7 @@ module Basecamp
         url: executor_url(url, params), headers: headers.freeze, body: body,
         idempotent: idempotent_request?(method, operation),
         retry_policy: RetryPolicy.for(operation, method: method.to_s.upcase,
-          idempotent: idempotent_request?(method, operation)),
+          idempotent: idempotent_request?(method, operation), cap: @config.max_retries),
         request_options: options
       )
       info = RequestInfo.new(method: request.method, url: download ? Security.display_url(url) : url, attempt: 1)
@@ -953,8 +953,17 @@ module Basecamp
       @faraday.build_exclusive_url(request.path, request.params, request.options.params_encoder).to_s
     end
 
+    # The policy the default executor applies to an executor request: its own,
+    # or, for one built by hand without one, the operation's declared policy
+    # (SPEC §13). A request outside any operation keeps the error taxonomy.
+    def executor_retry_policy(request)
+      request.retry_policy || \
+        (request.operation_id && RetryPolicy.for(request.operation_id, method: request.method.to_s.upcase,
+          idempotent: request.idempotent, cap: @config.max_retries))
+    end
+
     def request_with_retry(method, url, params: {}, allow_cross_origin: false, operation: nil, retry_on: nil,
-      accept: "application/json", download: false, request_options: nil, base_headers: nil)
+      accept: "application/json", download: false, request_options: nil, base_headers: nil, policy: nil)
       op_retry = operation && Http.operation_retry(operation)
       # The cap is floored at one attempt on every path: whether a request
       # reaches the wire at all must not depend on whether the operation
@@ -962,6 +971,12 @@ module Basecamp
       # still clamps the floored cap downward.
       caller_cap = [ @config.max_retries, 1 ].max
       max_attempts = op_retry ? [ caller_cap, op_retry.fetch("maxAttempts") ].min : caller_cap
+      if policy
+        # An executor request's own policy (SPEC §13), which the SDK filled
+        # under this cap and a wrapper may have narrowed.
+        max_attempts = [ max_attempts, [ policy.max_attempts, 1 ].max ].min
+        retry_on = policy.retry_on
+      end
       attempt = 0
       refreshed_once = false
       last_error = nil
