@@ -82,7 +82,9 @@ internal class BasecampHttpClient(
                     }
                     cacheStep?.prepare(signedWith, this)
                 }
+                val addressed = if (cacheStep != null) this.url.buildString() else null
                 applyRequestOptionsClassified(this, requestOptions)
+                if (cacheStep != null) cacheStep.configured(this.url.buildString() != addressed, this)
             }
         } catch (e: ResponseException) {
             // External HttpClient with expectSuccess=true throws on non-2xx.
@@ -215,6 +217,17 @@ internal class BasecampHttpClient(
         var entry: CachedResponse? = null
             private set
         private var looked = false
+        private var sentValidators: List<Pair<String, String>> = emptyList()
+
+        /**
+         * True when this attempt's configure (SPEC §13) changed the URL it
+         * sends, path or query: the attempt is not a request for [url], so it
+         * carries none of the store's validators, a 304 to it is not answered
+         * from the store, and its response is neither stored nor removes an
+         * entry. Set per attempt, since configure runs per attempt.
+         */
+        var readdressed = false
+            private set
 
         suspend fun prepare(signedWith: Map<String, List<String>>, builder: HttpRequestBuilder) {
             val derived = config.cacheIdentity ?: partitionOf(signedWith)
@@ -223,9 +236,26 @@ internal class BasecampHttpClient(
                 entry = derived?.let { lookUp(store, it, url) }
                 looked = true
             }
-            val validators = entry.takeIf { policy == CachePolicy.Default } ?: return
-            validators.etag?.let { builder.header(HttpHeaders.IfNoneMatch, it) }
-            validators.lastModified?.let { builder.header(HttpHeaders.IfModifiedSince, it) }
+            readdressed = false
+            val validators = entry.takeIf { policy == CachePolicy.Default }
+            sentValidators = listOfNotNull(
+                validators?.etag?.let { HttpHeaders.IfNoneMatch to it },
+                validators?.lastModified?.let { HttpHeaders.IfModifiedSince to it },
+            )
+            sentValidators.forEach { (name, value) -> builder.header(name, value) }
+        }
+
+        /**
+         * After configure: when it [changed] the URL, takes back the
+         * validators [prepare] added (those configure left as they were; one
+         * it set itself is its own).
+         */
+        fun configured(changed: Boolean, builder: HttpRequestBuilder) {
+            readdressed = changed
+            if (!changed) return
+            sentValidators.forEach { (name, value) ->
+                if (builder.headers.getAll(name) == listOf(value)) builder.headers.remove(name)
+            }
         }
     }
 
@@ -241,10 +271,13 @@ internal class BasecampHttpClient(
         val step = CacheStep(store, url, policy)
         val response = requestRetrying(
             HttpMethod.Get, url, attempt, operationName,
-            answeredFromStore = { status -> status == 304 && step.entry != null },
+            answeredFromStore = { status -> status == 304 && step.entry != null && !step.readdressed },
         ) {
             request(HttpMethod.Get, url, null, requestOptions, step)
         }
+        // A configure that readdressed the last attempt: its answer, 304
+        // included, is the wire's, and the store keeps what it held for [url].
+        if (step.readdressed) return response
         // A strategy that signed with nothing has no partition: the store stood aside.
         val partition = step.partition ?: return response
         val entry = step.entry

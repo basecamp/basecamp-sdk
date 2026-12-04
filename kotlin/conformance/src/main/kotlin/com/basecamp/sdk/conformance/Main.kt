@@ -619,6 +619,11 @@ private var requestOptionsForwarded = false
 private fun requestOptionsOf(tc: TestCase): RequestOptions {
     requestOptionsForwarded = true
     cacheCallOptions?.let { return it }
+    return fixtureRequestOptions(tc)
+}
+
+/** The case's `requestOptions` fixture as the SDK type: its headers, and its probe under [PROBE_KEY]. */
+private fun fixtureRequestOptions(tc: TestCase): RequestOptions {
     val fixture = tc.requestOptions ?: return RequestOptions.Default
     val options = RequestOptions(headers = fixture.headers)
     return fixture.probe?.let { options.with(PROBE_KEY, it) } ?: options
@@ -714,10 +719,15 @@ private val CACHE_POLICIES = mapOf(
 private suspend fun runCacheCalls(
     tc: TestCase,
     engine: MockEngine,
+    probeClient: io.ktor.client.HttpClient?,
     baseUrl: String,
     record: (DispatchResult) -> Unit,
 ) {
     val calls = tc.cacheCalls ?: return
+    // Each step's policy is layered over the case's own request options, as
+    // the TypeScript and Swift runners do, so a case's headers and probe
+    // reach every step's requests.
+    val fixtureOptions = fixtureRequestOptions(tc)
     val store = InMemoryCache()
     val clients = mutableMapOf<Pair<String?, String?>, BasecampClient>()
     try {
@@ -726,7 +736,9 @@ private suspend fun runCacheCalls(
                 BasecampClient {
                     accessToken(call.credential ?: "conformance-test-token")
                     this.baseUrl = baseUrl
-                    this.engine = engine
+                    // The probe-carrying app client, when the case declares
+                    // request options; the runner closes it, not the SDK.
+                    if (probeClient != null) httpClient = probeClient else this.engine = engine
                     cache = store
                     cacheIdentity = call.cacheIdentity
                     tc.configOverrides?.maxPages?.let { maxPages = it }
@@ -734,6 +746,8 @@ private suspend fun runCacheCalls(
                 }
             }
             val account = client.forAccount(TEST_ACCOUNT_ID)
+            // A step that throws must not leave an earlier step's result behind.
+            record(DispatchResult())
             try {
                 if (call.observe) {
                     val sources = mutableListOf<String>()
@@ -741,7 +755,7 @@ private suspend fun runCacheCalls(
                     var last = DispatchResult()
                     var failure: Exception? = null
                     try {
-                        client.observe { options ->
+                        client.observe(fixtureOptions) { options ->
                             withCacheCallOptions(options) { dispatchOperation(tc, account) }
                         }.collect { emission ->
                             sources.add(if (emission.source == ObservedSource.Cache) "cache" else "network")
@@ -758,7 +772,7 @@ private suspend fun runCacheCalls(
                 } else {
                     val policy = CACHE_POLICIES[call.policy]
                         ?: throw IllegalStateException("cacheCalls[$i]: unknown policy ${call.policy}")
-                    record(withCacheCallOptions(RequestOptions.with(CachePolicy.Key, policy)) { dispatchOperation(tc, account) })
+                    record(withCacheCallOptions(fixtureOptions.with(CachePolicy.Key, policy)) { dispatchOperation(tc, account) })
                 }
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
@@ -912,7 +926,7 @@ private fun runTest(tc: TestCase): TestResult {
         try {
             runBlocking {
                 if (tc.cacheCalls != null) {
-                    runCacheCalls(tc, engine, overrideBaseUrl ?: "http://localhost:3000") { dispatchResult = it }
+                    runCacheCalls(tc, engine, probeClient, overrideBaseUrl ?: "http://localhost:3000") { dispatchResult = it }
                 } else {
                     dispatchResult = dispatchOperation(tc, account)
                 }

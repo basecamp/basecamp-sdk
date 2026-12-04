@@ -580,6 +580,36 @@ class ResponseCacheTest {
     }
 
     @Test
+    fun aConfigureThatReaddressesTheReadLeavesTheStoreOutOfIt() = runTest {
+        val store = InMemoryCache()
+        val server = Server(
+            ok(project("One"), "ETag" to "\"one\""),
+            ok(project("Two"), "ETag" to "\"two\""),
+            status(304),
+            ok(project("One again"), "ETag" to "\"one-2\""),
+        )
+        val client = client(server, store = store, identity = "u1")
+        val account = client.forAccount("12345")
+        val toTwo = RequestOptions().withConfigure { url.encodedPath = url.encodedPath.replace("/projects/1", "/projects/2") }
+        account.projects.get(1L)
+
+        assertEquals("Two", account.projects.get(1L, requestOptions = toTwo).name)
+        assertTrue(server.requests[1].url.encodedPath.endsWith("/projects/2"))
+        // None of 1's validators went with it, and 1's entry is untouched.
+        assertNull(server.requests[1].headers[HttpHeaders.IfNoneMatch])
+        assertEquals("One", account.projects.get(1L, requestOptions = cacheOnly).name)
+        // A 304 to the readdressed request is the wire's, not 1's stored body.
+        assertFailsWith<BasecampException> { account.projects.get(1L, requestOptions = toTwo) }
+        assertEquals(1, store.size())
+
+        // A configure that leaves the URL alone still revalidates and stores.
+        val untouched = RequestOptions().withConfigure { headers.append("X-Probe", "1") }
+        assertEquals("One again", account.projects.get(1L, requestOptions = untouched).name)
+        assertEquals("\"one\"", server.requests[3].headers[HttpHeaders.IfNoneMatch])
+        assertEquals("\"one-2\"", store.get("u1", projectUrl)?.etag)
+    }
+
+    @Test
     fun aCachedGetAuthenticatesOncePerAttempt() = runTest {
         var tokenCalls = 0
         val server = Server(ok(project("A"), "ETag" to "\"v1\""), status(503), status(304))
