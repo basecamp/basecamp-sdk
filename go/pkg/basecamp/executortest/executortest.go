@@ -2,7 +2,8 @@
 // "Request Executor"): an app runs it against its own basecamp.Executor to
 // show the executor sends what the SDK built, answers every status as a
 // response, sends a non-idempotent request once, reports a cache-only miss,
-// streams a body whole and honours cancellation.
+// resolves its own revalidation, streams a body whole and honours
+// cancellation.
 //
 // Check needs no test framework and returns a Report; Run adapts it to
 // testing.TB. Both start a loopback HTTP server, so the executor must be able
@@ -36,6 +37,7 @@ const (
 	CaseStatusesPassThrough = "statuses-pass-through" // #nosec G101 -- a case name, not a credential
 	CaseNonIdempotentOnce   = "non-idempotent-once"
 	CaseCacheMiss           = "cache-miss"
+	CaseRevalidation        = "revalidation"
 	CaseStreamingBody       = "streaming-body"
 	CaseCancellation        = "cancellation"
 )
@@ -121,6 +123,7 @@ func Check(e basecamp.Executor) Report {
 		{CaseStatusesPassThrough, (*suite).statusesPassThrough},
 		{CaseNonIdempotentOnce, (*suite).nonIdempotentOnce},
 		{CaseCacheMiss, (*suite).cacheMiss},
+		{CaseRevalidation, (*suite).revalidation},
 		{CaseStreamingBody, (*suite).streamingBody},
 		{CaseCancellation, (*suite).cancellation},
 	}
@@ -414,6 +417,39 @@ func (s *suite) nonIdempotentOnce() {
 	}
 	if n := counter.calls.Load(); n != 1 {
 		s.failf("client made %d executes for one idempotent call answered 503, want 1", n)
+	}
+}
+
+// revalidation: the server answers a read with 200 and an ETag, and the same
+// read carrying If-None-Match with 304. A client on the executor reads it
+// twice and both reads succeed with the body. The SDK sends no validator, so
+// an executor that sends its own must resolve the 304 to its stored 200; a
+// raw 304 handed back is api_error.
+func (s *suite) revalidation() {
+	const etag = `"v1"`
+	s.serve(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", etag)
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":7,"name":"revalidated"}`)
+	})
+	account, counter := s.account()
+	for read := 1; read <= 2; read++ {
+		ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+		project, err := account.Projects().Get(ctx, 7)
+		cancel()
+		switch {
+		case err != nil:
+			s.failf("read %d: %v", read, err)
+		case project.Name != "revalidated":
+			s.failf("read %d returned name %q, want %q", read, project.Name, "revalidated")
+		}
+	}
+	if n := counter.calls.Load(); n != 2 {
+		s.failf("two reads made %d executes, want 2", n)
 	}
 }
 
