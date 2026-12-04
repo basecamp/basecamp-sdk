@@ -40,7 +40,6 @@ import {
   requestCallInit,
   refuseConfigureUnderExecutor,
   snapshotRequestOptions,
-  validateRequestOptions,
   type RequestCallInit,
   type RequestOptions,
 } from "../request-options.js";

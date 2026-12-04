@@ -11,9 +11,9 @@ const API = "https://3.basecampapi.com/999";
 const URL_ = `${API}/buckets/1/uploads/2/download/file.png`;
 
 // Downloads go out through the platform fetch.
-function client(fetch: (request: Request) => Promise<Response>) {
+function client(fetch: (request: Request) => Promise<Response>, onRetry?: () => void) {
   vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => fetch(new Request(input as Request, init)));
-  return createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+  return createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API, ...(onRetry ? { hooks: { onRetry } } : {}) });
 }
 
 afterEach(() => {
@@ -39,11 +39,11 @@ describe("download caller abort on the default stack", () => {
   it("an abort during the backoff surfaces as the abort", async () => {
     const controller = new AbortController();
     let sends = 0;
+    // Aborted from the retry hook, which fires just before the backoff sleep.
     const c = client(async () => {
       sends++;
-      setTimeout(() => controller.abort(), 20);
       return new Response(null, { status: 503, headers: { "Retry-After": "5" } });
-    });
+    }, () => controller.abort());
     const error = await c.downloadURL(URL_, { signal: controller.signal }).catch((e: unknown) => e);
     expect(sends).toBe(1);
     expectCallerAbort(error, controller.signal.reason);
