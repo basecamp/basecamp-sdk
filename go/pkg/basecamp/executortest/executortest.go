@@ -332,6 +332,8 @@ func (s *suite) sendsAsGiven() {
 	}
 	if have := got.header.Values("User-Agent"); len(have) != 1 || have[0] == "" {
 		s.failf("server saw User-Agent %q, want exactly one", have)
+	} else if n := userAgentCount(have[0]); n != 1 {
+		s.failf("server saw User-Agent %q, %d values folded onto one line, want exactly one", have[0], n)
 	}
 	if !bytes.Equal(got.body, payload) {
 		s.failf("server saw body %q, want %q", got.body, payload)
@@ -673,4 +675,37 @@ func (s *suite) cancellation() {
 		_, err := account.Projects().List(ctx, nil)
 		return err
 	})
+}
+
+// userAgentCount is how many User-Agent values v holds once split on the
+// commas a fold would add. RFC 9110 §10.1.5's grammar has no comma outside a
+// comment, and a comment may nest and escape with a backslash, so a comma
+// inside parentheses is the value's own.
+func userAgentCount(v string) int {
+	count, depth, escaped, empty := 1, 0, false, true
+	for i := 0; i < len(v); i++ {
+		switch b := v[i]; {
+		case escaped:
+			escaped = false
+		case depth > 0 && b == '\\':
+			escaped = true
+		case b == '(':
+			depth++
+		case b == ')' && depth > 0:
+			depth--
+		case b == ',' && depth == 0:
+			if !empty {
+				count++
+			}
+			empty = true
+			continue
+		}
+		if v[i] != ' ' && v[i] != '\t' {
+			empty = false
+		}
+	}
+	if empty && count > 1 {
+		count-- // a trailing comma folds in nothing
+	}
+	return count
 }

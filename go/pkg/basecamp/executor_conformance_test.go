@@ -127,6 +127,30 @@ func (x replacingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRe
 
 func (x replacingExecutor) SupportsUploadProgress() bool { return true }
 
+// foldingExecutor sends the app's User-Agent and the SDK's folded onto one
+// comma-separated line: two values, broken.
+type foldingExecutor struct{ inner basecamp.Executor }
+
+func (x foldingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	clone := *req
+	clone.Header = req.Header.Clone()
+	clone.Header.Set("User-Agent", "app-stack/1.0, "+req.Header.Get("User-Agent"))
+	return x.inner.Execute(ctx, &clone)
+}
+
+// commentingExecutor's User-Agent carries a comma inside a comment: one
+// value, allowed.
+type commentingExecutor struct{ inner basecamp.Executor }
+
+func (x commentingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	clone := *req
+	clone.Header = req.Header.Clone()
+	clone.Header.Set("User-Agent", "ExampleApp/5.1 (Macintosh; build 7, \\) beta) "+req.Header.Get("User-Agent"))
+	return x.inner.Execute(ctx, &clone)
+}
+
+func (x commentingExecutor) SupportsUploadProgress() bool { return true }
+
 // silentExecutor never reports progress and declares none: allowed.
 type silentExecutor struct{ inner basecamp.Executor }
 
@@ -235,6 +259,7 @@ func TestExecutorConformance_Revalidation(t *testing.T) {
 func TestExecutorConformance_AllowedVariations(t *testing.T) {
 	for name, e := range map[string]basecamp.Executor{
 		"replaces User-Agent":                replacingExecutor{defaultExecutor()},
+		"comma inside a User-Agent comment":  commentingExecutor{defaultExecutor()},
 		"declares no progress, reports none": silentExecutor{defaultExecutor()},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -299,6 +324,7 @@ func TestExecutorConformance_CatchesBrokenExecutors(t *testing.T) {
 		{"sends a cache-only miss twice", missRetryingExecutor{defaultExecutor()}, executortest.CaseCacheMiss},
 		{"appends a second Accept", acceptAppendingExecutor{defaultExecutor()}, executortest.CaseSendsAsGiven},
 		{"appends a second User-Agent", userAgentAppendingExecutor{}, executortest.CaseSendsAsGiven},
+		{"folds a second User-Agent onto one line", foldingExecutor{defaultExecutor()}, executortest.CaseSendsAsGiven},
 		{"declares progress it never reports", boastingExecutor{silentExecutor{defaultExecutor()}}, executortest.CaseStreamingBody},
 	}
 	for _, tc := range cases {

@@ -46,6 +46,9 @@ func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*
 		// text nor the error itself survives. The bare context sentinel is
 		// chained when one applies, so errors.Is classification still works.
 		if sentinel := contextSentinel(err); sentinel != nil {
+			if ctx.Err() != nil {
+				return nil, sentinel // the caller's cancellation propagates unwrapped
+			}
 			return nil, fmt.Errorf("failed to download file: %w", sentinel)
 		}
 		return nil, errors.New("failed to download file")
@@ -216,7 +219,7 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 		var retryAfter int
 		switch {
 		case doErr != nil:
-			lastErr = downloadNetworkError(doErr)
+			lastErr = downloadTransportError(ctx.Err(), doErr)
 		case r.StatusCode == http.StatusTooManyRequests ||
 			r.StatusCode == http.StatusBadGateway ||
 			r.StatusCode == http.StatusServiceUnavailable ||
@@ -348,6 +351,19 @@ func downloadNetworkError(doErr error) *Error {
 		Retryable: true,
 		Cause:     contextSentinel(doErr),
 	}
+}
+
+// downloadTransportError is what a download's transport failure becomes: the
+// bare context sentinel when the caller's ctx was canceled or ran out (its
+// cancellation propagates unwrapped), the opaque network error otherwise,
+// with any context sentinel as its cause (SPEC §9). Neither renders the
+// signed URL.
+// ctxErr is the request context's Err().
+func downloadTransportError(ctxErr, err error) error {
+	if sentinel := contextSentinel(err); sentinel != nil && ctxErr != nil {
+		return sentinel
+	}
+	return downloadNetworkError(err)
 }
 
 // contextSentinel projects err to the bare context sentinel it wraps, or nil.
