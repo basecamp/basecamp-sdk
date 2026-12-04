@@ -2,12 +2,14 @@
  * Cache policy and reactive reads (SPEC §13 "Cache Policy and Reactive Reads").
  *
  * The policy is a per-call request option under the SDK's own key, the only
- * key in `values` the SDK reads. This client has no response store of its
- * own, so it acts on the policy in HTTP's terms only: on a GET whose policy is
+ * key in `values` the SDK reads. Without its ETag cache (`enableCache`) this
+ * client has no response store, so it acts on the policy in HTTP's terms
+ * only: on a GET whose policy is
  * cache-only or network-only it sets `Cache-Control: only-if-cached` or
  * `no-cache` before the caller's headers (so a caller `Cache-Control`
  * replaces it), and the key still reaches the transport or executor with the
- * rest of the options.
+ * rest of the options. With the ETag cache on, a cache-only GET is answered
+ * from the store, or is `cache_miss`, with no send.
  */
 
 import type { RequestOptions } from "./request-options.js";
@@ -71,7 +73,8 @@ export function applyCachePolicyHeader(request: Request, options: RequestOptions
  * every call it makes (SPEC "Reactive reads").
  *
  * The cache pass runs only when `hasCache` (a client built with an app
- * executor, whose cache is the executor's to say): one read with the
+ * executor, whose cache is the executor's to say, or with the SDK's ETag
+ * cache on): one read with the
  * cache-only policy, which emits on success and emits nothing on any error
  * (`cache_miss` included). The network pass always runs, with the network-only
  * policy; its error ends the stream after any cache emission. Leaving a

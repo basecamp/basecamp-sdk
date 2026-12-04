@@ -31,7 +31,7 @@
 
 import type { AuthStrategy } from "./auth-strategy.js";
 import { BasecampError } from "./errors.js";
-import { requestOptionsFor, type RequestOptions } from "./request-options.js";
+import { callerHeaderNames, requestOptionsFor, type RequestOptions } from "./request-options.js";
 
 /** Most hops the default transport follows outside a browser (fetch's own limit is 20). */
 export const MAX_REDIRECTS = 10;
@@ -92,7 +92,7 @@ export function isBrowserRuntime(g: RuntimeGlobals = globalThis as RuntimeGlobal
 /** Whether a call's options customize its requests (caller headers or configure). */
 function customizes(options: RequestOptions | undefined): boolean {
   if (!options) return false;
-  return options.configure !== undefined || Object.keys(options.headers ?? {}).length > 0;
+  return options.configure !== undefined || callerHeaderNames(options).length > 0;
 }
 
 /**
@@ -175,10 +175,13 @@ async function followManually(
   // caller can re-open is opened again instead; any other is cloned before the
   // first send consumes it.
   const source = !reopen && request.body !== null ? request.clone() : undefined;
-  const callerHeaderNames = Object.keys(options?.headers ?? {});
+  const callerNames = callerHeaderNames(options);
 
   let current = request;
   let left = false;
+  // Once a hop turns the request into a GET its body is gone for the rest of
+  // the chain: a later 307/308 resends the GET as it is, never the original body.
+  let bodyGone = false;
   for (let hops = 0; ; hops++) {
     const response = await fetchImpl(current, { redirect: "manual" });
     if (response.type === "opaqueredirect") {
@@ -222,13 +225,14 @@ async function followManually(
     let body: RequestBodyInit = null;
     if (toGet) {
       for (const name of BODY_HEADERS) headers.delete(name);
-    } else if (current.body !== null || source || reopen) {
+      bodyGone = true;
+    } else if (!bodyGone && (current.body !== null || source || reopen)) {
       body = reopen ? reopen() : source ? source.clone().body : null;
     }
     if (crossOrigin || left) {
       for (const name of CREDENTIAL_HEADERS) headers.delete(name);
       for (const name of credentialHeaders) headers.delete(name);
-      for (const name of callerHeaderNames) headers.delete(name);
+      for (const name of callerNames) headers.delete(name);
       left = true;
     }
 

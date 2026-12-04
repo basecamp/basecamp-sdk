@@ -11,8 +11,8 @@ import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { http, HttpResponse, passthrough } from "msw";
 import { server } from "./setup.js";
-import { createDefaultTransport, isBrowserRuntime, MAX_REDIRECTS, recordCredentialHeaders } from "../src/redirect.js";
-import { bindRequestOptions, type RequestOptions } from "../src/request-options.js";
+import { createDefaultTransport, isBrowserRuntime, MAX_REDIRECTS, recordCredentialHeaders, setBodyReopener } from "../src/redirect.js";
+import { bindRequestOptions, validateRequestOptions, type RequestOptions } from "../src/request-options.js";
 import { retryPolicyFor } from "../src/executor.js";
 import { BasecampError, createBasecampClient, defaultExecutor, type AuthStrategy } from "../src/index.js";
 
@@ -383,5 +383,68 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
     expect(error).toBeInstanceOf(BasecampError);
     expect((error as BasecampError).code).toBe("api_error");
     expect((error as BasecampError).httpStatus).toBe(302);
+  });
+});
+
+describe("redirect handling reads the headers validation saw, not the caller's live map (review of #1143)", () => {
+  it("a caller who clears its header map during auth still has the header stripped cross-origin", async () => {
+    const seen: Array<string | null> = [];
+    server.use(
+      http.get(`${API}/projects/1`, () => new HttpResponse(null, { status: 302, headers: { Location: OTHER + "/p.json" } })),
+      http.get(`${OTHER}/p.json`, ({ request }) => {
+        seen.push(request.headers.get("X-Tenant"));
+        return HttpResponse.json({ id: 1, name: "P", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" });
+      }),
+    );
+    const headers: Record<string, string> = { "X-Tenant": "sentinel-9c1" };
+    const auth: AuthStrategy = {
+      async authenticate(h) {
+        await Promise.resolve();
+        delete headers["X-Tenant"]; // the caller reuses and clears its map while auth is pending
+        h.set("Authorization", "Bearer tok");
+      },
+    };
+    const client = createBasecampClient({ accountId: "999", auth, baseUrl: API });
+    await client.projects.get(1, { headers });
+    expect(seen).toEqual([null]);
+  });
+
+  it("in a browser, a request whose caller cleared its map after validation is still sent with redirect: error", async () => {
+    const t = scripted([ok]);
+    const headers: Record<string, string> = { "X-Tenant": "sentinel-9c1" };
+    const options: RequestOptions = { headers };
+    validateRequestOptions(options);
+    delete headers["X-Tenant"];
+    await createDefaultTransport(t.fetchImpl, () => true)(apiRequest("/projects.json", options));
+    expect(t.sent[0]!.init?.redirect).toBe("error");
+  });
+
+  it("in a browser, a caller who drops options.headers after validation is still sent with redirect: error", async () => {
+    const t = scripted([ok]);
+    const options: RequestOptions = { headers: { "X-Tenant": "sentinel-9c1" } };
+    validateRequestOptions(options);
+    delete (options as { headers?: unknown }).headers;
+    await createDefaultTransport(t.fetchImpl, () => true)(apiRequest("/projects.json", options));
+    expect(t.sent[0]!.init?.redirect).toBe("error");
+  });
+});
+
+describe("once a hop turns the request into a GET, the body is gone (review of #1143)", () => {
+  const transport = (fetchImpl: (r: Request, i?: RequestInit) => Promise<Response>) => createDefaultTransport(fetchImpl, () => false);
+
+  it("POST, 303, then 307: both GETs are bodiless (buffered body)", async () => {
+    const t = scripted([redirect(303, "/a"), redirect(307, "/b"), ok]);
+    await transport(t.fetchImpl)(apiRequest("/projects.json", undefined, { method: "POST", body: "payload", headers: { "Content-Type": "text/plain" } }));
+    expect(t.sent.map((s) => [s.method, s.body])).toEqual([["POST", "payload"], ["GET", null], ["GET", null]]);
+  });
+
+  it("POST, 303, then 307: both GETs are bodiless (reopenable body)", async () => {
+    let reopened = 0;
+    const t = scripted([redirect(303, "/a"), redirect(307, "/b"), ok]);
+    const request = apiRequest("/projects.json", undefined, { method: "POST", body: "payload", headers: { "Content-Type": "text/plain" } });
+    setBodyReopener(request, () => { reopened++; return "payload"; });
+    await transport(t.fetchImpl)(request);
+    expect(t.sent.map((s) => [s.method, s.body])).toEqual([["POST", "payload"], ["GET", null], ["GET", null]]);
+    expect(reopened).toBe(0);
   });
 });

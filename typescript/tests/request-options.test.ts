@@ -9,6 +9,7 @@
  */
 import { describe, it, expect } from "vitest";
 import {
+  CACHE_POLICY as SDK_CACHE_POLICY,
   createBasecampClient,
   requestOptionsFor,
   BasecampError,
@@ -478,5 +479,78 @@ describe("per-call request options (SPEC §13)", () => {
     await c.projects.get(1);
     expect(t.seen[1]!.headers["x-tag"]).toBeUndefined();
     expect(t.seen[1]!.options).toBeUndefined();
+  });
+});
+
+describe("the SDK's ETag cache and the call's options (review of #1143)", () => {
+  const cacheOnly: RequestOptions = { values: { [SDK_CACHE_POLICY]: "cache-only" } };
+
+  it("steps aside, no lookup and no store, for a call whose options set configure", async () => {
+    const t = scripted([
+      json(project(1), { headers: { ETag: '"a"' } }),
+      json(project(2), { headers: { ETag: '"b"' } }),
+      json(project(1), { headers: { ETag: '"a"' } }),
+    ]);
+    const c = client(t.fetch, { enableCache: true });
+    await c.projects.get(1);
+    // A same-origin configure that points the read at another resource.
+    const rewritten = await c.projects.get(1, {
+      configure: (r) => new Request(r.url.replace("/projects/1", "/projects/2"), r),
+    });
+    expect(rewritten.id).toBe(2);
+    expect(t.seen[1]!.request.url).toContain("/projects/2");
+    expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+    await c.projects.get(1);
+    // Project 2's body and ETag were not stored under project 1's key.
+    expect(t.seen[2]!.headers["if-none-match"]).toBe('"a"');
+  });
+
+  it("a caller's If-Modified-Since makes the read the caller's own conditional GET", async () => {
+    const t = scripted([
+      json(project(1), { headers: { ETag: '"cached"' } }),
+      new Response(null, { status: 304 }),
+    ]);
+    const c = client(t.fetch, { enableCache: true });
+    await c.projects.get(1);
+    const err = await c.projects.get(1, { headers: { "If-Modified-Since": "Wed, 01 Jan 2025 00:00:00 GMT" } }).catch((e) => e);
+    expect(t.seen[1]!.headers["if-modified-since"]).toBe("Wed, 01 Jan 2025 00:00:00 GMT");
+    expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).httpStatus).toBe(304);
+  });
+
+  it("a warm cache-only read is answered from the store with no send", async () => {
+    const t = scripted([json(project(1), { headers: { ETag: '"a"' } })]);
+    const c = client(t.fetch, { enableCache: true });
+    await c.projects.get(1);
+    const cached = await c.projects.get(1, cacheOnly);
+    expect(cached.id).toBe(1);
+    expect(t.seen).toHaveLength(1);
+  });
+
+  it("a cold cache-only read is cache_miss with no send", async () => {
+    const t = scripted([]);
+    const c = client(t.fetch, { enableCache: true });
+    const err = await c.projects.get(1, cacheOnly).catch((e) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("cache_miss");
+    expect(t.seen).toHaveLength(0);
+  });
+
+  it("observe on a warm ETag cache emits cache then network, with one send", async () => {
+    const t = scripted([
+      json(project(1), { headers: { ETag: '"a"' } }),
+      new Response(null, { status: 304 }),
+    ]);
+    const c = client(t.fetch, { enableCache: true });
+    await c.projects.get(1);
+    const sources: string[] = [];
+    for await (const emission of c.observe((o) => c.projects.get(1, o))) {
+      expect(emission.value.id).toBe(1);
+      sources.push(emission.source);
+    }
+    expect(sources).toEqual(["cache", "network"]);
+    expect(t.seen).toHaveLength(2);
+    expect(t.seen[1]!.headers["if-none-match"]).toBe('"a"');
   });
 });
