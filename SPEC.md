@@ -2381,6 +2381,8 @@ them at the transport.
 | Kotlin | `requestOptions: RequestOptions = RequestOptions.Default` | Ktor `AttributeKey<T>`, `RequestOptions.with(key, value)` | each value copied into `HttpRequestBuilder.attributes` (the whole set under `RequestOptions.Key`), readable from any Ktor plugin on the injected `HttpClient` |
 | Rust | none — scope: `account.with_request_options(RequestOptions::new()…)` returns an `AccountClient` whose every call, composites included, carries them | `http::Extensions` via `.value(v)`, keyed by the value's type | `HttpClient::send_with_options(request, &options)`, defaulting to `send`; a call with empty options still uses `send` |
 
+In TypeScript, `requestOptionsFor(request)` and an executor's `ExecutorRequest.requestOptions` return the call's own frozen snapshot of the options, taken when the call starts. It equals what the caller passed but is not the same object. A change to the caller's object during a call, a walk's later pages included, reaches nothing downstream.
+
 The conformance cases are `conformance/tests/request_options.json`. The mock server sees
 only the wire, and a value never reaches it, so each runner installs a **probe** at its
 transport seam for these cases: the runner passes the fixture's `requestOptions.probe`
