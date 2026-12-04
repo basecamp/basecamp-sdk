@@ -282,9 +282,11 @@ package final class HTTPClient: Sendable {
         }
         request.httpBody = body
 
-        // ETag cache: add If-None-Match for GET requests
-        if method == "GET", let cache, let etag = cache.etag(for: url) {
-            request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+        // ETag cache: add If-None-Match for GET requests, from an entry kept
+        // whole: a 304 answers this entry, not one a concurrent 200 stores since.
+        let revalidating = method == "GET" ? cache?.entry(for: url) : nil
+        if let revalidating, !revalidating.etag.isEmpty {
+            request.setValue(revalidating.etag, forHTTPHeaderField: "If-None-Match")
         }
 
         // Retry loop — gated on operation idempotency (SPEC §7). An operation is
@@ -330,12 +332,13 @@ package final class HTTPClient: Sendable {
                 // X-Total-Count) comes from the cached entry, so an unchanged page
                 // doesn't read as the last one. The cache stores the merge back, so a
                 // later 304 restores the latest continuation.
-                if httpResponse.statusCode == 304, let cache,
-                   let cached = cache.revalidate(
-                       url: url,
+                if httpResponse.statusCode == 304, let cache, let revalidating,
+                   !revalidating.etag.isEmpty {
+                    let cached = cache.revalidate(
+                       url: url, snapshot: revalidating,
                        etag: httpResponse.value(forHTTPHeaderField: "ETag"),
                        headerNames: Self.cachedBodyHeaders,
-                       notModifiedValue: { httpResponse.value(forHTTPHeaderField: $0) }) {
+                       notModifiedValue: { httpResponse.value(forHTTPHeaderField: $0) })
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
                             statusCode: 200, durationMs: durationMs, fromCache: true))
@@ -356,7 +359,7 @@ package final class HTTPClient: Sendable {
                     // Cache successful GET responses with ETag, and the headers
                     // that describe the body
                     if method == "GET", httpResponse.statusCode == 200,
-                       let cache, let etag = httpResponse.value(forHTTPHeaderField: "ETag") {
+                       let cache, let etag = httpResponse.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
                         var bodyHeaders: [String: String] = [:]
                         for name in Self.cachedBodyHeaders {
                             if let value = httpResponse.value(forHTTPHeaderField: name) {

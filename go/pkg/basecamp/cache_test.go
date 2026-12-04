@@ -282,3 +282,22 @@ func TestCache_RevalidatedNeverOverwritesANewerEntry(t *testing.T) {
 		t.Errorf("entry after a stale revalidation = %+v, want the newer one untouched", got)
 	}
 }
+
+// A bare 304 restores the Link a page read saw on the 200 (the first field),
+// not a join of every field, so a page is no more resumable revalidated than
+// fresh.
+func TestCache_A304RestoresTheLinkFieldThe200WasReadBy(t *testing.T) {
+	c := NewCache(t.TempDir())
+	fresh := http.Header{}
+	fresh.Add("Link", `<https://3.basecampapi.com/1/p.json?page=1>; rel="prev"`)
+	fresh.Add("Link", `<https://3.basecampapi.com/1/p.json?page=3>; rel="next"`)
+	if err := c.put("k", cachedPageHeaders(cacheEntry{etag: `"v1"`, body: []byte("[]")}, fresh)); err != nil {
+		t.Fatalf("put: %v", err)
+	}
+
+	restored := c.revalidated("k", c.load("k"), http.Header{"Etag": {`"v1"`}})
+
+	if got, want := restored.Get("Link"), fresh.Get("Link"); got != want {
+		t.Errorf("Link after a bare 304 = %q, want the 200's %q", got, want)
+	}
+}
