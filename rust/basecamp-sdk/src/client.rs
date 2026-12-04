@@ -530,28 +530,23 @@ impl AccountClient {
     }
 
     /// The follow-on read for a `Link` target: the same route and hook identity as the
-    /// page it follows, the target checked against the origin the walk started on
-    /// (SPEC §8).
+    /// page it follows, the target checked against the API origin (SPEC §8).
     pub(crate) fn follow_up<T>(&self, page: &Page<T>, next: &Url) -> Result<Operation, Error> {
-        self.follow_up_at(
-            page.route(),
-            page.info(),
-            page.origin(),
-            next,
-            page.options(),
-        )
+        self.follow_up_at(page.route(), page.info(), next, page.options())
     }
 
-    #[allow(clippy::unused_self)]
+    /// SPEC §8 and §13's walk rule: the target, already resolved against the page's final
+    /// URL, must be on the configured base URL's origin — not the origin the page came
+    /// from, which an executor may have redirected — and is refused here, before any
+    /// operation starts, with the error the default stack gives.
     pub(crate) fn follow_up_at(
         &self,
         route: &'static Route,
         info: &OperationInfo,
-        origin: &Url,
         next: &Url,
         options: Option<&Arc<RequestOptions>>,
     ) -> Result<Operation, Error> {
-        if !is_same_origin(next, origin) {
+        if !is_same_origin(next, &self.shared.base_url) {
             return Err(Error::usage(format!(
                 "pagination Link header points to a different origin: {}",
                 crate::security::redact_url(next)
@@ -720,6 +715,17 @@ pub(crate) async fn execute_default(
     shared: &Shared,
     request: ExecutorRequest,
 ) -> Result<ExecutorResponse, Error> {
+    // The stack authenticates what it sends: a URL an executor moved off the API origin is
+    // refused before any credential is read (SPEC §9). A localhost target is exempt, as it
+    // is in Go's and Ruby's credential-origin check, so a loopback test server is reachable.
+    if !crate::security::is_localhost(&request.url)
+        && !is_same_origin(&request.url, &shared.base_url)
+    {
+        return Err(Error::usage(format!(
+            "refusing to attach credentials to a different origin than base URL: {}",
+            crate::security::redact_url(&request.url)
+        )));
+    }
     let retry = request.retry_policy();
     let options = (!request.request_options.is_empty()).then(|| Arc::new(request.request_options));
     let plan = Plan {

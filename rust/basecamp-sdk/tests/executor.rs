@@ -25,6 +25,8 @@ use support::{HookLog, PROJECT};
 enum Outcome {
     Status(u16, Vec<(&'static str, &'static str)>, &'static str),
     Owned(u16, Vec<(&'static str, String)>, String),
+    /// A 200 the executor reports at a final URL of its own (`ExecutorResponse::with_url`).
+    At(&'static str, Vec<(&'static str, String)>, String),
     CacheMiss,
     Timeout,
     NetworkError,
@@ -87,6 +89,8 @@ impl RequestExecutor for AppExecutor {
                 body.to_string(),
             ),
             Outcome::Owned(status, headers, body) => answer(status, headers, body),
+            Outcome::At(url, headers, body) => answer(200, headers, body)
+                .map(|response| response.with_url(url::Url::parse(url).unwrap())),
             Outcome::CacheMiss => Err(ExecutorError::CacheMiss),
             Outcome::Timeout => Err(ExecutorError::Timeout),
             Outcome::NetworkError => Err(ExecutorError::other(std::io::Error::other(
@@ -228,6 +232,60 @@ async fn a_401_with_a_refreshable_provider_is_one_execute_and_no_refresh() {
         "the SDK never refreshed"
     );
     assert!(executor.seen(0).headers.get("authorization").is_none());
+}
+
+/// A token provider that counts how often it was asked.
+#[derive(Default)]
+struct CountingToken(AtomicUsize);
+
+#[async_trait]
+impl TokenProvider for CountingToken {
+    async fn access_token(&self) -> Result<String, basecamp_sdk::Error> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok("token".into())
+    }
+}
+
+/// Points every request at another origin before handing it to the default stack.
+struct RewritesUrl(basecamp_sdk::DefaultExecutor);
+
+#[async_trait]
+impl RequestExecutor for RewritesUrl {
+    async fn execute(
+        &self,
+        mut request: ExecutorRequest,
+    ) -> Result<ExecutorResponse, ExecutorError> {
+        request.url.set_host(Some("elsewhere.example.com")).unwrap();
+        self.0.execute(request).await
+    }
+}
+
+#[tokio::test]
+async fn the_default_executor_refuses_an_off_origin_url_before_authenticating() {
+    let script = support::Scripted::new(vec![]);
+    let tokens = Arc::new(CountingToken::default());
+    let base = Client::builder(config())
+        .token_provider(tokens.clone())
+        .http_client(script.clone())
+        .build()
+        .unwrap();
+    let account = Client::builder(config())
+        .executor(RewritesUrl(base.default_executor().unwrap()))
+        .build()
+        .unwrap()
+        .for_account("999");
+    let error = account.projects().get(1).await.unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage);
+    assert!(
+        error.to_string().contains("https://elsewhere.example.com"),
+        "{error}"
+    );
+    assert_eq!(
+        tokens.0.load(Ordering::SeqCst),
+        0,
+        "no credentials were read"
+    );
+    assert_eq!(script.sent_count(), 0, "nothing was sent");
 }
 
 struct Counting<E> {
@@ -534,6 +592,104 @@ async fn each_page_of_a_walk_is_one_execute() {
         "https://3.basecampapi.com/999/projects.json?page=2"
     );
     assert_eq!(executor.seen(1).headers["x-tag"], "walk");
+}
+
+/// A first page the executor answered from `final_url`, naming `link` as the next one.
+fn first_page_at(final_url: &'static str, link: &str) -> Outcome {
+    Outcome::At(
+        final_url,
+        vec![("Link", format!("<{link}>; rel=\"next\""))],
+        format!("[{PROJECT}]"),
+    )
+}
+
+#[tokio::test]
+async fn a_relative_next_link_resolves_against_the_executors_final_url() {
+    let page = format!("[{PROJECT}]");
+    let executor = AppExecutor::new(vec![
+        first_page_at(
+            "https://3.basecampapi.com/999/moved/projects.json",
+            "?page=2",
+        ),
+        Outcome::Owned(200, vec![], page),
+    ]);
+    let account = account_on(executor.clone());
+    let all = account
+        .collect_all(
+            account.projects().list(&Default::default()).await.unwrap(),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(all.items.len(), 2);
+    assert_eq!(
+        executor.seen(1).url.as_str(),
+        "https://3.basecampapi.com/999/moved/projects.json?page=2"
+    );
+}
+
+#[tokio::test]
+async fn an_absolute_link_back_to_the_api_origin_after_a_redirect_is_followed() {
+    let page = format!("[{PROJECT}]");
+    let executor = AppExecutor::new(vec![
+        first_page_at(
+            "https://cache.example.com/999/projects.json",
+            "https://3.basecampapi.com/999/projects.json?page=2",
+        ),
+        Outcome::Owned(200, vec![], page),
+    ]);
+    let account = account_on(executor.clone());
+    let first = account.projects().list(&Default::default()).await.unwrap();
+    let all = account.collect_all(first, None).await.unwrap();
+    assert_eq!(all.items.len(), 2);
+    assert_eq!(executor.calls(), 2);
+    assert_eq!(
+        executor.seen(1).url.as_str(),
+        "https://3.basecampapi.com/999/projects.json?page=2"
+    );
+}
+
+/// The error SPEC §8 gives a cross-origin next link under the default stack, as it
+/// names `target`.
+fn cross_origin_link_error(target: &str) -> String {
+    format!("pagination Link header points to a different origin: {target}")
+}
+
+#[tokio::test]
+async fn a_link_on_the_redirected_origin_is_refused_as_8_refuses_it_with_no_second_operation() {
+    let log = Arc::new(HookLog::default());
+    for walk in ["collect_all", "next_page", "items"] {
+        let executor = AppExecutor::new(vec![first_page_at(
+            "https://cache.example.com/999/projects.json",
+            "/999/projects.json?page=2",
+        )]);
+        let account = account_with_hooks(executor.clone(), log.clone());
+        let first = account.projects().list(&Default::default()).await.unwrap();
+        let error = match walk {
+            "collect_all" => account.collect_all(first, None).await.unwrap_err(),
+            "next_page" => account.next_page(&first).await.unwrap_err(),
+            _ => {
+                let items: Vec<_> = account.items(first).collect().await;
+                items.into_iter().find_map(Result::err).unwrap()
+            }
+        };
+        assert_eq!(error.code(), ErrorCode::Usage, "{walk}");
+        assert_eq!(
+            error.to_string(),
+            cross_origin_link_error("https://cache.example.com/999/projects.json"),
+            "{walk}"
+        );
+        assert_eq!(executor.calls(), 1, "{walk}");
+    }
+    let started = log
+        .lines()
+        .into_iter()
+        .filter(|line| line.starts_with("op start"))
+        .count();
+    assert_eq!(
+        started, 3,
+        "one operation per walk, none for a refused page 2"
+    );
 }
 
 #[tokio::test]
@@ -872,6 +1028,32 @@ mod over_the_wire {
     }
 
     #[tokio::test]
+    async fn the_default_stack_refuses_a_cross_origin_next_link_with_the_error_executors_share() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/999/projects.json"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header(
+                        "Link",
+                        "<https://cache.example.com/999/projects.json?page=2>; rel=\"next\"",
+                    )
+                    .set_body_string(format!("[{PROJECT}]")),
+            )
+            .mount(&server)
+            .await;
+        let account = support::account(&server);
+        let first = account.projects().list(&Default::default()).await.unwrap();
+        let error = account.collect_all(first, None).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage);
+        assert_eq!(
+            error.to_string(),
+            cross_origin_link_error("https://cache.example.com/999/projects.json")
+        );
+        assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
     async fn a_body_that_cannot_be_opened_still_ends_the_request_it_started() {
         let server = MockServer::start().await;
         let log = Arc::new(HookLog::default());
@@ -1200,6 +1382,36 @@ mod conformance {
             "{report}"
         );
         assert!(report.case("sends-as-given").unwrap().passed(), "{report}");
+    }
+
+    /// Sends a cache-only request again when the first answer is a 504.
+    struct ResendsOn504(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for ResendsOn504 {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            let first = self.0.execute(request.clone()).await?;
+            if first.status == StatusCode::GATEWAY_TIMEOUT {
+                return self.0.execute(request).await;
+            }
+            Ok(first)
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_resends_a_cache_only_miss() {
+        let report = executor_conformance::run(ResendsOn504(default_executor())).await;
+        let case = report.case("cache-miss").unwrap();
+        assert!(!case.passed(), "{report}");
+        assert!(
+            case.failures
+                .iter()
+                .any(|failure| failure.contains("reached the origin 2 times")),
+            "{report}"
+        );
     }
 
     /// Drops the request's Cache-Control on the way out.
