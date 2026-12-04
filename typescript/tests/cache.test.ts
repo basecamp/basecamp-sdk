@@ -164,6 +164,48 @@ describe("response cache (SPEC §17)", () => {
       await expect(pending).rejects.toBeDefined();
       expect(aborted).toBe(true);
     });
+
+    const hangingRevalidation = (onAbort: () => void) => async (request: Request) => {
+      if (request.headers.get("If-None-Match")) {
+        return await new Promise<Response>((_, reject) => {
+          request.signal.addEventListener("abort", () => { onAbort(); reject(request.signal.reason); });
+        });
+      }
+      const r = json(project(1), { ETag: '"v1"' });
+      Object.defineProperty(r, "url", { value: request.url });
+      return r;
+    };
+
+    it("a for-await loop that exits early sends nothing further", async () => {
+      let aborted = false;
+      const c = client(hangingRevalidation(() => { aborted = true; }));
+      await c.projects.get(1);
+      const sources: string[] = [];
+      const loop = (async () => {
+        for await (const e of c.observe((o) => c.projects.get(1, o))) {
+          sources.push(e.source);
+          break;
+        }
+      })();
+      await loop;
+      expect(sources).toEqual(["cache"]);
+      // break ran return() before the network pass began, so nothing was sent to hang.
+      expect(aborted).toBe(false);
+    });
+
+    it("an AbortSignal in the request options cancels the request in flight", async () => {
+      let aborted = false;
+      const c = client(hangingRevalidation(() => { aborted = true; }));
+      await c.projects.get(1);
+      const controller = new AbortController();
+      const result = collect(c.observe((o) => c.projects.get(1, o), { signal: controller.signal }));
+      await new Promise((r) => setTimeout(r, 10));
+      controller.abort();
+      const { emissions, error } = await result;
+      expect(emissions.map((e) => e.source)).toEqual(["cache"]);
+      expect(error).toBeDefined();
+      expect(aborted).toBe(true);
+    });
   });
 
   describe("304 reuse", () => {
@@ -346,6 +388,19 @@ describe("response cache (SPEC §17)", () => {
       expect(fromB.name).toBe("b");
       expect((await a.projects.get(1, cacheOnly)).name).toBe("a");
       expect(store.size).toBe(2);
+    });
+
+    it("clearCache with a cacheIdentity clears it without authenticating", async () => {
+      const store = new InMemoryCache();
+      await store.set("A", `${BASE}/projects/1`, { etag: '"a"', body: new Uint8Array(), headers: {} });
+      let authCalls = 0;
+      const c = createBasecampClient({
+        accountId: "999", baseUrl: BASE, fetch: scripted([]).fetch, cache: store, cacheIdentity: "A",
+        auth: { authenticate: async () => { authCalls++; throw new Error("no credential right now"); } },
+      });
+      await c.clearCache();
+      expect(store.size).toBe(0);
+      expect(authCalls).toBe(0);
     });
 
     it("clear(identity) leaves another identity's entries; clearCache clears only this client's", async () => {
@@ -643,6 +698,13 @@ describe("response cache (SPEC §17)", () => {
 
   describe("InMemoryCache", () => {
     const entry = (n: number): CachedResponse => ({ etag: `"${n}"`, body: new Uint8Array(), headers: {} });
+
+    it("refuses a maxEntries that is not a positive integer", () => {
+      for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+        expect(() => new InMemoryCache(bad)).toThrow(BasecampError);
+      }
+      expect(() => new InMemoryCache(1)).not.toThrow();
+    });
 
     it("evicts the oldest-inserted entry across partitions when full", () => {
       const store = new InMemoryCache(2);

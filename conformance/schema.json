@@ -240,7 +240,8 @@
           "cacheIdentity": {
             "type": "string",
             "minLength": 1,
-            "description": "The call's client cacheIdentity (SPEC section 17 Partition). Defaults to none, so the partition derives from the credential."
+            "not": { "pattern": "^credential:" },
+            "description": "The call's client cacheIdentity (SPEC section 17 Partition). Defaults to none, so the partition derives from the credential. The credential: prefix is reserved for derived partitions, so an SDK refuses it as a usage error; a fixture that needs that refusal should test it in the SDK's own suite."
           }
         },
         "$comment": "additionalProperties is false for the reason configOverrides gives: a stray key is silently ignored by every runner.",

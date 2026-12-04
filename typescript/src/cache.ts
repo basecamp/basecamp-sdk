@@ -89,6 +89,9 @@ export class InMemoryCache implements ResponseCache {
   readonly #maxEntries: number;
 
   constructor(maxEntries: number = MAX_CACHE_ENTRIES) {
+    if (!Number.isInteger(maxEntries) || maxEntries < 1) {
+      throw new BasecampError("usage", `InMemoryCache maxEntries must be a positive integer, got ${maxEntries}`);
+    }
     this.#maxEntries = maxEntries;
   }
 

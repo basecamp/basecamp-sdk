@@ -2554,6 +2554,8 @@ const CACHE_POLICY_VALUES = {
 async function runCacheCalls(tc: TestCase, baseUrl: string, enableRetry: boolean): Promise<OperationOutcome> {
   const store = new InMemoryCache();
   const clients = new Map<string, BasecampClient>();
+  // The case's own request options ride every call, the cache policy layered on.
+  const base = requestOptionsOf(tc);
   const clientFor = (call: CacheCall): BasecampClient => {
     const key = JSON.stringify([call.credential ?? null, call.cacheIdentity ?? null]);
     let client = clients.get(key);
@@ -2565,6 +2567,7 @@ async function runCacheCalls(tc: TestCase, baseUrl: string, enableRetry: boolean
         enableRetry,
         maxPages: tc.configOverrides?.maxPages,
         cache: store,
+        ...(tc.requestOptions ? { fetch: probeTransport } : {}),
         ...(call.cacheIdentity !== undefined ? { cacheIdentity: call.cacheIdentity } : {}),
       });
       clients.set(key, client);
@@ -2586,7 +2589,7 @@ async function runCacheCalls(tc: TestCase, baseUrl: string, enableRetry: boolean
           const r = await executeOperation(client, tc, options);
           if (r.error) throw r.error;
           return r;
-        })) {
+        }, base)) {
           sources.push(emission.source);
           if (emission.source === "network") notModified = emission.notModified;
           last = emission.value;
@@ -2601,7 +2604,7 @@ async function runCacheCalls(tc: TestCase, baseUrl: string, enableRetry: boolean
       };
     } else {
       const policy = CACHE_POLICY_VALUES[call.policy ?? "default"];
-      outcome = await executeOperation(client, tc, { values: { [CACHE_POLICY]: policy } });
+      outcome = await executeOperation(client, tc, { ...base, values: { ...base?.values, [CACHE_POLICY]: policy } });
     }
     if (i < calls.length - 1 && outcome.error) {
       throw new Error(`[${tc.name}] cacheCalls[${i}] failed before the last call: ${outcome.error.message}`);

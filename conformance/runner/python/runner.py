@@ -1939,8 +1939,10 @@ def _get_error_field(error: Exception, field_path: str) -> Any:
 
 
 class ConformanceRunner:
-    # Only the Go-first filing waits (SPEC Appendix F, Filing Waits), which a
-    # port deletes. Every other case in every fixture runs here; a skip needs a
+    # Two kinds of skip: the Go-first filing waits (SPEC Appendix F, Filing
+    # Waits), which a port deletes, and the response_cache.json cases (SPEC
+    # section 17), which go when this SDK gains a response store. Every other
+    # case in every fixture runs here; a skip needs a
     # matching entry in spec/zero-skip-roster.yml or
     # `make check-fixture-execution` fails (SPEC section 19).
     SKIP_REASONS: dict[str, str] = {

@@ -21,7 +21,9 @@ use fixtures::TestCase;
 use manifest::{Exclusion, Manifest};
 
 /// Cases the Rust SDK deliberately does not execute: the `recordings_filing_wait.json`
-/// cases of the Go-first filing waits (SPEC Appendix F, Filing Waits), which a port deletes.
+/// cases of the Go-first filing waits (SPEC Appendix F, Filing Waits), which a port deletes,
+/// and the `response_cache.json` cases (SPEC §17), which go when this SDK gains a response
+/// store.
 ///
 /// It held every case of `recording_summary.json` while that Go-first composite (SPEC
 /// Appendix F, Recording Summaries and Mention Helpers) was unported; the port landed and

@@ -571,6 +571,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     value: async (): Promise<void> => {
       const store = cacheLayer.store;
       if (!store) return;
+      // A named identity is the partition; only a derived one needs the credential.
+      if (cacheLayer.cacheIdentity !== undefined) return store.clear(cacheLayer.cacheIdentity);
       const headers = new Headers();
       await authStrategy.authenticate(headers);
       const partition = await cacheLayer.partitionFor(headers.get("Authorization"));
