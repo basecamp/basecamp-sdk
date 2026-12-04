@@ -172,7 +172,7 @@ With no `engine` or `httpClient` set, the SDK takes the engine Ktor's own lookup
 
 A `preconfigured` OkHttp client brings its interceptors along, and they run on every request the SDK sends through that engine, including a download's second hop to a signed storage URL on another host, which the SDK sends without `Authorization`. An interceptor that adds your app's own credential to every request would add it there too. Share a client whose interceptors only touch their own origin, or give the SDK a client without them (`newBuilder()` copies interceptors, so remove them from its `interceptors()` list).
 
-The JVM artifact is Java 17 bytecode, depends on nothing Android lacks, and works in an Android app unchanged. There is no separate Android artifact. `generatePkce` uses `java.util.Base64`, which needs API 26.
+The JVM artifact is Java 17 bytecode, depends on nothing Android lacks, and works in an Android app unchanged. There is no separate Android artifact. `generatePkce` and `generateState` use `java.util.Base64`, which needs API 26.
 
 #### Dependency versions
 

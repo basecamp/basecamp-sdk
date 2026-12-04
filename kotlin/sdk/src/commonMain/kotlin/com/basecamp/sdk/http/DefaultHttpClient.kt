@@ -13,7 +13,8 @@ import io.ktor.client.HttpClientConfig
 internal const val NO_ENGINE_MESSAGE: String =
     "No Ktor HTTP client engine is on the classpath. basecamp-sdk bundles none: " +
         "add com.basecamp:basecamp-sdk-cio, or a Ktor engine such as io.ktor:ktor-client-okhttp, " +
-        "or pass one with BasecampClient { engine = ... } or { httpClient = ... }."
+        "or pass one: BasecampClient { engine = ... } or { httpClient = ... }, " +
+        "and client = ... to the OAuth helpers."
 
 /**
  * Whether the platform can find a Ktor engine without being handed one. On the

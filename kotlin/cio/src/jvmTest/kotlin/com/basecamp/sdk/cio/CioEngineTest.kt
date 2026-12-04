@@ -29,8 +29,11 @@ class CioEngineTest {
                 accessToken("token")
                 baseUrl = "http://127.0.0.1:${server.address.port}"
             }
-            assertEquals(0, client.forAccount("12345").projects.list().size)
-            client.close()
+            try {
+                assertEquals(0, client.forAccount("12345").projects.list().size)
+            } finally {
+                client.close()
+            }
         } finally {
             server.stop(0)
         }
