@@ -102,6 +102,22 @@ describe("projects.listPage", () => {
     expect(page.next).toBe(`${BASE_URL}/projects.json?page=2`);
   });
 
+  it("follows the continuation it returned under a base URL with a doubled trailing slash", async () => {
+    // openapi-fetch drops one trailing slash from the base URL, so the first
+    // request keeps the other; step 2c must expect the path it really sent.
+    client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false, baseUrl: `${BASE_URL}//` });
+    const seen = serve([
+      () => HttpResponse.json([project(1)], { headers: { Link: '<?page=2>; rel="next"' } }),
+      () => HttpResponse.json([project(2)]),
+    ]);
+
+    const first = await client.projects.listPage();
+    const second = await client.projects.listPage({ continuation: first.next! });
+
+    expect(second.items.map((p) => p.id)).toEqual([2]);
+    expect(seen.map((s) => new URL(s.url).pathname)).toEqual(["/12345//projects.json", "/12345//projects.json"]);
+  });
+
   it("follows a continuation with exactly one authenticated request to that URL", async () => {
     const operations: string[] = [];
     const requests: string[] = [];

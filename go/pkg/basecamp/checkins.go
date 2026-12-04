@@ -410,7 +410,7 @@ func (s *CheckinsService) listQuestionsFirst(ctx context.Context, questionnaireI
 	var params *generated.ListQuestionsParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListQuestionsParams{Page: page}
@@ -775,7 +775,7 @@ func (s *CheckinsService) listAnswersFirst(ctx context.Context, questionID int64
 	var params *generated.ListAnswersParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListAnswersParams{Page: page}
@@ -897,7 +897,7 @@ func (s *CheckinsService) listAnswersByPersonFirst(ctx context.Context, question
 	var params *generated.GetAnswersByPersonParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.GetAnswersByPersonParams{Page: page}
@@ -1274,7 +1274,7 @@ func (s *CheckinsService) listQuestionRemindersFirst(ctx context.Context, opts *
 	var params *generated.GetQuestionRemindersParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.GetQuestionRemindersParams{Page: page}

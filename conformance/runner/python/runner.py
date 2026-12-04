@@ -846,8 +846,8 @@ class OperationMapper:
     def __init__(self, account_client):
         self._account = account_client
 
-    @staticmethod
     def _page_chain(
+        self,
         read: Any, continuation: str | None, follow_next: int, first_page: int | None, page_of: Any = None
     ) -> Any:
         """Read a page, then follow its next ``follow_next`` times, stopping early on the last page.

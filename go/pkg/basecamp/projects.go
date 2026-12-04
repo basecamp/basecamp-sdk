@@ -299,7 +299,7 @@ func (s *ProjectsService) listFirst(ctx context.Context, opts *ProjectListOption
 			params.Status = ptr(string(opts.Status))
 		}
 		if opts.Page > 0 {
-			page, err := pageParam(opts.Page)
+			page, err := pageParam(ctx, opts.Page)
 			if err != nil {
 				return nil, err
 			}

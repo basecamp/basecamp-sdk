@@ -203,7 +203,7 @@ func (s *CommentsService) listFirst(ctx context.Context, recordingID int64, opts
 	var params *generated.ListCommentsParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListCommentsParams{Page: page}

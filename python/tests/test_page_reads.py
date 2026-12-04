@@ -176,6 +176,7 @@ class TestProjectsListPage:
             f"{ORIGIN}/12345/people.json?page=2",  # another operation
             f"{ORIGIN}/99999/projects.json?page=2",  # another account
             f"{ORIGIN}/12345/projects.json/x?page=2",  # another path
+            f"{ORIGIN}/1234%35/projects.json?page=2",  # the account's path, spelled another way
         ],
     )
     def test_continuation_for_another_path_is_refused_before_any_request(self, account, continuation):

@@ -405,7 +405,7 @@ func (s *VaultsService) listFirst(ctx context.Context, vaultID int64, opts *Vaul
 	var params *generated.ListVaultsParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListVaultsParams{Page: page}
@@ -688,7 +688,7 @@ func (s *DocumentsService) listFirst(ctx context.Context, vaultID int64, opts *D
 	var params *generated.ListDocumentsParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListDocumentsParams{Page: page}
@@ -934,7 +934,7 @@ func (s *UploadsService) listFirst(ctx context.Context, vaultID int64, opts *Upl
 	var params *generated.ListUploadsParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListUploadsParams{Page: page}

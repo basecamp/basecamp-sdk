@@ -200,7 +200,7 @@ func (s *TodolistGroupsService) listFirst(ctx context.Context, todolistID int64,
 	var params *generated.ListTodolistGroupsParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListTodolistGroupsParams{Page: page}

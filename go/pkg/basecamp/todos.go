@@ -496,7 +496,7 @@ func (s *TodosService) ListPage(ctx context.Context, todolistID int64, opts *Tod
 // checks its status.
 func (s *TodosService) listFirst(ctx context.Context, todolistID int64, opts *TodoListOptions) (*generated.ListTodosResponse, error) {
 	var err error
-	if opts != nil && opts.Status != "" && opts.Status != "archived" && opts.Status != "trashed" {
+	if opts != nil && opts.Status != "" && opts.Status != "archived" && opts.Status != "trashed" && !probingPath(ctx) {
 		err = ErrUsage(fmt.Sprintf("todo list status must be empty, %q, or %q (got %q)", "archived", "trashed", opts.Status))
 		return nil, err
 	}
@@ -509,7 +509,7 @@ func (s *TodosService) listFirst(ctx context.Context, todolistID int64, opts *To
 		params = &generated.ListTodosParams{Status: omitzero(opts.Status), Completed: omitzero(opts.Completed)}
 		if opts.Page > 0 {
 			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
+			if page, err = pageParam(ctx, opts.Page); err != nil {
 				return nil, err
 			}
 			params.Page = page

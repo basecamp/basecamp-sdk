@@ -593,7 +593,8 @@ export interface PageRoute {
  * 2c): the route's template filled as openapi-fetch's default path serializer
  * fills a simple-style parameter (`encodeURIComponent`), appended to the
  * configured base URL, which carries the account, then parsed so it compares
- * in the same form as the continuation's `pathname`.
+ * in the same form as the continuation's `pathname`. The base URL loses one
+ * trailing slash, as openapi-fetch's removeTrailingSlash does to the request.
  */
 function firstRequestPath(configuredBaseUrl: string, route: PageRoute): string {
   const filled = route.path.replace(/\{([^}]+)\}/g, (_, name: string) => {
@@ -603,7 +604,7 @@ function firstRequestPath(configuredBaseUrl: string, route: PageRoute): string {
     }
     return encodeURIComponent(String(value));
   });
-  return new URL(`${configuredBaseUrl.replace(/\/+$/, "")}${filled}`).pathname;
+  return new URL(`${configuredBaseUrl.replace(/\/$/, "")}${filled}`).pathname;
 }
 
 /**

@@ -271,7 +271,7 @@ func (s *TimelineService) progressFirst(ctx context.Context, opts *TimelineListO
 	var params *generated.GetProgressReportParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.GetProgressReportParams{Page: page}
@@ -398,7 +398,7 @@ func (s *TimelineService) projectTimelineFirst(ctx context.Context, projectID in
 	var params *generated.GetProjectTimelineParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.GetProjectTimelineParams{Page: page}
@@ -619,7 +619,7 @@ func (s *TimelineService) PersonProgressPage(ctx context.Context, personID int64
 func (s *TimelineService) personProgressFirst(ctx context.Context, personID int64, opts *TimelineListOptions) (*generated.GetPersonProgressResponse, error) {
 	var params *generated.GetPersonProgressParams
 	if opts != nil && opts.Page > 0 {
-		page, err := pageParam(opts.Page)
+		page, err := pageParam(ctx, opts.Page)
 		if err != nil {
 			return nil, err
 		}

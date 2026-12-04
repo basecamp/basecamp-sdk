@@ -281,7 +281,7 @@ func (s *GaugesService) listFirst(ctx context.Context, opts *GaugeListOptions) (
 			params = &generated.ListGaugesParams{}
 		}
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params.Page = page
@@ -404,7 +404,7 @@ func (s *GaugesService) listNeedlesFirst(ctx context.Context, projectID int64, o
 	if opts != nil && opts.Page > 0 {
 		params = &generated.ListGaugeNeedlesParams{}
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params.Page = page

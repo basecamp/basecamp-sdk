@@ -3,6 +3,7 @@ package basecamp
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -732,5 +733,45 @@ func TestTodosListPage_RefusesAnotherListsContinuation(t *testing.T) {
 	}
 	if got := ps.seen(); len(got) != 2 || got[1] != "/12345/todolists/1/todos.json?page=2" {
 		t.Errorf("requests = %v, want the continuation second", got)
+	}
+}
+
+// Arguments a continuation makes irrelevant are not validated with one: a
+// continuation carries its walk's query, and step 2c needs only the path
+// (SPEC section 8). A page read that resumes a search, a recordings list or a
+// todo list needs no query, type or status, and an out-of-range page is never
+// sent.
+func TestPageSiblings_IgnoreQueryArgumentsWithAContinuation(t *testing.T) {
+	ps := newPageServer(t, pageResponse{body: "[]"}, pageResponse{body: "[]"}, pageResponse{body: "[]"}, pageResponse{body: "[]"})
+	account := ps.account()
+	reads := []struct {
+		name string
+		read func() error
+		want string
+	}{
+		{"search with no query", func() error {
+			_, err := account.Search().SearchPage(t.Context(), "", nil, ps.URL+"/12345/search.json?q=x&page=2")
+			return err
+		}, "/12345/search.json?q=x&page=2"},
+		{"recordings with no type", func() error {
+			_, err := account.Recordings().ListPage(t.Context(), "", nil, ps.URL+"/12345/projects/recordings.json?type=Todo&page=2")
+			return err
+		}, "/12345/projects/recordings.json?type=Todo&page=2"},
+		{"todos with a bad status", func() error {
+			_, err := account.Todos().ListPage(t.Context(), 1, &TodoListOptions{Status: "bogus"}, ps.URL+"/12345/todolists/1/todos.json?page=2")
+			return err
+		}, "/12345/todolists/1/todos.json?page=2"},
+		{"projects with an out-of-range page", func() error {
+			_, err := account.Projects().ListPage(t.Context(), &ProjectListOptions{Page: math.MaxInt32 + 1}, ps.URL+"/12345/projects.json?page=2")
+			return err
+		}, "/12345/projects.json?page=2"},
+	}
+	for i, r := range reads {
+		if err := r.read(); err != nil {
+			t.Fatalf("%s: %v", r.name, err)
+		}
+		if got := ps.seen(); len(got) != i+1 || got[i] != r.want {
+			t.Fatalf("%s: requests = %v, want %s last", r.name, got, r.want)
+		}
 	}
 }

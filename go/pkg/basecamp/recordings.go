@@ -298,7 +298,7 @@ func (s *RecordingsService) ListPage(ctx context.Context, recordingType Recordin
 // checks its status.
 func (s *RecordingsService) listFirst(ctx context.Context, recordingType RecordingType, opts *RecordingsListOptions) (*generated.ListRecordingsResponse, error) {
 	var err error
-	if recordingType == "" {
+	if recordingType == "" && !probingPath(ctx) {
 		err = ErrUsage("recording type is required")
 		return nil, err
 	}
@@ -311,7 +311,7 @@ func (s *RecordingsService) listFirst(ctx context.Context, recordingType Recordi
 	if opts != nil {
 		if opts.Page > 0 {
 			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
+			if page, err = pageParam(ctx, opts.Page); err != nil {
 				return nil, err
 			}
 			params.Page = page

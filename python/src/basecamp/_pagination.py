@@ -94,10 +94,12 @@ def validate_continuation(continuation: str, base_url: str, first_url: str) -> N
         raise UsageError(
             f"Page continuation origin does not match configured base URL: {_security.truncate(continuation)}"
         )
-    expected_path = httpx.URL(first_url).path
-    if parsed.path != expected_path:
+    # raw_path keeps percent-encoding, as step 2c compares; .path decodes it.
+    path = parsed.raw_path.split(b"?", 1)[0].decode("ascii")
+    expected_path = httpx.URL(first_url).raw_path.split(b"?", 1)[0].decode("ascii")
+    if path != expected_path:
         raise UsageError(
-            f"Page continuation is for another list: its path {_security.truncate(parsed.path)} "
+            f"Page continuation is for another list: its path {_security.truncate(path)} "
             f"is not this call's {expected_path}"
         )
 

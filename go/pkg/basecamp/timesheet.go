@@ -260,7 +260,7 @@ func (s *TimesheetService) projectReportFirst(ctx context.Context, projectID int
 		}
 		if opts.Page > 0 {
 			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
+			if page, err = pageParam(ctx, opts.Page); err != nil {
 				return nil, err
 			}
 			params.Page = page
@@ -397,7 +397,7 @@ func (s *TimesheetService) recordingReportFirst(ctx context.Context, recordingID
 		}
 		if opts.Page > 0 {
 			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
+			if page, err = pageParam(ctx, opts.Page); err != nil {
 				return nil, err
 			}
 			params.Page = page

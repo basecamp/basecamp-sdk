@@ -191,7 +191,7 @@ func (s *EventsService) listFirst(ctx context.Context, recordingID int64, opts *
 	var params *generated.ListEventsParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListEventsParams{Page: page}

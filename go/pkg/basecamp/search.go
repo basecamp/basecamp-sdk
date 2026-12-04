@@ -402,7 +402,7 @@ func (s *SearchService) SearchPage(ctx context.Context, query string, opts *Sear
 // checks its status.
 func (s *SearchService) searchFirst(ctx context.Context, query string, opts *SearchOptions) (*generated.SearchResponse, error) {
 	var err error
-	if query == "" {
+	if query == "" && !probingPath(ctx) {
 		err = ErrUsage("search query is required")
 		return nil, err
 	}
@@ -413,7 +413,7 @@ func (s *SearchService) searchFirst(ctx context.Context, query string, opts *Sea
 	if opts != nil {
 		if opts.Page > 0 {
 			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
+			if page, err = pageParam(ctx, opts.Page); err != nil {
 				return nil, err
 			}
 			params.Page = page

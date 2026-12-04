@@ -177,6 +177,16 @@ type pathProbeKey struct{}
 // fires.
 var errPathProbed = errors.New("basecamp: first-request path probed, not sent")
 
+// probingPath reports whether ctx is a step 2c probe. A page sibling's first
+// request skips validating the query arguments a continuation makes irrelevant
+// (a required search query or recording type, a todo status, an out-of-range
+// page) under a probe, so a continuation resumes a read without them, as SPEC
+// section 8 step 2d ignores them.
+func probingPath(ctx context.Context) bool {
+	_, ok := ctx.Value(pathProbeKey{}).(*string)
+	return ok
+}
+
 // pathProbeEditor is the generated client's first request editor (before
 // authentication, which may fetch a token). Under a probe context it records
 // the request's escaped path and refuses the request; otherwise it does
