@@ -256,6 +256,18 @@ describe("request executor (SPEC §13)", () => {
       expect(t.seen).toHaveLength(0);
     });
 
+    it("configure on a download or a multipart upload is refused before any request hook", async () => {
+      const t = recorder([json(project(1))]);
+      const started: string[] = [];
+      const c = client(t.executor, { hooks: { onRequestStart: (info) => { started.push(info.url); } } });
+      const configure = (r: Request) => r;
+      const download = await failure(c.downloadURL(`${BASE}/buckets/1/uploads/2/download/f.png`, { configure }));
+      const upload = await failure(c.account.updateAccountLogo(new Blob([new Uint8Array([1])], { type: "image/png" }), "logo.png", { configure }));
+      expect([(download as BasecampError).code, (upload as BasecampError).code]).toEqual(["usage", "usage"]);
+      expect(started).toEqual([]);
+      expect(t.seen).toHaveLength(0);
+    });
+
     it("executor with fetch, or with enableCache, or not a function, is refused at construction", () => {
       const t = recorder([json(project(1))]);
       const usage = (fn: () => unknown) => {

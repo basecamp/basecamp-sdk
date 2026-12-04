@@ -101,6 +101,19 @@ export function boundRequestOptions(request: Request): RequestOptions | undefine
   return bound.get(request);
 }
 
+/**
+ * Refuses `configure` on a client built with an executor, as usage: it edits
+ * the default executor's native request, which an app executor has none of.
+ * Called before anything is sent or any request hook fires.
+ */
+export function refuseConfigureUnderExecutor(options: RequestOptions | undefined): void {
+  if (options?.configure) {
+    throw new BasecampError("usage", "Request option configure is not supported on a client built with an executor", {
+      hint: "configure edits the default executor's native request; carry what your executor needs in values or headers.",
+    });
+  }
+}
+
 /** Each per-call copy's caller-given options object. */
 const callOriginals = new WeakMap<RequestOptions, RequestOptions>();
 

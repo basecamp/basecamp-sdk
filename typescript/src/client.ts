@@ -39,6 +39,7 @@ import {
   deferUntilOptions,
   operationFor,
   boundRequestOptions,
+  refuseConfigureUnderExecutor,
   requestOptionsFor,
   type RequestOptions,
 } from "./request-options.js";
@@ -774,11 +775,7 @@ async function executeOnce(
   enableRetry: boolean,
 ): Promise<Response> {
   const options = boundRequestOptions(request);
-  if (options?.configure) {
-    throw new BasecampError("usage", "Request option configure is not supported on a client built with an executor", {
-      hint: "configure edits the default executor's native request; carry what your executor needs in values or headers.",
-    });
-  }
+  refuseConfigureUnderExecutor(options);
   const prepared = applyRequestOptions(request, options);
   const method = prepared.method.toUpperCase();
   const url = prepared.url;

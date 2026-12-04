@@ -2,7 +2,14 @@ import type { AuthStrategy } from "./auth-strategy.js";
 import type { BasecampHooks, OperationInfo, RequestInfo } from "./hooks.js";
 import { BasecampError, Errors, errorFromResponse, noteCacheDirective } from "./errors.js";
 import { safeInvoke } from "./hooks.js";
-import { applyRequestOptions, bindOperation, bindRequestOptions, snapshotRequestOptions, type RequestOptions } from "./request-options.js";
+import {
+  applyRequestOptions,
+  bindOperation,
+  bindRequestOptions,
+  refuseConfigureUnderExecutor,
+  snapshotRequestOptions,
+  type RequestOptions,
+} from "./request-options.js";
 import {
   DOWNLOAD_RETRY_CONFIG,
   TerminalRetryError,
@@ -135,6 +142,7 @@ export function createDownloadURL(
     // The call's options are refused as usage before anything is sent, and
     // the call uses its own snapshot of them from here on.
     requestOptions = snapshotRequestOptions(requestOptions);
+    if (execute) refuseConfigureUnderExecutor(requestOptions);
 
     // Operation hooks
     const op: OperationInfo = {

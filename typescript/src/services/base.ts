@@ -38,6 +38,7 @@ import type { Middleware } from "openapi-fetch";
 import {
   applyRequestOptions,
   requestCallInit,
+  refuseConfigureUnderExecutor,
   snapshotRequestOptions,
   validateRequestOptions,
   type RequestCallInit,
@@ -796,6 +797,7 @@ export abstract class BaseService {
     requestOptions?: RequestOptions,
   ): Promise<void> {
     requestOptions = snapshotRequestOptions(requestOptions);
+    if (usesExecutor(this.client)) refuseConfigureUnderExecutor(requestOptions);
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(query ?? {})) {
       if (value !== undefined) search.append(key, String(value));
