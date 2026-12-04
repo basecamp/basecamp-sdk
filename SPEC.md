@@ -2315,7 +2315,11 @@ the SDK's own policy steps aside entirely:
    answered once. `idempotent` tells the executor whether a resend of its own is safe,
    and `retryPolicy` is the operation's own §7 policy, so an executor that wants the
    SDK's retry behaviour can honour it exactly rather than guess. The SDK does not
-   check what the executor did with it.
+   check what the executor did with it. The default executor honours the whole policy it
+   is handed (`retryOn`, `maxAttempts`, the delay and backoff), so a wrapper that narrows or
+   caps it before delegating changes what the default executor does. The SDK fills it from
+   the operation's declared policy under the client's retry cap, and a download's hop 1
+   carries §14's set, so an unwrapped call retries as it always did.
 3. **No cache.** Neither the ETag cache nor a response cache (§17) is consulted or
    written. The executor owns caching, and reads the call's cache policy from its options:
    the SDK's own cache-policy value ("Cache Policy and Reactive Reads" below) reaches the executor in `requestOptions` like any
