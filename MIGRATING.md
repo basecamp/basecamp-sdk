@@ -99,16 +99,20 @@ A `switch` over an enum that was already a Swift enum needs a `default`, since
 the enum is now a struct, and multi-word names changed. `CalendarDate` is a new
 top-level name and can clash with your own.
 
-**Kotlin.** Response instants are `kotlin.time.Instant` (stable in Kotlin 2.4,
-no opt-in) and calendar dates `kotlinx.datetime.LocalDate`; the SDK now depends
-on `org.jetbrains.kotlinx:kotlinx-datetime`. Enums are
+**Kotlin.** Response instants are `kotlin.time.Instant` (stdlib, stable since
+Kotlin 2.3, no opt-in) and calendar dates `com.basecamp.sdk.CalendarDate`, the
+SDK's own `YYYY-MM-DD` type; the SDK adds no date library. On the JVM both
+convert to java.time: `instant.toJavaInstant()` / `javaInstant.toKotlinInstant()`
+(`kotlin.time`), and `date.toJavaLocalDate()` / `localDate.toCalendarDate()`
+(`com.basecamp.sdk`; from Java, `CalendarDates.toJavaLocalDate(date)`). Enums are
 `@JvmInline value class`es over the raw string with companion constants, so
 `when` needs an `else`. Request bodies keep string dates.
 
 | Was | Now |
 |---|---|
 | `val t: String = todo.createdAt` | `val t: Instant = todo.createdAt` (`.toString()` is RFC 3339 in UTC) |
-| `project.startDate == "2024-01-01"` | `project.startDate == LocalDate.parse("2024-01-01")` |
+| `project.startDate == "2024-01-01"` | `project.startDate == CalendarDate.parse("2024-01-01")`, or `project.startDate?.toJavaLocalDate()` |
+| `Instant.parse(todo.createdAt)` (java.time) | `todo.createdAt.toJavaInstant()` |
 | `todo.status == "active"` | `todo.status == RecordingStatus.ACTIVE`; `.value` gives the string |
 | `CreateProjectBody(purpose = "topic")` | `CreateProjectBody(purpose = ProjectPurpose.TOPIC)`, or `ProjectPurpose("new_value")` |
 

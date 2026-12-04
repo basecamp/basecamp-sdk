@@ -1951,7 +1951,7 @@ them again with its own decoder must get the same values.
 | Go | `time.Time` | `types.Date` (generated); `YYYY-MM-DD` `string` on the hand-written `basecamp` structs | `types.FlexibleTime` (response), `string` (request) |
 | Rust | `types::DateTime` (jiff `Timestamp`) | `types::Date` (jiff `civil::Date`) | `types::FlexibleTime` (response), `String` (request) |
 | Swift | `Date` (decoded and encoded by each model's own `init(from:)`/`encode(to:)`, written as UTC with milliseconds) | `CalendarDate` | `String` |
-| Kotlin | `kotlin.time.Instant` | `kotlinx.datetime.LocalDate` | `String` |
+| Kotlin | `kotlin.time.Instant` | `CalendarDate` (SDK-owned; `toJavaLocalDate()` on the JVM) | `String` |
 | TypeScript | `string` | `string` | `string` |
 | Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`) |
 | Ruby | `Time` in `Basecamp::Types` models, `String` in service hashes | `String` | `String` |
@@ -2012,7 +2012,7 @@ Fields not listed in the `required` array of the OpenAPI schema must be nullable
 
 **A third wire state.** A member may be *required and nullable* (`type: [T, "null"]` on a required member — e.g. `SearchType.key`, `TimelineEventData.starts_at`/`ends_at`, `Wormhole.color`/`destination_url`). This is distinct from optional: the key must be **present**, and its value may be null. It must not be encoded as though it were optional, because that would silently accept a response that omits the key. Kotlin therefore emits `T?` **with no default** for this case, versus `T? = null` for a genuinely optional member.
 
-Enforced for Kotlin arrays and primitive scalars by `make kt-check-optional-arrays-and-scalars` (and its `Instant`, `LocalDate` and open-enum value-class members; object-typed `$ref` members are out of that checker's scope — reference types with no zero-value sentinel to guard against), and for Go by `make go-check-optional-pointers`.
+Enforced for Kotlin arrays and primitive scalars by `make kt-check-optional-arrays-and-scalars` (and its `Instant`, `CalendarDate` and open-enum value-class members; object-typed `$ref` members are out of that checker's scope — reference types with no zero-value sentinel to guard against), and for Go by `make go-check-optional-pointers`.
 
 **Go: absence-capability by type, no waivers.** Every optional (`omitempty`) field in the generated Go client must have a type that can represent absence:
 
