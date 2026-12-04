@@ -51,6 +51,229 @@ public struct ListForProjectPagePeopleOptions: Sendable {
 }
 
 
+/// The `PeopleService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any PeopleServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.people` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol PeopleServiceProtocol: Sendable {
+    func deleteMyAvatar(requestOptions: RequestOptions) async throws
+    func disableOutOfOffice(personId: Int, requestOptions: RequestOptions) async throws
+    func disableProjectClients(projectId: Int, requestOptions: RequestOptions) async throws -> ProjectClientEnablement
+    func enableOutOfOffice(personId: Int, req: EnableOutOfOfficeRequest, requestOptions: RequestOptions) async throws -> OutOfOffice
+    func enableProjectClients(projectId: Int, requestOptions: RequestOptions) async throws -> ProjectClientEnablement
+    func myPreferences(requestOptions: RequestOptions) async throws -> Preferences
+    func me(requestOptions: RequestOptions) async throws -> Person
+    func outOfOffice(personId: Int, requestOptions: RequestOptions) async throws -> OutOfOffice
+    func get(personId: Int, requestOptions: RequestOptions) async throws -> Person
+    func listAssignable(requestOptions: RequestOptions) async throws -> [Person]
+    func list(options: ListPeopleOptions?, requestOptions: RequestOptions) async throws -> ListResult<Person>
+    func listPage(options: ListPagePeopleOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person>
+    func listPingable(options: ListPingablePeopleOptions?, requestOptions: RequestOptions) async throws -> ListResult<Person>
+    func listPingablePage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person>
+    func listForProject(projectId: Int, options: ListForProjectPeopleOptions?, requestOptions: RequestOptions) async throws -> ListResult<Person>
+    func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person>
+    func updateMyAvatar(data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws
+    func updateMyPreferences(req: UpdateMyPreferencesRequest, requestOptions: RequestOptions) async throws -> Preferences
+    func updateMyProfile(req: UpdateMyProfileRequest, requestOptions: RequestOptions) async throws
+    func updateProjectAccess(projectId: Int, req: UpdateProjectAccessRequest, requestOptions: RequestOptions) async throws -> ProjectAccessResult
+    func updateProjectClientAccess(projectId: Int, req: UpdateProjectClientAccessRequest, requestOptions: RequestOptions) async throws -> ProjectAccessResult
+}
+
+extension PeopleServiceProtocol {
+    public func deleteMyAvatar() async throws {
+        try await deleteMyAvatar(requestOptions: .init())
+    }
+    public func disableOutOfOffice(personId: Int) async throws {
+        try await disableOutOfOffice(personId: personId, requestOptions: .init())
+    }
+    public func disableProjectClients(projectId: Int) async throws -> ProjectClientEnablement {
+        return try await disableProjectClients(projectId: projectId, requestOptions: .init())
+    }
+    public func enableOutOfOffice(personId: Int, req: EnableOutOfOfficeRequest) async throws -> OutOfOffice {
+        return try await enableOutOfOffice(personId: personId, req: req, requestOptions: .init())
+    }
+    public func enableProjectClients(projectId: Int) async throws -> ProjectClientEnablement {
+        return try await enableProjectClients(projectId: projectId, requestOptions: .init())
+    }
+    public func myPreferences() async throws -> Preferences {
+        return try await myPreferences(requestOptions: .init())
+    }
+    public func me() async throws -> Person {
+        return try await me(requestOptions: .init())
+    }
+    public func outOfOffice(personId: Int) async throws -> OutOfOffice {
+        return try await outOfOffice(personId: personId, requestOptions: .init())
+    }
+    public func get(personId: Int) async throws -> Person {
+        return try await get(personId: personId, requestOptions: .init())
+    }
+    public func listAssignable() async throws -> [Person] {
+        return try await listAssignable(requestOptions: .init())
+    }
+    public func list() async throws -> ListResult<Person> {
+        return try await list(options: nil, requestOptions: .init())
+    }
+    public func list(options: ListPeopleOptions?) async throws -> ListResult<Person> {
+        return try await list(options: options, requestOptions: .init())
+    }
+    public func list(requestOptions: RequestOptions) async throws -> ListResult<Person> {
+        return try await list(options: nil, requestOptions: requestOptions)
+    }
+    public func listPage() async throws -> Page<Person> {
+        return try await listPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(options: ListPagePeopleOptions?) async throws -> Page<Person> {
+        return try await listPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(continuation: String?) async throws -> Page<Person> {
+        return try await listPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(options: ListPagePeopleOptions?, continuation: String?) async throws -> Page<Person> {
+        return try await listPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(requestOptions: RequestOptions) async throws -> Page<Person> {
+        return try await listPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(options: ListPagePeopleOptions?, requestOptions: RequestOptions) async throws -> Page<Person> {
+        return try await listPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person> {
+        return try await listPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func listPingable() async throws -> ListResult<Person> {
+        return try await listPingable(options: nil, requestOptions: .init())
+    }
+    public func listPingable(options: ListPingablePeopleOptions?) async throws -> ListResult<Person> {
+        return try await listPingable(options: options, requestOptions: .init())
+    }
+    public func listPingable(requestOptions: RequestOptions) async throws -> ListResult<Person> {
+        return try await listPingable(options: nil, requestOptions: requestOptions)
+    }
+    public func listPingablePage() async throws -> Page<Person> {
+        return try await listPingablePage(continuation: nil, requestOptions: .init())
+    }
+    public func listPingablePage(continuation: String?) async throws -> Page<Person> {
+        return try await listPingablePage(continuation: continuation, requestOptions: .init())
+    }
+    public func listPingablePage(requestOptions: RequestOptions) async throws -> Page<Person> {
+        return try await listPingablePage(continuation: nil, requestOptions: requestOptions)
+    }
+    public func listForProject(projectId: Int) async throws -> ListResult<Person> {
+        return try await listForProject(projectId: projectId, options: nil, requestOptions: .init())
+    }
+    public func listForProject(projectId: Int, options: ListForProjectPeopleOptions?) async throws -> ListResult<Person> {
+        return try await listForProject(projectId: projectId, options: options, requestOptions: .init())
+    }
+    public func listForProject(projectId: Int, requestOptions: RequestOptions) async throws -> ListResult<Person> {
+        return try await listForProject(projectId: projectId, options: nil, requestOptions: requestOptions)
+    }
+    public func listForProjectPage(projectId: Int) async throws -> Page<Person> {
+        return try await listForProjectPage(projectId: projectId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions?) async throws -> Page<Person> {
+        return try await listForProjectPage(projectId: projectId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listForProjectPage(projectId: Int, continuation: String?) async throws -> Page<Person> {
+        return try await listForProjectPage(projectId: projectId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions?, continuation: String?) async throws -> Page<Person> {
+        return try await listForProjectPage(projectId: projectId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listForProjectPage(projectId: Int, requestOptions: RequestOptions) async throws -> Page<Person> {
+        return try await listForProjectPage(projectId: projectId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions?, requestOptions: RequestOptions) async throws -> Page<Person> {
+        return try await listForProjectPage(projectId: projectId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listForProjectPage(projectId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person> {
+        return try await listForProjectPage(projectId: projectId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func updateMyAvatar(data: Data, filename: String, contentType: String) async throws {
+        try await updateMyAvatar(data: data, filename: filename, contentType: contentType, requestOptions: .init())
+    }
+    public func updateMyPreferences(req: UpdateMyPreferencesRequest) async throws -> Preferences {
+        return try await updateMyPreferences(req: req, requestOptions: .init())
+    }
+    public func updateMyProfile(req: UpdateMyProfileRequest) async throws {
+        try await updateMyProfile(req: req, requestOptions: .init())
+    }
+    public func updateProjectAccess(projectId: Int, req: UpdateProjectAccessRequest) async throws -> ProjectAccessResult {
+        return try await updateProjectAccess(projectId: projectId, req: req, requestOptions: .init())
+    }
+    public func updateProjectClientAccess(projectId: Int, req: UpdateProjectClientAccessRequest) async throws -> ProjectAccessResult {
+        return try await updateProjectClientAccess(projectId: projectId, req: req, requestOptions: .init())
+    }
+}
+
+extension PeopleServiceProtocol where Self: BasecampFake {
+    public func deleteMyAvatar(requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "PeopleService", method: "deleteMyAvatar", requirement: "deleteMyAvatar(requestOptions:)")
+    }
+    public func disableOutOfOffice(personId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "PeopleService", method: "disableOutOfOffice", requirement: "disableOutOfOffice(personId:requestOptions:)")
+    }
+    public func disableProjectClients(projectId: Int, requestOptions: RequestOptions) async throws -> ProjectClientEnablement {
+        throw NotFakedError(service: "PeopleService", method: "disableProjectClients", requirement: "disableProjectClients(projectId:requestOptions:)")
+    }
+    public func enableOutOfOffice(personId: Int, req: EnableOutOfOfficeRequest, requestOptions: RequestOptions) async throws -> OutOfOffice {
+        throw NotFakedError(service: "PeopleService", method: "enableOutOfOffice", requirement: "enableOutOfOffice(personId:req:requestOptions:)")
+    }
+    public func enableProjectClients(projectId: Int, requestOptions: RequestOptions) async throws -> ProjectClientEnablement {
+        throw NotFakedError(service: "PeopleService", method: "enableProjectClients", requirement: "enableProjectClients(projectId:requestOptions:)")
+    }
+    public func myPreferences(requestOptions: RequestOptions) async throws -> Preferences {
+        throw NotFakedError(service: "PeopleService", method: "myPreferences", requirement: "myPreferences(requestOptions:)")
+    }
+    public func me(requestOptions: RequestOptions) async throws -> Person {
+        throw NotFakedError(service: "PeopleService", method: "me", requirement: "me(requestOptions:)")
+    }
+    public func outOfOffice(personId: Int, requestOptions: RequestOptions) async throws -> OutOfOffice {
+        throw NotFakedError(service: "PeopleService", method: "outOfOffice", requirement: "outOfOffice(personId:requestOptions:)")
+    }
+    public func get(personId: Int, requestOptions: RequestOptions) async throws -> Person {
+        throw NotFakedError(service: "PeopleService", method: "get", requirement: "get(personId:requestOptions:)")
+    }
+    public func listAssignable(requestOptions: RequestOptions) async throws -> [Person] {
+        throw NotFakedError(service: "PeopleService", method: "listAssignable", requirement: "listAssignable(requestOptions:)")
+    }
+    public func list(options: ListPeopleOptions?, requestOptions: RequestOptions) async throws -> ListResult<Person> {
+        throw NotFakedError(service: "PeopleService", method: "list", requirement: "list(options:requestOptions:)")
+    }
+    public func listPage(options: ListPagePeopleOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person> {
+        throw NotFakedError(service: "PeopleService", method: "listPage", requirement: "listPage(options:continuation:requestOptions:)")
+    }
+    public func listPingable(options: ListPingablePeopleOptions?, requestOptions: RequestOptions) async throws -> ListResult<Person> {
+        throw NotFakedError(service: "PeopleService", method: "listPingable", requirement: "listPingable(options:requestOptions:)")
+    }
+    public func listPingablePage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person> {
+        throw NotFakedError(service: "PeopleService", method: "listPingablePage", requirement: "listPingablePage(continuation:requestOptions:)")
+    }
+    public func listForProject(projectId: Int, options: ListForProjectPeopleOptions?, requestOptions: RequestOptions) async throws -> ListResult<Person> {
+        throw NotFakedError(service: "PeopleService", method: "listForProject", requirement: "listForProject(projectId:options:requestOptions:)")
+    }
+    public func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person> {
+        throw NotFakedError(service: "PeopleService", method: "listForProjectPage", requirement: "listForProjectPage(projectId:options:continuation:requestOptions:)")
+    }
+    public func updateMyAvatar(data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "PeopleService", method: "updateMyAvatar", requirement: "updateMyAvatar(data:filename:contentType:requestOptions:)")
+    }
+    public func updateMyPreferences(req: UpdateMyPreferencesRequest, requestOptions: RequestOptions) async throws -> Preferences {
+        throw NotFakedError(service: "PeopleService", method: "updateMyPreferences", requirement: "updateMyPreferences(req:requestOptions:)")
+    }
+    public func updateMyProfile(req: UpdateMyProfileRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "PeopleService", method: "updateMyProfile", requirement: "updateMyProfile(req:requestOptions:)")
+    }
+    public func updateProjectAccess(projectId: Int, req: UpdateProjectAccessRequest, requestOptions: RequestOptions) async throws -> ProjectAccessResult {
+        throw NotFakedError(service: "PeopleService", method: "updateProjectAccess", requirement: "updateProjectAccess(projectId:req:requestOptions:)")
+    }
+    public func updateProjectClientAccess(projectId: Int, req: UpdateProjectClientAccessRequest, requestOptions: RequestOptions) async throws -> ProjectAccessResult {
+        throw NotFakedError(service: "PeopleService", method: "updateProjectClientAccess", requirement: "updateProjectClientAccess(projectId:req:requestOptions:)")
+    }
+}
+
 public final class PeopleService: BaseService, @unchecked Sendable {
     public func deleteMyAvatar(requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
@@ -322,3 +545,5 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension PeopleService: PeopleServiceProtocol {}

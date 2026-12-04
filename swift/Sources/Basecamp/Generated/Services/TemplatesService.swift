@@ -29,6 +29,158 @@ public struct ListPageTemplateOptions: Sendable {
 }
 
 
+/// The `TemplatesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any TemplatesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.templates` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol TemplatesServiceProtocol: Sendable {
+    func createProject(templateId: Int, req: CreateProjectFromTemplateRequest, requestOptions: RequestOptions) async throws -> ProjectConstruction
+    func create(req: CreateTemplateRequest, requestOptions: RequestOptions) async throws -> Template
+    func createLibraryCardTable(req: CreateTemplateLibraryCardTableRequest, requestOptions: RequestOptions) async throws -> CardTable
+    func createLibraryCopy(req: CreateTemplateLibraryCopyRequest, requestOptions: RequestOptions) async throws -> TemplateLibraryCopy
+    func createLibraryTodolist(req: CreateTemplateLibraryTodolistRequest, requestOptions: RequestOptions) async throws -> Todolist
+    func createTemplatification(bucketId: Int, recordingId: Int, req: CreateTemplatificationRequest, requestOptions: RequestOptions) async throws -> Templatification
+    func delete(templateId: Int, requestOptions: RequestOptions) async throws
+    func getConstruction(templateId: Int, constructionId: Int, requestOptions: RequestOptions) async throws -> ProjectConstruction
+    func get(templateId: Int, requestOptions: RequestOptions) async throws -> Template
+    func getLibraryCardTables(requestOptions: RequestOptions) async throws -> TemplateLibraryCardTables
+    func getLibraryCopy(copyId: Int, requestOptions: RequestOptions) async throws -> TemplateLibraryCopy
+    func getLibraryTodolists(requestOptions: RequestOptions) async throws -> TemplateLibraryTodolists
+    func getTemplatification(bucketId: Int, recordingId: Int, templatificationId: Int, requestOptions: RequestOptions) async throws -> Templatification
+    func list(options: ListTemplateOptions?, requestOptions: RequestOptions) async throws -> ListResult<Template>
+    func listPage(options: ListPageTemplateOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Template>
+    func update(templateId: Int, req: UpdateTemplateRequest, requestOptions: RequestOptions) async throws -> Template
+}
+
+extension TemplatesServiceProtocol {
+    public func createProject(templateId: Int, req: CreateProjectFromTemplateRequest) async throws -> ProjectConstruction {
+        return try await createProject(templateId: templateId, req: req, requestOptions: .init())
+    }
+    public func create(req: CreateTemplateRequest) async throws -> Template {
+        return try await create(req: req, requestOptions: .init())
+    }
+    public func createLibraryCardTable(req: CreateTemplateLibraryCardTableRequest) async throws -> CardTable {
+        return try await createLibraryCardTable(req: req, requestOptions: .init())
+    }
+    public func createLibraryCopy(req: CreateTemplateLibraryCopyRequest) async throws -> TemplateLibraryCopy {
+        return try await createLibraryCopy(req: req, requestOptions: .init())
+    }
+    public func createLibraryTodolist(req: CreateTemplateLibraryTodolistRequest) async throws -> Todolist {
+        return try await createLibraryTodolist(req: req, requestOptions: .init())
+    }
+    public func createTemplatification(bucketId: Int, recordingId: Int, req: CreateTemplatificationRequest) async throws -> Templatification {
+        return try await createTemplatification(bucketId: bucketId, recordingId: recordingId, req: req, requestOptions: .init())
+    }
+    public func delete(templateId: Int) async throws {
+        try await delete(templateId: templateId, requestOptions: .init())
+    }
+    public func getConstruction(templateId: Int, constructionId: Int) async throws -> ProjectConstruction {
+        return try await getConstruction(templateId: templateId, constructionId: constructionId, requestOptions: .init())
+    }
+    public func get(templateId: Int) async throws -> Template {
+        return try await get(templateId: templateId, requestOptions: .init())
+    }
+    public func getLibraryCardTables() async throws -> TemplateLibraryCardTables {
+        return try await getLibraryCardTables(requestOptions: .init())
+    }
+    public func getLibraryCopy(copyId: Int) async throws -> TemplateLibraryCopy {
+        return try await getLibraryCopy(copyId: copyId, requestOptions: .init())
+    }
+    public func getLibraryTodolists() async throws -> TemplateLibraryTodolists {
+        return try await getLibraryTodolists(requestOptions: .init())
+    }
+    public func getTemplatification(bucketId: Int, recordingId: Int, templatificationId: Int) async throws -> Templatification {
+        return try await getTemplatification(bucketId: bucketId, recordingId: recordingId, templatificationId: templatificationId, requestOptions: .init())
+    }
+    public func list() async throws -> ListResult<Template> {
+        return try await list(options: nil, requestOptions: .init())
+    }
+    public func list(options: ListTemplateOptions?) async throws -> ListResult<Template> {
+        return try await list(options: options, requestOptions: .init())
+    }
+    public func list(requestOptions: RequestOptions) async throws -> ListResult<Template> {
+        return try await list(options: nil, requestOptions: requestOptions)
+    }
+    public func listPage() async throws -> Page<Template> {
+        return try await listPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(options: ListPageTemplateOptions?) async throws -> Page<Template> {
+        return try await listPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(continuation: String?) async throws -> Page<Template> {
+        return try await listPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(options: ListPageTemplateOptions?, continuation: String?) async throws -> Page<Template> {
+        return try await listPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(requestOptions: RequestOptions) async throws -> Page<Template> {
+        return try await listPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(options: ListPageTemplateOptions?, requestOptions: RequestOptions) async throws -> Page<Template> {
+        return try await listPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Template> {
+        return try await listPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func update(templateId: Int, req: UpdateTemplateRequest) async throws -> Template {
+        return try await update(templateId: templateId, req: req, requestOptions: .init())
+    }
+}
+
+extension TemplatesServiceProtocol where Self: BasecampFake {
+    public func createProject(templateId: Int, req: CreateProjectFromTemplateRequest, requestOptions: RequestOptions) async throws -> ProjectConstruction {
+        throw NotFakedError(service: "TemplatesService", method: "createProject", requirement: "createProject(templateId:req:requestOptions:)")
+    }
+    public func create(req: CreateTemplateRequest, requestOptions: RequestOptions) async throws -> Template {
+        throw NotFakedError(service: "TemplatesService", method: "create", requirement: "create(req:requestOptions:)")
+    }
+    public func createLibraryCardTable(req: CreateTemplateLibraryCardTableRequest, requestOptions: RequestOptions) async throws -> CardTable {
+        throw NotFakedError(service: "TemplatesService", method: "createLibraryCardTable", requirement: "createLibraryCardTable(req:requestOptions:)")
+    }
+    public func createLibraryCopy(req: CreateTemplateLibraryCopyRequest, requestOptions: RequestOptions) async throws -> TemplateLibraryCopy {
+        throw NotFakedError(service: "TemplatesService", method: "createLibraryCopy", requirement: "createLibraryCopy(req:requestOptions:)")
+    }
+    public func createLibraryTodolist(req: CreateTemplateLibraryTodolistRequest, requestOptions: RequestOptions) async throws -> Todolist {
+        throw NotFakedError(service: "TemplatesService", method: "createLibraryTodolist", requirement: "createLibraryTodolist(req:requestOptions:)")
+    }
+    public func createTemplatification(bucketId: Int, recordingId: Int, req: CreateTemplatificationRequest, requestOptions: RequestOptions) async throws -> Templatification {
+        throw NotFakedError(service: "TemplatesService", method: "createTemplatification", requirement: "createTemplatification(bucketId:recordingId:req:requestOptions:)")
+    }
+    public func delete(templateId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "TemplatesService", method: "delete", requirement: "delete(templateId:requestOptions:)")
+    }
+    public func getConstruction(templateId: Int, constructionId: Int, requestOptions: RequestOptions) async throws -> ProjectConstruction {
+        throw NotFakedError(service: "TemplatesService", method: "getConstruction", requirement: "getConstruction(templateId:constructionId:requestOptions:)")
+    }
+    public func get(templateId: Int, requestOptions: RequestOptions) async throws -> Template {
+        throw NotFakedError(service: "TemplatesService", method: "get", requirement: "get(templateId:requestOptions:)")
+    }
+    public func getLibraryCardTables(requestOptions: RequestOptions) async throws -> TemplateLibraryCardTables {
+        throw NotFakedError(service: "TemplatesService", method: "getLibraryCardTables", requirement: "getLibraryCardTables(requestOptions:)")
+    }
+    public func getLibraryCopy(copyId: Int, requestOptions: RequestOptions) async throws -> TemplateLibraryCopy {
+        throw NotFakedError(service: "TemplatesService", method: "getLibraryCopy", requirement: "getLibraryCopy(copyId:requestOptions:)")
+    }
+    public func getLibraryTodolists(requestOptions: RequestOptions) async throws -> TemplateLibraryTodolists {
+        throw NotFakedError(service: "TemplatesService", method: "getLibraryTodolists", requirement: "getLibraryTodolists(requestOptions:)")
+    }
+    public func getTemplatification(bucketId: Int, recordingId: Int, templatificationId: Int, requestOptions: RequestOptions) async throws -> Templatification {
+        throw NotFakedError(service: "TemplatesService", method: "getTemplatification", requirement: "getTemplatification(bucketId:recordingId:templatificationId:requestOptions:)")
+    }
+    public func list(options: ListTemplateOptions?, requestOptions: RequestOptions) async throws -> ListResult<Template> {
+        throw NotFakedError(service: "TemplatesService", method: "list", requirement: "list(options:requestOptions:)")
+    }
+    public func listPage(options: ListPageTemplateOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Template> {
+        throw NotFakedError(service: "TemplatesService", method: "listPage", requirement: "listPage(options:continuation:requestOptions:)")
+    }
+    public func update(templateId: Int, req: UpdateTemplateRequest, requestOptions: RequestOptions) async throws -> Template {
+        throw NotFakedError(service: "TemplatesService", method: "update", requirement: "update(templateId:req:requestOptions:)")
+    }
+}
+
 public final class TemplatesService: BaseService, @unchecked Sendable {
     public func createProject(templateId: Int, req: CreateProjectFromTemplateRequest, requestOptions: RequestOptions = .init()) async throws -> ProjectConstruction {
         return try await request(
@@ -220,3 +372,5 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension TemplatesService: TemplatesServiceProtocol {}

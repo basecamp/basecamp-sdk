@@ -6,18 +6,178 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Projects surface as an interface, for injecting a test double.
+ *
+ * Depend on [ProjectsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface ProjectsApi {
+    /**
+     * Star a bucket (a project or a folder) on the current user's home page.
+     * @param bucketId The bucket ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun starBucket(bucketId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.starBucket is not faked: override it in your fake")
+
+    /**
+     * Remove the current user's star from a bucket (a project or a folder).
+     * @param bucketId The bucket ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun unstarBucket(bucketId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.unstarBucket is not faked: override it in your fake")
+
+    /**
+     * List the projects the current user has most recently visited, most recent visit first.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun listRecentProjects(requestOptions: RequestOptions = RequestOptions.Default): List<Project> =
+        throw NotImplementedError("ProjectsApi.listRecentProjects is not faked: override it in your fake")
+
+    /**
+     * List projects (active by default; optionally archived/trashed)
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun list(options: ListProjectsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Project> =
+        throw NotImplementedError("ProjectsApi.list is not faked: override it in your fake")
+
+    /**
+     * List projects (active by default; optionally archived/trashed) — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun listPage(options: ListProjectsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Project> =
+        throw NotImplementedError("ProjectsApi.listPage is not faked: override it in your fake")
+
+    /**
+     * Create a new project
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun create(body: CreateProjectBody, requestOptions: RequestOptions = RequestOptions.Default): Project =
+        throw NotImplementedError("ProjectsApi.create is not faked: override it in your fake")
+
+    /**
+     * Get a single project by id
+     * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun get(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Project =
+        throw NotImplementedError("ProjectsApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing project
+     * @param projectId The project ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun update(projectId: Long, body: UpdateProjectBody, requestOptions: RequestOptions = RequestOptions.Default): Project =
+        throw NotImplementedError("ProjectsApi.update is not faked: override it in your fake")
+
+    /**
+     * Trash a project. Trashed items can be recovered.
+     * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun trash(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.trash is not faked: override it in your fake")
+
+    /**
+     * Upload or replace the project's logo.
+     * @param projectId The project ID
+     * @param data Raw bytes of the file to upload
+     * @param filename Display name for the uploaded file
+     * @param contentType MIME type of the file (e.g., "image/png")
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun updateProjectLogo(projectId: Long, data: ByteArray, filename: String, contentType: String, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.updateProjectLogo is not faked: override it in your fake")
+
+    /**
+     * Remove the project's logo. Wallpaper is unchanged.
+     * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun removeProjectLogo(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.removeProjectLogo is not faked: override it in your fake")
+
+    /**
+     * Record that the current user visited a project, moving it to the front of ListRecentProjects.
+     * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun recordProjectVisit(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.recordProjectVisit is not faked: override it in your fake")
+
+    /**
+     * Restore a project to active status from trash as well as from the archive.
+     * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun unarchive(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.unarchive is not faked: override it in your fake")
+
+    /**
+     * Archive a project, removing it from the active project list.
+     * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun archive(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.archive is not faked: override it in your fake")
+
+    /**
+     * Upload or replace the project's wallpaper.
+     * @param projectId The project ID
+     * @param data Raw bytes of the file to upload
+     * @param filename Display name for the uploaded file
+     * @param contentType MIME type of the file (e.g., "image/png")
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun updateProjectWallpaper(projectId: Long, data: ByteArray, filename: String, contentType: String, options: UpdateProjectWallpaperOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.updateProjectWallpaper is not faked: override it in your fake")
+
+    /**
+     * Remove the project's wallpaper.
+     * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun removeProjectWallpaper(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.removeProjectWallpaper is not faked: override it in your fake")
+}
+
+/**
  * Service for Projects operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class ProjectsService(client: AccountClient) : BaseService(client) {
+class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi {
 
     /**
      * Star a bucket (a project or a folder) on the current user's home page.
      * @param bucketId The bucket ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun starBucket(bucketId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun starBucket(bucketId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "StarBucket",
@@ -60,7 +220,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unstarBucket(bucketId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun unstarBucket(bucketId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "UnstarBucket",
@@ -102,7 +262,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * List the projects the current user has most recently visited, most recent visit first.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listRecentProjects(requestOptions: RequestOptions = RequestOptions.Default): List<Project> {
+    override suspend fun listRecentProjects(requestOptions: RequestOptions): List<Project> {
         val info = OperationInfo(
             service = "Projects",
             operation = "ListRecentProjects",
@@ -123,7 +283,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(options: ListProjectsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Project> {
+    override suspend fun list(options: ListProjectsOptions?, requestOptions: RequestOptions): ListResult<Project> {
         val info = OperationInfo(
             service = "Projects",
             operation = "ListProjects",
@@ -160,7 +320,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(options: ListProjectsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Project> {
+    override suspend fun listPage(options: ListProjectsPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<Project> {
         val info = OperationInfo(
             service = "Projects",
             operation = "ListProjects",
@@ -185,7 +345,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(body: CreateProjectBody, requestOptions: RequestOptions = RequestOptions.Default): Project {
+    override suspend fun create(body: CreateProjectBody, requestOptions: RequestOptions): Project {
         val info = OperationInfo(
             service = "Projects",
             operation = "CreateProject",
@@ -214,7 +374,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Project {
+    override suspend fun get(projectId: Long, requestOptions: RequestOptions): Project {
         val info = OperationInfo(
             service = "Projects",
             operation = "GetProject",
@@ -236,7 +396,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(projectId: Long, body: UpdateProjectBody, requestOptions: RequestOptions = RequestOptions.Default): Project {
+    override suspend fun update(projectId: Long, body: UpdateProjectBody, requestOptions: RequestOptions): Project {
         val info = OperationInfo(
             service = "Projects",
             operation = "UpdateProject",
@@ -266,7 +426,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun trash(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun trash(projectId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "TrashProject",
@@ -288,7 +448,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param contentType MIME type of the file (e.g., "image/png")
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateProjectLogo(projectId: Long, data: ByteArray, filename: String, contentType: String, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun updateProjectLogo(projectId: Long, data: ByteArray, filename: String, contentType: String, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "UpdateProjectLogo",
@@ -307,7 +467,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun removeProjectLogo(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun removeProjectLogo(projectId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "RemoveProjectLogo",
@@ -326,7 +486,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun recordProjectVisit(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun recordProjectVisit(projectId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "RecordProjectVisit",
@@ -345,7 +505,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unarchive(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun unarchive(projectId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "UnarchiveProject",
@@ -364,7 +524,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun archive(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun archive(projectId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "ArchiveProject",
@@ -387,7 +547,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateProjectWallpaper(projectId: Long, data: ByteArray, filename: String, contentType: String, options: UpdateProjectWallpaperOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun updateProjectWallpaper(projectId: Long, data: ByteArray, filename: String, contentType: String, options: UpdateProjectWallpaperOptions?, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "UpdateProjectWallpaper",
@@ -409,7 +569,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun removeProjectWallpaper(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun removeProjectWallpaper(projectId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Projects",
             operation = "RemoveProjectWallpaper",

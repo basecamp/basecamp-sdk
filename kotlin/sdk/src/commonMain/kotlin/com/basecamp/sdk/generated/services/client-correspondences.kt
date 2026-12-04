@@ -6,11 +6,62 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The ClientCorrespondences surface as an interface, for injecting a test double.
+ *
+ * Depend on [ClientCorrespondencesApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface ClientCorrespondencesApi {
+    /**
+     * List all client correspondences in a project
+     * @param bucketId The bucket ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun list(bucketId: Long, options: ListClientCorrespondencesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<ClientCorrespondence> =
+        throw NotImplementedError("ClientCorrespondencesApi.list is not faked: override it in your fake")
+
+    /**
+     * List all client correspondences in a project — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param bucketId The bucket ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun listPage(bucketId: Long, options: ListClientCorrespondencesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<ClientCorrespondence> =
+        throw NotImplementedError("ClientCorrespondencesApi.listPage is not faked: override it in your fake")
+
+    /**
+     * Get a single client correspondence by id
+     * @param correspondenceId The correspondence ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun get(correspondenceId: Long, requestOptions: RequestOptions = RequestOptions.Default): ClientCorrespondence =
+        throw NotImplementedError("ClientCorrespondencesApi.get is not faked: override it in your fake")
+}
+
+/**
  * Service for ClientCorrespondences operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class ClientCorrespondencesService(client: AccountClient) : BaseService(client) {
+class ClientCorrespondencesService(client: AccountClient) : BaseService(client), ClientCorrespondencesApi {
 
     /**
      * List all client correspondences in a project
@@ -18,7 +69,7 @@ class ClientCorrespondencesService(client: AccountClient) : BaseService(client) 
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(bucketId: Long, options: ListClientCorrespondencesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<ClientCorrespondence> {
+    override suspend fun list(bucketId: Long, options: ListClientCorrespondencesOptions?, requestOptions: RequestOptions): ListResult<ClientCorrespondence> {
         val info = OperationInfo(
             service = "ClientCorrespondences",
             operation = "ListClientCorrespondences",
@@ -57,7 +108,7 @@ class ClientCorrespondencesService(client: AccountClient) : BaseService(client) 
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(bucketId: Long, options: ListClientCorrespondencesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<ClientCorrespondence> {
+    override suspend fun listPage(bucketId: Long, options: ListClientCorrespondencesPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<ClientCorrespondence> {
         val info = OperationInfo(
             service = "ClientCorrespondences",
             operation = "ListClientCorrespondences",
@@ -83,7 +134,7 @@ class ClientCorrespondencesService(client: AccountClient) : BaseService(client) 
      * @param correspondenceId The correspondence ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(correspondenceId: Long, requestOptions: RequestOptions = RequestOptions.Default): ClientCorrespondence {
+    override suspend fun get(correspondenceId: Long, requestOptions: RequestOptions): ClientCorrespondence {
         val info = OperationInfo(
             service = "ClientCorrespondences",
             operation = "GetClientCorrespondence",

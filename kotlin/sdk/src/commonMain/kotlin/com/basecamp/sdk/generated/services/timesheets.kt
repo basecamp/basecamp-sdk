@@ -6,11 +6,126 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Timesheets surface as an interface, for injecting a test double.
+ *
+ * Depend on [TimesheetsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface TimesheetsApi {
+    /**
+     * Get timesheet for a specific project
+     * @param projectId The project ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun forProject(projectId: Long, options: GetProjectTimesheetOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<TimesheetEntry> =
+        throw NotImplementedError("TimesheetsApi.forProject is not faked: override it in your fake")
+
+    /**
+     * Get timesheet for a specific project — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [forProject] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param projectId The project ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun forProjectPage(projectId: Long, options: GetProjectTimesheetPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<TimesheetEntry> =
+        throw NotImplementedError("TimesheetsApi.forProjectPage is not faked: override it in your fake")
+
+    /**
+     * Get timesheet for a specific recording
+     * @param recordingId The recording ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun forRecording(recordingId: Long, options: GetRecordingTimesheetOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<TimesheetEntry> =
+        throw NotImplementedError("TimesheetsApi.forRecording is not faked: override it in your fake")
+
+    /**
+     * Get timesheet for a specific recording — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [forRecording] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param recordingId The recording ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun forRecordingPage(recordingId: Long, options: GetRecordingTimesheetPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<TimesheetEntry> =
+        throw NotImplementedError("TimesheetsApi.forRecordingPage is not faked: override it in your fake")
+
+    /**
+     * Create a timesheet entry on a recording
+     * @param recordingId The recording ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun create(recordingId: Long, body: CreateTimesheetEntryBody, requestOptions: RequestOptions = RequestOptions.Default): TimesheetEntry =
+        throw NotImplementedError("TimesheetsApi.create is not faked: override it in your fake")
+
+    /**
+     * Get account-wide timesheet report
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun report(options: GetTimesheetReportOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): List<TimesheetEntry> =
+        throw NotImplementedError("TimesheetsApi.report is not faked: override it in your fake")
+
+    /**
+     * Get a single timesheet entry
+     * @param entryId The entry ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun get(entryId: Long, requestOptions: RequestOptions = RequestOptions.Default): TimesheetEntry =
+        throw NotImplementedError("TimesheetsApi.get is not faked: override it in your fake")
+
+    /**
+     * Update a timesheet entry
+     * @param entryId The entry ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun update(entryId: Long, body: UpdateTimesheetEntryBody, requestOptions: RequestOptions = RequestOptions.Default): TimesheetEntry =
+        throw NotImplementedError("TimesheetsApi.update is not faked: override it in your fake")
+
+    /**
+     * Permanently delete a timesheet entry, which never appears in the trash and cannot be restored; this is the only way to remove one, since bc3 answers 403 to TrashRecording and ArchiveRecording for every timesheet entry, and it answers 403 when the caller may not remove the entry.
+     * @param entryId The entry ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun destroy(entryId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("TimesheetsApi.destroy is not faked: override it in your fake")
+}
+
+/**
  * Service for Timesheets operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class TimesheetsService(client: AccountClient) : BaseService(client) {
+class TimesheetsService(client: AccountClient) : BaseService(client), TimesheetsApi {
 
     /**
      * Get timesheet for a specific project
@@ -18,7 +133,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun forProject(projectId: Long, options: GetProjectTimesheetOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<TimesheetEntry> {
+    override suspend fun forProject(projectId: Long, options: GetProjectTimesheetOptions?, requestOptions: RequestOptions): ListResult<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetProjectTimesheet",
@@ -58,7 +173,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun forProjectPage(projectId: Long, options: GetProjectTimesheetPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<TimesheetEntry> {
+    override suspend fun forProjectPage(projectId: Long, options: GetProjectTimesheetPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetProjectTimesheet",
@@ -86,7 +201,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun forRecording(recordingId: Long, options: GetRecordingTimesheetOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<TimesheetEntry> {
+    override suspend fun forRecording(recordingId: Long, options: GetRecordingTimesheetOptions?, requestOptions: RequestOptions): ListResult<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetRecordingTimesheet",
@@ -126,7 +241,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun forRecordingPage(recordingId: Long, options: GetRecordingTimesheetPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<TimesheetEntry> {
+    override suspend fun forRecordingPage(recordingId: Long, options: GetRecordingTimesheetPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetRecordingTimesheet",
@@ -154,7 +269,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(recordingId: Long, body: CreateTimesheetEntryBody, requestOptions: RequestOptions = RequestOptions.Default): TimesheetEntry {
+    override suspend fun create(recordingId: Long, body: CreateTimesheetEntryBody, requestOptions: RequestOptions): TimesheetEntry {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "CreateTimesheetEntry",
@@ -180,7 +295,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun report(options: GetTimesheetReportOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): List<TimesheetEntry> {
+    override suspend fun report(options: GetTimesheetReportOptions?, requestOptions: RequestOptions): List<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetTimesheetReport",
@@ -206,7 +321,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * @param entryId The entry ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(entryId: Long, requestOptions: RequestOptions = RequestOptions.Default): TimesheetEntry {
+    override suspend fun get(entryId: Long, requestOptions: RequestOptions): TimesheetEntry {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetTimesheetEntry",
@@ -228,7 +343,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(entryId: Long, body: UpdateTimesheetEntryBody, requestOptions: RequestOptions = RequestOptions.Default): TimesheetEntry {
+    override suspend fun update(entryId: Long, body: UpdateTimesheetEntryBody, requestOptions: RequestOptions): TimesheetEntry {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "UpdateTimesheetEntry",
@@ -254,7 +369,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      * @param entryId The entry ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun destroy(entryId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun destroy(entryId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "DestroyTimesheetEntry",

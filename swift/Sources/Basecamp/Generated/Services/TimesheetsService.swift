@@ -101,6 +101,139 @@ public struct ReportTimesheetOptions: Sendable {
 }
 
 
+/// The `TimesheetsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any TimesheetsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.timesheets` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol TimesheetsServiceProtocol: Sendable {
+    func create(recordingId: Int, req: CreateTimesheetEntryRequest, requestOptions: RequestOptions) async throws -> TimesheetEntry
+    func destroy(entryId: Int, requestOptions: RequestOptions) async throws
+    func forProject(projectId: Int, options: ForProjectTimesheetOptions?, requestOptions: RequestOptions) async throws -> ListResult<TimesheetEntry>
+    func forProjectPage(projectId: Int, options: ForProjectPageTimesheetOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimesheetEntry>
+    func forRecording(recordingId: Int, options: ForRecordingTimesheetOptions?, requestOptions: RequestOptions) async throws -> ListResult<TimesheetEntry>
+    func forRecordingPage(recordingId: Int, options: ForRecordingPageTimesheetOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimesheetEntry>
+    func get(entryId: Int, requestOptions: RequestOptions) async throws -> TimesheetEntry
+    func report(options: ReportTimesheetOptions?, requestOptions: RequestOptions) async throws -> [TimesheetEntry]
+    func update(entryId: Int, req: UpdateTimesheetEntryRequest, requestOptions: RequestOptions) async throws -> TimesheetEntry
+}
+
+extension TimesheetsServiceProtocol {
+    public func create(recordingId: Int, req: CreateTimesheetEntryRequest) async throws -> TimesheetEntry {
+        return try await create(recordingId: recordingId, req: req, requestOptions: .init())
+    }
+    public func destroy(entryId: Int) async throws {
+        try await destroy(entryId: entryId, requestOptions: .init())
+    }
+    public func forProject(projectId: Int) async throws -> ListResult<TimesheetEntry> {
+        return try await forProject(projectId: projectId, options: nil, requestOptions: .init())
+    }
+    public func forProject(projectId: Int, options: ForProjectTimesheetOptions?) async throws -> ListResult<TimesheetEntry> {
+        return try await forProject(projectId: projectId, options: options, requestOptions: .init())
+    }
+    public func forProject(projectId: Int, requestOptions: RequestOptions) async throws -> ListResult<TimesheetEntry> {
+        return try await forProject(projectId: projectId, options: nil, requestOptions: requestOptions)
+    }
+    public func forProjectPage(projectId: Int) async throws -> Page<TimesheetEntry> {
+        return try await forProjectPage(projectId: projectId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func forProjectPage(projectId: Int, options: ForProjectPageTimesheetOptions?) async throws -> Page<TimesheetEntry> {
+        return try await forProjectPage(projectId: projectId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func forProjectPage(projectId: Int, continuation: String?) async throws -> Page<TimesheetEntry> {
+        return try await forProjectPage(projectId: projectId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func forProjectPage(projectId: Int, options: ForProjectPageTimesheetOptions?, continuation: String?) async throws -> Page<TimesheetEntry> {
+        return try await forProjectPage(projectId: projectId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func forProjectPage(projectId: Int, requestOptions: RequestOptions) async throws -> Page<TimesheetEntry> {
+        return try await forProjectPage(projectId: projectId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func forProjectPage(projectId: Int, options: ForProjectPageTimesheetOptions?, requestOptions: RequestOptions) async throws -> Page<TimesheetEntry> {
+        return try await forProjectPage(projectId: projectId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func forProjectPage(projectId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimesheetEntry> {
+        return try await forProjectPage(projectId: projectId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func forRecording(recordingId: Int) async throws -> ListResult<TimesheetEntry> {
+        return try await forRecording(recordingId: recordingId, options: nil, requestOptions: .init())
+    }
+    public func forRecording(recordingId: Int, options: ForRecordingTimesheetOptions?) async throws -> ListResult<TimesheetEntry> {
+        return try await forRecording(recordingId: recordingId, options: options, requestOptions: .init())
+    }
+    public func forRecording(recordingId: Int, requestOptions: RequestOptions) async throws -> ListResult<TimesheetEntry> {
+        return try await forRecording(recordingId: recordingId, options: nil, requestOptions: requestOptions)
+    }
+    public func forRecordingPage(recordingId: Int) async throws -> Page<TimesheetEntry> {
+        return try await forRecordingPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func forRecordingPage(recordingId: Int, options: ForRecordingPageTimesheetOptions?) async throws -> Page<TimesheetEntry> {
+        return try await forRecordingPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func forRecordingPage(recordingId: Int, continuation: String?) async throws -> Page<TimesheetEntry> {
+        return try await forRecordingPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func forRecordingPage(recordingId: Int, options: ForRecordingPageTimesheetOptions?, continuation: String?) async throws -> Page<TimesheetEntry> {
+        return try await forRecordingPage(recordingId: recordingId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func forRecordingPage(recordingId: Int, requestOptions: RequestOptions) async throws -> Page<TimesheetEntry> {
+        return try await forRecordingPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func forRecordingPage(recordingId: Int, options: ForRecordingPageTimesheetOptions?, requestOptions: RequestOptions) async throws -> Page<TimesheetEntry> {
+        return try await forRecordingPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func forRecordingPage(recordingId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimesheetEntry> {
+        return try await forRecordingPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func get(entryId: Int) async throws -> TimesheetEntry {
+        return try await get(entryId: entryId, requestOptions: .init())
+    }
+    public func report() async throws -> [TimesheetEntry] {
+        return try await report(options: nil, requestOptions: .init())
+    }
+    public func report(options: ReportTimesheetOptions?) async throws -> [TimesheetEntry] {
+        return try await report(options: options, requestOptions: .init())
+    }
+    public func report(requestOptions: RequestOptions) async throws -> [TimesheetEntry] {
+        return try await report(options: nil, requestOptions: requestOptions)
+    }
+    public func update(entryId: Int, req: UpdateTimesheetEntryRequest) async throws -> TimesheetEntry {
+        return try await update(entryId: entryId, req: req, requestOptions: .init())
+    }
+}
+
+extension TimesheetsServiceProtocol where Self: BasecampFake {
+    public func create(recordingId: Int, req: CreateTimesheetEntryRequest, requestOptions: RequestOptions) async throws -> TimesheetEntry {
+        throw NotFakedError(service: "TimesheetsService", method: "create", requirement: "create(recordingId:req:requestOptions:)")
+    }
+    public func destroy(entryId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "TimesheetsService", method: "destroy", requirement: "destroy(entryId:requestOptions:)")
+    }
+    public func forProject(projectId: Int, options: ForProjectTimesheetOptions?, requestOptions: RequestOptions) async throws -> ListResult<TimesheetEntry> {
+        throw NotFakedError(service: "TimesheetsService", method: "forProject", requirement: "forProject(projectId:options:requestOptions:)")
+    }
+    public func forProjectPage(projectId: Int, options: ForProjectPageTimesheetOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimesheetEntry> {
+        throw NotFakedError(service: "TimesheetsService", method: "forProjectPage", requirement: "forProjectPage(projectId:options:continuation:requestOptions:)")
+    }
+    public func forRecording(recordingId: Int, options: ForRecordingTimesheetOptions?, requestOptions: RequestOptions) async throws -> ListResult<TimesheetEntry> {
+        throw NotFakedError(service: "TimesheetsService", method: "forRecording", requirement: "forRecording(recordingId:options:requestOptions:)")
+    }
+    public func forRecordingPage(recordingId: Int, options: ForRecordingPageTimesheetOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimesheetEntry> {
+        throw NotFakedError(service: "TimesheetsService", method: "forRecordingPage", requirement: "forRecordingPage(recordingId:options:continuation:requestOptions:)")
+    }
+    public func get(entryId: Int, requestOptions: RequestOptions) async throws -> TimesheetEntry {
+        throw NotFakedError(service: "TimesheetsService", method: "get", requirement: "get(entryId:requestOptions:)")
+    }
+    public func report(options: ReportTimesheetOptions?, requestOptions: RequestOptions) async throws -> [TimesheetEntry] {
+        throw NotFakedError(service: "TimesheetsService", method: "report", requirement: "report(options:requestOptions:)")
+    }
+    public func update(entryId: Int, req: UpdateTimesheetEntryRequest, requestOptions: RequestOptions) async throws -> TimesheetEntry {
+        throw NotFakedError(service: "TimesheetsService", method: "update", requirement: "update(entryId:req:requestOptions:)")
+    }
+}
+
 public final class TimesheetsService: BaseService, @unchecked Sendable {
     public func create(recordingId: Int, req: CreateTimesheetEntryRequest, requestOptions: RequestOptions = .init()) async throws -> TimesheetEntry {
         return try await request(
@@ -274,3 +407,5 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension TimesheetsService: TimesheetsServiceProtocol {}

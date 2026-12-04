@@ -332,4 +332,66 @@ public enum PublicAPIConsumer {
         return try await account.bookmarks.getBookmarkByLink(
             bookmark, requestOptions: .init().with(CachePolicyKey.self, .cacheOnly))
     }
+
+    // MARK: - Test doubles through the service protocols
+
+    /// The fake an app test writes against the public surface alone: it
+    /// conforms to the service protocol and to `BasecampFake`, implements the
+    /// one method its test reaches, and inherits a throwing body for the rest.
+    /// Outside the module is the only place this can be proved: the protocol,
+    /// the marker and the constrained defaults all have to be public.
+    struct FakeProjects: ProjectsServiceProtocol, BasecampFake {
+        let project: Project
+        func get(projectId: Int, requestOptions _: RequestOptions) async throws -> Project { project }
+    }
+
+    /// App code depends on the protocol; production hands it `account.projects`.
+    public static func projectName(_ projects: any ProjectsServiceProtocol, projectId: Int) async throws -> String {
+        try await projects.get(projectId: projectId).name
+    }
+
+    public static func realProjects(account: AccountClient) -> any ProjectsServiceProtocol {
+        account.projects
+    }
+
+    public static func fakeProjects(answering project: Project) -> any ProjectsServiceProtocol {
+        FakeProjects(project: project)
+    }
+
+    /// A wrapped-pagination result is constructible outside the module, so a
+    /// fake can return one.
+    struct FakeReports: ReportsServiceProtocol, BasecampFake {
+        func personProgress(
+            personId: Int, options: PersonProgressReportOptions?, requestOptions _: RequestOptions
+        ) async throws -> PersonProgressResult {
+            PersonProgressResult(events: ListResult([], meta: ListMeta()), person: Person(id: 1, name: "Victor Cooper"))
+        }
+
+        /// A page sibling is a requirement too, and its wrapped result is as
+        /// constructible as the walk's.
+        func personProgressPage(
+            personId: Int, options: PersonProgressPageReportOptions?, continuation: String?,
+            requestOptions _: RequestOptions
+        ) async throws -> PersonProgressPageResult {
+            PersonProgressPageResult(
+                events: Page([], next: nil, totalCount: nil), person: Person(id: 1, name: "Victor Cooper"))
+        }
+    }
+
+    public static func fakeReports() -> any ReportsServiceProtocol { FakeReports() }
+
+    /// Defaulted-argument conveniences reach through the protocol type, and the
+    /// unfaked method's error is public and matchable.
+    public static func listThroughTheProtocol(_ projects: any ProjectsServiceProtocol) async -> NotFakedError? {
+        do {
+            _ = try await projects.list()
+            _ = try await projects.list(options: ListProjectOptions(maxItems: 1))
+            // A page sibling's conveniences, as a caller writes them on the class.
+            let first = try await projects.listPage()
+            _ = try await projects.listPage(continuation: first.next)
+            return nil
+        } catch {
+            return error as? NotFakedError
+        }
+    }
 }

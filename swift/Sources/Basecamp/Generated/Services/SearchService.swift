@@ -108,6 +108,91 @@ public struct SearchPageSearchOptions: Sendable {
 }
 
 
+/// The `SearchService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any SearchServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.search` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol SearchServiceProtocol: Sendable {
+    func metadata(requestOptions: RequestOptions) async throws -> SearchMetadata
+    func search(q: String, options: SearchSearchOptions?, requestOptions: RequestOptions) async throws -> ListResult<SearchResult>
+    func searchPage(q: String?, options: SearchPageSearchOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult>
+}
+
+extension SearchServiceProtocol {
+    public func metadata() async throws -> SearchMetadata {
+        return try await metadata(requestOptions: .init())
+    }
+    public func search(q: String) async throws -> ListResult<SearchResult> {
+        return try await search(q: q, options: nil, requestOptions: .init())
+    }
+    public func search(q: String, options: SearchSearchOptions?) async throws -> ListResult<SearchResult> {
+        return try await search(q: q, options: options, requestOptions: .init())
+    }
+    public func search(q: String, requestOptions: RequestOptions) async throws -> ListResult<SearchResult> {
+        return try await search(q: q, options: nil, requestOptions: requestOptions)
+    }
+    public func searchPage() async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func searchPage(q: String?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: q, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func searchPage(options: SearchPageSearchOptions?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func searchPage(q: String?, options: SearchPageSearchOptions?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: q, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func searchPage(continuation: String?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func searchPage(q: String?, continuation: String?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: q, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func searchPage(options: SearchPageSearchOptions?, continuation: String?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func searchPage(q: String?, options: SearchPageSearchOptions?, continuation: String?) async throws -> Page<SearchResult> {
+        return try await searchPage(q: q, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func searchPage(requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func searchPage(q: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+        return try await searchPage(q: q, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func searchPage(options: SearchPageSearchOptions?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func searchPage(q: String?, options: SearchPageSearchOptions?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+        return try await searchPage(q: q, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func searchPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func searchPage(q: String?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+        return try await searchPage(q: q, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func searchPage(options: SearchPageSearchOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+        return try await searchPage(q: nil, options: options, continuation: continuation, requestOptions: requestOptions)
+    }
+}
+
+extension SearchServiceProtocol where Self: BasecampFake {
+    public func metadata(requestOptions: RequestOptions) async throws -> SearchMetadata {
+        throw NotFakedError(service: "SearchService", method: "metadata", requirement: "metadata(requestOptions:)")
+    }
+    public func search(q: String, options: SearchSearchOptions?, requestOptions: RequestOptions) async throws -> ListResult<SearchResult> {
+        throw NotFakedError(service: "SearchService", method: "search", requirement: "search(q:options:requestOptions:)")
+    }
+    public func searchPage(q: String?, options: SearchPageSearchOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+        throw NotFakedError(service: "SearchService", method: "searchPage", requirement: "searchPage(q:options:continuation:requestOptions:)")
+    }
+}
+
 public final class SearchService: BaseService, @unchecked Sendable {
     public func metadata(requestOptions: RequestOptions = .init()) async throws -> SearchMetadata {
         return try await request(
@@ -236,3 +321,5 @@ public final class SearchService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension SearchService: SearchServiceProtocol {}

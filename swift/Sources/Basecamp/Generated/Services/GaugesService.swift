@@ -49,6 +49,133 @@ public struct ListGaugesPageGaugeOptions: Sendable {
 }
 
 
+/// The `GaugesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any GaugesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.gauges` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol GaugesServiceProtocol: Sendable {
+    func createGaugeNeedle(projectId: Int, req: CreateGaugeNeedleRequest, requestOptions: RequestOptions) async throws -> GaugeNeedle
+    func destroyGaugeNeedle(needleId: Int, requestOptions: RequestOptions) async throws
+    func gaugeNeedle(needleId: Int, requestOptions: RequestOptions) async throws -> GaugeNeedle
+    func listGaugeNeedles(projectId: Int, options: ListGaugeNeedlesGaugeOptions?, requestOptions: RequestOptions) async throws -> ListResult<GaugeNeedle>
+    func listGaugeNeedlesPage(projectId: Int, options: ListGaugeNeedlesPageGaugeOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<GaugeNeedle>
+    func listGauges(options: ListGaugesGaugeOptions?, requestOptions: RequestOptions) async throws -> ListResult<Gauge>
+    func listGaugesPage(options: ListGaugesPageGaugeOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Gauge>
+    func toggleGauge(projectId: Int, req: ToggleGaugeRequest, requestOptions: RequestOptions) async throws
+    func updateGaugeNeedle(needleId: Int, req: UpdateGaugeNeedleRequest, requestOptions: RequestOptions) async throws -> GaugeNeedle
+}
+
+extension GaugesServiceProtocol {
+    public func createGaugeNeedle(projectId: Int, req: CreateGaugeNeedleRequest) async throws -> GaugeNeedle {
+        return try await createGaugeNeedle(projectId: projectId, req: req, requestOptions: .init())
+    }
+    public func destroyGaugeNeedle(needleId: Int) async throws {
+        try await destroyGaugeNeedle(needleId: needleId, requestOptions: .init())
+    }
+    public func gaugeNeedle(needleId: Int) async throws -> GaugeNeedle {
+        return try await gaugeNeedle(needleId: needleId, requestOptions: .init())
+    }
+    public func listGaugeNeedles(projectId: Int) async throws -> ListResult<GaugeNeedle> {
+        return try await listGaugeNeedles(projectId: projectId, options: nil, requestOptions: .init())
+    }
+    public func listGaugeNeedles(projectId: Int, options: ListGaugeNeedlesGaugeOptions?) async throws -> ListResult<GaugeNeedle> {
+        return try await listGaugeNeedles(projectId: projectId, options: options, requestOptions: .init())
+    }
+    public func listGaugeNeedles(projectId: Int, requestOptions: RequestOptions) async throws -> ListResult<GaugeNeedle> {
+        return try await listGaugeNeedles(projectId: projectId, options: nil, requestOptions: requestOptions)
+    }
+    public func listGaugeNeedlesPage(projectId: Int) async throws -> Page<GaugeNeedle> {
+        return try await listGaugeNeedlesPage(projectId: projectId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listGaugeNeedlesPage(projectId: Int, options: ListGaugeNeedlesPageGaugeOptions?) async throws -> Page<GaugeNeedle> {
+        return try await listGaugeNeedlesPage(projectId: projectId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listGaugeNeedlesPage(projectId: Int, continuation: String?) async throws -> Page<GaugeNeedle> {
+        return try await listGaugeNeedlesPage(projectId: projectId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listGaugeNeedlesPage(projectId: Int, options: ListGaugeNeedlesPageGaugeOptions?, continuation: String?) async throws -> Page<GaugeNeedle> {
+        return try await listGaugeNeedlesPage(projectId: projectId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listGaugeNeedlesPage(projectId: Int, requestOptions: RequestOptions) async throws -> Page<GaugeNeedle> {
+        return try await listGaugeNeedlesPage(projectId: projectId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listGaugeNeedlesPage(projectId: Int, options: ListGaugeNeedlesPageGaugeOptions?, requestOptions: RequestOptions) async throws -> Page<GaugeNeedle> {
+        return try await listGaugeNeedlesPage(projectId: projectId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listGaugeNeedlesPage(projectId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<GaugeNeedle> {
+        return try await listGaugeNeedlesPage(projectId: projectId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func listGauges() async throws -> ListResult<Gauge> {
+        return try await listGauges(options: nil, requestOptions: .init())
+    }
+    public func listGauges(options: ListGaugesGaugeOptions?) async throws -> ListResult<Gauge> {
+        return try await listGauges(options: options, requestOptions: .init())
+    }
+    public func listGauges(requestOptions: RequestOptions) async throws -> ListResult<Gauge> {
+        return try await listGauges(options: nil, requestOptions: requestOptions)
+    }
+    public func listGaugesPage() async throws -> Page<Gauge> {
+        return try await listGaugesPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listGaugesPage(options: ListGaugesPageGaugeOptions?) async throws -> Page<Gauge> {
+        return try await listGaugesPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listGaugesPage(continuation: String?) async throws -> Page<Gauge> {
+        return try await listGaugesPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listGaugesPage(options: ListGaugesPageGaugeOptions?, continuation: String?) async throws -> Page<Gauge> {
+        return try await listGaugesPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listGaugesPage(requestOptions: RequestOptions) async throws -> Page<Gauge> {
+        return try await listGaugesPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listGaugesPage(options: ListGaugesPageGaugeOptions?, requestOptions: RequestOptions) async throws -> Page<Gauge> {
+        return try await listGaugesPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listGaugesPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Gauge> {
+        return try await listGaugesPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func toggleGauge(projectId: Int, req: ToggleGaugeRequest) async throws {
+        try await toggleGauge(projectId: projectId, req: req, requestOptions: .init())
+    }
+    public func updateGaugeNeedle(needleId: Int, req: UpdateGaugeNeedleRequest) async throws -> GaugeNeedle {
+        return try await updateGaugeNeedle(needleId: needleId, req: req, requestOptions: .init())
+    }
+}
+
+extension GaugesServiceProtocol where Self: BasecampFake {
+    public func createGaugeNeedle(projectId: Int, req: CreateGaugeNeedleRequest, requestOptions: RequestOptions) async throws -> GaugeNeedle {
+        throw NotFakedError(service: "GaugesService", method: "createGaugeNeedle", requirement: "createGaugeNeedle(projectId:req:requestOptions:)")
+    }
+    public func destroyGaugeNeedle(needleId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "GaugesService", method: "destroyGaugeNeedle", requirement: "destroyGaugeNeedle(needleId:requestOptions:)")
+    }
+    public func gaugeNeedle(needleId: Int, requestOptions: RequestOptions) async throws -> GaugeNeedle {
+        throw NotFakedError(service: "GaugesService", method: "gaugeNeedle", requirement: "gaugeNeedle(needleId:requestOptions:)")
+    }
+    public func listGaugeNeedles(projectId: Int, options: ListGaugeNeedlesGaugeOptions?, requestOptions: RequestOptions) async throws -> ListResult<GaugeNeedle> {
+        throw NotFakedError(service: "GaugesService", method: "listGaugeNeedles", requirement: "listGaugeNeedles(projectId:options:requestOptions:)")
+    }
+    public func listGaugeNeedlesPage(projectId: Int, options: ListGaugeNeedlesPageGaugeOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<GaugeNeedle> {
+        throw NotFakedError(service: "GaugesService", method: "listGaugeNeedlesPage", requirement: "listGaugeNeedlesPage(projectId:options:continuation:requestOptions:)")
+    }
+    public func listGauges(options: ListGaugesGaugeOptions?, requestOptions: RequestOptions) async throws -> ListResult<Gauge> {
+        throw NotFakedError(service: "GaugesService", method: "listGauges", requirement: "listGauges(options:requestOptions:)")
+    }
+    public func listGaugesPage(options: ListGaugesPageGaugeOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Gauge> {
+        throw NotFakedError(service: "GaugesService", method: "listGaugesPage", requirement: "listGaugesPage(options:continuation:requestOptions:)")
+    }
+    public func toggleGauge(projectId: Int, req: ToggleGaugeRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "GaugesService", method: "toggleGauge", requirement: "toggleGauge(projectId:req:requestOptions:)")
+    }
+    public func updateGaugeNeedle(needleId: Int, req: UpdateGaugeNeedleRequest, requestOptions: RequestOptions) async throws -> GaugeNeedle {
+        throw NotFakedError(service: "GaugesService", method: "updateGaugeNeedle", requirement: "updateGaugeNeedle(needleId:req:requestOptions:)")
+    }
+}
+
 public final class GaugesService: BaseService, @unchecked Sendable {
     public func createGaugeNeedle(projectId: Int, req: CreateGaugeNeedleRequest, requestOptions: RequestOptions = .init()) async throws -> GaugeNeedle {
         return try await request(
@@ -183,3 +310,5 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension GaugesService: GaugesServiceProtocol {}

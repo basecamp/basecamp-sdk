@@ -11,8 +11,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         "BasecampCore",
         [
             "AccountClient.swift", "AuthStrategy.swift", "BasecampClient.swift", "BasecampConfig.swift",
-            "BasecampError.swift", "BasecampHooks.swift", "CachePolicy.swift", "Download.swift",
-            "FlexibleInt.swift", "Generated/Links.swift", "Generated/Metadata.swift",
+            "BasecampError.swift", "BasecampFake.swift", "BasecampHooks.swift", "CachePolicy.swift",
+            "Download.swift", "FlexibleInt.swift", "Generated/Links.swift", "Generated/Metadata.swift",
             "Generated/Models/AdmissionsPolicy.swift", "Generated/Models/Card.swift",
             "Generated/Models/CardColumn.swift", "Generated/Models/CardColumnOnHold.swift",
             "Generated/Models/CardStep.swift", "Generated/Models/CardTable.swift",

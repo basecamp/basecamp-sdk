@@ -69,6 +69,55 @@ public struct PollInboxEventFeedOptions: Sendable {
 }
 
 
+/// The `EventFeedService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any EventFeedServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.eventFeed` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol EventFeedServiceProtocol: Sendable {
+    func createStreamTicket(requestOptions: RequestOptions) async throws -> CreateStreamTicketResponseContent
+    func pollEvents(options: PollEventsEventFeedOptions?, requestOptions: RequestOptions) async throws -> PollEventsResponseContent
+    func pollInbox(options: PollInboxEventFeedOptions?, requestOptions: RequestOptions) async throws -> PollInboxResponseContent
+}
+
+extension EventFeedServiceProtocol {
+    public func createStreamTicket() async throws -> CreateStreamTicketResponseContent {
+        return try await createStreamTicket(requestOptions: .init())
+    }
+    public func pollEvents() async throws -> PollEventsResponseContent {
+        return try await pollEvents(options: nil, requestOptions: .init())
+    }
+    public func pollEvents(options: PollEventsEventFeedOptions?) async throws -> PollEventsResponseContent {
+        return try await pollEvents(options: options, requestOptions: .init())
+    }
+    public func pollEvents(requestOptions: RequestOptions) async throws -> PollEventsResponseContent {
+        return try await pollEvents(options: nil, requestOptions: requestOptions)
+    }
+    public func pollInbox() async throws -> PollInboxResponseContent {
+        return try await pollInbox(options: nil, requestOptions: .init())
+    }
+    public func pollInbox(options: PollInboxEventFeedOptions?) async throws -> PollInboxResponseContent {
+        return try await pollInbox(options: options, requestOptions: .init())
+    }
+    public func pollInbox(requestOptions: RequestOptions) async throws -> PollInboxResponseContent {
+        return try await pollInbox(options: nil, requestOptions: requestOptions)
+    }
+}
+
+extension EventFeedServiceProtocol where Self: BasecampFake {
+    public func createStreamTicket(requestOptions: RequestOptions) async throws -> CreateStreamTicketResponseContent {
+        throw NotFakedError(service: "EventFeedService", method: "createStreamTicket", requirement: "createStreamTicket(requestOptions:)")
+    }
+    public func pollEvents(options: PollEventsEventFeedOptions?, requestOptions: RequestOptions) async throws -> PollEventsResponseContent {
+        throw NotFakedError(service: "EventFeedService", method: "pollEvents", requirement: "pollEvents(options:requestOptions:)")
+    }
+    public func pollInbox(options: PollInboxEventFeedOptions?, requestOptions: RequestOptions) async throws -> PollInboxResponseContent {
+        throw NotFakedError(service: "EventFeedService", method: "pollInbox", requirement: "pollInbox(options:requestOptions:)")
+    }
+}
+
 public final class EventFeedService: BaseService, @unchecked Sendable {
     public func createStreamTicket(requestOptions: RequestOptions = .init()) async throws -> CreateStreamTicketResponseContent {
         return try await request(
@@ -141,3 +190,5 @@ public final class EventFeedService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension EventFeedService: EventFeedServiceProtocol {}

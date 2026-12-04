@@ -40,6 +40,67 @@ public struct ListPageClientCorrespondenceOptions: Sendable {
 }
 
 
+/// The `ClientCorrespondencesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any ClientCorrespondencesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.clientCorrespondences` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol ClientCorrespondencesServiceProtocol: Sendable {
+    func get(correspondenceId: Int, requestOptions: RequestOptions) async throws -> ClientCorrespondence
+    func list(bucketId: Int, options: ListClientCorrespondenceOptions?, requestOptions: RequestOptions) async throws -> ListResult<ClientCorrespondence>
+    func listPage(bucketId: Int, options: ListPageClientCorrespondenceOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ClientCorrespondence>
+}
+
+extension ClientCorrespondencesServiceProtocol {
+    public func get(correspondenceId: Int) async throws -> ClientCorrespondence {
+        return try await get(correspondenceId: correspondenceId, requestOptions: .init())
+    }
+    public func list(bucketId: Int) async throws -> ListResult<ClientCorrespondence> {
+        return try await list(bucketId: bucketId, options: nil, requestOptions: .init())
+    }
+    public func list(bucketId: Int, options: ListClientCorrespondenceOptions?) async throws -> ListResult<ClientCorrespondence> {
+        return try await list(bucketId: bucketId, options: options, requestOptions: .init())
+    }
+    public func list(bucketId: Int, requestOptions: RequestOptions) async throws -> ListResult<ClientCorrespondence> {
+        return try await list(bucketId: bucketId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(bucketId: Int) async throws -> Page<ClientCorrespondence> {
+        return try await listPage(bucketId: bucketId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, options: ListPageClientCorrespondenceOptions?) async throws -> Page<ClientCorrespondence> {
+        return try await listPage(bucketId: bucketId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, continuation: String?) async throws -> Page<ClientCorrespondence> {
+        return try await listPage(bucketId: bucketId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, options: ListPageClientCorrespondenceOptions?, continuation: String?) async throws -> Page<ClientCorrespondence> {
+        return try await listPage(bucketId: bucketId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, requestOptions: RequestOptions) async throws -> Page<ClientCorrespondence> {
+        return try await listPage(bucketId: bucketId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(bucketId: Int, options: ListPageClientCorrespondenceOptions?, requestOptions: RequestOptions) async throws -> Page<ClientCorrespondence> {
+        return try await listPage(bucketId: bucketId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(bucketId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ClientCorrespondence> {
+        return try await listPage(bucketId: bucketId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+}
+
+extension ClientCorrespondencesServiceProtocol where Self: BasecampFake {
+    public func get(correspondenceId: Int, requestOptions: RequestOptions) async throws -> ClientCorrespondence {
+        throw NotFakedError(service: "ClientCorrespondencesService", method: "get", requirement: "get(correspondenceId:requestOptions:)")
+    }
+    public func list(bucketId: Int, options: ListClientCorrespondenceOptions?, requestOptions: RequestOptions) async throws -> ListResult<ClientCorrespondence> {
+        throw NotFakedError(service: "ClientCorrespondencesService", method: "list", requirement: "list(bucketId:options:requestOptions:)")
+    }
+    public func listPage(bucketId: Int, options: ListPageClientCorrespondenceOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ClientCorrespondence> {
+        throw NotFakedError(service: "ClientCorrespondencesService", method: "listPage", requirement: "listPage(bucketId:options:continuation:requestOptions:)")
+    }
+}
+
 public final class ClientCorrespondencesService: BaseService, @unchecked Sendable {
     public func get(correspondenceId: Int, requestOptions: RequestOptions = .init()) async throws -> ClientCorrespondence {
         return try await request(
@@ -100,3 +161,5 @@ public final class ClientCorrespondencesService: BaseService, @unchecked Sendabl
         )
     }
 }
+
+extension ClientCorrespondencesService: ClientCorrespondencesServiceProtocol {}

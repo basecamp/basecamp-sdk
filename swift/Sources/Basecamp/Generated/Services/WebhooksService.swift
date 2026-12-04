@@ -11,6 +11,76 @@ public struct ListWebhookOptions: Sendable {
 }
 
 
+/// The `WebhooksService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any WebhooksServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.webhooks` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol WebhooksServiceProtocol: Sendable {
+    func create(bucketId: Int, req: CreateWebhookRequest, requestOptions: RequestOptions) async throws -> Webhook
+    func delete(webhookId: Int, requestOptions: RequestOptions) async throws
+    func get(webhookId: Int, requestOptions: RequestOptions) async throws -> Webhook
+    func list(bucketId: Int, options: ListWebhookOptions?, requestOptions: RequestOptions) async throws -> ListResult<Webhook>
+    func listPage(bucketId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Webhook>
+    func update(webhookId: Int, req: UpdateWebhookRequest, requestOptions: RequestOptions) async throws -> Webhook
+}
+
+extension WebhooksServiceProtocol {
+    public func create(bucketId: Int, req: CreateWebhookRequest) async throws -> Webhook {
+        return try await create(bucketId: bucketId, req: req, requestOptions: .init())
+    }
+    public func delete(webhookId: Int) async throws {
+        try await delete(webhookId: webhookId, requestOptions: .init())
+    }
+    public func get(webhookId: Int) async throws -> Webhook {
+        return try await get(webhookId: webhookId, requestOptions: .init())
+    }
+    public func list(bucketId: Int) async throws -> ListResult<Webhook> {
+        return try await list(bucketId: bucketId, options: nil, requestOptions: .init())
+    }
+    public func list(bucketId: Int, options: ListWebhookOptions?) async throws -> ListResult<Webhook> {
+        return try await list(bucketId: bucketId, options: options, requestOptions: .init())
+    }
+    public func list(bucketId: Int, requestOptions: RequestOptions) async throws -> ListResult<Webhook> {
+        return try await list(bucketId: bucketId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(bucketId: Int) async throws -> Page<Webhook> {
+        return try await listPage(bucketId: bucketId, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, continuation: String?) async throws -> Page<Webhook> {
+        return try await listPage(bucketId: bucketId, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, requestOptions: RequestOptions) async throws -> Page<Webhook> {
+        return try await listPage(bucketId: bucketId, continuation: nil, requestOptions: requestOptions)
+    }
+    public func update(webhookId: Int, req: UpdateWebhookRequest) async throws -> Webhook {
+        return try await update(webhookId: webhookId, req: req, requestOptions: .init())
+    }
+}
+
+extension WebhooksServiceProtocol where Self: BasecampFake {
+    public func create(bucketId: Int, req: CreateWebhookRequest, requestOptions: RequestOptions) async throws -> Webhook {
+        throw NotFakedError(service: "WebhooksService", method: "create", requirement: "create(bucketId:req:requestOptions:)")
+    }
+    public func delete(webhookId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "WebhooksService", method: "delete", requirement: "delete(webhookId:requestOptions:)")
+    }
+    public func get(webhookId: Int, requestOptions: RequestOptions) async throws -> Webhook {
+        throw NotFakedError(service: "WebhooksService", method: "get", requirement: "get(webhookId:requestOptions:)")
+    }
+    public func list(bucketId: Int, options: ListWebhookOptions?, requestOptions: RequestOptions) async throws -> ListResult<Webhook> {
+        throw NotFakedError(service: "WebhooksService", method: "list", requirement: "list(bucketId:options:requestOptions:)")
+    }
+    public func listPage(bucketId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Webhook> {
+        throw NotFakedError(service: "WebhooksService", method: "listPage", requirement: "listPage(bucketId:continuation:requestOptions:)")
+    }
+    public func update(webhookId: Int, req: UpdateWebhookRequest, requestOptions: RequestOptions) async throws -> Webhook {
+        throw NotFakedError(service: "WebhooksService", method: "update", requirement: "update(webhookId:req:requestOptions:)")
+    }
+}
+
 public final class WebhooksService: BaseService, @unchecked Sendable {
     public func create(bucketId: Int, req: CreateWebhookRequest, requestOptions: RequestOptions = .init()) async throws -> Webhook {
         return try await request(
@@ -81,3 +151,5 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension WebhooksService: WebhooksServiceProtocol {}

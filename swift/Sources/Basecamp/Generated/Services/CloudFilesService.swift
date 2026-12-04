@@ -2,6 +2,43 @@
 import Foundation
 import BasecampCore
 
+/// The `CloudFilesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any CloudFilesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.cloudFiles` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol CloudFilesServiceProtocol: Sendable {
+    func createCloudFile(bucketId: Int, vaultId: Int, req: CreateCloudFileRequest, requestOptions: RequestOptions) async throws -> CloudFile
+    func cloudFile(cloudFileId: Int, requestOptions: RequestOptions) async throws -> CloudFile
+    func updateCloudFile(cloudFileId: Int, req: UpdateCloudFileRequest, requestOptions: RequestOptions) async throws -> CloudFile
+}
+
+extension CloudFilesServiceProtocol {
+    public func createCloudFile(bucketId: Int, vaultId: Int, req: CreateCloudFileRequest) async throws -> CloudFile {
+        return try await createCloudFile(bucketId: bucketId, vaultId: vaultId, req: req, requestOptions: .init())
+    }
+    public func cloudFile(cloudFileId: Int) async throws -> CloudFile {
+        return try await cloudFile(cloudFileId: cloudFileId, requestOptions: .init())
+    }
+    public func updateCloudFile(cloudFileId: Int, req: UpdateCloudFileRequest) async throws -> CloudFile {
+        return try await updateCloudFile(cloudFileId: cloudFileId, req: req, requestOptions: .init())
+    }
+}
+
+extension CloudFilesServiceProtocol where Self: BasecampFake {
+    public func createCloudFile(bucketId: Int, vaultId: Int, req: CreateCloudFileRequest, requestOptions: RequestOptions) async throws -> CloudFile {
+        throw NotFakedError(service: "CloudFilesService", method: "createCloudFile", requirement: "createCloudFile(bucketId:vaultId:req:requestOptions:)")
+    }
+    public func cloudFile(cloudFileId: Int, requestOptions: RequestOptions) async throws -> CloudFile {
+        throw NotFakedError(service: "CloudFilesService", method: "cloudFile", requirement: "cloudFile(cloudFileId:requestOptions:)")
+    }
+    public func updateCloudFile(cloudFileId: Int, req: UpdateCloudFileRequest, requestOptions: RequestOptions) async throws -> CloudFile {
+        throw NotFakedError(service: "CloudFilesService", method: "updateCloudFile", requirement: "updateCloudFile(cloudFileId:req:requestOptions:)")
+    }
+}
+
 public final class CloudFilesService: BaseService, @unchecked Sendable {
     public func createCloudFile(bucketId: Int, vaultId: Int, req: CreateCloudFileRequest, requestOptions: RequestOptions = .init()) async throws -> CloudFile {
         return try await request(
@@ -35,3 +72,5 @@ public final class CloudFilesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension CloudFilesService: CloudFilesServiceProtocol {}

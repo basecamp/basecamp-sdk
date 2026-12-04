@@ -6,11 +6,51 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The CloudFiles surface as an interface, for injecting a test double.
+ *
+ * Depend on [CloudFilesApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface CloudFilesApi {
+    /**
+     * Create a new cloud file in a vault.
+     * @param bucketId The bucket ID
+     * @param vaultId The vault ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createCloudFile(bucketId: Long, vaultId: Long, body: CreateCloudFileBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+        throw NotImplementedError("CloudFilesApi.createCloudFile is not faked: override it in your fake")
+
+    /**
+     * Get a single cloud file by id
+     * @param cloudFileId The cloud file ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun cloudFile(cloudFileId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+        throw NotImplementedError("CloudFilesApi.cloudFile is not faked: override it in your fake")
+
+    /**
+     * Replace a cloud file with a new complete representation.
+     * @param cloudFileId The cloud file ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun updateCloudFile(cloudFileId: Long, body: UpdateCloudFileBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+        throw NotImplementedError("CloudFilesApi.updateCloudFile is not faked: override it in your fake")
+}
+
+/**
  * Service for CloudFiles operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class CloudFilesService(client: AccountClient) : BaseService(client) {
+class CloudFilesService(client: AccountClient) : BaseService(client), CloudFilesApi {
 
     /**
      * Create a new cloud file in a vault.
@@ -19,7 +59,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createCloudFile(bucketId: Long, vaultId: Long, body: CreateCloudFileBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
+    override suspend fun createCloudFile(bucketId: Long, vaultId: Long, body: CreateCloudFileBody, requestOptions: RequestOptions): JsonElement {
         val info = OperationInfo(
             service = "CloudFiles",
             operation = "CreateCloudFile",
@@ -47,7 +87,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client) {
      * @param cloudFileId The cloud file ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun cloudFile(cloudFileId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
+    override suspend fun cloudFile(cloudFileId: Long, requestOptions: RequestOptions): JsonElement {
         val info = OperationInfo(
             service = "CloudFiles",
             operation = "GetCloudFile",
@@ -69,7 +109,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateCloudFile(cloudFileId: Long, body: UpdateCloudFileBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
+    override suspend fun updateCloudFile(cloudFileId: Long, body: UpdateCloudFileBody, requestOptions: RequestOptions): JsonElement {
         val info = OperationInfo(
             service = "CloudFiles",
             operation = "UpdateCloudFile",

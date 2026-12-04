@@ -6,11 +6,262 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Campfires surface as an interface, for injecting a test double.
+ *
+ * Depend on [CampfiresApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface CampfiresApi {
+    /**
+     * List all chatbots for a campfire
+     * @param bucketId The bucket ID
+     * @param campfireId The campfire ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun listChatbots(bucketId: Long, campfireId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Chatbot> =
+        throw NotImplementedError("CampfiresApi.listChatbots is not faked: override it in your fake")
+
+    /**
+     * List all chatbots for a campfire — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listChatbots] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param bucketId The bucket ID
+     * @param campfireId The campfire ID
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun listChatbotsPage(bucketId: Long, campfireId: Long, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Chatbot> =
+        throw NotImplementedError("CampfiresApi.listChatbotsPage is not faked: override it in your fake")
+
+    /**
+     * Create a new chatbot for a campfire
+     * @param bucketId The bucket ID
+     * @param campfireId The campfire ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createChatbot(bucketId: Long, campfireId: Long, body: CreateChatbotBody, requestOptions: RequestOptions = RequestOptions.Default): Chatbot =
+        throw NotImplementedError("CampfiresApi.createChatbot is not faked: override it in your fake")
+
+    /**
+     * Get a chatbot by ID
+     * @param bucketId The bucket ID
+     * @param campfireId The campfire ID
+     * @param chatbotId The chatbot ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun getChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, requestOptions: RequestOptions = RequestOptions.Default): Chatbot =
+        throw NotImplementedError("CampfiresApi.getChatbot is not faked: override it in your fake")
+
+    /**
+     * Update an existing chatbot
+     * @param bucketId The bucket ID
+     * @param campfireId The campfire ID
+     * @param chatbotId The chatbot ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun updateChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, body: UpdateChatbotBody, requestOptions: RequestOptions = RequestOptions.Default): Chatbot =
+        throw NotImplementedError("CampfiresApi.updateChatbot is not faked: override it in your fake")
+
+    /**
+     * Delete a chatbot
+     * @param bucketId The bucket ID
+     * @param campfireId The campfire ID
+     * @param chatbotId The chatbot ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun deleteChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("CampfiresApi.deleteChatbot is not faked: override it in your fake")
+
+    /**
+     * List all campfires across the account
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun list(options: ListCampfiresOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Campfire> =
+        throw NotImplementedError("CampfiresApi.list is not faked: override it in your fake")
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListCampfiresOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    suspend fun list(options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Campfire> =
+        list(ListCampfiresOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
+
+    /**
+     * List all campfires across the account — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun listPage(options: ListCampfiresPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Campfire> =
+        throw NotImplementedError("CampfiresApi.listPage is not faked: override it in your fake")
+
+    /**
+     * Get a campfire by ID
+     * @param campfireId The campfire ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun get(campfireId: Long, requestOptions: RequestOptions = RequestOptions.Default): Campfire =
+        throw NotImplementedError("CampfiresApi.get is not faked: override it in your fake")
+
+    /**
+     * List all lines (messages) in a campfire
+     * @param campfireId The campfire ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun listLines(campfireId: Long, options: ListCampfireLinesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<CampfireLine> =
+        throw NotImplementedError("CampfiresApi.listLines is not faked: override it in your fake")
+
+    /**
+     * List all lines (messages) in a campfire — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listLines] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param campfireId The campfire ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun listLinesPage(campfireId: Long, options: ListCampfireLinesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<CampfireLine> =
+        throw NotImplementedError("CampfiresApi.listLinesPage is not faked: override it in your fake")
+
+    /**
+     * Create a new line (message) in a campfire
+     * @param campfireId The campfire ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createLine(campfireId: Long, body: CreateCampfireLineBody, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine =
+        throw NotImplementedError("CampfiresApi.createLine is not faked: override it in your fake")
+
+    /**
+     * Get a campfire line by ID
+     * @param campfireId The campfire ID
+     * @param lineId The line ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun getLine(campfireId: Long, lineId: Long, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine =
+        throw NotImplementedError("CampfiresApi.getLine is not faked: override it in your fake")
+
+    /**
+     * Update an existing campfire line; the content is always treated as rich text (HTML).
+     * @param campfireId The campfire ID
+     * @param lineId The line ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun updateLine(campfireId: Long, lineId: Long, body: UpdateCampfireLineBody, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("CampfiresApi.updateLine is not faked: override it in your fake")
+
+    /**
+     * Delete a campfire line; allowed for the line's creator or an admin.
+     * @param campfireId The campfire ID
+     * @param lineId The line ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun deleteLine(campfireId: Long, lineId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("CampfiresApi.deleteLine is not faked: override it in your fake")
+
+    /**
+     * List uploaded files in a campfire
+     * @param campfireId The campfire ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun listUploads(campfireId: Long, options: ListCampfireUploadsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<CampfireLine> =
+        throw NotImplementedError("CampfiresApi.listUploads is not faked: override it in your fake")
+
+    /**
+     * List uploaded files in a campfire — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listUploads] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param campfireId The campfire ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun listUploadsPage(campfireId: Long, options: ListCampfireUploadsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<CampfireLine> =
+        throw NotImplementedError("CampfiresApi.listUploadsPage is not faked: override it in your fake")
+
+    /**
+     * Upload a file to a campfire
+     * @param campfireId The campfire ID
+     * @param data Binary file data to upload
+     * @param contentType MIME type of the file
+     * @param name Filename for the uploaded file (e.g. "report.pdf").
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine =
+        throw NotImplementedError("CampfiresApi.createUpload is not faked: override it in your fake")
+
+    /**
+     * Upload a file to a campfire
+     * @param campfireId The campfire ID
+     * @param body The file or stream to upload, with its MIME type and an optional progress callback; sent as it is read
+     * @param name Filename for the uploaded file (e.g. "report.pdf").
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createUpload(campfireId: Long, body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine =
+        throw NotImplementedError("CampfiresApi.createUpload is not faked: override it in your fake")
+}
+
+/**
  * Service for Campfires operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class CampfiresService(client: AccountClient) : BaseService(client) {
+class CampfiresService(client: AccountClient) : BaseService(client), CampfiresApi {
 
     /**
      * List all chatbots for a campfire
@@ -19,7 +270,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listChatbots(bucketId: Long, campfireId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Chatbot> {
+    override suspend fun listChatbots(bucketId: Long, campfireId: Long, options: PaginationOptions?, requestOptions: RequestOptions): ListResult<Chatbot> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListChatbots",
@@ -52,7 +303,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listChatbotsPage(bucketId: Long, campfireId: Long, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Chatbot> {
+    override suspend fun listChatbotsPage(bucketId: Long, campfireId: Long, continuation: String?, requestOptions: RequestOptions): Page<Chatbot> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListChatbots",
@@ -75,7 +326,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createChatbot(bucketId: Long, campfireId: Long, body: CreateChatbotBody, requestOptions: RequestOptions = RequestOptions.Default): Chatbot {
+    override suspend fun createChatbot(bucketId: Long, campfireId: Long, body: CreateChatbotBody, requestOptions: RequestOptions): Chatbot {
         val info = OperationInfo(
             service = "Campfires",
             operation = "CreateChatbot",
@@ -101,7 +352,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param chatbotId The chatbot ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, requestOptions: RequestOptions = RequestOptions.Default): Chatbot {
+    override suspend fun getChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, requestOptions: RequestOptions): Chatbot {
         val info = OperationInfo(
             service = "Campfires",
             operation = "GetChatbot",
@@ -125,7 +376,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, body: UpdateChatbotBody, requestOptions: RequestOptions = RequestOptions.Default): Chatbot {
+    override suspend fun updateChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, body: UpdateChatbotBody, requestOptions: RequestOptions): Chatbot {
         val info = OperationInfo(
             service = "Campfires",
             operation = "UpdateChatbot",
@@ -151,7 +402,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param chatbotId The chatbot ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun deleteChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun deleteChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Campfires",
             operation = "DeleteChatbot",
@@ -170,7 +421,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(options: ListCampfiresOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Campfire> {
+    override suspend fun list(options: ListCampfiresOptions, requestOptions: RequestOptions): ListResult<Campfire> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfires",
@@ -199,7 +450,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [list] needs an expected type to disambiguate.
      */
-    suspend fun list(options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Campfire> =
+    override suspend fun list(options: PaginationOptions?, requestOptions: RequestOptions): ListResult<Campfire> =
         list(ListCampfiresOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
@@ -219,7 +470,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(options: ListCampfiresPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Campfire> {
+    override suspend fun listPage(options: ListCampfiresPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<Campfire> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfires",
@@ -243,7 +494,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param campfireId The campfire ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(campfireId: Long, requestOptions: RequestOptions = RequestOptions.Default): Campfire {
+    override suspend fun get(campfireId: Long, requestOptions: RequestOptions): Campfire {
         val info = OperationInfo(
             service = "Campfires",
             operation = "GetCampfire",
@@ -265,7 +516,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listLines(campfireId: Long, options: ListCampfireLinesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<CampfireLine> {
+    override suspend fun listLines(campfireId: Long, options: ListCampfireLinesOptions?, requestOptions: RequestOptions): ListResult<CampfireLine> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfireLines",
@@ -304,7 +555,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listLinesPage(campfireId: Long, options: ListCampfireLinesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<CampfireLine> {
+    override suspend fun listLinesPage(campfireId: Long, options: ListCampfireLinesPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<CampfireLine> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfireLines",
@@ -331,7 +582,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createLine(campfireId: Long, body: CreateCampfireLineBody, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine {
+    override suspend fun createLine(campfireId: Long, body: CreateCampfireLineBody, requestOptions: RequestOptions): CampfireLine {
         val info = OperationInfo(
             service = "Campfires",
             operation = "CreateCampfireLine",
@@ -356,7 +607,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param lineId The line ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getLine(campfireId: Long, lineId: Long, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine {
+    override suspend fun getLine(campfireId: Long, lineId: Long, requestOptions: RequestOptions): CampfireLine {
         val info = OperationInfo(
             service = "Campfires",
             operation = "GetCampfireLine",
@@ -379,7 +630,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateLine(campfireId: Long, lineId: Long, body: UpdateCampfireLineBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun updateLine(campfireId: Long, lineId: Long, body: UpdateCampfireLineBody, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Campfires",
             operation = "UpdateCampfireLine",
@@ -401,7 +652,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param lineId The line ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun deleteLine(campfireId: Long, lineId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun deleteLine(campfireId: Long, lineId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Campfires",
             operation = "DeleteCampfireLine",
@@ -421,7 +672,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listUploads(campfireId: Long, options: ListCampfireUploadsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<CampfireLine> {
+    override suspend fun listUploads(campfireId: Long, options: ListCampfireUploadsOptions?, requestOptions: RequestOptions): ListResult<CampfireLine> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfireUploads",
@@ -460,7 +711,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listUploadsPage(campfireId: Long, options: ListCampfireUploadsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<CampfireLine> {
+    override suspend fun listUploadsPage(campfireId: Long, options: ListCampfireUploadsPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<CampfireLine> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "ListCampfireUploads",
@@ -489,7 +740,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param name Filename for the uploaded file (e.g. "report.pdf").
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine {
+    override suspend fun createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions): CampfireLine {
         val info = OperationInfo(
             service = "Campfires",
             operation = "CreateCampfireUpload",
@@ -515,7 +766,7 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
      * @param name Filename for the uploaded file (e.g. "report.pdf").
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createUpload(campfireId: Long, body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine {
+    override suspend fun createUpload(campfireId: Long, body: RequestBody, name: String, requestOptions: RequestOptions): CampfireLine {
         val info = OperationInfo(
             service = "Campfires",
             operation = "CreateCampfireUpload",

@@ -2,6 +2,29 @@
 import Foundation
 import BasecampCore
 
+/// The `MessageBoardsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any MessageBoardsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.messageBoards` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol MessageBoardsServiceProtocol: Sendable {
+    func get(boardId: Int, requestOptions: RequestOptions) async throws -> MessageBoard
+}
+
+extension MessageBoardsServiceProtocol {
+    public func get(boardId: Int) async throws -> MessageBoard {
+        return try await get(boardId: boardId, requestOptions: .init())
+    }
+}
+
+extension MessageBoardsServiceProtocol where Self: BasecampFake {
+    public func get(boardId: Int, requestOptions: RequestOptions) async throws -> MessageBoard {
+        throw NotFakedError(service: "MessageBoardsService", method: "get", requirement: "get(boardId:requestOptions:)")
+    }
+}
+
 public final class MessageBoardsService: BaseService, @unchecked Sendable {
     public func get(boardId: Int, requestOptions: RequestOptions = .init()) async throws -> MessageBoard {
         return try await request(
@@ -13,3 +36,5 @@ public final class MessageBoardsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension MessageBoardsService: MessageBoardsServiceProtocol {}

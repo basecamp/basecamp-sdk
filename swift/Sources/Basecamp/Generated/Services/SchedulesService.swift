@@ -29,6 +29,102 @@ public struct ListEntriesPageScheduleOptions: Sendable {
 }
 
 
+/// The `SchedulesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any SchedulesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.schedules` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol SchedulesServiceProtocol: Sendable {
+    func createEntry(scheduleId: Int, req: CreateScheduleEntryRequest, requestOptions: RequestOptions) async throws -> ScheduleEntry
+    func get(scheduleId: Int, requestOptions: RequestOptions) async throws -> Schedule
+    func getEntry(entryId: Int, requestOptions: RequestOptions) async throws -> ScheduleEntry
+    func getEntryOccurrence(entryId: Int, date: String, requestOptions: RequestOptions) async throws -> ScheduleEntry
+    func listEntries(scheduleId: Int, options: ListEntriesScheduleOptions?, requestOptions: RequestOptions) async throws -> ListResult<ScheduleEntry>
+    func listEntriesPage(scheduleId: Int, options: ListEntriesPageScheduleOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ScheduleEntry>
+    func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest, requestOptions: RequestOptions) async throws -> ScheduleEntry
+    func updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest, requestOptions: RequestOptions) async throws -> Schedule
+}
+
+extension SchedulesServiceProtocol {
+    public func createEntry(scheduleId: Int, req: CreateScheduleEntryRequest) async throws -> ScheduleEntry {
+        return try await createEntry(scheduleId: scheduleId, req: req, requestOptions: .init())
+    }
+    public func get(scheduleId: Int) async throws -> Schedule {
+        return try await get(scheduleId: scheduleId, requestOptions: .init())
+    }
+    public func getEntry(entryId: Int) async throws -> ScheduleEntry {
+        return try await getEntry(entryId: entryId, requestOptions: .init())
+    }
+    public func getEntryOccurrence(entryId: Int, date: String) async throws -> ScheduleEntry {
+        return try await getEntryOccurrence(entryId: entryId, date: date, requestOptions: .init())
+    }
+    public func listEntries(scheduleId: Int) async throws -> ListResult<ScheduleEntry> {
+        return try await listEntries(scheduleId: scheduleId, options: nil, requestOptions: .init())
+    }
+    public func listEntries(scheduleId: Int, options: ListEntriesScheduleOptions?) async throws -> ListResult<ScheduleEntry> {
+        return try await listEntries(scheduleId: scheduleId, options: options, requestOptions: .init())
+    }
+    public func listEntries(scheduleId: Int, requestOptions: RequestOptions) async throws -> ListResult<ScheduleEntry> {
+        return try await listEntries(scheduleId: scheduleId, options: nil, requestOptions: requestOptions)
+    }
+    public func listEntriesPage(scheduleId: Int) async throws -> Page<ScheduleEntry> {
+        return try await listEntriesPage(scheduleId: scheduleId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listEntriesPage(scheduleId: Int, options: ListEntriesPageScheduleOptions?) async throws -> Page<ScheduleEntry> {
+        return try await listEntriesPage(scheduleId: scheduleId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listEntriesPage(scheduleId: Int, continuation: String?) async throws -> Page<ScheduleEntry> {
+        return try await listEntriesPage(scheduleId: scheduleId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listEntriesPage(scheduleId: Int, options: ListEntriesPageScheduleOptions?, continuation: String?) async throws -> Page<ScheduleEntry> {
+        return try await listEntriesPage(scheduleId: scheduleId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listEntriesPage(scheduleId: Int, requestOptions: RequestOptions) async throws -> Page<ScheduleEntry> {
+        return try await listEntriesPage(scheduleId: scheduleId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listEntriesPage(scheduleId: Int, options: ListEntriesPageScheduleOptions?, requestOptions: RequestOptions) async throws -> Page<ScheduleEntry> {
+        return try await listEntriesPage(scheduleId: scheduleId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listEntriesPage(scheduleId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ScheduleEntry> {
+        return try await listEntriesPage(scheduleId: scheduleId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest) async throws -> ScheduleEntry {
+        return try await replaceEntry(entryId: entryId, req: req, requestOptions: .init())
+    }
+    public func updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest) async throws -> Schedule {
+        return try await updateSettings(scheduleId: scheduleId, req: req, requestOptions: .init())
+    }
+}
+
+extension SchedulesServiceProtocol where Self: BasecampFake {
+    public func createEntry(scheduleId: Int, req: CreateScheduleEntryRequest, requestOptions: RequestOptions) async throws -> ScheduleEntry {
+        throw NotFakedError(service: "SchedulesService", method: "createEntry", requirement: "createEntry(scheduleId:req:requestOptions:)")
+    }
+    public func get(scheduleId: Int, requestOptions: RequestOptions) async throws -> Schedule {
+        throw NotFakedError(service: "SchedulesService", method: "get", requirement: "get(scheduleId:requestOptions:)")
+    }
+    public func getEntry(entryId: Int, requestOptions: RequestOptions) async throws -> ScheduleEntry {
+        throw NotFakedError(service: "SchedulesService", method: "getEntry", requirement: "getEntry(entryId:requestOptions:)")
+    }
+    public func getEntryOccurrence(entryId: Int, date: String, requestOptions: RequestOptions) async throws -> ScheduleEntry {
+        throw NotFakedError(service: "SchedulesService", method: "getEntryOccurrence", requirement: "getEntryOccurrence(entryId:date:requestOptions:)")
+    }
+    public func listEntries(scheduleId: Int, options: ListEntriesScheduleOptions?, requestOptions: RequestOptions) async throws -> ListResult<ScheduleEntry> {
+        throw NotFakedError(service: "SchedulesService", method: "listEntries", requirement: "listEntries(scheduleId:options:requestOptions:)")
+    }
+    public func listEntriesPage(scheduleId: Int, options: ListEntriesPageScheduleOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ScheduleEntry> {
+        throw NotFakedError(service: "SchedulesService", method: "listEntriesPage", requirement: "listEntriesPage(scheduleId:options:continuation:requestOptions:)")
+    }
+    public func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest, requestOptions: RequestOptions) async throws -> ScheduleEntry {
+        throw NotFakedError(service: "SchedulesService", method: "replaceEntry", requirement: "replaceEntry(entryId:req:requestOptions:)")
+    }
+    public func updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest, requestOptions: RequestOptions) async throws -> Schedule {
+        throw NotFakedError(service: "SchedulesService", method: "updateSettings", requirement: "updateSettings(scheduleId:req:requestOptions:)")
+    }
+}
+
 public final class SchedulesService: BaseService, @unchecked Sendable {
     public func createEntry(scheduleId: Int, req: CreateScheduleEntryRequest, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
         return try await request(
@@ -136,3 +232,5 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension SchedulesService: SchedulesServiceProtocol {}

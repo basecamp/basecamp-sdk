@@ -2,6 +2,36 @@
 import Foundation
 import BasecampCore
 
+/// The `BubbleUpsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any BubbleUpsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.bubbleUps` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol BubbleUpsServiceProtocol: Sendable {
+    func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest, requestOptions: RequestOptions) async throws
+    func deleteBubbleUp(recordingId: Int, requestOptions: RequestOptions) async throws
+}
+
+extension BubbleUpsServiceProtocol {
+    public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest) async throws {
+        try await createBubbleUp(recordingId: recordingId, req: req, requestOptions: .init())
+    }
+    public func deleteBubbleUp(recordingId: Int) async throws {
+        try await deleteBubbleUp(recordingId: recordingId, requestOptions: .init())
+    }
+}
+
+extension BubbleUpsServiceProtocol where Self: BasecampFake {
+    public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "BubbleUpsService", method: "createBubbleUp", requirement: "createBubbleUp(recordingId:req:requestOptions:)")
+    }
+    public func deleteBubbleUp(recordingId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "BubbleUpsService", method: "deleteBubbleUp", requirement: "deleteBubbleUp(recordingId:requestOptions:)")
+    }
+}
+
 public final class BubbleUpsService: BaseService, @unchecked Sendable {
     public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
@@ -53,3 +83,5 @@ public final class BubbleUpsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension BubbleUpsService: BubbleUpsServiceProtocol {}
