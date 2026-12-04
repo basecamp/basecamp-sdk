@@ -18,7 +18,7 @@ import type { TokenProvider } from "./client.js";
 import { BasecampError, Errors, noteCacheDirective } from "./errors.js";
 import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
-import { createDefaultTransport, setBodyReopener } from "./redirect.js";
+import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
 import { applyRequestOptions, bindRequestOptions, type RequestOptions } from "./request-options.js";
 import {
   DEFAULT_RETRY_CONFIG,
@@ -337,8 +337,11 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
   if (!auth && !accessToken) {
     throw new BasecampError("usage", "Either 'auth' or 'accessToken' is required");
   }
-  const authStrategy: AuthStrategy = auth ?? bearerAuth(accessToken!);
-  const transport = options.fetch ?? createDefaultTransport();
+  // Every header the strategy sets is recorded, so the default transport can
+  // strip each one from a redirect that leaves the API origin (SPEC §13).
+  const credentialHeaders = new Set<string>();
+  const authStrategy: AuthStrategy = recordCredentialHeaders(auth ?? bearerAuth(accessToken!), credentialHeaders);
+  const transport = options.fetch ?? createDefaultTransport(undefined, undefined, credentialHeaders);
 
   const execute = async (request: ExecutorRequest): Promise<Response> => {
     const declared = retryConfigFor(request);
