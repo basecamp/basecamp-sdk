@@ -60,7 +60,11 @@ public struct ExecutorRequest: Sendable {
     /// is not safe, and for a walk's follow-up page, which the default stack
     /// sends once). The SDK never retries under an app executor; an executor
     /// that wants the SDK's retry behaviour honours this rather than guessing.
-    public let retryPolicy: RetryConfig
+    /// `DefaultExecutor` honours the whole of it (`retryOn`, `maxAttempts`,
+    /// delay and backoff), so a wrapper that narrows or caps it before
+    /// delegating changes what the default stack does. A request built with
+    /// no policy carries the one the default stack always applied.
+    public var retryPolicy: RetryConfig
 
     /// Which of the default stack's entry points this request is, so a
     /// wrapped `DefaultExecutor` sends it exactly as an unwrapped client

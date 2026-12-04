@@ -714,7 +714,8 @@ package final class HTTPClient: Sendable {
     /// resolve and no public numeric knob for the attempt count. Disabling
     /// retry collapses the hop to exactly one attempt.
     package func performDownloadRequest(
-        url: String, additionalHeaders: [String: String] = [:]
+        url: String, additionalHeaders: [String: String] = [:],
+        retryPolicy: RetryConfig = HTTPClient.downloadRetryPolicy
     ) async throws -> (Data, HTTPURLResponse) {
         guard let requestURL = URL(string: url) else {
             // SPEC §9: this URL can carry a signed credential — render its
@@ -734,7 +735,7 @@ package final class HTTPClient: Sendable {
             request.setValue(value, forHTTPHeaderField: name)
         }
 
-        let maxAttempts = config.enableRetry ? Self.downloadMaxAttempts : 1
+        let maxAttempts = max(config.enableRetry ? retryPolicy.maxAttempts : 1, 1)
 
         // Hooks render this flow's URL as origin+path only (SPEC §9): the
         // caller's URL can smuggle a signed query through the rewrite into
@@ -772,13 +773,13 @@ package final class HTTPClient: Sendable {
                 }
 
                 let statusCode = httpResponse.statusCode
-                if Self.downloadRetryOn.contains(statusCode), attempt < maxAttempts {
+                if retryPolicy.retryOn.contains(statusCode), attempt < maxAttempts {
                     let retryAfter = BasecampError.parseRetryAfter(
                         httpResponse.value(forHTTPHeaderField: "Retry-After"))
                     let delaySeconds = calculateDelay(
                         attempt: attempt,
-                        baseDelayMs: Self.defaultBaseDelayMs,
-                        backoff: .exponential,
+                        baseDelayMs: retryPolicy.baseDelayMs,
+                        backoff: retryPolicy.backoff,
                         retryAfter: retryAfter
                     )
                     let error = BasecampError.fromHTTPResponse(
@@ -817,8 +818,8 @@ package final class HTTPClient: Sendable {
                 } else if attempt < maxAttempts {
                     let delaySeconds = calculateDelay(
                         attempt: attempt,
-                        baseDelayMs: Self.defaultBaseDelayMs,
-                        backoff: .exponential,
+                        baseDelayMs: retryPolicy.baseDelayMs,
+                        backoff: retryPolicy.backoff,
                         retryAfter: nil
                     )
                     // SPEC §9: the transport error renders the hop-1 URL (and
@@ -1074,9 +1075,17 @@ extension HTTPClient {
         if method.uppercased() != "GET", let policy = options[CachePolicy.Key.self], policy != .default {
             options = options.with(CachePolicy.Key.self, .default)
         }
-        return ExecutorRequest(
+        var request = ExecutorRequest(
             operation: operation, method: method, url: requestURL, headers: headers, body: body,
             idempotent: methodIdempotent || idempotent, requestOptions: options, kind: kind)
+        // The client's retry cap (SPEC §13 "No retry"): with retries off, the
+        // policy handed to an executor allows one attempt.
+        if !config.enableRetry {
+            let policy = request.retryPolicy
+            request.retryPolicy = RetryConfig(
+                maxAttempts: 1, baseDelayMs: policy.baseDelayMs, backoff: policy.backoff, retryOn: policy.retryOn)
+        }
+        return request
     }
 
     /// Whether the client has a store of its own (the ETag cache) that can
@@ -1110,8 +1119,9 @@ extension HTTPClient {
             return try await fetchPage(
                 url: url, requestOptions: request.requestOptions, additionalHeaders: request.headers)
         case .download:
-            return try await performDownloadRequest(url: url, additionalHeaders: request.headers)
-        case .operation(let retryConfig):
+            return try await performDownloadRequest(
+                url: url, additionalHeaders: request.headers, retryPolicy: request.retryPolicy)
+        case .operation:
             // Bytes with no progress to report go as `httpBody`, as they
             // always have; a file, a stream, or bytes whose progress the
             // caller wants go through the transport's body entry point.
@@ -1126,7 +1136,7 @@ extension HTTPClient {
             }
             return try await performRequest(
                 method: request.method, url: url, body: bodyData, contentType: request.body?.contentType,
-                retryConfig: retryConfig, idempotent: request.idempotent,
+                retryConfig: request.retryPolicy, idempotent: request.idempotent,
                 requestOptions: request.requestOptions, additionalHeaders: request.headers,
                 requestBody: streamBody)
         }
