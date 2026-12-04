@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"slices"
 	"time"
 
@@ -421,20 +420,12 @@ func (s *TimelineService) PersonProgress(ctx context.Context, personID int64, op
 	truncated := false
 	if resp.HTTPResponse.Request != nil && resp.HTTPResponse.Request.URL != nil {
 		nextLink := parseNextLink(resp.HTTPResponse.Header.Get("Link"))
-		baseURL := resp.HTTPResponse.Request.URL.String()
-		currentPageURL := baseURL
+		currentPageURL := resp.HTTPResponse.Request.URL.String()
 
 		for page := 2; nextLink != "" && page <= s.client.parent.httpOpts.MaxPages; page++ {
-			// Resolve and validate URL
-			nextURL := resolveURL(currentPageURL, nextLink)
-
-			parsedURL, parseErr := url.Parse(nextURL)
-			if parseErr != nil || !parsedURL.IsAbs() {
-				return nil, fmt.Errorf("failed to resolve Link header URL %q against %q", nextLink, currentPageURL)
-			}
-
-			if !isSameOrigin(baseURL, nextURL) {
-				return nil, fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
+			nextURL, linkErr := s.client.parent.nextPageURL(currentPageURL, nextLink)
+			if linkErr != nil {
+				return nil, linkErr
 			}
 
 			pageResp, fetchErr := s.client.parent.doRequestURL(ctx, "GET", nextURL, nil)
@@ -474,6 +465,9 @@ func (s *TimelineService) PersonProgress(ctx context.Context, personID int64, op
 
 			nextLink = parseNextLink(pageResp.Headers.Get("Link"))
 			currentPageURL = nextURL
+			if pageResp.finalURL != "" {
+				currentPageURL = pageResp.finalURL
+			}
 		}
 
 		// If we exited the loop because of MaxPages (page > MaxPages with nextLink still set)

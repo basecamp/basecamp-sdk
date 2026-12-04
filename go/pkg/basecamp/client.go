@@ -597,15 +597,17 @@ func (c *Client) GetAllWithLimit(ctx context.Context, path string, limit int) ([
 		}
 
 		// Check for next page
-		nextURL := parseNextLink(resp.Headers.Get("Link"))
-		if nextURL == "" {
+		nextLink := parseNextLink(resp.Headers.Get("Link"))
+		if nextLink == "" {
 			break
 		}
-		// Resolve relative URLs against the current page URL (handles path-relative links)
-		nextURL = resolveURL(url, nextURL)
-		// Validate same-origin against initial baseURL to prevent SSRF / token leakage
-		if !isSameOrigin(nextURL, baseURL) {
-			return nil, fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
+		pageURL := url
+		if resp.finalURL != "" {
+			pageURL = resp.finalURL
+		}
+		nextURL, err := c.nextPageURL(pageURL, nextLink)
+		if err != nil {
+			return nil, err
 		}
 		url = nextURL
 	}
@@ -662,21 +664,10 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 	}
 	baseURL := httpResp.Request.URL.String()
 
-	// Resolve relative Link URLs against the current page
-	nextURL := resolveURL(baseURL, nextLink)
-
-	// Guard against resolution failures (shouldn't happen with valid baseURL, but be safe)
-	parsedURL, err := url.Parse(nextURL)
-	if err != nil || !parsedURL.IsAbs() {
-		return nil, false, fmt.Errorf("failed to resolve Link header URL %q against %q", nextLink, baseURL)
-	}
-
-	// Validate the FIRST Link header before making any request. A link must be
-	// on the API origin (the configured base URL), never merely on the origin
-	// the first page came from: a redirect or an executor may report a final
-	// URL elsewhere (SPEC §8), and relative links resolve against that URL.
-	if !isSameOrigin(c.cfg.BaseURL, nextURL) {
-		return nil, false, fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
+	// Validate the FIRST Link header before making any request.
+	nextURL, err := c.nextPageURL(baseURL, nextLink)
+	if err != nil {
+		return nil, false, err
 	}
 
 	var allResults []json.RawMessage
@@ -721,11 +712,9 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 		if nextLink == "" {
 			break
 		}
-		nextURL = resolveURL(currentPageURL, nextLink)
-
-		// Validate same-origin against the API origin
-		if !isSameOrigin(c.cfg.BaseURL, nextURL) {
-			return nil, false, fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
+		nextURL, err = c.nextPageURL(currentPageURL, nextLink)
+		if err != nil {
+			return nil, false, err
 		}
 	}
 
@@ -1971,4 +1960,19 @@ func responseURL(resp *http.Response) string {
 		return ""
 	}
 	return resp.Request.URL.String()
+}
+
+// nextPageURL is the walk rule for every next-Link walk (SPEC §13): link
+// resolves against pageURL, the page's final URL (after any redirect, or the
+// URL an executor reports), and must be on the configured base URL's origin,
+// never merely on the origin the page came from (SPEC §8).
+func (c *Client) nextPageURL(pageURL, link string) (string, error) {
+	nextURL := resolveURL(pageURL, link)
+	if parsed, err := url.Parse(nextURL); err != nil || !parsed.IsAbs() {
+		return "", fmt.Errorf("failed to resolve Link header URL %q against %q", link, pageURL)
+	}
+	if !isSameOrigin(c.cfg.BaseURL, nextURL) {
+		return "", fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
+	}
+	return nextURL, nil
 }

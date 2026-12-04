@@ -271,11 +271,21 @@ func (s *suite) sendsAsGiven() {
 		header             http.Header
 		body               []byte
 	}
-	var got seen
-	var once sync.Once
+	// The handler runs on the server's goroutine; the case reads what it saw
+	// under gotMu, so an executor that answers before the handler finishes
+	// is a failed case, not a data race in the caller's suite.
+	var (
+		gotMu    sync.Mutex
+		seenOnce seen
+		gotOnce  bool
+	)
 	s.serve(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
-		once.Do(func() { got = seen{r.Method, r.RequestURI, r.Header.Clone(), b} })
+		gotMu.Lock()
+		if !gotOnce {
+			seenOnce, gotOnce = seen{r.Method, r.RequestURI, r.Header.Clone(), b}, true
+		}
+		gotMu.Unlock()
 		w.Header().Set("X-Conformance-Echo", "echo value")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusCreated)
@@ -294,6 +304,9 @@ func (s *suite) sendsAsGiven() {
 		s.failf("Execute returned an error: %v", err)
 		return
 	}
+	gotMu.Lock()
+	got := seenOnce
+	gotMu.Unlock()
 	if got.method != http.MethodPost {
 		s.failf("server saw method %q, want POST", got.method)
 	}
@@ -546,13 +559,18 @@ func (c *chunkedReader) Close() error { return nil }
 func (s *suite) streamingBody() {
 	data := streamPattern()
 	want := sha256.Sum256(data)
-	var gotSum [32]byte
-	var gotLen int64
+	var (
+		gotMu  sync.Mutex
+		sawSum [32]byte
+		sawLen int64
+	)
 	s.serve(func(w http.ResponseWriter, r *http.Request) {
 		h := sha256.New()
 		n, _ := io.Copy(h, r.Body)
-		copy(gotSum[:], h.Sum(nil))
-		gotLen = n
+		gotMu.Lock()
+		copy(sawSum[:], h.Sum(nil))
+		sawLen = n
+		gotMu.Unlock()
 		w.WriteHeader(http.StatusCreated)
 	})
 
@@ -572,6 +590,9 @@ func (s *suite) streamingBody() {
 	if resp.StatusCode != http.StatusCreated {
 		s.failf("response status %d, want 201", resp.StatusCode)
 	}
+	gotMu.Lock()
+	gotSum, gotLen := sawSum, sawLen
+	gotMu.Unlock()
 	if gotLen != streamSize {
 		s.failf("server received %d bytes, want %d", gotLen, streamSize)
 	} else if gotSum != want {
