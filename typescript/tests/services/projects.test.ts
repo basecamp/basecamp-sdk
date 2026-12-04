@@ -698,6 +698,21 @@ describe("ProjectsService.listProjectsDirectory", () => {
     expect(result.meta.truncated).toBe(false);
   });
 
+  it("sends view=inactive for the Archived & Trashed listing", async () => {
+    let search = "";
+    server.use(
+      http.get(`${BASE_URL}/projects/directory.json`, ({ request }) => {
+        search = new URL(request.url).search;
+        return HttpResponse.json([entry(4, "Old launch")]);
+      })
+    );
+
+    const result = await client.projects.listProjectsDirectory({ view: "inactive" });
+
+    expect(search).toBe("?view=inactive");
+    expect(result.map((p) => p.id)).toEqual([4]);
+  });
+
   it("throws not_found when BC3 answers 404", async () => {
     server.use(
       http.get(`${BASE_URL}/projects/directory.json`, () =>

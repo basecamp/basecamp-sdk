@@ -1,8 +1,8 @@
 /**
  * Tests for the InternalService (generated from OpenAPI spec)
  *
- * Internal operations serve Basecamp's own apps: BC3 answers any other OAuth
- * client with a 404, so that is the error case each one is tested against.
+ * Internal operations serve first-party clients (Basecamp's own apps and CLI):
+ * BC3 answers a personal access token or third-party OAuth client with a 404, so that is the error case each one is tested against.
  * The SDK sends them like any other operation; visibility is a contract
  * between BC3 and its callers, not something the client enforces.
  */

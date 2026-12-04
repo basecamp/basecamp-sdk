@@ -18,8 +18,10 @@ public struct ListProjectOptions: Sendable {
 public struct ListProjectsDirectoryProjectOptions: Sendable {
     /// Only projects whose name contains this fragment.
     public var nameFilter: String?
-    /// Include archived and trashed projects alongside active ones.
+    /// Include archived and trashed projects alongside active ones. Ignored when `view` is `inactive`.
     public var showArchivedAndTrashed: Bool?
+    /// `inactive` lists only archived and trashed projects, whatever `show_archived_and_trashed` says. Omit it for the default listing.
+    public var view: String?
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     public var page: Int?
     public var maxItems: Int?
@@ -27,11 +29,13 @@ public struct ListProjectsDirectoryProjectOptions: Sendable {
     public init(
         nameFilter: String? = nil,
         showArchivedAndTrashed: Bool? = nil,
+        view: String? = nil,
         page: Int? = nil,
         maxItems: Int? = nil
     ) {
         self.nameFilter = nameFilter
         self.showArchivedAndTrashed = showArchivedAndTrashed
+        self.view = view
         self.page = page
         self.maxItems = maxItems
     }
@@ -109,6 +113,9 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         }
         if let showArchivedAndTrashed = options?.showArchivedAndTrashed {
             queryItems.append(URLQueryItem(name: "show_archived_and_trashed", value: String(showArchivedAndTrashed)))
+        }
+        if let view = options?.view {
+            queryItems.append(URLQueryItem(name: "view", value: view))
         }
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))

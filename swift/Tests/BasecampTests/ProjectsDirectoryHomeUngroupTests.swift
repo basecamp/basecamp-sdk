@@ -44,6 +44,17 @@ final class ProjectsDirectoryHomeUngroupTests: XCTestCase {
         XCTAssertTrue(entries[1].canJoin)
     }
 
+    func testListProjectsDirectorySendsInactiveView() async throws {
+        let transport = MockTransport(statusCode: 200, data: Data("[]".utf8))
+        let account = makeTestAccountClient(transport: transport)
+
+        let entries = try await account.projects.listProjectsDirectory(
+            options: ListProjectsDirectoryProjectOptions(view: "inactive"))
+
+        XCTAssertEqual(url(transport)?.queryItems, [URLQueryItem(name: "view", value: "inactive")])
+        XCTAssertTrue(entries.isEmpty)
+    }
+
     func testListProjectsDirectoryForbidden() async throws {
         let transport = MockTransport(statusCode: 403, data: Data(#"{"error":"Forbidden"}"#.utf8))
         let account = makeTestAccountClient(transport: transport)

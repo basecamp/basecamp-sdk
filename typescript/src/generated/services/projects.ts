@@ -63,8 +63,12 @@ uploads one. */
 export interface ListProjectsDirectoryProjectOptions extends PaginationOptions {
   /** Only projects whose name contains this fragment. */
   nameFilter?: string;
-  /** Include archived and trashed projects alongside active ones. */
+  /** Include archived and trashed projects alongside active ones. Ignored
+when `view` is `inactive`. */
   showArchivedAndTrashed?: boolean;
+  /** `inactive` lists only archived and trashed projects, whatever
+`show_archived_and_trashed` says. Omit it for the default listing. */
+  view?: string;
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
@@ -263,7 +267,7 @@ export class ProjectsService extends BaseService {
       () =>
         this.client.GET("/projects/directory.json", {
           params: {
-            query: { "name_filter": options?.nameFilter, "show_archived_and_trashed": options?.showArchivedAndTrashed, page: options?.page },
+            query: { "name_filter": options?.nameFilter, "show_archived_and_trashed": options?.showArchivedAndTrashed, view: options?.view, page: options?.page },
           },
         })
       , options

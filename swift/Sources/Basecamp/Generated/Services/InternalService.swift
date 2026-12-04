@@ -13,9 +13,9 @@ public struct NavigationPingsInternalOptions: Sendable {
 
 /// Service for Internal operations.
 ///
-/// Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+/// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
 public final class InternalService: BaseService, @unchecked Sendable {
-    /// Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
     public func navigationAssignments() async throws -> GetNavigationAssignmentsResponseContent {
         return try await request(
             OperationInfo(service: "Internal", operation: "GetNavigationAssignments", resourceType: "navigation_assignment", isMutation: false),
@@ -25,7 +25,7 @@ public final class InternalService: BaseService, @unchecked Sendable {
         )
     }
 
-    /// Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
     public func navigationPings(options: NavigationPingsInternalOptions? = nil) async throws -> GetNavigationPingsResponseContent {
         var queryItems: [URLQueryItem] = []
         if let limit = options?.limit {

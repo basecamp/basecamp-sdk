@@ -446,10 +446,10 @@ class AccountClient:
 
     @property
     def internal(self):
-        """Operations only Basecamp's own apps may call.
+        """Operations only first-party clients (Basecamp's own apps and CLI) may call.
 
-        Other OAuth clients are refused (404), and these may change or
-        disappear without a major version.
+        Personal access tokens and other OAuth clients are refused (404), and
+        these may change or disappear without a major version.
         """
         from basecamp.generated.services.internal import InternalService
 

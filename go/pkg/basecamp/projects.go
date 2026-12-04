@@ -322,14 +322,23 @@ func (s *ProjectsService) ListRecent(ctx context.Context) (result []Project, err
 // Color is nil when unset.
 type ProjectDirectoryEntry = generated.ProjectDirectoryEntry
 
+// ProjectDirectoryViewInactive is the ProjectDirectoryOptions.View that lists
+// only archived and trashed projects.
+const ProjectDirectoryViewInactive = "inactive"
+
 // ProjectDirectoryOptions narrows ProjectsService.Directory.
 type ProjectDirectoryOptions struct {
 	// NameFilter keeps only projects whose name contains this fragment. When
 	// empty BC3 falls back to the filter last used in the caller's browser
 	// session, which an API token has none of.
 	NameFilter string
-	// ShowArchivedAndTrashed includes archived and trashed projects.
+	// ShowArchivedAndTrashed includes archived and trashed projects. Ignored
+	// when View is ProjectDirectoryViewInactive.
 	ShowArchivedAndTrashed bool
+	// View picks the listing: empty for the default, or
+	// ProjectDirectoryViewInactive for archived and trashed projects only (the
+	// apps' Archived & Trashed tab). It wins over ShowArchivedAndTrashed.
+	View string
 	// Limit is the maximum number of entries to return; 0 returns all.
 	Limit int
 	// Page, if positive, fetches only that page and disables auto-pagination
@@ -367,6 +376,9 @@ func (s *ProjectsService) Directory(ctx context.Context, opts *ProjectDirectoryO
 		}
 		if opts.ShowArchivedAndTrashed {
 			params.ShowArchivedAndTrashed = ptr(true)
+		}
+		if opts.View != "" {
+			params.View = ptr(opts.View)
 		}
 		if opts.Page > 0 {
 			var page *int32

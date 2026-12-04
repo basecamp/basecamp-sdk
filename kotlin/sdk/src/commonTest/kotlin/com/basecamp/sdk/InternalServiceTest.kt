@@ -17,8 +17,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /**
- * The Internal service: operations only Basecamp's own apps may call. Every
- * other OAuth client is refused with 404. Both operations answer inline
+ * The Internal service: operations only first-party clients (Basecamp's own
+ * apps and CLI) may call. Personal access tokens and third-party OAuth clients
+ * are refused with 404. Both operations answer inline
  * envelopes the Kotlin generator leaves as `JsonElement`, so these tests pin
  * the request and read the envelope's keys.
  */

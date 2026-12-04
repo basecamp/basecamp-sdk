@@ -23,7 +23,7 @@ pub struct GetNavigationPingsParams {
 
 /// `Internal` operations, sent through one [`AccountClient`].
 ///
-/// Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+/// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
 #[derive(Debug, Clone, Copy)]
 pub struct InternalService<'a> {
     client: &'a AccountClient,
@@ -49,7 +49,7 @@ impl<'a> InternalService<'a> {
     /// card that holds it, and an item already among the priorities is left out of
     /// non_priorities.
     ///
-    /// Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
     ///
     /// `GET /my/navigation/assignment.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn navigation_assignments(
@@ -73,7 +73,7 @@ impl<'a> InternalService<'a> {
     ///
     /// Answers `403 Forbidden` when the caller cannot ping.
     ///
-    /// Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
     ///
     /// `GET /my/navigation/pings.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn navigation_pings(

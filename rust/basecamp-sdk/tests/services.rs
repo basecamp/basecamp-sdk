@@ -1892,6 +1892,28 @@ async fn projects_list_projects_directory_reaches_the_wire() {
 }
 
 #[tokio::test]
+async fn projects_list_projects_directory_sends_inactive_view() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/projects/directory.json"))
+        .and(wiremock::matchers::query_param("view", "inactive"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .projects()
+        .list_projects_directory(
+            &basecamp_sdk::services::projects::ListProjectsDirectoryParams {
+                view: Some("inactive".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn projects_home_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

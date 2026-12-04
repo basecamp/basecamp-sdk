@@ -610,6 +610,19 @@ class TestListProjectsDirectory:
         assert result.meta.truncated is False
 
     @respx.mock
+    def test_sends_the_inactive_view(self):
+        route = respx.get(DIRECTORY_URL).mock(
+            return_value=httpx.Response(200, json=[_directory_entry(4, "Old launch")])
+        )
+
+        client, account = make_account()
+        result = account.projects.list_projects_directory(view="inactive")
+        client.close()
+
+        assert dict(route.calls.last.request.url.params) == {"view": "inactive"}
+        assert [e["id"] for e in result] == [4]
+
+    @respx.mock
     def test_404_is_not_found(self):
         respx.get(DIRECTORY_URL).mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 

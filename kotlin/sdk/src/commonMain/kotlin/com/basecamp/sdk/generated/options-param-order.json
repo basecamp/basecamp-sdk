@@ -52,7 +52,7 @@
   "ListPeopleOptions": ["page", "maxItems"],
   "ListPingAutocompletablesOptions": ["peopleOnly", "includeCircleEntries", "includeUnnamedCircles"],
   "ListProjectPeopleOptions": ["page", "maxItems"],
-  "ListProjectsDirectoryOptions": ["nameFilter", "showArchivedAndTrashed", "page", "maxItems"],
+  "ListProjectsDirectoryOptions": ["nameFilter", "showArchivedAndTrashed", "page", "maxItems", "view"],
   "ListProjectsOptions": ["status", "maxItems", "page"],
   "ListQuestionsOptions": ["page", "maxItems"],
   "ListRecordingBoostsOptions": ["page", "maxItems"],

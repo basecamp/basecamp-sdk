@@ -2,8 +2,9 @@ import XCTest
 
 @testable import Basecamp
 
-/// Tests for the generated `InternalService`: operations only Basecamp's own
-/// apps may call. Every other OAuth client is refused with 404, which
+/// Tests for the generated `InternalService`: operations only first-party
+/// clients (Basecamp's own apps and CLI) may call. Personal access tokens and
+/// third-party OAuth clients are refused with 404, which
 /// `navigationAssignments`' error path pins; `navigationPings` pins the 403 a
 /// caller who cannot ping gets.
 final class InternalServiceTests: XCTestCase {

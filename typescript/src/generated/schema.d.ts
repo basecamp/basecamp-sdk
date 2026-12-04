@@ -2450,7 +2450,8 @@ export interface paths {
          *     by name, 100 per page. Each entry says whether the user can join it
          *     (`can_join`) and whether it is on their home screen (`bookmarked`).
          *     Active and playground projects by default; `show_archived_and_trashed`
-         *     adds archived and trashed ones.
+         *     adds archived and trashed ones, and `view: inactive` lists only archived
+         *     and trashed ones (the apps' Archived & Trashed tab).
          *
          *     **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
          *     to fetch additional pages.
@@ -19786,8 +19787,16 @@ export interface operations {
             query?: {
                 /** @description Only projects whose name contains this fragment. */
                 name_filter?: string;
-                /** @description Include archived and trashed projects alongside active ones. */
+                /**
+                 * @description Include archived and trashed projects alongside active ones. Ignored
+                 *     when `view` is `inactive`.
+                 */
                 show_archived_and_trashed?: boolean;
+                /**
+                 * @description `inactive` lists only archived and trashed projects, whatever
+                 *     `show_archived_and_trashed` says. Omit it for the default listing.
+                 */
+                view?: string;
                 /** @description Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
                 page?: number;
             };

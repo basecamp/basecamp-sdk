@@ -1157,6 +1157,28 @@ func TestProjectsService_Directory_SinglePageSendsOnlyThePage(t *testing.T) {
 	}
 }
 
+// View "inactive" reaches the wire beside the other filters, and an empty
+// View is not sent (the SinglePage test above pins that).
+func TestProjectsService_Directory_SendsInactiveView(t *testing.T) {
+	var query url.Values
+	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[` + projectDirectoryEntryJSON(2085958500, "Launch party", "") + `]`))
+	})
+
+	_, err := svc.Directory(context.Background(), &ProjectDirectoryOptions{View: ProjectDirectoryViewInactive, ShowArchivedAndTrashed: true})
+	if err != nil {
+		t.Fatalf("Directory returned error: %v", err)
+	}
+	if got := query.Get("view"); got != "inactive" {
+		t.Errorf("view = %q, want inactive", got)
+	}
+	if got := query.Get("show_archived_and_trashed"); got != "true" {
+		t.Errorf("show_archived_and_trashed = %q, want true", got)
+	}
+}
+
 func TestProjectsService_Directory_Error(t *testing.T) {
 	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

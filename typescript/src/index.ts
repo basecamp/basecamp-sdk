@@ -490,9 +490,9 @@ export {
   type PersonProgressReportOptions,
 } from "./generated/services/reports.js";
 
-// Internal service - generated. First-party clients only (Basecamp's own apps);
-// other OAuth clients are refused (404). Unstable: may change or disappear
-// without a major version.
+// Internal service - generated. First-party clients only (Basecamp's own apps
+// and CLI); personal access tokens and other OAuth clients are refused (404).
+// Unstable: may change or disappear without a major version.
 export {
   InternalService,
   type NavigationPingsInternalOptions,

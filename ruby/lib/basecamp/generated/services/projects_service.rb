@@ -60,13 +60,16 @@ module Basecamp
 
       # List the project directory: every project the current user can see in the
       # @param name_filter [String, nil] Only projects whose name contains this fragment.
-      # @param show_archived_and_trashed [Boolean, nil] Include archived and trashed projects alongside active ones.
+      # @param show_archived_and_trashed [Boolean, nil] Include archived and trashed projects alongside active ones. Ignored
+      #   when `view` is `inactive`.
+      # @param view [String, nil] `inactive` lists only archived and trashed projects, whatever
+      #   `show_archived_and_trashed` says. Omit it for the default listing.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list_projects_directory(name_filter: nil, show_archived_and_trashed: nil, page: nil, max_items: nil)
+      def list_projects_directory(name_filter: nil, show_archived_and_trashed: nil, view: nil, page: nil, max_items: nil)
         wrap_paginated(service: "projects", operation: "list_projects_directory", is_mutation: false) do
-          params = compact_query_params(name_filter: name_filter, show_archived_and_trashed: show_archived_and_trashed, page: page)
+          params = compact_query_params(name_filter: name_filter, show_archived_and_trashed: show_archived_and_trashed, view: view, page: page)
           paginate("/projects/directory.json", params: params, operation: "ListProjectsDirectory", max_items: max_items)
         end
       end

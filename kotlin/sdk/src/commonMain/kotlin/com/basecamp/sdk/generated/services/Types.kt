@@ -949,11 +949,13 @@ data class CreateProjectBody(
 data class ListProjectsDirectoryOptions(
     /** Only projects whose name contains this fragment. */
     val nameFilter: String? = null,
-    /** Include archived and trashed projects alongside active ones. */
+    /** Include archived and trashed projects alongside active ones. Ignored when `view` is `inactive`. */
     val showArchivedAndTrashed: Boolean? = null,
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
     val page: Long? = null,
-    val maxItems: Int? = null
+    val maxItems: Int? = null,
+    /** `inactive` lists only archived and trashed projects, whatever `show_archived_and_trashed` says. Omit it for the default listing. */
+    val view: String? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }

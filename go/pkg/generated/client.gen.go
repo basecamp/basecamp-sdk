@@ -6248,8 +6248,13 @@ type ListProjectsDirectoryParams struct {
 	// NameFilter Only projects whose name contains this fragment.
 	NameFilter *string `form:"name_filter,omitempty" json:"name_filter,omitempty"`
 
-	// ShowArchivedAndTrashed Include archived and trashed projects alongside active ones.
+	// ShowArchivedAndTrashed Include archived and trashed projects alongside active ones. Ignored
+	// when `view` is `inactive`.
 	ShowArchivedAndTrashed *bool `form:"show_archived_and_trashed,omitempty" json:"show_archived_and_trashed,omitempty"`
+
+	// View `inactive` lists only archived and trashed projects, whatever
+	// `show_archived_and_trashed` says. Omit it for the default listing.
+	View *string `form:"view,omitempty" json:"view,omitempty"`
 
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
@@ -21397,6 +21402,22 @@ func NewListProjectsDirectoryRequest(server string, accountId string, params *Li
 		if params.ShowArchivedAndTrashed != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "show_archived_and_trashed", runtime.ParamLocationQuery, *params.ShowArchivedAndTrashed); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.View != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "view", runtime.ParamLocationQuery, *params.View); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err

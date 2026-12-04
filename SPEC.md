@@ -520,7 +520,8 @@ Conformance: `conformance/tests/schedule_entries_write.json`, 11 cases. Nine cov
 
 ### Internal Operations
 
-Some operations exist only for Basecamp's own apps. They are part of the SDK
+Some operations exist only for Basecamp's first-party clients: its own apps and
+its CLI. They are part of the SDK
 like every other operation, and generated like them, but they belong to one
 service and carry a different promise.
 
@@ -550,13 +551,15 @@ marked operations are tagged `Internal` only, every `Internal`-tagged operation
 is marked, and each internal operation's generated method is called from
 `internal.go` and nowhere else.
 
-**The server-side gate.** BC3 answers 404 to any other OAuth client: the
-controllers behind internal operations refuse every signed-in caller that is not
-one of Basecamp's own apps, as an endpoint that does not exist for them. The SDK
+**The server-side gate.** BC3 answers 404 to personal access tokens and
+third-party OAuth clients: the controllers behind internal operations serve
+first-party clients (the native apps, the CLI, browser sessions and legacy
+Launchpad tokens) and refuse every other signed-in caller, as an endpoint that
+does not exist for them. The SDK
 does not try to enforce this; it cannot know which client it runs as. It states
 it, on the `Internal` service and on every internal method:
 
-> Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+> Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
 
 **The stability promise.** None. An internal operation may change shape, move or
 disappear in any release, without a major version and without a deprecation

@@ -4,14 +4,14 @@ module Basecamp
   module Services
     # Service for Internal operations
     #
-    # Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+    # Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
     #
     # @generated from OpenAPI spec
     class InternalService < BaseService
 
       # Get the navigation menu's assignments: the current user's prioritized
       #
-      # Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+      # Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
       # @return [Hash] response data
       def get_navigation_assignments()
         with_operation(service: "internal", operation: "get_navigation_assignments", is_mutation: false) do
@@ -21,7 +21,7 @@ module Basecamp
 
       # Get the navigation menu's Pings: the current user's unread Pings and, when
       #
-      # Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+      # Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
       # @param limit [Integer, nil] How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.
       # @return [Hash] response data
       def get_navigation_pings(limit: nil)

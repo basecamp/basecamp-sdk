@@ -5,7 +5,7 @@ const val INTERNAL_SERVICE = "Internal"
 
 /** Said on every internal method and on the Internal service itself. */
 const val INTERNAL_NOTICE =
-    "Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version."
+    "Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version."
 
 /**
  * Tag to service name mapping overrides.

@@ -11,9 +11,9 @@ from basecamp.hooks import OperationInfo
 
 
 class InternalService(BaseService):
-    """Service for Internal operations. Internal: first-party clients only (Basecamp's own
-    apps); other OAuth clients are refused (404). Unstable: may change or disappear without
-    a major version.
+    """Service for Internal operations. Internal: first-party clients only (Basecamp's own apps
+    and CLI); personal access tokens and other OAuth clients are refused (404). Unstable:
+    may change or disappear without a major version.
     """
 
     def get_navigation_assignments(self) -> dict[str, Any]:
@@ -27,8 +27,9 @@ class InternalService(BaseService):
         card that holds it, and an item already among the priorities is left out of
         non_priorities.
 
-        Internal: first-party clients only (Basecamp's own apps); other OAuth clients are
-        refused (404). Unstable: may change or disappear without a major version.
+        Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens
+        and other OAuth clients are refused (404). Unstable: may change or disappear without a
+        major version.
         """
         return self._request(
             OperationInfo(service="internal", operation="get_navigation_assignments", is_mutation=False),
@@ -50,8 +51,9 @@ class InternalService(BaseService):
 
         Answers `403 Forbidden` when the caller cannot ping.
 
-        Internal: first-party clients only (Basecamp's own apps); other OAuth clients are
-        refused (404). Unstable: may change or disappear without a major version.
+        Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens
+        and other OAuth clients are refused (404). Unstable: may change or disappear without a
+        major version.
 
         Args:
             limit: How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of
@@ -67,9 +69,9 @@ class InternalService(BaseService):
 
 
 class AsyncInternalService(AsyncBaseService):
-    """Service for Internal operations. Internal: first-party clients only (Basecamp's own
-    apps); other OAuth clients are refused (404). Unstable: may change or disappear without
-    a major version.
+    """Service for Internal operations. Internal: first-party clients only (Basecamp's own apps
+    and CLI); personal access tokens and other OAuth clients are refused (404). Unstable:
+    may change or disappear without a major version.
     """
 
     async def get_navigation_assignments(self) -> dict[str, Any]:
@@ -83,8 +85,9 @@ class AsyncInternalService(AsyncBaseService):
         card that holds it, and an item already among the priorities is left out of
         non_priorities.
 
-        Internal: first-party clients only (Basecamp's own apps); other OAuth clients are
-        refused (404). Unstable: may change or disappear without a major version.
+        Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens
+        and other OAuth clients are refused (404). Unstable: may change or disappear without a
+        major version.
         """
         return await self._request(
             OperationInfo(service="internal", operation="get_navigation_assignments", is_mutation=False),
@@ -106,8 +109,9 @@ class AsyncInternalService(AsyncBaseService):
 
         Answers `403 Forbidden` when the caller cannot ping.
 
-        Internal: first-party clients only (Basecamp's own apps); other OAuth clients are
-        refused (404). Unstable: may change or disappear without a major version.
+        Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens
+        and other OAuth clients are refused (404). Unstable: may change or disappear without a
+        major version.
 
         Args:
             limit: How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of

@@ -1,7 +1,8 @@
 """Tests for the InternalService (sync + async).
 
-Internal operations serve Basecamp's own apps: BC3 answers any other OAuth
-client with a 404, so that is the error case each one is tested against.
+Internal operations serve first-party clients (Basecamp's own apps and CLI):
+BC3 answers a personal access token or third-party OAuth client with a 404,
+so that is the error case each one is tested against.
 """
 
 from __future__ import annotations

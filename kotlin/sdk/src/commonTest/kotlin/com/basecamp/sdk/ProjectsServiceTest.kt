@@ -763,6 +763,27 @@ class ProjectsServiceTest {
     }
 
     @Test
+    fun listProjectsDirectorySendsInactiveView() = runTest {
+        val requested = mutableListOf<Url>()
+        val client = mockClient { request ->
+            requested += request.url
+            respond(
+                content = "[${directoryEntryJson(2085958500, "Launch party", null)}]",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val entries = client.forAccount("12345").projects.listProjectsDirectory(
+            ListProjectsDirectoryOptions(view = "inactive"),
+        )
+
+        assertEquals("inactive", requested.single().parameters["view"])
+        assertEquals(listOf(2085958500L), entries.map { it.id })
+        client.close()
+    }
+
+    @Test
     fun listProjectsDirectoryForbiddenThrows() = runTest {
         val client = mockClient {
             respond(

@@ -116,6 +116,7 @@ class ProjectsService(BaseService):
         *,
         name_filter: str | None = None,
         show_archived_and_trashed: bool | None = None,
+        view: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
     ) -> ListResult:
@@ -124,11 +125,15 @@ class ProjectsService(BaseService):
         by name, 100 per page. Each entry says whether the user can join it
         (`can_join`) and whether it is on their home screen (`bookmarked`).
         Active and playground projects by default; `show_archived_and_trashed`
-        adds archived and trashed ones.
+        adds archived and trashed ones, and `view: inactive` lists only archived
+        and trashed ones (the apps' Archived & Trashed tab).
 
         Args:
             name_filter: Only projects whose name contains this fragment.
             show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+                Ignored when `view` is `inactive`.
+            view: `inactive` lists only archived and trashed projects, whatever
+                `show_archived_and_trashed` says. Omit it for the default listing.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             max_items: Client-side cap on the number of items collected across pages; None or a
@@ -139,7 +144,7 @@ class ProjectsService(BaseService):
             OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
             "/projects/directory.json",
             params=self._compact(
-                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, page=page
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, view=view, page=page
             ),
             max_items=max_items,
             operation="ListProjectsDirectory",
@@ -462,6 +467,7 @@ class AsyncProjectsService(AsyncBaseService):
         *,
         name_filter: str | None = None,
         show_archived_and_trashed: bool | None = None,
+        view: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
     ) -> ListResult:
@@ -470,11 +476,15 @@ class AsyncProjectsService(AsyncBaseService):
         by name, 100 per page. Each entry says whether the user can join it
         (`can_join`) and whether it is on their home screen (`bookmarked`).
         Active and playground projects by default; `show_archived_and_trashed`
-        adds archived and trashed ones.
+        adds archived and trashed ones, and `view: inactive` lists only archived
+        and trashed ones (the apps' Archived & Trashed tab).
 
         Args:
             name_filter: Only projects whose name contains this fragment.
             show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+                Ignored when `view` is `inactive`.
+            view: `inactive` lists only archived and trashed projects, whatever
+                `show_archived_and_trashed` says. Omit it for the default listing.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             max_items: Client-side cap on the number of items collected across pages; None or a
@@ -485,7 +495,7 @@ class AsyncProjectsService(AsyncBaseService):
             OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
             "/projects/directory.json",
             params=self._compact(
-                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, page=page
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, view=view, page=page
             ),
             max_items=max_items,
             operation="ListProjectsDirectory",

@@ -28,11 +28,12 @@ type NavigationPingsOptions struct {
 	Limit int32
 }
 
-// InternalService handles operations only Basecamp's own apps may call.
+// InternalService handles operations only first-party clients (Basecamp's own
+// apps and CLI) may call.
 //
-// Internal: first-party clients only (Basecamp's own apps); other OAuth
-// clients are refused (404). Unstable: may change or disappear without a
-// major version.
+// Internal: first-party clients only (Basecamp's own apps and CLI); personal
+// access tokens and other OAuth clients are refused (404). Unstable: may
+// change or disappear without a major version.
 type InternalService struct {
 	client *AccountClient
 }
@@ -46,9 +47,9 @@ func NewInternalService(client *AccountClient) *InternalService {
 // active ones, as the navigation menu shows them. A caller who cannot ping
 // gets 403.
 //
-// Internal: first-party clients only (Basecamp's own apps); other OAuth
-// clients are refused (404). Unstable: may change or disappear without a
-// major version.
+// Internal: first-party clients only (Basecamp's own apps and CLI); personal
+// access tokens and other OAuth clients are refused (404). Unstable: may
+// change or disappear without a major version.
 func (s *InternalService) NavigationPings(ctx context.Context, opts *NavigationPingsOptions) (result *NavigationPings, err error) {
 	op := OperationInfo{
 		Service: "Internal", Operation: "NavigationPings",
@@ -90,9 +91,9 @@ func (s *InternalService) NavigationPings(ctx context.Context, opts *NavigationP
 // menu shows them: the prioritized ones in Up Next order, then up to ten
 // others, due recently or soon and then undated.
 //
-// Internal: first-party clients only (Basecamp's own apps); other OAuth
-// clients are refused (404). Unstable: may change or disappear without a
-// major version.
+// Internal: first-party clients only (Basecamp's own apps and CLI); personal
+// access tokens and other OAuth clients are refused (404). Unstable: may
+// change or disappear without a major version.
 func (s *InternalService) NavigationAssignments(ctx context.Context) (result *MyAssignmentsResult, err error) {
 	op := OperationInfo{
 		Service: "Internal", Operation: "NavigationAssignments",

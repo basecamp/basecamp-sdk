@@ -31,8 +31,12 @@ pub struct ListProjectsParams {
 pub struct ListProjectsDirectoryParams {
     /// Only projects whose name contains this fragment.
     pub name_filter: Option<String>,
-    /// Include archived and trashed projects alongside active ones.
+    /// Include archived and trashed projects alongside active ones. Ignored
+    /// when `view` is `inactive`.
     pub show_archived_and_trashed: Option<bool>,
+    /// `inactive` lists only archived and trashed projects, whatever
+    /// `show_archived_and_trashed` says. Omit it for the default listing.
+    pub view: Option<String>,
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     pub page: Option<i32>,
 }
@@ -131,7 +135,8 @@ impl<'a> ProjectsService<'a> {
     /// by name, 100 per page. Each entry says whether the user can join it
     /// (`can_join`) and whether it is on their home screen (`bookmarked`).
     /// Active and playground projects by default; `show_archived_and_trashed`
-    /// adds archived and trashed ones.
+    /// adds archived and trashed ones, and `view: inactive` lists only archived
+    /// and trashed ones (the apps' Archived & Trashed tab).
     ///
     /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
     /// to fetch additional pages.
@@ -147,6 +152,7 @@ impl<'a> ProjectsService<'a> {
             "show_archived_and_trashed",
             params.show_archived_and_trashed.as_ref(),
         );
+        operation.query_optional("view", params.view.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
     }

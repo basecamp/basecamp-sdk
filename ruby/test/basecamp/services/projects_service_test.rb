@@ -394,6 +394,17 @@ class ProjectsServiceTest < Minitest::Test
     assert_requested :get, url, query: filters.merge("page" => "2"), times: 1
   end
 
+  def test_list_projects_directory_sends_inactive_view
+    url = "#{BASE_URL}/12345/projects/directory.json"
+    stub_request(:get, url).with(query: { "view" => "inactive" })
+      .to_return(status: 200, body: [ directory_entry(4, "Old launch") ].to_json, headers: { "Content-Type" => "application/json" })
+
+    entries = @account.projects.list_projects_directory(view: "inactive").to_a
+
+    assert_equal [ 4 ], entries.map { |e| e["id"] }
+    assert_requested :get, url, query: { "view" => "inactive" }, times: 1
+  end
+
   def test_list_projects_directory_not_found
     stub_get("/12345/projects/directory.json", status: 404, response_body: { "error" => "Not found" })
 

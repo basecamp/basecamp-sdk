@@ -28,14 +28,14 @@ export interface NavigationPingsInternalOptions {
 /**
  * Service for Internal operations.
  *
- * Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+ * Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
  */
 export class InternalService extends BaseService {
 
   /**
    * Get the navigation menu's assignments: the current user's prioritized
    *
-   * Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+   * Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
    * @returns The navigation_assignment
    *
    * @example
@@ -61,7 +61,7 @@ export class InternalService extends BaseService {
   /**
    * Get the navigation menu's Pings: the current user's unread Pings and, when
    *
-   * Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+   * Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
    * @param options - Optional query parameters
    * @returns The navigation_ping
    *

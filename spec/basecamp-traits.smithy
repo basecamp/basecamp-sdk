@@ -115,9 +115,9 @@ structure basecampIdempotent {
 /// Visibility of a Basecamp API operation. The only value is "internal".
 /// Emits x-basecamp-visibility to OpenAPI; an operation without it is public.
 ///
-/// An internal operation is one Basecamp's own apps call and no one else may:
-/// BC3 serves it only to first-party OAuth clients and answers any other
-/// client 404, as if the route did not exist. It is in the public spec so the
+/// An internal operation is one Basecamp's first-party clients (its apps and
+/// CLI) call and no one else may: BC3 answers personal access tokens and
+/// third-party OAuth clients 404, as if the route did not exist. It is in the public spec so the
 /// first-party clients get a generated method like every other operation, and
 /// so its shape is reviewed like every other; being visible does not make it
 /// callable. It carries no stability promise: it may change shape or

@@ -961,7 +961,8 @@ structure RecordProjectVisitOutput {}
 /// by name, 100 per page. Each entry says whether the user can join it
 /// (`can_join`) and whether it is on their home screen (`bookmarked`).
 /// Active and playground projects by default; `show_archived_and_trashed`
-/// adds archived and trashed ones.
+/// adds archived and trashed ones, and `view: inactive` lists only archived
+/// and trashed ones (the apps' Archived & Trashed tab).
 ///
 /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
 /// to fetch additional pages.
@@ -987,14 +988,26 @@ structure ListProjectsDirectoryInput {
   @httpQuery("name_filter")
   name_filter: String
 
-  /// Include archived and trashed projects alongside active ones.
+  /// Include archived and trashed projects alongside active ones. Ignored
+  /// when `view` is `inactive`.
   @httpQuery("show_archived_and_trashed")
   show_archived_and_trashed: Boolean
+
+  /// `inactive` lists only archived and trashed projects, whatever
+  /// `show_archived_and_trashed` says. Omit it for the default listing.
+  @httpQuery("view")
+  view: ProjectDirectoryView
 
   /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
   @httpQuery("page")
   page: Integer
 }
+
+// Which projects the directory lists. bc3 reads one value, `inactive`; any
+// other is the default listing. A documented string like SortDirection, not a
+// Smithy enum: no service generator takes an enum-typed query parameter yet.
+@documentation("inactive")
+string ProjectDirectoryView
 
 structure ListProjectsDirectoryOutput {
   projects: ProjectDirectoryEntryList
@@ -13663,10 +13676,11 @@ list MyAssignmentAssigneeList {
 // Internal operations (first-party clients only)
 // =============================================================================
 //
-// Operations Basecamp's own apps call and no other client may. Each carries
+// Operations Basecamp's first-party clients (its apps and CLI) call and no
+// other client may. Each carries
 // @basecampVisibility("internal") and the Internal tag, and the generators
 // refuse either without the other (SPEC.md section 5, "Internal Operations").
-// BC3 answers 404 to any OAuth client that is not first-party. No stability
+// BC3 answers 404 to personal access tokens and third-party OAuth clients. No stability
 // promise: these may change or disappear in any release.
 
 /// Get the navigation menu's Pings: the current user's unread Pings and, when

@@ -118,6 +118,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "name_filter" to options?.nameFilter,
             "show_archived_and_trashed" to options?.showArchivedAndTrashed,
+            "view" to options?.view,
             "page" to options?.page,
         )
         return requestPaginated(info, options?.toPaginationOptions(), {

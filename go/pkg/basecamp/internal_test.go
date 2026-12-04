@@ -234,7 +234,8 @@ func TestInternalService_NavigationAssignments(t *testing.T) {
 	}
 }
 
-// Internal operations refuse every OAuth client but Basecamp's own with 404.
+// Internal operations refuse personal access tokens and third-party OAuth
+// clients with 404.
 func TestInternalService_NavigationAssignments_RefusedClient(t *testing.T) {
 	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
