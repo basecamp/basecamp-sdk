@@ -307,6 +307,67 @@ class ExecutorTest < Minitest::Test
     assert(executor.requests.all? { |r| r.operation_id == "ListProjects" })
   end
 
+  # SPEC §13 walk rule: a next link resolves against the page's final URL and
+  # is validated against the configured base URL, refused as the default
+  # stack refuses it.
+  def default_stack_walk_error(link)
+    stub_request(:get, "#{BASE_URL}/#{ACCOUNT_ID}/projects.json")
+      .to_return(status: 200, body: '[{"id":1}]', headers: { "Link" => "<#{link}>; rel=\"next\"" })
+    create_client.for_account(ACCOUNT_ID).projects.list.to_a
+    flunk "the default stack followed #{link}"
+  rescue Basecamp::Error => e
+    e
+  end
+
+  def test_a_walk_refuses_a_relative_link_off_a_page_redirected_to_another_origin_as_the_default_stack_does
+    elsewhere = "https://elsewhere.example/#{ACCOUNT_ID}/projects.json"
+    executor = FakeExecutor.new do |request|
+      Basecamp::ExecutorResponse.new(status: 200, body: '[{"id":1}]', url: elsewhere,
+        headers: { "Link" => "</#{ACCOUNT_ID}/projects.json?page=2>; rel=\"next\"" })
+    end
+    error = assert_raises(Basecamp::Error) { account_on(executor).projects.list.to_a }
+    expected = default_stack_walk_error("#{elsewhere}?page=2")
+
+    assert_equal 1, executor.requests.size, "the link off the API origin is not followed"
+    assert_equal [ expected.class, expected.message ], [ error.class, error.message ]
+  end
+
+  def test_a_walk_follows_an_absolute_link_back_to_the_api_origin_after_a_redirect
+    page2 = "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2"
+    executor = FakeExecutor.new do |request|
+      if request.url == page2
+        reply(200, '[{"id":2}]')
+      else
+        Basecamp::ExecutorResponse.new(status: 200, body: '[{"id":1}]', url: "https://elsewhere.example/p.json",
+          headers: { "Link" => "<#{page2}>; rel=\"next\"" })
+      end
+    end
+
+    assert_equal [ 1, 2 ], account_on(executor).projects.list.map { |project| project["id"] }
+    assert_equal page2, executor.requests[1].url
+  end
+
+  def test_a_blank_executor_url_is_no_url
+    assert_nil Basecamp::ExecutorResponse.new(status: 200, url: "").url
+    assert_nil Basecamp::ExecutorResponse.new(status: 200, url: "  ").url
+
+    duck = Struct.new(:status, :headers, :body, :url)
+    page2 = "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2"
+    executor = FakeExecutor.new do |request|
+      if request.url == page2
+        duck.new(200, {}, '[{"id":2}]', "")
+      else
+        duck.new(200, { "Link" => "</#{ACCOUNT_ID}/projects.json?page=2>; rel=\"next\"" }, '[{"id":1}]', "")
+      end
+    end
+    assert_equal [ 1, 2 ], account_on(executor).projects.list.map { |project| project["id"] }
+    assert_equal page2, executor.requests[1].url
+
+    redirect = FakeExecutor.new { duck.new(302, { "Location" => "/moved?sig=x" }, "", "") }
+    error = assert_raises(Basecamp::ApiError) { account_on(redirect).projects.get(project_id: 1) }
+    assert_equal "Redirect (HTTP 302) to #{BASE_URL} not followed", error.message
+  end
+
   def test_download_hop_one_goes_through_the_executor_and_hop_two_does_not
     signed = "https://storage.example.com/signed/file.pdf?sig=abc"
     stub_request(:get, signed).to_return(status: 200, body: "PDF", headers: { "Content-Type" => "application/pdf" })
@@ -752,6 +813,69 @@ class ExecutorTest < Minitest::Test
     assert_equal 7, body.length
     assert_equal "defghij", body.read_all
     assert_equal "defghij", body.read_all, "a resend seeks back to the starting position, not to 0"
+  end
+
+  def test_request_options_values_are_a_frozen_copy
+    values = { app: 1 }
+    options = Basecamp::RequestOptions.new(values: values)
+    values[:later] = 2
+
+    assert_equal({ app: 1 }, options.values)
+    assert_predicate options.values, :frozen?
+    assert_predicate Basecamp::RequestOptions::EMPTY.values, :frozen?
+  end
+
+  class RotatingProvider
+    include Basecamp::TokenProvider
+
+    attr_reader :refreshes
+
+    def initialize
+      @token = "t1"
+      @refreshes = 0
+    end
+
+    def access_token
+      @token
+    end
+
+    def refreshable?
+      true
+    end
+
+    def refresh
+      @refreshes += 1
+      @token = "t#{@refreshes + 1}"
+      true
+    end
+  end
+
+  def test_a_raw_upload_answered_401_refreshes_once_and_replays_with_the_new_token
+    url = "#{BASE_URL}/#{ACCOUNT_ID}/attachments.json"
+    stub_request(:post, url).with(headers: { "Authorization" => "Bearer t1" }).to_return(status: 401)
+    stub_request(:post, url).with(headers: { "Authorization" => "Bearer t2" }, body: "defghij")
+      .to_return(status: 201, body: "{}")
+    provider = RotatingProvider.new
+    io = StringIO.new("abcdefghij")
+    io.read(3)
+
+    response = Basecamp::Http.new(config: config, token_provider: provider)
+      .post_raw("/#{ACCOUNT_ID}/attachments.json", body: io, content_type: "application/octet-stream")
+
+    assert_equal 201, response.status
+    assert_equal 1, provider.refreshes
+    assert_requested :post, url, times: 2
+  end
+
+  def test_the_default_executor_reports_no_progress_for_a_request_it_refuses
+    reports = []
+    body = Basecamp::RequestBody.bytes('{"a":1}', content_type: "application/json",
+      on_progress: ->(sent, _total) { reports << sent })
+    request = Basecamp::ExecutorRequest.new(method: "POST", url: "https://elsewhere.example/x.json",
+      headers: { "Content-Type" => "application/json" }, body: body)
+
+    assert_raises(Basecamp::UsageError) { Basecamp::DefaultExecutor.new(config: config, token_provider: token_provider).call(request) }
+    assert_empty reports, "on_progress fired for bytes that were never sent"
   end
 
   def test_only_if_cached_reads_a_header_that_is_not_valid_utf8

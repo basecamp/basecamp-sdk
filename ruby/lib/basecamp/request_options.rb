@@ -58,7 +58,7 @@ module Basecamp
     # by its bytes rather than raising ArgumentError.
     UNSAFE_VALUE = /[\r\n\0]/
 
-    # @return [Hash] the caller's opaque values, never read by the SDK
+    # @return [Hash] the caller's opaque values (a frozen copy), never read by the SDK
     attr_reader :values
 
     # @return [Hash{String => String}] extra request headers (frozen)
@@ -79,7 +79,10 @@ module Basecamp
       raise UsageError.new("request_options configure must respond to #call") \
         unless configure.nil? || configure.respond_to?(:call)
 
-      @values = values
+      # A frozen shallow copy: the caller's Hash changing later, or one call's
+      # transport writing into EMPTY's, cannot reach another call. One already
+      # frozen is kept as is, so options derived from others share it.
+      @values = values.frozen? ? values : values.dup.freeze
       @headers = RequestOptions.validate_headers(headers)
       @configure = configure
     end
