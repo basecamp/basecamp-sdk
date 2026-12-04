@@ -852,14 +852,16 @@ module Basecamp
 
     # An executor's reply as [Response, nil] or [nil, mapped error]. Statuses
     # map as the default stack's do: 4xx and 5xx through the shared mapper
-    # (a 504 answering only-if-cached is cache_miss), and a 3xx too, except
-    # 304 and the download's hop-1 redirect, which come back as the response.
+    # (a 504 answering only-if-cached is cache_miss), and a 3xx too, 304
+    # included (an executor with a cache answers its own revalidation as the
+    # stored 200), except the download's hop-1 redirect, which comes back as
+    # the response.
     def executor_reply(reply, url, request, download:)
       if !(reply.respond_to?(:status) && reply.respond_to?(:headers) && reply.respond_to?(:body)) || \
           !reply.status.is_a?(Integer)
         [ nil, Basecamp::UsageError.new("executor must return a Basecamp::ExecutorResponse, got #{reply.class}") ]
       elsif reply.status >= 400 || \
-          (reply.status.between?(300, 399) && reply.status != 304 && !download)
+          (reply.status.between?(300, 399) && !download)
         headers = Faraday::Utils::Headers.new.update(reply.headers || {})
         cache_only = Http.only_if_cached?(request.header("Cache-Control"))
         [ nil, map_status(reply.status, reply.body.to_s, headers, refresh_on_401: false, cache_only: cache_only) ]
@@ -1274,13 +1276,14 @@ module Basecamp
     # SPEC §13 "Redirect Handling", §6: the stack never follows a redirect of
     # an API request, so a cross-origin one carries no credential anywhere; a
     # 3xx is surfaced as its mapped error, never handed to a decoder as if it
-    # were the answer. Two exceptions return it as a response: download hop 1,
-    # whose redirect the download flow follows itself (§14), and 304, a cache
-    # answer (statuses-pass-through). Carries the response for DefaultExecutor,
-    # which hands every status back.
+    # were the answer. A 304 too: the SDK keeps no cache and sends no
+    # validator of its own, so a 304 answers nothing it holds (§13
+    # statuses-pass-through: api_error). Only download hop 1 returns its 3xx,
+    # to the download flow that follows it (§14). Carries the response for
+    # DefaultExecutor, which hands every status back.
     def api_redirect(response, download:)
       status = response.status
-      if !download && status.between?(300, 399) && status != 304
+      if !download && status.between?(300, 399)
         err = map_status(status, response.body.to_s, response.headers, refresh_on_401: false)
         err.instance_variable_set(:@executor_response, ExecutorResponse.new(status: status, \
           headers: response.headers, body: response.body.to_s))

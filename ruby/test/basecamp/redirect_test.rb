@@ -125,4 +125,18 @@ class RedirectTest < Minitest::Test
     assert_equal "#{@foreign.url}/elsewhere", response.headers["Location"]
     assert_empty @foreign.seen
   end
+
+  def test_a_304_on_an_api_get_is_api_error_on_both_paths
+    not_modified = Origin.new { "HTTP/1.1 304 Not Modified\r\nETag: \"x\"\r\n\r\n" }
+    config = Basecamp::Config.new(base_url: not_modified.url, max_retries: 1, timeout: 5)
+    default = Basecamp::Client.new(config: config, auth_strategy: CookieAndBearer.new)
+    app = Basecamp::Client.new(config: config, executor: ->(_request) { Basecamp::ExecutorResponse.new(status: 304, headers: {}, body: "") })
+
+    [ default, app ].each do |client|
+      error = assert_raises(Basecamp::ApiError) { client.for_account("1").projects.get(project_id: 1) }
+      assert_equal 304, error.http_status
+    end
+  ensure
+    not_modified&.stop
+  end
 end
