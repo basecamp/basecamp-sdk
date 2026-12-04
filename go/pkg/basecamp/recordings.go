@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -208,48 +209,9 @@ func (s *RecordingsService) List(ctx context.Context, recordingType RecordingTyp
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	if recordingType == "" {
-		err = ErrUsage("recording type is required")
-		return nil, err
-	}
-
-	// Build params for generated client
-	typeStr := string(recordingType)
-	params := &generated.ListRecordingsParams{
-		Type: typeStr,
-	}
-	if opts != nil {
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-		if len(opts.Bucket) > 0 {
-			bucketStrs := make([]string, len(opts.Bucket))
-			for i, b := range opts.Bucket {
-				bucketStrs[i] = fmt.Sprintf("%d", b)
-			}
-			params.Bucket = ptr(strings.Join(bucketStrs, ","))
-		}
-		if opts.Status != "" {
-			params.Status = &opts.Status
-		}
-		if opts.Sort != "" {
-			params.Sort = &opts.Sort
-		}
-		if opts.Direction != "" {
-			params.Direction = &opts.Direction
-		}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListRecordingsWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, recordingType, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -301,6 +263,88 @@ func (s *RecordingsService) List(ctx context.Context, recordingType RecordingTyp
 	}
 
 	return &RecordingListResult{Recordings: recordings, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+// recordingType is needed only for the first page: with a continuation, "" is
+// fine, since the continuation carries the query; with none, "" is a usage error.
+func (s *RecordingsService) ListPage(ctx context.Context, recordingType RecordingType, opts *RecordingsListOptions, continuation string) (result *Page[Recording], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Recordings", Operation: "List",
+		ResourceType: "recording", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Recording, error) {
+		resp, err := s.listFirst(ctx, recordingType, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, recordingFromGenerated), nil
+	}, decodeList(recordingFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *RecordingsService) listFirst(ctx context.Context, recordingType RecordingType, opts *RecordingsListOptions) (*generated.ListRecordingsResponse, error) {
+	var err error
+	if recordingType == "" && !probingPath(ctx) {
+		err = ErrUsage("recording type is required")
+		return nil, err
+	}
+
+	// Build params for generated client
+	typeStr := string(recordingType)
+	params := &generated.ListRecordingsParams{
+		Type: typeStr,
+	}
+	if opts != nil {
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+		if len(opts.Bucket) > 0 {
+			bucketStrs := make([]string, len(opts.Bucket))
+			for i, b := range opts.Bucket {
+				bucketStrs[i] = fmt.Sprintf("%d", b)
+			}
+			params.Bucket = ptr(strings.Join(bucketStrs, ","))
+		}
+		if opts.Status != "" {
+			params.Status = &opts.Status
+		}
+		if opts.Sort != "" {
+			params.Sort = &opts.Sort
+		}
+		if opts.Direction != "" {
+			params.Direction = &opts.Direction
+		}
+	}
+
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListRecordingsWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns any recording by ID, without knowing its type. Type names the

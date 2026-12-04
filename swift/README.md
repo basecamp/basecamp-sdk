@@ -302,6 +302,40 @@ still trims a pinned page.
 All six SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
+### Reading one page at a time
+
+Every auto-paginating list method has a page sibling named with `Page`
+appended (`listPage`, `personProgressPage`, ...). It sends exactly one
+request and returns a `Page`: that page's `items`, a `next` continuation
+(nil on the last page), and `totalCount` (`X-Total-Count`, nil when absent).
+The continuation is a plain string, so you can persist it and pass it back
+later:
+
+```swift
+let first = try await account.projects.listPage()
+for project in first { print(project.name) }
+
+// Persist the continuation as a string (a cache, a scroll position)...
+let saved: String? = first.next
+
+// ...and read the page after it later, in one request.
+if let saved {
+    let second = try await account.projects.listPage(continuation: saved)
+    print(second.items.count, second.hasNext, second.totalCount ?? 0)
+}
+```
+
+A non-empty continuation wins: the call's filters and `page` are ignored,
+and the continuation's own query is sent. A nil or empty continuation reads
+the first page, where a positive `page` starts the reads at that page (`0`
+or a negative `page` pins nothing).
+
+A continuation must be the `next` of a page read on the same base URL:
+one that is relative, or on another origin, is refused with
+`BasecampError.usage` before any request is sent. Page siblings take the
+same filters as their walking method, minus `maxItems`. A page read fires
+the operation and request hooks, named as the walking operation.
+
 ## Retry Behavior
 
 The SDK automatically retries requests on transient failures:

@@ -130,7 +130,9 @@ fun main(args: Array<String>) {
     }
     println("Generated $aliasCount deprecated aliases")
 
-    // 2. Service classes
+    // 2. Service classes. Page sibling class names are checked across every
+    // service before either emitter writes a line (see checkPageSiblingClassNames).
+    checkPageSiblingClassNames(services.values)
     val serviceEmitter = ServiceEmitter(api)
     var opCount = 0
     for ((_, service) in services) {

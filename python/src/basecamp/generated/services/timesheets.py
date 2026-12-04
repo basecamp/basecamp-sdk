@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -46,6 +46,50 @@ class TimesheetsService(BaseService):
             operation="GetProjectTimesheet",
         )
 
+    def for_project_page(
+        self,
+        *,
+        project_id: int,
+        from_: str | None = None,
+        to: str | None = None,
+        person_id: int | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """Get timesheet for a specific project.
+
+        Single-page read of ``for_project``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            project_id: The project id.
+            from_: The from.
+            to: The to.
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="timesheets", operation="for_project", is_mutation=False, project_id=project_id),
+            f"/projects/{project_id}/timesheet.json",
+            params={
+                k: v
+                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
+                if v is not None
+            },
+            continuation=continuation,
+            operation="GetProjectTimesheet",
+        )
+
     def for_recording(
         self,
         *,
@@ -78,6 +122,50 @@ class TimesheetsService(BaseService):
                 if v is not None
             },
             max_items=max_items,
+            operation="GetRecordingTimesheet",
+        )
+
+    def for_recording_page(
+        self,
+        *,
+        recording_id: int,
+        from_: str | None = None,
+        to: str | None = None,
+        person_id: int | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """Get timesheet for a specific recording.
+
+        Single-page read of ``for_recording``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            recording_id: The recording id.
+            from_: The from.
+            to: The to.
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="timesheets", operation="for_recording", is_mutation=False, resource_id=recording_id),
+            f"/recordings/{recording_id}/timesheet.json",
+            params={
+                k: v
+                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
+                if v is not None
+            },
+            continuation=continuation,
             operation="GetRecordingTimesheet",
         )
 
@@ -205,6 +293,50 @@ class AsyncTimesheetsService(AsyncBaseService):
             operation="GetProjectTimesheet",
         )
 
+    async def for_project_page(
+        self,
+        *,
+        project_id: int,
+        from_: str | None = None,
+        to: str | None = None,
+        person_id: int | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """Get timesheet for a specific project.
+
+        Single-page read of ``for_project``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            project_id: The project id.
+            from_: The from.
+            to: The to.
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="timesheets", operation="for_project", is_mutation=False, project_id=project_id),
+            f"/projects/{project_id}/timesheet.json",
+            params={
+                k: v
+                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
+                if v is not None
+            },
+            continuation=continuation,
+            operation="GetProjectTimesheet",
+        )
+
     async def for_recording(
         self,
         *,
@@ -237,6 +369,50 @@ class AsyncTimesheetsService(AsyncBaseService):
                 if v is not None
             },
             max_items=max_items,
+            operation="GetRecordingTimesheet",
+        )
+
+    async def for_recording_page(
+        self,
+        *,
+        recording_id: int,
+        from_: str | None = None,
+        to: str | None = None,
+        person_id: int | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """Get timesheet for a specific recording.
+
+        Single-page read of ``for_recording``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            recording_id: The recording id.
+            from_: The from.
+            to: The to.
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="timesheets", operation="for_recording", is_mutation=False, resource_id=recording_id),
+            f"/recordings/{recording_id}/timesheet.json",
+            params={
+                k: v
+                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
+                if v is not None
+            },
+            continuation=continuation,
             operation="GetRecordingTimesheet",
         )
 

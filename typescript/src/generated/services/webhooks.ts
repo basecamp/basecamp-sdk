@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -22,6 +23,12 @@ export type Webhook = components["schemas"]["Webhook"];
  */
 export interface ListWebhookOptions extends PaginationOptions {
 }
+
+/**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageWebhookOptions extends Omit<ListWebhookOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for create.
@@ -84,6 +91,49 @@ export class WebhooksService extends BaseService {
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List all webhooks for a project — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param bucketId - The bucket ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.webhooks.listPage(123);
+   * if (first.next) {
+   *   const second = await client.webhooks.listPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(bucketId: number, options?: ListPageWebhookOptions): Promise<Page<Webhook>> {
+    return this.requestPage(
+      {
+        service: "Webhooks",
+        operation: "ListWebhooks",
+        resourceType: "webhook",
+        isMutation: false,
+        projectId: bucketId,
+      },
+      () =>
+        this.client.GET("/buckets/{bucketId}/webhooks.json", {
+          params: {
+            path: { bucketId },
+          },
+        })
+      , options?.continuation, { path: "/buckets/{bucketId}/webhooks.json", params: { bucketId } }
     );
   }
 

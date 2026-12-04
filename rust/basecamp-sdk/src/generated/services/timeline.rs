@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `GetProjectTimeline`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -51,5 +51,30 @@ impl<'a> TimelineService<'a> {
             .operation(&routes::GET_PROJECT_TIMELINE, &[&project_id]);
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::project_timeline`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::project_timeline`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn project_timeline_page(
+        &self,
+        project_id: i64,
+        params: &GetProjectTimelineParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<TimelineEvent>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_PROJECT_TIMELINE, &[&project_id]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetProjectTimelineResponseContent>(operation, continuation)
+            .await
     }
 }

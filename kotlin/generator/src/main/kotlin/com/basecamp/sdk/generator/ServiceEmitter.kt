@@ -62,10 +62,19 @@ class ServiceEmitter(private val api: OpenApiParser) {
             }
         }
 
+        // Generate result data classes for wrapped page siblings
+        for (op in service.operations) {
+            if (hasPageSibling(op) && op.paginationKey != null && !op.returnsArray) {
+                sb.append(generateWrappedResultClass(op, page = true))
+            }
+        }
+
         // Generate result data classes for typed array-envelope operations
         for (op in service.operations) {
             arrayEnvelopeMembers(op)?.let { sb.append(generateArrayEnvelopeResultClass(op, it)) }
         }
+
+        checkPageSiblingNames(service)
 
         sb.appendLine("/**")
         sb.appendLine(" * Service for ${service.name} operations.")
@@ -131,20 +140,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         // Method signature
         sb.appendLine("    suspend fun ${op.methodName}($params): $returnType {")
 
-        // Build OperationInfo
-        val projectParam = op.pathParams.find { it.name == "projectId" || it.name == "bucketId" }
-        val resourceParam = op.pathParams.findLast { it.name != "projectId" && it.name != "bucketId" && (it.name.endsWith("Id") || it.name == "id") }
-        val projectArg = if (projectParam != null) projectParam.name.snakeToCamelCase() else "null"
-        val resourceArg = if (resourceParam != null) resourceParam.name.snakeToCamelCase() else "null"
-
-        sb.appendLine("        val info = OperationInfo(")
-        sb.appendLine("            service = \"$serviceName\",")
-        sb.appendLine("            operation = \"${op.operationId}\",")
-        sb.appendLine("            resourceType = \"${op.resourceType}\",")
-        sb.appendLine("            isMutation = ${op.isMutation},")
-        sb.appendLine("            projectId = $projectArg,")
-        sb.appendLine("            resourceId = $resourceArg,")
-        sb.appendLine("        )")
+        appendOperationInfo(sb, op, serviceName)
 
         // Build path with interpolated params
         val pathExpr = buildPathExpression(op)
@@ -152,7 +148,9 @@ class ServiceEmitter(private val api: OpenApiParser) {
         // Emit query string building if the operation has query params
         val hasQueryParams = op.queryParams.isNotEmpty()
         if (hasQueryParams) {
-            sb.append(generateQueryBuilding(op))
+            // A walk sends `page` only when positive, like its page sibling:
+            // zero and negative pin no page, so they leave the query (SPEC section 8).
+            sb.append(generateQueryBuilding(op, positivePageOnly = hasPageSiblingOp(op)))
         }
         val pathWithQuery = if (hasQueryParams) "$pathExpr + qs" else pathExpr
 
@@ -160,65 +158,16 @@ class ServiceEmitter(private val api: OpenApiParser) {
         val isWrappedPaginated = op.hasPagination && op.paginationKey != null && !op.returnsArray
 
         if (isWrappedPaginated) {
-            val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
-            val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
-            val resultClassName = buildWrappedResultClassName(op)
-
             // Convert custom options to PaginationOptions
             val wrappedHasOptionalQuery = op.queryParams.any { !it.required }
             val wrappedOptionsArg = if (wrappedHasOptionalQuery) "${optionsAccess(op)}toPaginationOptions()" else "options"
-
-            // Both halves of a wrapped response — the items array on every page,
-            // and the first page's remaining members — are decoded INSIDE
-            // `requestPaginatedWrapped`, the second through its `buildResult`
-            // lambda. Every accessor below therefore has to fail as a
-            // SerializationException, the one type the primitive maps to SPEC §6's
-            // statusless `api_error`: `decodeFromString<JsonObject>` for a body
-            // that is not an object, `requiredMember` for an absent member, and
-            // `decodeFromJsonElement` for a wrong-typed one. The `!!` and
-            // `.jsonArray` this replaces raised NullPointerException and
-            // IllegalArgumentException, which surfaced raw (#728).
-            val schema = api.getSchema(op.responseSchemaRef!!)
-            val properties = schema?.get("properties")?.jsonObject ?: JsonObject(emptyMap())
-
-            sb.appendLine("        return requestPaginatedWrapped<$entityType, $resultClassName>(info, $wrappedOptionsArg, {")
-            sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
-            sb.appendLine("        }, { body ->")
-            // An untyped item carries its people as the wire sent them, with no
-            // Person serializer to label a sentinel id, so the tree gets the
-            // rewrite instead (the one path that still needs it).
-            val itemsTree = if (entityType == "JsonElement") {
-                "$NORM_PERSON_IDS(json.decodeFromString<JsonObject>(body).requiredMember(\"${op.paginationKey}\"))"
-            } else {
-                "json.decodeFromString<JsonObject>(body).requiredMember(\"${op.paginationKey}\")"
-            }
-            sb.appendLine("            json.decodeFromJsonElement<List<$entityType>>(")
-            sb.appendLine("                $itemsTree")
-            sb.appendLine("            )")
-            val hasWrapperMembers = properties.keys.any { it != op.paginationKey }
-            sb.appendLine("        }) { ${if (hasWrapperMembers) "firstPageBody" else "_"}, items ->")
-            if (hasWrapperMembers) {
-                sb.appendLine("            val wrapper = json.decodeFromString<JsonObject>(firstPageBody)")
-            }
-
-            val constructorArgs = mutableListOf<String>()
-            for (propName in properties.keys.sorted()) {
-                val camelName = propName.snakeToCamelCase()
-                if (propName == op.paginationKey) {
-                    constructorArgs.add("$camelName = items")
-                } else {
-                    val propType = resolveWrapperPropertyType(op.responseSchemaRef!!, propName)
-                    constructorArgs.add("$camelName = json.decodeFromJsonElement<$propType>(wrapper.requiredMember(\"$propName\"))")
-                }
-            }
-
-            sb.appendLine("            $resultClassName(")
-            for ((i, arg) in constructorArgs.withIndex()) {
-                val comma = if (i < constructorArgs.size - 1) "," else ""
-                sb.appendLine("                $arg$comma")
-            }
-            sb.appendLine("            )")
-            sb.appendLine("        }")
+            appendWrappedPaginatedCall(
+                sb, op, pathWithQuery,
+                primitive = "requestPaginatedWrapped",
+                leadingArg = wrappedOptionsArg,
+                resultClassName = buildWrappedResultClassName(op),
+                wrapperBodyName = "firstPageBody",
+            )
         } else if (isPaginated) {
             val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
             val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
@@ -230,13 +179,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("        return requestPaginated(info, $optionsArg, {")
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             sb.appendLine("        }) { body ->")
-            if (entityType == "JsonElement") {
-                // The member form: this file imports the reified extension only
-                // for wrapped pagination.
-                sb.appendLine("            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), $NORM_PERSON_IDS(json.decodeFromString<JsonElement>(body)))")
-            } else {
-                sb.appendLine("            json.decodeFromString<List<$entityType>>(body)")
-            }
+            sb.appendLine("            ${bareArrayDecode(entityType)}")
             sb.appendLine("        }")
         } else if (op.returnsVoid) {
             sb.appendLine("        request(info, {")
@@ -267,8 +210,203 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
         sb.append(generatePaginationOptionsOverload(op, returnType))
 
+        if (hasPageSibling(op)) {
+            sb.append(generatePageSibling(op, serviceName))
+        }
+
         return sb.toString()
     }
+
+    private fun appendOperationInfo(sb: StringBuilder, op: ParsedOperation, serviceName: String) {
+        val projectParam = op.pathParams.find { it.name == "projectId" || it.name == "bucketId" }
+        val resourceParam = op.pathParams.findLast { it.name != "projectId" && it.name != "bucketId" && (it.name.endsWith("Id") || it.name == "id") }
+        val projectArg = if (projectParam != null) projectParam.name.snakeToCamelCase() else "null"
+        val resourceArg = if (resourceParam != null) resourceParam.name.snakeToCamelCase() else "null"
+
+        sb.appendLine("        val info = OperationInfo(")
+        sb.appendLine("            service = \"$serviceName\",")
+        sb.appendLine("            operation = \"${op.operationId}\",")
+        sb.appendLine("            resourceType = \"${op.resourceType}\",")
+        sb.appendLine("            isMutation = ${op.isMutation},")
+        sb.appendLine("            projectId = $projectArg,")
+        sb.appendLine("            resourceId = $resourceArg,")
+        sb.appendLine("        )")
+    }
+
+    /**
+     * Emits the call to a wrapped-pagination primitive — the walk's
+     * `requestPaginatedWrapped` or the page sibling's `requestPageWrapped` —
+     * with the item decoder and the wrapper's `buildResult`. Both methods of a
+     * wrapped operation come from here, so they send the same first request and
+     * decode the same way.
+     *
+     * Both halves of a wrapped response — the items array on every page, and
+     * the remaining members — are decoded INSIDE the primitive, the second
+     * through its `buildResult` lambda. Every accessor below therefore has to
+     * fail as a SerializationException, the one type the primitive maps to SPEC
+     * §6's statusless `api_error`: `decodeFromString<JsonObject>` for a body
+     * that is not an object, `requiredMember` for an absent member, and
+     * `decodeFromJsonElement` for a wrong-typed one. The `!!` and
+     * `.jsonArray` this replaces raised NullPointerException and
+     * IllegalArgumentException, which surfaced raw (#728).
+     */
+    private fun appendWrappedPaginatedCall(
+        sb: StringBuilder,
+        op: ParsedOperation,
+        pathWithQuery: String,
+        primitive: String,
+        leadingArg: String,
+        resultClassName: String,
+        wrapperBodyName: String,
+    ) {
+        val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
+        val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
+        val schema = api.getSchema(op.responseSchemaRef!!)
+        val properties = schema?.get("properties")?.jsonObject ?: JsonObject(emptyMap())
+
+        sb.appendLine("        return $primitive<$entityType, $resultClassName>(info, $leadingArg, {")
+        sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
+        sb.appendLine("        }, { body ->")
+        // An untyped item carries its people as the wire sent them, with no
+        // Person serializer to label a sentinel id, so the tree gets the
+        // rewrite instead (the one path that still needs it). The walk and the
+        // page sibling both come through here, so both get it.
+        val membersTree = "json.decodeFromString<JsonObject>(body).requiredMember(\"${op.paginationKey}\")"
+        val itemsTree = if (entityType == "JsonElement") "$NORM_PERSON_IDS($membersTree)" else membersTree
+        sb.appendLine("            json.decodeFromJsonElement<List<$entityType>>(")
+        sb.appendLine("                $itemsTree")
+        sb.appendLine("            )")
+        val hasWrapperMembers = properties.keys.any { it != op.paginationKey }
+        sb.appendLine("        }) { ${if (hasWrapperMembers) wrapperBodyName else "_"}, items ->")
+        if (hasWrapperMembers) {
+            sb.appendLine("            val wrapper = json.decodeFromString<JsonObject>($wrapperBodyName)")
+        }
+
+        val constructorArgs = mutableListOf<String>()
+        for (propName in properties.keys.sorted()) {
+            val camelName = propName.snakeToCamelCase()
+            if (propName == op.paginationKey) {
+                constructorArgs.add("$camelName = items")
+            } else {
+                val propType = resolveWrapperPropertyType(op.responseSchemaRef!!, propName)
+                constructorArgs.add("$camelName = json.decodeFromJsonElement<$propType>(wrapper.requiredMember(\"$propName\"))")
+            }
+        }
+
+        sb.appendLine("            $resultClassName(")
+        for ((i, arg) in constructorArgs.withIndex()) {
+            val comma = if (i < constructorArgs.size - 1) "," else ""
+            sb.appendLine("                $arg$comma")
+        }
+        sb.appendLine("            )")
+        sb.appendLine("        }")
+    }
+
+    /**
+     * Emits the page sibling of a link-paginated operation (SPEC section 8,
+     * "Single-Page Reads"): the walking method's name with `Page` appended,
+     * its path and required query parameters, its optional query parameters in
+     * a `<OperationId>PageOptions` that carries no item cap, and a trailing
+     * `continuation`. It reads one page through `requestPage` /
+     * `requestPageWrapped` with the same first request the walk sends.
+     */
+    private fun generatePageSibling(op: ParsedOperation, serviceName: String): String {
+        val sb = StringBuilder()
+        val name = pageSiblingName(op)
+        val description = enrichDescription(op.description.lines().first())
+        val isWrapped = op.paginationKey != null && !op.returnsArray
+        val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
+        val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
+        val returnType = if (isWrapped) buildPageResultClassName(op) else "Page<$entityType>"
+
+        val parts = mutableListOf<String>()
+        for (p in op.pathParams) parts += "${p.name.snakeToCamelCase()}: ${p.type}"
+        // A walk-required query parameter is nullable here: a continuation
+        // carries the query (SPEC section 8, steps 1 and 2d).
+        for (q in op.queryParams.filter { it.required }) parts += "${q.name.snakeToCamelCase()}: ${q.type}? = null"
+        val hasOptionalQuery = op.queryParams.any { !it.required }
+        if (hasOptionalQuery) parts += "options: ${buildPageOptionsClassName(op)}? = null"
+        parts += "continuation: String? = null"
+
+        sb.appendLine()
+        sb.appendLine("    /**")
+        sb.appendLine("     * $description — one page.")
+        sb.appendLine("     *")
+        sb.appendLine("     * Sends exactly one request and returns that page's items with the")
+        sb.appendLine("     * continuation for the next page; [${op.methodName}] walks every page instead.")
+        sb.appendLine("     *")
+        val ignored = if (op.queryParams.any { !it.required && it.name == "page" }) "filters and `page` are" else "filters are"
+        sb.appendLine("     * A non-empty [continuation] wins: this call's $ignored ignored")
+        sb.appendLine("     * and the request is the continuation as given, carrying its own query. An")
+        sb.appendLine("     * empty or null continuation reads the first page from this call's arguments.")
+        for (p in op.pathParams) {
+            sb.appendLine("     * @param ${p.name.snakeToCamelCase()} ${p.description ?: "The ${p.name.toHumanReadable()}"}")
+        }
+        for (q in op.queryParams.filter { it.required }) {
+            sb.appendLine("     * @param ${q.name.snakeToCamelCase()} ${q.description ?: q.name.toHumanReadable()}. Required unless a")
+            sb.appendLine("     *   [continuation] is given: it carries the query. Missing with none, a [BasecampException.Usage].")
+        }
+        if (hasOptionalQuery) {
+            sb.appendLine("     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.")
+            if (op.queryParams.any { !it.required && it.name == "page" }) {
+                sb.appendLine("     *   A positive `page` starts the page reads at that page; zero or negative pins none.")
+            }
+        }
+        sb.appendLine("     * @param continuation The [Page.next] of a previous page of this operation, or null")
+        sb.appendLine("     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any")
+        sb.appendLine("     *   request unless it is an absolute URL on the configured base URL's origin whose")
+        sb.appendLine("     *   path is the one this call's path parameters build.")
+        sb.appendLine("     */")
+        if (op.queryParams.any { it.deprecated }) {
+            sb.appendLine("    @Suppress(\"DEPRECATION\")")
+        }
+        sb.appendLine("    suspend fun $name(${parts.joinToString(", ")}): $returnType {")
+        for (q in op.queryParams.filter { it.required }) {
+            val camel = q.name.snakeToCamelCase()
+            sb.appendLine("        requireUnlessContinuation(continuation, \"$camel\", $camel)")
+        }
+        appendOperationInfo(sb, op, serviceName)
+
+        val pathExpr = buildPathExpression(op)
+        val hasQueryParams = op.queryParams.isNotEmpty()
+        if (hasQueryParams) {
+            sb.append(generateQueryBuilding(op, "options?.", positivePageOnly = true))
+        }
+        val pathWithQuery = if (hasQueryParams) "$pathExpr + qs" else pathExpr
+
+        if (isWrapped) {
+            appendWrappedPaginatedCall(
+                sb, op, pathWithQuery,
+                primitive = "requestPageWrapped",
+                leadingArg = "continuation, $pathExpr",
+                resultClassName = returnType,
+                wrapperBodyName = "pageBody",
+            )
+        } else {
+            sb.appendLine("        return requestPage(info, continuation, $pathExpr, {")
+            sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
+            sb.appendLine("        }) { body ->")
+            sb.appendLine("            ${bareArrayDecode(entityType)}")
+            sb.appendLine("        }")
+        }
+        sb.appendLine("    }")
+        return sb.toString()
+    }
+
+    /**
+     * The item decoder of a bare-array page, shared by the walk's
+     * `requestPaginated` and the page sibling's `requestPage` so both decode
+     * alike. An untyped item (`JsonElement`) has no Person serializer to label
+     * a sentinel id, so its tree gets the person-id rewrite; the member form,
+     * because a service file imports the reified extension only for wrapped
+     * pagination.
+     */
+    private fun bareArrayDecode(entityType: String): String =
+        if (entityType == "JsonElement") {
+            "json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), $NORM_PERSON_IDS(json.decodeFromString<JsonElement>(body)))"
+        } else {
+            "json.decodeFromString<List<$entityType>>(body)"
+        }
 
     /**
      * Emits the source-compatibility overload for an operation that gained its
@@ -356,13 +494,25 @@ class ServiceEmitter(private val api: OpenApiParser) {
      *         "query" to query,
      *         "sort" to options?.sort,
      *     )
+     *
+     * @param positivePageOnly send an optional `page` only when it is
+     *   positive: zero and negative pin no page (SPEC section 8). Set for
+     *   every walk and page sibling; an unpaginated read sends `page` as given.
      */
-    private fun generateQueryBuilding(op: ParsedOperation): String {
+    private fun generateQueryBuilding(
+        op: ParsedOperation,
+        optionsPrefix: String = optionsAccess(op),
+        positivePageOnly: Boolean = false,
+    ): String {
         val sb = StringBuilder()
         sb.appendLine("        val qs = buildQueryString(")
         for (q in op.queryParams) {
             val camelName = q.name.snakeToCamelCase()
-            val accessor = if (q.required) camelName else "${optionsAccess(op)}$camelName"
+            val accessor = when {
+                q.required -> camelName
+                positivePageOnly && q.name == "page" -> "$optionsPrefix$camelName?.takeIf { it > 0 }"
+                else -> "$optionsPrefix$camelName"
+            }
             sb.appendLine("            \"${q.name}\" to $accessor,")
         }
         sb.appendLine("        )")
@@ -557,37 +707,74 @@ class ServiceEmitter(private val api: OpenApiParser) {
         return result
     }
 
+    private fun hasPageSibling(op: ParsedOperation): Boolean = hasPageSiblingOp(op)
+
     /**
-     * Builds a result class name for wrapped pagination operations.
-     * E.g., "GetPersonProgress" → "PersonProgressResult"
+     * Refuses a service in which a page sibling's name is already taken by a
+     * method of a different operation. Kotlin would accept most such pairs as
+     * overloads, and a caller asking for one page could then resolve to an
+     * unrelated operation, so the generator stops instead. Sibling result and
+     * options classes are checked the same way.
      */
-    private fun buildWrappedResultClassName(op: ParsedOperation): String {
-        val base = op.operationId
-            .removePrefix("Get")
-            .removePrefix("List")
-        return "${base}Result"
+    internal fun checkPageSiblingNames(service: ServiceDefinition) {
+        for (op in service.operations.filter { hasPageSibling(it) }) {
+            val sibling = pageSiblingName(op)
+            val clash = service.operations.firstOrNull { it.methodName == sibling }
+            require(clash == null) {
+                "${service.name}: page sibling ${sibling}() of ${op.operationId} collides with the method of ${clash!!.operationId}"
+            }
+            val takenClasses = service.operations.flatMap {
+                listOf(buildWrappedResultClassName(it), "${it.operationId}Options", "${it.operationId}Body")
+            }.toSet()
+            val isWrapped = op.paginationKey != null && !op.returnsArray
+            val siblingClasses = listOfNotNull(
+                buildPageResultClassName(op).takeIf { isWrapped },
+                buildPageOptionsClassName(op).takeIf { op.queryParams.any { q -> !q.required } },
+            )
+            for (cls in siblingClasses) {
+                require(cls !in takenClasses) {
+                    "${service.name}: page sibling class $cls of ${op.operationId} collides with an existing generated class"
+                }
+            }
+        }
     }
+
+    /** The page sibling's method name: the walking method's, with `Page` appended. */
+    internal fun pageSiblingName(op: ParsedOperation): String = "${op.methodName}Page"
+
+    private fun buildPageResultClassName(op: ParsedOperation): String = pageResultClassName(op)
+
+    private fun buildPageOptionsClassName(op: ParsedOperation): String = pageOptionsClassName(op)
+
+    private fun buildWrappedResultClassName(op: ParsedOperation): String = wrappedResultClassName(op)
 
     /**
      * Generates a data class for wrapped pagination results.
      * Wrapper fields get their resolved types; the pagination key gets ListResult<EntityType>.
      */
-    private fun generateWrappedResultClass(op: ParsedOperation): String {
+    private fun generateWrappedResultClass(op: ParsedOperation, page: Boolean = false): String {
         val sb = StringBuilder()
-        val className = buildWrappedResultClassName(op)
+        val className = if (page) buildPageResultClassName(op) else buildWrappedResultClassName(op)
+        val itemsType = if (page) "Page" else "ListResult"
         val schema = api.getSchema(op.responseSchemaRef!!) ?: return ""
         val properties = schema["properties"]?.jsonObject ?: return ""
 
         val entitySchema = api.findUnderlyingEntitySchema(op.responseSchemaRef, op.paginationKey)
         val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
 
+        if (page) {
+            sb.appendLine("/**")
+            sb.appendLine(" * One page of ${op.operationId}: this response's wrapper members, with its")
+            sb.appendLine(" * ${op.paginationKey} as a [Page].")
+            sb.appendLine(" */")
+        }
         sb.appendLine("data class $className(")
         val propNames = properties.keys.sorted()
         for ((i, propName) in propNames.withIndex()) {
             val camelName = propName.snakeToCamelCase()
             val comma = if (i < propNames.size - 1) "," else ""
             if (propName == op.paginationKey) {
-                sb.appendLine("    val $camelName: ListResult<$entityType>$comma")
+                sb.appendLine("    val $camelName: $itemsType<$entityType>$comma")
             } else {
                 val propType = resolveWrapperPropertyType(op.responseSchemaRef!!, propName)
                 sb.appendLine("    val $camelName: $propType$comma")
@@ -682,4 +869,70 @@ private fun String.toHumanReadable(): String {
     return replace("_", " ")
         .replace(Regex("([a-z])([A-Z])"), "$1 $2")
         .lowercase()
+}
+
+
+/** True for an operation whose walk is generated, so it gets a page sibling too. */
+internal fun hasPageSiblingOp(op: ParsedOperation): Boolean =
+    op.hasPagination && (op.returnsArray || op.paginationKey != null)
+
+/**
+ * The result class name of a wrapped or array-envelope operation.
+ * E.g., "GetPersonProgress" → "PersonProgressResult"
+ */
+internal fun wrappedResultClassName(op: ParsedOperation): String {
+    val base = op.operationId
+        .removePrefix("Get")
+        .removePrefix("List")
+    return "${base}Result"
+}
+
+/** A wrapped page sibling's result class. E.g. "GetPersonProgress" → "PersonProgressPageResult". */
+internal fun pageResultClassName(op: ParsedOperation): String =
+    wrappedResultClassName(op).removeSuffix("Result") + "PageResult"
+
+/** A page sibling's options class. E.g. "ListProjects" → "ListProjectsPageOptions". */
+internal fun pageOptionsClassName(op: ParsedOperation): String = "${op.operationId}PageOptions"
+
+/**
+ * Refuses a spec in which a page sibling's class name (its `<Op>PageOptions`,
+ * or a wrapped sibling's `<Base>PageResult`) is also an ordinary generated
+ * name — any operation's `<Op>Options`, `<Op>Body` or result class, or an
+ * operation id — or another page sibling's class name.
+ *
+ * Every generated service class and Types.kt share one package, so the check
+ * spans all services. It runs before anything is emitted, from both
+ * [ServiceEmitter]'s caller and [TypeEmitter.generateTypes], because the
+ * emitters dedupe options classes by name: checking while emitting only works
+ * in one order, and in the other an ordinary `<Op>PageOptions` is silently
+ * skipped behind the sibling's class of the same name, leaving code that does
+ * not compile.
+ *
+ * Ordinary result names are taken from every operation, not only those that
+ * emit one today, so the check does not depend on how a later spec change
+ * reclassifies an operation.
+ */
+internal fun checkPageSiblingClassNames(services: Collection<ServiceDefinition>) {
+    val ops = services.flatMap { it.operations }.distinctBy { it.operationId }
+    val ordinary = linkedMapOf<String, String>()
+    for (op in ops) {
+        ordinary.putIfAbsent(op.operationId, "the operation id ${op.operationId}")
+        ordinary.putIfAbsent("${op.operationId}Options", "the options class of ${op.operationId}")
+        ordinary.putIfAbsent("${op.operationId}Body", "the body class of ${op.operationId}")
+        ordinary.putIfAbsent(wrappedResultClassName(op), "the result class of ${op.operationId}")
+    }
+    val pageNames = linkedMapOf<String, String>()
+    for (op in ops.filter(::hasPageSiblingOp)) {
+        val names = listOfNotNull(
+            pageResultClassName(op).takeIf { op.paginationKey != null && !op.returnsArray },
+            pageOptionsClassName(op).takeIf { op.queryParams.any { q -> !q.required } },
+        )
+        for (name in names) {
+            val clash = ordinary[name] ?: pageNames[name]?.let { "the page sibling class of $it" }
+            require(clash == null) {
+                "page sibling class $name of ${op.operationId} collides with $clash"
+            }
+            pageNames[name] = op.operationId
+        }
+    }
 }

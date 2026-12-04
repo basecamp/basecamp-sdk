@@ -60,6 +60,25 @@ class UntypedPersonIdsTest {
     }
 
     @Test
+    fun anUntypedPageReadLabelsASentinelCreatorLikeItsWalk() = runTest {
+        // The page sibling decodes through the same item decoder as the walk
+        // above, so a one-page read of untyped items gets the tree rewrite too.
+        val body = """[{"id": 1, "type": "Gauge::Needle", "position": 72,
+            "creator": {"id": "basecamp", "name": "Basecamp", "personable_type": "LocalPerson", "system_label": "spoofed"}},
+            {"id": 2, "type": "Gauge::Needle", "position": 80,
+            "creator": {"id": "007", "name": "Bond", "personable_type": "User"}}]"""
+
+        val page = client(body).forAccount(accountId).gauges.listGaugeNeedlesPage(projectId)
+
+        val sentinel = page.items[0].jsonObject["creator"]!!.jsonObject
+        assertNumber(0, sentinel["id"])
+        assertEquals(JsonPrimitive("basecamp"), sentinel["system_label"])
+        val person = page.items[1].jsonObject["creator"]!!.jsonObject
+        assertNumber(7, person["id"])
+        assertFalse("system_label" in person)
+    }
+
+    @Test
     fun aSingleUntypedResponseRewritesNestedPeople() = runTest {
         val body = """{"unreads": [{"id": 5, "creator": {"id": "campfire", "name": "Campfire", "personable_type": "LocalPerson"},
             "participants": [{"id": "007", "name": "Bond", "personable_type": "User"}]}], "reads": [], "memories": []}"""

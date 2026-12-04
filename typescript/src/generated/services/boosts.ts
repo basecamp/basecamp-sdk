@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -34,6 +35,12 @@ export interface ListForRecordingBoostOptions extends PaginationOptions {
 }
 
 /**
+ * Options for listForRecordingPage: those of listForRecording without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListForRecordingPageBoostOptions extends Omit<ListForRecordingBoostOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for createForRecording.
  */
 export interface CreateForRecordingBoostRequest {
@@ -48,6 +55,12 @@ export interface ListForEventBoostOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listForEventPage: those of listForEvent without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListForEventPageBoostOptions extends Omit<ListForEventBoostOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for createForEvent.
@@ -190,10 +203,54 @@ export class BoostsService extends BaseService {
         this.client.GET("/recordings/{recordingId}/boosts.json", {
           params: {
             path: { recordingId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List boosts on a recording — one page.
+   *
+   * The single-page read of {@link listForRecording}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param recordingId - The recording ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.boosts.listForRecordingPage(123);
+   * if (first.next) {
+   *   const second = await client.boosts.listForRecordingPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listForRecordingPage(recordingId: number, options?: ListForRecordingPageBoostOptions): Promise<Page<Boost>> {
+    return this.requestPage(
+      {
+        service: "Boosts",
+        operation: "ListRecordingBoosts",
+        resourceType: "recording_boost",
+        isMutation: false,
+        resourceId: recordingId,
+      },
+      () =>
+        this.client.GET("/recordings/{recordingId}/boosts.json", {
+          params: {
+            path: { recordingId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/recordings/{recordingId}/boosts.json", params: { recordingId } }
     );
   }
 
@@ -262,10 +319,55 @@ export class BoostsService extends BaseService {
         this.client.GET("/recordings/{recordingId}/events/{eventId}/boosts.json", {
           params: {
             path: { recordingId, eventId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List boosts on a specific event within a recording. Only boostable events carry boosts: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden; an event on a recording the person cannot see answers 404. — one page.
+   *
+   * The single-page read of {@link listForEvent}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param recordingId - The recording ID
+   * @param eventId - The event ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.boosts.listForEventPage(123, 123);
+   * if (first.next) {
+   *   const second = await client.boosts.listForEventPage(123, 123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listForEventPage(recordingId: number, eventId: number, options?: ListForEventPageBoostOptions): Promise<Page<Boost>> {
+    return this.requestPage(
+      {
+        service: "Boosts",
+        operation: "ListEventBoosts",
+        resourceType: "event_boost",
+        isMutation: false,
+        resourceId: eventId,
+      },
+      () =>
+        this.client.GET("/recordings/{recordingId}/events/{eventId}/boosts.json", {
+          params: {
+            path: { recordingId, eventId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/recordings/{recordingId}/events/{eventId}/boosts.json", params: { recordingId, eventId } }
     );
   }
 

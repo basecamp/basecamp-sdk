@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -26,6 +26,33 @@ class ReportsService(BaseService):
             "/reports/progress.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="GetProgressReport",
+        )
+
+    def progress_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """Get account-wide activity feed (progress report).
+
+        Single-page read of ``progress``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="reports", operation="progress", is_mutation=False),
+            "/reports/progress.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="GetProgressReport",
         )
 
@@ -115,6 +142,37 @@ class ReportsService(BaseService):
             operation="GetPersonProgress",
         )
 
+    def person_progress_page(
+        self, *, person_id: int, page: int | None = None, continuation: str | None = None
+    ) -> dict[str, Any]:
+        """Get a person's activity timeline.
+
+        Single-page read of ``person_progress``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page_wrapped(
+            OperationInfo(service="reports", operation="person_progress", is_mutation=False, resource_id=person_id),
+            f"/reports/users/progress/{person_id}.json",
+            "events",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="GetPersonProgress",
+        )
+
 
 class AsyncReportsService(AsyncBaseService):
     async def progress(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
@@ -132,6 +190,33 @@ class AsyncReportsService(AsyncBaseService):
             "/reports/progress.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="GetProgressReport",
+        )
+
+    async def progress_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """Get account-wide activity feed (progress report).
+
+        Single-page read of ``progress``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="reports", operation="progress", is_mutation=False),
+            "/reports/progress.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="GetProgressReport",
         )
 
@@ -218,5 +303,36 @@ class AsyncReportsService(AsyncBaseService):
             "events",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="GetPersonProgress",
+        )
+
+    async def person_progress_page(
+        self, *, person_id: int, page: int | None = None, continuation: str | None = None
+    ) -> dict[str, Any]:
+        """Get a person's activity timeline.
+
+        Single-page read of ``person_progress``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page_wrapped(
+            OperationInfo(service="reports", operation="person_progress", is_mutation=False, resource_id=person_id),
+            f"/reports/users/progress/{person_id}.json",
+            "events",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="GetPersonProgress",
         )

@@ -16,6 +16,22 @@ module Basecamp
         end
       end
 
+      # List all account users who can be pinged
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_pingable_page(continuation: nil)
+        with_operation(service: "people", operation: "list_pingable", is_mutation: false) do
+          read_page("/circles/people.json", operation: "ListPingablePeople", continuation: continuation)
+        end
+      end
+
       # Upload or replace the caller's own avatar (returns 204 No Content).
       # @param io [IO, String] File data to upload (IO object or string)
       # @param filename [String] Display name for the uploaded file
@@ -90,6 +106,24 @@ module Basecamp
         end
       end
 
+      # List all people visible to the current user
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(page: nil, continuation: nil)
+        with_operation(service: "people", operation: "list", is_mutation: false) do
+          params = compact_query_params(page: page)
+          read_page("/people.json", params: params, operation: "ListPeople", continuation: continuation)
+        end
+      end
+
       # Get a person by ID
       # @param person_id [Integer] person id ID
       # @return [Hash] response data
@@ -155,6 +189,25 @@ module Basecamp
         wrap_paginated(service: "people", operation: "list_for_project", is_mutation: false, project_id: project_id) do
           params = compact_query_params(page: page)
           paginate("/projects/#{project_id}/people.json", params: params, operation: "ListProjectPeople", max_items: max_items)
+        end
+      end
+
+      # List all active people on a project
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param project_id [Integer] project id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_for_project_page(project_id:, page: nil, continuation: nil)
+        with_operation(service: "people", operation: "list_for_project", is_mutation: false, project_id: project_id) do
+          params = compact_query_params(page: page)
+          read_page("/projects/#{project_id}/people.json", params: params, operation: "ListProjectPeople", continuation: continuation)
         end
       end
 

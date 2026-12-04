@@ -22,6 +22,28 @@ module Basecamp
         end
       end
 
+      # Get timesheet for a specific project
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param project_id [Integer] project id ID
+      # @param from [String, nil] from
+      # @param to [String, nil] to
+      # @param person_id [Integer, nil] person id
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def for_project_page(project_id:, from: nil, to: nil, person_id: nil, page: nil, continuation: nil)
+        with_operation(service: "timesheets", operation: "for_project", is_mutation: false, project_id: project_id) do
+          params = compact_query_params(from: from, to: to, person_id: person_id, page: page)
+          read_page("/projects/#{project_id}/timesheet.json", params: params, operation: "GetProjectTimesheet", continuation: continuation)
+        end
+      end
+
       # Get timesheet for a specific recording
       # @param recording_id [Integer] recording id ID
       # @param from [String, nil] from
@@ -34,6 +56,28 @@ module Basecamp
         wrap_paginated(service: "timesheets", operation: "for_recording", is_mutation: false, resource_id: recording_id) do
           params = compact_query_params(from: from, to: to, person_id: person_id, page: page)
           paginate("/recordings/#{recording_id}/timesheet.json", params: params, operation: "GetRecordingTimesheet", max_items: max_items)
+        end
+      end
+
+      # Get timesheet for a specific recording
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param recording_id [Integer] recording id ID
+      # @param from [String, nil] from
+      # @param to [String, nil] to
+      # @param person_id [Integer, nil] person id
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def for_recording_page(recording_id:, from: nil, to: nil, person_id: nil, page: nil, continuation: nil)
+        with_operation(service: "timesheets", operation: "for_recording", is_mutation: false, resource_id: recording_id) do
+          params = compact_query_params(from: from, to: to, person_id: person_id, page: page)
+          read_page("/recordings/#{recording_id}/timesheet.json", params: params, operation: "GetRecordingTimesheet", continuation: continuation)
         end
       end
 

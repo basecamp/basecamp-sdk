@@ -19,6 +19,11 @@
         "not": { "required": ["mockResponses"] },
         "required": ["liveAssertions"]
       }
+    },
+    {
+      "$comment": "continuation and followNext drive page siblings only (SPEC section 8 Single-Page Reads). On any other operation every runner would ignore them, so a case carrying one on the wrong operation fails here instead of passing while testing nothing.",
+      "if": { "anyOf": [ { "required": ["continuation"] }, { "required": ["followNext"] } ] },
+      "then": { "properties": { "operation": { "pattern": "Page$" } } }
     }
   ],
   "properties": {
@@ -60,6 +65,15 @@
       "type": "object",
       "description": "Query parameter values",
       "additionalProperties": true
+    },
+    "continuation": {
+      "type": "string",
+      "description": "Page reads only (operation ids ending in Page, SPEC section 8 Single-Page Reads): the continuation passed to the FIRST call, verbatim. Absent means the first page."
+    },
+    "followNext": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Page reads only: after the first call, call the same page sibling this many more times, each with the previous page's next continuation passed through its string form. Assertions read the last page. A page with no next ends the chain early."
     },
     "requestBody": {
       "type": "object",
@@ -140,6 +154,7 @@
               "errorField",
               "headerInjected",
               "requestScheme",
+              "requestQueryParam",
               "urlOrigin",
               "responseMeta"
             ]
@@ -158,11 +173,11 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "JSONPath or dot-notation path for nested value assertions. For requestBody / requestBodyAbsent, the key (dot-notation) inside the captured request body. Optional for requestBody alone: omitted, `expected` is the WHOLE captured body and must equal it exactly, so a key the SDK added fails rather than passing unseen. Every other path-taking type requires it (the allOf below), so a path-less fixture is rejected here instead of reaching a runner that cannot execute it. Never empty: three runners treat \"\" as an absent path and three as a lookup of the empty key, so minLength keeps that disagreement out of any schema-valid fixture."
+            "description": "JSONPath or dot-notation path for nested value assertions. For requestBody / requestBodyAbsent, the key (dot-notation) inside the captured request body. For requestQueryParam, the query parameter's name as sent (e.g. \"q\", \"bucket_ids[]\"): `expected` a string compares the parameter's FIRST value, an array compares ALL its values in order, and a parameter the request did not carry fails. Optional for requestBody alone: omitted, `expected` is the WHOLE captured body and must equal it exactly, so a key the SDK added fails rather than passing unseen. Every other path-taking type requires it (the allOf below), so a path-less fixture is rejected here instead of reaching a runner that cannot execute it. Never empty: three runners treat \"\" as an absent path and three as a lookup of the empty key, so minLength keeps that disagreement out of any schema-valid fixture."
           },
           "index": {
             "type": "integer",
-            "description": "Request index for per-request assertions: headerPresent / headerAbsent / headerInjected / requestPath / requestMethod / requestBody / requestBodyAbsent (0-based; negative values index from the end, e.g. -1 = last request). Default 0. For delayBetweenRequests it selects a single inter-request GAP (gap i is between request i and i+1); omit it to require the minimum on every gap. A delayBetweenRequests assertion never passes vacuously: a named gap the run did not produce FAILS, an omitted index on a run with no gaps FAILS, and a negative gap index is rejected rather than wrapping to the end — a timing pin exists to catch a dropped backoff, and a dropped backoff is exactly what removes the gap."
+            "description": "Request index for per-request assertions: headerPresent / headerAbsent / headerInjected / requestPath / requestQueryParam / requestMethod / requestBody / requestBodyAbsent (0-based; negative values index from the end, e.g. -1 = last request). Default 0. For delayBetweenRequests it selects a single inter-request GAP (gap i is between request i and i+1); omit it to require the minimum on every gap. A delayBetweenRequests assertion never passes vacuously: a named gap the run did not produce FAILS, an omitted index on a run with no gaps FAILS, and a negative gap index is rejected rather than wrapping to the end — a timing pin exists to catch a dropped backoff, and a dropped backoff is exactly what removes the gap."
           }
         },
         "allOf": [
@@ -177,6 +192,7 @@
                     "headerPresent",
                     "headerValue",
                     "requestBodyAbsent",
+                    "requestQueryParam",
                     "responseBody",
                     "responseMeta"
                   ]
@@ -188,6 +204,21 @@
           {
             "if": { "properties": { "type": { "const": "requestBody" } } },
             "then": { "required": ["expected"] }
+          },
+          {
+            "if": { "properties": { "type": { "const": "requestQueryParam" } } },
+            "then": {
+              "required": ["expected"],
+              "$comment": "A query value is a string on the wire. A number, boolean or null would be stringified differently per runner (True, true, <nil>), so only a string or a non-empty list of strings is accepted.",
+              "properties": {
+                "expected": {
+                  "oneOf": [
+                    { "type": "string" },
+                    { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+                  ]
+                }
+              }
+            }
           }
         ]
       }

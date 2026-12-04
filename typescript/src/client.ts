@@ -474,80 +474,83 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     enumerable: false,
   });
 
+  // Every service below except authorization (which has no page reads)
+  // receives baseUrl: page reads (SPEC section 8) check a caller-held
+  // continuation against the configured origin before sending it.
   defineService("projects", () => new ProjectsService(client, hooks, fetchPage, maxPages, authenticatedFetch, baseUrl, enableRetry));
-  defineService("todos", () => new TodosService(client, hooks, fetchPage, maxPages));
-  defineService("todolists", () => new TodolistsService(client, hooks, fetchPage, maxPages));
-  defineService("todosets", () => new TodosetsService(client, hooks, fetchPage, maxPages));
-  defineService("hillCharts", () => new HillChartsService(client, hooks, fetchPage, maxPages));
+  defineService("todos", () => new TodosService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("todolists", () => new TodolistsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("todosets", () => new TodosetsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("hillCharts", () => new HillChartsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("people", () => new PeopleService(client, hooks, fetchPage, maxPages, authenticatedFetch, baseUrl, enableRetry));
   defineService("authorization", () => new AuthorizationService(client, hooks, authStrategy, userAgent));
-  defineService("messages", () => new MessagesService(client, hooks, fetchPage, maxPages));
+  defineService("messages", () => new MessagesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   // The mention composites resolve person ids through the client's own people
   // read; positional args mirror BaseService, with the source appended last.
   defineService("comments", () =>
-    new CommentsService(client, hooks, fetchPage, maxPages, undefined, undefined, () => enhancedClient),
+    new CommentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl, () => enhancedClient),
   );
-  defineService("campfires", () => new CampfiresService(client, hooks, fetchPage, maxPages));
-  defineService("cardTables", () => new CardTablesService(client, hooks, fetchPage, maxPages));
-  defineService("cards", () => new CardsService(client, hooks, fetchPage, maxPages));
-  defineService("cardColumns", () => new CardColumnsService(client, hooks, fetchPage, maxPages));
-  defineService("cardSteps", () => new CardStepsService(client, hooks, fetchPage, maxPages));
-  defineService("wormholes", () => new WormholesService(client, hooks, fetchPage, maxPages));
-  defineService("messageBoards", () => new MessageBoardsService(client, hooks, fetchPage, maxPages));
-  defineService("messageTypes", () => new MessageTypesService(client, hooks, fetchPage, maxPages));
-  defineService("forwards", () => new ForwardsService(client, hooks, fetchPage, maxPages));
-  defineService("checkins", () => new CheckinsService(client, hooks, fetchPage, maxPages));
-  defineService("clientApprovals", () => new ClientApprovalsService(client, hooks, fetchPage, maxPages));
-  defineService("clientCorrespondences", () => new ClientCorrespondencesService(client, hooks, fetchPage, maxPages));
-  defineService("clientReplies", () => new ClientRepliesService(client, hooks, fetchPage, maxPages));
-  defineService("webhooks", () => new WebhooksService(client, hooks, fetchPage, maxPages));
-  defineService("bookmarks", () => new BookmarksService(client, hooks, fetchPage, maxPages));
-  defineService("eventFeed", () => new EventFeedService(client, hooks, fetchPage, maxPages));
-  defineService("bubbleUps", () => new BubbleUpsService(client, hooks, fetchPage, maxPages));
-  defineService("folders", () => new FoldersService(client, hooks, fetchPage, maxPages));
-  defineService("drafts", () => new DraftsService(client, hooks, fetchPage, maxPages));
-  defineService("calendars", () => new CalendarsService(client, hooks, fetchPage, maxPages));
-  defineService("myNotes", () => new MyNotesService(client, hooks, fetchPage, maxPages));
-  defineService("subscriptions", () => new SubscriptionsService(client, hooks, fetchPage, maxPages));
-  defineService("attachments", () => new AttachmentsService(client, hooks, fetchPage, maxPages));
-  defineService("vaults", () => new VaultsService(client, hooks, fetchPage, maxPages));
-  defineService("documents", () => new DocumentsService(client, hooks, fetchPage, maxPages));
-  defineService("cloudFiles", () => new CloudFilesService(client, hooks, fetchPage, maxPages));
+  defineService("campfires", () => new CampfiresService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("cardTables", () => new CardTablesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("cards", () => new CardsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("cardColumns", () => new CardColumnsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("cardSteps", () => new CardStepsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("wormholes", () => new WormholesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("messageBoards", () => new MessageBoardsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("messageTypes", () => new MessageTypesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("forwards", () => new ForwardsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("checkins", () => new CheckinsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("clientApprovals", () => new ClientApprovalsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("clientCorrespondences", () => new ClientCorrespondencesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("clientReplies", () => new ClientRepliesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("webhooks", () => new WebhooksService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("bookmarks", () => new BookmarksService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("eventFeed", () => new EventFeedService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("bubbleUps", () => new BubbleUpsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("folders", () => new FoldersService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("drafts", () => new DraftsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("calendars", () => new CalendarsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("myNotes", () => new MyNotesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("subscriptions", () => new SubscriptionsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("attachments", () => new AttachmentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("vaults", () => new VaultsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("documents", () => new DocumentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("cloudFiles", () => new CloudFilesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService(
     "googleDocuments",
-    () => new GoogleDocumentsService(client, hooks, fetchPage, maxPages),
+    () => new GoogleDocumentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl),
   );
   defineService("uploads", () =>
-    // Positional args mirror BaseService (incl. authenticatedFetch/baseUrl slots the
-    // factory leaves unset), with downloadURLFn appended at the end.
-    new UploadsService(client, hooks, fetchPage, maxPages, undefined, undefined, downloadURLFn),
+    // Positional args mirror BaseService (the authenticatedFetch slot the factory
+    // leaves unset, then baseUrl), with downloadURLFn appended at the end.
+    new UploadsService(client, hooks, fetchPage, maxPages, undefined, baseUrl, downloadURLFn),
   );
-  defineService("schedules", () => new SchedulesService(client, hooks, fetchPage, maxPages));
-  defineService("events", () => new EventsService(client, hooks, fetchPage, maxPages));
+  defineService("schedules", () => new SchedulesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("events", () => new EventsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   // summarize() composes the other services' generated reads; the thunk is lazy
   // so the accessors it reaches are the ones this client defines.
   defineService("recordings", () =>
-    new RecordingsService(client, hooks, fetchPage, maxPages, undefined, undefined, () => enhancedClient),
+    new RecordingsService(client, hooks, fetchPage, maxPages, undefined, baseUrl, () => enhancedClient),
   );
-  defineService("search", () => new SearchService(client, hooks, fetchPage, maxPages));
-  defineService("reports", () => new ReportsService(client, hooks, fetchPage, maxPages));
-  defineService("templates", () => new TemplatesService(client, hooks, fetchPage, maxPages));
-  defineService("lineup", () => new LineupService(client, hooks, fetchPage, maxPages));
-  defineService("todolistGroups", () => new TodolistGroupsService(client, hooks, fetchPage, maxPages));
-  defineService("tools", () => new ToolsService(client, hooks, fetchPage, maxPages));
-  defineService("doors", () => new DoorsService(client, hooks, fetchPage, maxPages));
-  defineService("timesheets", () => new TimesheetsService(client, hooks, fetchPage, maxPages));
-  defineService("timeline", () => new TimelineService(client, hooks, fetchPage, maxPages));
-  defineService("everything", () => new EverythingService(client, hooks, fetchPage, maxPages));
-  defineService("clientVisibility", () => new ClientVisibilityService(client, hooks, fetchPage, maxPages));
-  defineService("boosts", () => new BoostsService(client, hooks, fetchPage, maxPages));
-  defineService("subtasks", () => new SubtasksService(client, hooks, fetchPage, maxPages));
-  defineService("pings", () => new PingsService(client, hooks, fetchPage, maxPages));
-  defineService("embeds", () => new EmbedsService(client, hooks, fetchPage, maxPages));
+  defineService("search", () => new SearchService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("reports", () => new ReportsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("templates", () => new TemplatesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("lineup", () => new LineupService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("todolistGroups", () => new TodolistGroupsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("tools", () => new ToolsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("doors", () => new DoorsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("timesheets", () => new TimesheetsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("timeline", () => new TimelineService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("everything", () => new EverythingService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("clientVisibility", () => new ClientVisibilityService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("boosts", () => new BoostsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("subtasks", () => new SubtasksService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("pings", () => new PingsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("embeds", () => new EmbedsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("account", () => new AccountService(client, hooks, fetchPage, maxPages, authenticatedFetch, baseUrl, enableRetry));
-  defineService("gauges", () => new GaugesService(client, hooks, fetchPage, maxPages));
-  defineService("myAssignments", () => new MyAssignmentsService(client, hooks, fetchPage, maxPages));
-  defineService("myNotifications", () => new MyNotificationsService(client, hooks, fetchPage, maxPages));
+  defineService("gauges", () => new GaugesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("myAssignments", () => new MyAssignmentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("myNotifications", () => new MyNotificationsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
 
   return enhancedClient;
 }
@@ -745,9 +748,30 @@ function createLifecycleMiddleware(lifecycle: RequestLifecycle): Middleware {
 // Cache Middleware (ETag-based)
 // =============================================================================
 
+/**
+ * One cached response: its ETag, its body, and the page headers a 304 need
+ * not repeat (Link, X-Total-Count), stored and read as one value so a reader
+ * never pairs one response's body with another's continuation.
+ */
 interface CacheEntry {
-  etag: string;
-  body: string;
+  readonly etag: string;
+  readonly body: string;
+  readonly headers: Readonly<CachedPageHeaders>;
+}
+
+interface CachedPageHeaders {
+  link?: string;
+  totalCount?: string;
+}
+
+/** The Link and X-Total-Count a response carries (Headers reads are case-insensitive). */
+function pageHeadersOf(headers: Headers): CachedPageHeaders {
+  const link = headers.get("Link");
+  const totalCount = headers.get("X-Total-Count");
+  return {
+    ...(link !== null ? { link } : {}),
+    ...(totalCount !== null ? { totalCount } : {}),
+  };
 }
 
 const MAX_CACHE_ENTRIES = 1000;
@@ -757,7 +781,9 @@ function createCacheMiddleware(): Middleware {
   const cache = new Map<string, CacheEntry>();
 
   // Store cache keys per-request without leaking them onto the wire.
-  const cacheKeyStore = new WeakMap<Request, string>();
+  // Each GET's cache key and the entry its If-None-Match came from: a 304
+  // answers that entry, not whatever a concurrent 200 stored since.
+  const cacheKeyStore = new WeakMap<Request, { cacheKey: string; entry: CacheEntry | undefined }>();
 
   // Derive a short token hash from the Authorization header for cache key isolation.
   // Different auth contexts must not share cached responses.
@@ -830,8 +856,8 @@ function createCacheMiddleware(): Middleware {
         request.headers.set("If-None-Match", entry.etag);
       }
 
-      // Store cache key internally — not on the wire
-      cacheKeyStore.set(request, cacheKey);
+      // Store cache key and entry internally — not on the wire
+      cacheKeyStore.set(request, { cacheKey, entry });
 
       return request;
     },
@@ -841,20 +867,54 @@ function createCacheMiddleware(): Middleware {
 
       // Prefer stored key; fall back to recomputing from the Authorization header
       // (handles cases where middleware clones the Request, breaking WeakMap identity).
+      const stored = cacheKeyStore.get(request);
       const cacheKey =
-        cacheKeyStore.get(request) ??
+        stored?.cacheKey ??
         getCacheKey(request.url, await getTokenHash(request.headers.get("Authorization")));
 
       // Handle 304 Not Modified - return cached body with cache indicator
       if (response.status === 304) {
-        const entry = cache.get(cacheKey);
+        // The entry the request revalidated. A cloned Request lost the stored
+        // one, so take the current entry only while it still carries the ETag
+        // the request sent.
+        const current = cache.get(cacheKey);
+        const entry = stored
+          ? stored.entry
+          : current && current.etag === request.headers.get("If-None-Match") ? current : undefined;
         if (entry) {
+          // A 304 need not repeat Link or X-Total-Count: its own value wins,
+          // else the cached one, so an unchanged page doesn't read as the
+          // last one. A merge that changed anything is stored back, so a
+          // later 304 restores the latest continuation, not the first 200's.
+          const pageHeaders = { ...entry.headers, ...pageHeadersOf(response.headers) };
+          const etag = response.headers.get("ETag") || entry.etag;
+          // Store back only over the entry revalidated, by identity (every
+          // store is a new frozen object): a 200 or 304 stored since is newer
+          // than this one and keeps its place, even under the same ETag.
+          if (
+            cache.get(cacheKey) === entry &&
+            (etag !== entry.etag ||
+              pageHeaders.link !== entry.headers.link ||
+              pageHeaders.totalCount !== entry.headers.totalCount)
+          ) {
+            cache.set(cacheKey, Object.freeze({ etag, body: entry.body, headers: Object.freeze(pageHeaders) }));
+          }
+
           const headers = new Headers(response.headers);
+          if (pageHeaders.link !== undefined) headers.set("Link", pageHeaders.link);
+          if (pageHeaders.totalCount !== undefined) headers.set("X-Total-Count", pageHeaders.totalCount);
           headers.set("X-From-Cache", "1");
-          return new Response(entry.body, {
+          // The 304's Content-Length (often 0) describes no body; openapi-fetch
+          // reads a "0" as no data, which would turn the cached page empty.
+          headers.delete("Content-Length");
+          const cached = new Response(entry.body, {
             status: 200,
             headers,
           });
+          // A constructed Response has an empty url. Keep the one the server
+          // answered, which relative Link targets resolve against.
+          Object.defineProperty(cached, "url", { value: response.url });
+          return cached;
         }
       }
 
@@ -863,8 +923,9 @@ function createCacheMiddleware(): Middleware {
         const etag = response.headers.get("ETag");
         if (etag) {
           const body = await response.clone().text();
-          evictOldest();
-          cache.set(cacheKey, { etag, body });
+          if (!cache.has(cacheKey)) evictOldest();
+          cache.delete(cacheKey);
+          cache.set(cacheKey, Object.freeze({ etag, body, headers: Object.freeze(pageHeadersOf(response.headers)) }));
         }
       }
 
