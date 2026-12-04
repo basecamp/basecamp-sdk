@@ -2321,7 +2321,9 @@ the SDK's own policy steps aside entirely:
    an app executor this way) asks the executor for a cache-only read. `CacheMiss`, or a 504
    answering `only-if-cached`, is how the executor says that read found nothing.
 4. **No redirect policy.** The executor follows redirects by its own rules and returns the
-   final response; `url` says where it came from. A 3xx it returns is mapped as any status.
+   final response; `url` says where it came from. A 3xx it returns is mapped as any status. An executor that sends validators of its own
+   resolves the 304 from its cache and returns the stored 200: the SDK sent no validator,
+   so a 304 it receives is `api_error`.
 
 A client given an executor together with a Transport, an injected HTTP client, a fetch
 function, or the ETag or response cache is refused with `usage` at construction: those
@@ -2408,6 +2410,7 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `statuses-pass-through` | 304, 401, 403, 404, 422, 429 (with `Retry-After`), 500 and 503 come back as responses, not errors, and a client on the executor maps each as §6 does: a 304 is `api_error`, because an SDK over an app executor sent no validator of its own (an executor with a cache answers its own revalidation as the stored 200). |
 | `non-idempotent-once` | A request with `idempotent: false` answered 503 reaches the server exactly once; a client on the executor makes exactly one `execute` per call even for an idempotent 503. |
 | `cache-miss` | A GET carrying `Cache-Control: only-if-cached` for a URL never fetched ends in `CacheMiss` or a 504, and a client on the executor surfaces `cache_miss`. |
+| `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. |
 | `streaming-body` | A stream body of 1 MiB arrives whole and in order. When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`. |
 
