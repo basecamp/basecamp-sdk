@@ -730,7 +730,8 @@ call: an error reading it is a miss, an error writing it is ignored.
 
 Every generated operation takes a trailing `requestOptions: RequestOptions = RequestOptions.Default`.
 The SDK carries the options to every request that call makes: each retry attempt and every page of a
-walk. Nothing about them reaches the wire unless you add a header. The options never outlive the call.
+walk. They reach the wire only through what you ask for: a header you add, a change your `configure`
+makes, or whatever your own `HttpClient` plugins do with the values. The options never outlive the call.
 
 - **Values** are opaque, keyed by Ktor `AttributeKey`s you define. On each request the SDK copies every
   value into `HttpRequestBuilder.attributes`, and the whole options object goes under
@@ -738,10 +739,12 @@ walk. Nothing about them reaches the wire unless you add a header. The options n
   never reads, logs or serializes a value, except its own `CachePolicy.Key` (see Caching above).
 - **Headers** are sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and
   `Content-Type` belong to the SDK, in any case. A call that names one, uses a name that is not an HTTP
-  token, or has a value containing a control character other than tab (CR, LF and NUL included) fails with `BasecampException.Usage` before anything is sent.
+  token, names two headers that differ only by case, or has a value containing a control character other than tab (CR, LF and NUL included) fails with `BasecampException.Usage` before anything is sent.
 - **`configure`** runs on the Ktor `HttpRequestBuilder` of every attempt and page. It runs after the SDK
-  has set authentication and its own headers, so it has the last word. If it throws, the call fails
-  with that exception and is not retried.
+  has set authentication and its own headers, so it has the last word. It may change anything but the
+  request's origin (scheme, host, port): one that moves the request elsewhere fails with
+  `BasecampException.Usage` and nothing is sent. If it throws, the call fails with that exception and
+  is not retried.
 
 ```kotlin
 val ScreenKey = AttributeKey<String>("Screen")
@@ -764,6 +767,10 @@ val projects = client.forAccount("12345").projects.list(
         .withHeader("X-Request-Tag", "home-screen"),
 )
 ```
+
+Your headers go only to the API origin. On a redirect to another origin, the client the SDK builds drops
+them along with `Authorization`; if you pass your own `HttpClient`, its redirect policy decides, and Ktor's
+default `HttpRedirect` drops only `Authorization`.
 
 The download helpers don't take request options yet. Hand-written composites, such as the merge-safe
 `update` methods and `summarize`, don't take them either.

@@ -29,12 +29,11 @@ import inspect
 import re
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import Any
+
+import httpx
 
 from basecamp.errors import UsageError
-
-if TYPE_CHECKING:
-    import httpx
 
 #: The key under which the transport finds the call's ``RequestOptions`` in
 #: ``httpx.Request.extensions``. Absent when the call was made without options.
@@ -73,7 +72,7 @@ class RequestOptions:
     ) -> None:
         if configure is not None and not callable(configure):
             raise UsageError("request_options configure must be callable")
-        if inspect.iscoroutinefunction(configure):
+        if _is_async_callable(configure):
             # It would return an un-awaited coroutine and change nothing.
             raise UsageError("request_options configure must be a plain (non-async) callable")
         object.__setattr__(self, "_values", values)
@@ -110,15 +109,29 @@ class RequestOptions:
         return f"RequestOptions(headers=[{names}], values=<opaque>{configure})"
 
 
+def _is_async_callable(configure: object) -> bool:
+    # A coroutine function, or a callable instance whose __call__ is one (and
+    # functools.partial of either, which inspect already unwraps).
+    if configure is None:
+        return False
+    return inspect.iscoroutinefunction(configure) or inspect.iscoroutinefunction(type(configure).__call__)
+
+
 def _validated_headers(headers: Mapping[str, str] | None) -> Mapping[str, str]:
     if not headers:
         return _EMPTY_HEADERS
     snapshot: dict[str, str] = {}
+    seen: dict[str, str] = {}
     for name, value in headers.items():
         if not isinstance(name, str) or not _TOKEN.fullmatch(name):
             raise UsageError(f"request_options header name is not a valid HTTP token: {name!r}")
         if name.lower() in _OWNED_HEADERS:
             raise UsageError(f"request_options may not set the SDK-owned header {name!r}")
+        if name.lower() in seen:
+            # HTTP header names are case-insensitive: which one wins would be
+            # an accident of iteration order, so neither is chosen.
+            raise UsageError(f"request_options headers {seen[name.lower()]!r} and {name!r} differ only by case")
+        seen[name.lower()] = name
         if not isinstance(value, str):
             raise UsageError(f"request_options header {name!r} value must be a string")
         if any(c in value for c in _FORBIDDEN_VALUE_CHARS):
@@ -152,4 +165,22 @@ def apply(request: httpx.Request, options: RequestOptions) -> None:
     for name, value in options.headers.items():
         request.headers[name] = value
     if options.configure is not None:
+        before = _origin(request.url)
         options.configure(request)
+        # configure may change anything but where the request goes: the
+        # origin checks, credentials and caller headers were all decided for
+        # this origin, so moving it would carry them somewhere else.
+        if _origin(request.url) != before:
+            raise UsageError("request_options configure may not change the request's origin (scheme, host, port)")
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _origin(url: object) -> tuple[str, str, int | None]:
+    try:
+        parsed = url if isinstance(url, httpx.URL) else httpx.URL(str(url))
+    except Exception as e:  # noqa: BLE001 - any unparseable URL is not the origin it was
+        raise UsageError("request_options configure left the request with an unparseable URL") from e
+    scheme = parsed.scheme.lower()
+    return (scheme, parsed.host.lower(), parsed.port or _DEFAULT_PORTS.get(scheme))

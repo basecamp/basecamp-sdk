@@ -91,6 +91,9 @@ module Basecamp
   # @param account_id [String, nil] Basecamp account ID (optional)
   # @param base_url [String] Base URL for API requests
   # @param hooks [Hooks, nil] Observability hooks
+  # @param faraday [#call, nil] the app's transport seam, as {Client#initialize}
+  #   takes it: called with the API Faraday::Connection to install middleware
+  #   or an adapter
   # @return [Client, AccountClient] Client if no account_id, AccountClient if account_id provided
   #
   # @example With access token
@@ -104,7 +107,8 @@ module Basecamp
     auth: nil,
     account_id: nil,
     base_url: Config::DEFAULT_BASE_URL,
-    hooks: nil
+    hooks: nil,
+    faraday: nil
   )
     raise ArgumentError, "provide either access_token or auth, not both" if access_token && auth
     raise ArgumentError, "provide access_token or auth" if !access_token && !auth
@@ -112,10 +116,10 @@ module Basecamp
     config = Config.new(base_url: base_url)
 
     client = if auth
-      Client.new(config: config, auth_strategy: auth, hooks: hooks)
+      Client.new(config: config, auth_strategy: auth, hooks: hooks, faraday: faraday)
     else
       token_provider = StaticTokenProvider.new(access_token)
-      Client.new(config: config, token_provider: token_provider, hooks: hooks)
+      Client.new(config: config, token_provider: token_provider, hooks: hooks, faraday: faraday)
     end
 
     account_id ? client.for_account(account_id) : client

@@ -15,6 +15,7 @@ use bytes::{Bytes, BytesMut};
 use futures_util::{Stream, StreamExt, stream};
 
 use crate::error::Error;
+use crate::request_options::RequestOptions;
 
 pub use ::http::header::{self, HeaderMap, HeaderName, HeaderValue};
 pub use ::http::{Method, Request, Response, StatusCode, Version};
@@ -39,12 +40,39 @@ pub use self::reqwest::ReqwestClient;
 pub trait HttpClient: Send + Sync {
     /// Sends the request.
     async fn send(&self, request: Request<Bytes>) -> Result<Response<Body>, Error>;
+
+    /// Sends a request of a call that carried [`RequestOptions`] (SPEC §13): the caller's
+    /// headers are already on the request and its `configure` hook has run, and the
+    /// options' opaque [`values`](RequestOptions::values) are here for the transport to
+    /// read — a cache policy, a tracing tag — and never on the wire unless the transport
+    /// puts them there. Called on every request such a call makes: each retry attempt, the
+    /// replay after a refreshed 401, every page of a walk. A call with empty options goes
+    /// through [`HttpClient::send`] as before.
+    ///
+    /// The default ignores the options and calls [`HttpClient::send`], so an existing
+    /// implementation keeps working unchanged.
+    async fn send_with_options(
+        &self,
+        request: Request<Bytes>,
+        options: &RequestOptions,
+    ) -> Result<Response<Body>, Error> {
+        let _ = options;
+        self.send(request).await
+    }
 }
 
 #[async_trait]
 impl<H: HttpClient + ?Sized> HttpClient for std::sync::Arc<H> {
     async fn send(&self, request: Request<Bytes>) -> Result<Response<Body>, Error> {
         (**self).send(request).await
+    }
+
+    async fn send_with_options(
+        &self,
+        request: Request<Bytes>,
+        options: &RequestOptions,
+    ) -> Result<Response<Body>, Error> {
+        (**self).send_with_options(request, options).await
     }
 }
 

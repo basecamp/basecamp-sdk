@@ -1,0 +1,222 @@
+import XCTest
+@testable import Basecamp
+#if canImport(Network)
+import Network
+#endif
+
+/// SPEC §13 "Never across an origin", at the redirect: URLSessionTransport owns
+/// the redirect policy, so a redirect that leaves the API origin must carry
+/// neither the bearer token nor any header the caller added through request
+/// options, and a call whose configure ran must not follow it at all.
+final class RequestOptionsRedirectTests: XCTestCase {
+
+    // MARK: - The policy, without a session
+
+    func testCrossOriginRedirectStripsCallerHeadersAndAuthorization() {
+        var foreign = URLRequest(url: URL(string: "https://evil.example/x")!)
+        foreign.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+        foreign.setValue("tag", forHTTPHeaderField: "X-Request-Tag")
+        foreign.setValue("keep", forHTTPHeaderField: "X-Other")
+        let original = URL(string: "https://3.basecampapi.com/1/projects.json")
+
+        let followed = redirectRequest(
+            foreign, originalURL: original, callerHeaderNames: ["x-request-tag"], refusesCrossOrigin: false)
+
+        XCTAssertNil(followed?.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(followed?.value(forHTTPHeaderField: "X-Request-Tag"), "names compare case-insensitively")
+        XCTAssertEqual(followed?.value(forHTTPHeaderField: "X-Other"), "keep")
+    }
+
+    func testSameOriginRedirectKeepsEverything() {
+        var same = URLRequest(url: URL(string: "https://3.basecampapi.com/1/elsewhere.json")!)
+        same.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+        same.setValue("tag", forHTTPHeaderField: "X-Request-Tag")
+        let original = URL(string: "https://3.basecampapi.com/1/projects.json")
+
+        for refuses in [false, true] {
+            let followed = redirectRequest(
+                same, originalURL: original, callerHeaderNames: ["X-Request-Tag"], refusesCrossOrigin: refuses)
+            XCTAssertEqual(followed?.value(forHTTPHeaderField: "Authorization"), "Bearer t")
+            XCTAssertEqual(followed?.value(forHTTPHeaderField: "X-Request-Tag"), "tag")
+        }
+    }
+
+    func testCrossOriginRedirectRefusedWhenConfigureRan() {
+        let foreign = URLRequest(url: URL(string: "https://evil.example/x")!)
+        XCTAssertNil(redirectRequest(
+            foreign, originalURL: URL(string: "https://3.basecampapi.com/1"),
+            callerHeaderNames: [], refusesCrossOrigin: true))
+    }
+
+    // MARK: - End to end: two local origins
+
+    #if canImport(Network)
+    private static let projectJSON = """
+    {"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
+    "updated_at": "2025-01-01T00:00:00Z", "name": "P", \
+    "url": "https://3.basecampapi.com/999999999/projects/1.json", \
+    "app_url": "https://3.basecamp.com/999999999/projects/1"}
+    """
+
+    /// Origin A answers the project read with a 302 to \`target\`, and the
+    /// same-origin landing path with the project.
+    private func makeOrigins(redirectToForeign: Bool) async throws -> (api: LocalHTTPServer, foreign: LocalHTTPServer) {
+        let foreign = try await LocalHTTPServer { _, _ in .ok(Self.projectJSON) }
+        let foreignPort = foreign.port
+        let api = try await LocalHTTPServer { path, ownPort in
+            if path.hasPrefix("/landed") { return .ok(Self.projectJSON) }
+            return redirectToForeign
+                ? .redirect("http://127.0.0.1:\(foreignPort)/landed")
+                : .redirect("http://127.0.0.1:\(ownPort)/landed")
+        }
+        return (api, foreign)
+    }
+
+    private func account(apiPort: UInt16) -> AccountClient {
+        BasecampClient(
+            tokenProvider: StaticTokenProvider("secret-token"),
+            userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "http://127.0.0.1:\(apiPort)", enableRetry: false),
+            transport: URLSessionTransport(session: URLSession(configuration: .ephemeral))
+        ).forAccount("999999999")
+    }
+
+    func testCrossOriginRedirectCarriesNeitherTokenNorCallerHeader() async throws {
+        let (api, foreign) = try await makeOrigins(redirectToForeign: true)
+        defer { api.stop(); foreign.stop() }
+
+        _ = try await account(apiPort: api.port).projects.get(
+            projectId: 1, requestOptions: RequestOptions(headers: ["X-Request-Tag": "tag"]))
+
+        let first = try XCTUnwrap(api.requests.first)
+        XCTAssertEqual(first["authorization"], "Bearer secret-token")
+        XCTAssertEqual(first["x-request-tag"], "tag")
+        let landed = try XCTUnwrap(foreign.requests.first, "the redirect was followed")
+        XCTAssertEqual(landed[":path"], "/landed")
+        XCTAssertNil(landed["authorization"])
+        XCTAssertNil(landed["x-request-tag"], "the caller header must not cross the origin")
+    }
+
+    func testSameOriginRedirectKeepsTheCallerHeader() async throws {
+        let (api, foreign) = try await makeOrigins(redirectToForeign: false)
+        defer { api.stop(); foreign.stop() }
+
+        _ = try await account(apiPort: api.port).projects.get(
+            projectId: 1, requestOptions: RequestOptions(headers: ["X-Request-Tag": "tag"]))
+
+        XCTAssertEqual(api.requests.count, 2)
+        let landed = api.requests[1]
+        XCTAssertEqual(landed[":path"], "/landed")
+        XCTAssertEqual(landed["x-request-tag"], "tag")
+        // No Authorization assertion: Foundation's URLSession drops it from
+        // every redirect, same-origin included, which also means the cross-
+        // origin test's Authorization check passes with or without the
+        // delegate. The caller header is the discriminating one.
+        XCTAssertTrue(foreign.requests.isEmpty)
+    }
+
+    func testCrossOriginRedirectNotFollowedWhenConfigureRan() async throws {
+        let (api, foreign) = try await makeOrigins(redirectToForeign: true)
+        defer { api.stop(); foreign.stop() }
+
+        do {
+            _ = try await account(apiPort: api.port).projects.get(
+                projectId: 1,
+                requestOptions: RequestOptions { $0.setValue("from-configure", forHTTPHeaderField: "X-Configured") })
+            XCTFail("the 302 should surface instead of being followed")
+        } catch {
+            // The unfollowed 302 reaches the caller as an error.
+            XCTAssertTrue(String(describing: error).contains("302"), "\(error)")
+        }
+
+        XCTAssertEqual(api.requests.first?["x-configured"], "from-configure")
+        XCTAssertTrue(foreign.requests.isEmpty, "nothing configure touched reached the foreign origin")
+    }
+    #endif
+}
+
+#if canImport(Network)
+/// A one-request-per-connection HTTP/1.1 server on 127.0.0.1, recording each
+/// request's headers (lower-cased names, plus ":path").
+final class LocalHTTPServer: @unchecked Sendable {
+    enum Reply: Sendable {
+        case ok(String)
+        case redirect(String)
+
+        var raw: Data {
+            switch self {
+            case .ok(let body):
+                let bytes = Data(body.utf8)
+                return Data("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(bytes.count)\r\nConnection: close\r\n\r\n".utf8) + bytes
+            case .redirect(let location):
+                return Data("HTTP/1.1 302 Found\r\nLocation: \(location)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+            }
+        }
+    }
+
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "LocalHTTPServer")
+    private let lock = NSLock()
+    private var recorded: [[String: String]] = []
+    private let respond: @Sendable (_ path: String, _ port: UInt16) -> Reply
+
+    var requests: [[String: String]] { lock.withLock { recorded } }
+    var port: UInt16 { listener.port?.rawValue ?? 0 }
+
+    init(respond: @escaping @Sendable (_ path: String, _ port: UInt16) -> Reply) async throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: parameters)
+        self.respond = respond
+        listener.newConnectionHandler = { [weak self] connection in self?.serve(connection) }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            let once = Once()
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready: once.run { continuation.resume() }
+                case .failed(let error): once.run { continuation.resume(throwing: error) }
+                default: break
+                }
+            }
+            listener.start(queue: queue)
+        }
+    }
+
+    func stop() { listener.cancel() }
+
+    private func serve(_ connection: NWConnection) {
+        connection.start(queue: queue)
+        read(connection, buffer: Data())
+    }
+
+    private func read(_ connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] chunk, _, done, error in
+            guard let self else { return connection.cancel() }
+            let buffer = buffer + (chunk ?? Data())
+            guard let end = buffer.range(of: Data("\r\n\r\n".utf8)) else {
+                return (done || error != nil) ? connection.cancel() : self.read(connection, buffer: buffer)
+            }
+            let head = String(decoding: buffer[..<end.lowerBound], as: UTF8.self)
+            var lines = head.components(separatedBy: "\r\n")
+            let requestLine = lines.removeFirst().split(separator: " ")
+            var headers: [String: String] = [":path": requestLine.count > 1 ? String(requestLine[1]) : ""]
+            for line in lines {
+                guard let colon = line.firstIndex(of: ":") else { continue }
+                headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            }
+            self.lock.withLock { self.recorded.append(headers) }
+            let reply = self.respond(headers[":path"] ?? "", self.port)
+            connection.send(content: reply.raw, completion: .contentProcessed { _ in connection.cancel() })
+        }
+    }
+}
+
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func run(_ body: () -> Void) {
+        let first = lock.withLock { () -> Bool in defer { done = true }; return !done }
+        if first { body() }
+    }
+}
+#endif

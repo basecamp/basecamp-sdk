@@ -624,6 +624,15 @@ package final class HTTPClient: Sendable {
         for attempt in 1...maxAttempts {
             let info = RequestInfo(method: method, url: url, attempt: attempt)
 
+            // SPEC §13 order: the SDK's request (re-authenticated on a retry),
+            // then the caller's headers, then configure — rebuilt from the
+            // SDK's copy on every attempt, so configure always sees the SDK's
+            // last word and never its own previous edit. Applied before the
+            // start hook and outside the do/catch below: a configure that moved
+            // the origin is a usage error, not a transport failure to retry,
+            // and no attempt was started.
+            let outgoing = try requestOptions.applied(to: request)
+
             // Notify hooks
             safeInvokeHooks { $0.onRequestStart(info) }
 
@@ -631,12 +640,8 @@ package final class HTTPClient: Sendable {
             let directive: AttemptDirective
 
             do {
-                // SPEC §13 order: the SDK's request (re-authenticated on a
-                // retry), then the caller's headers, then configure — rebuilt
-                // from the SDK's copy on every attempt, so configure always
-                // sees the SDK's last word and never its own previous edit.
                 let (data, response) = try await transport.data(
-                    for: requestOptions.applied(to: request), requestOptions: requestOptions)
+                    for: outgoing, requestOptions: requestOptions)
 
                 guard let httpResponse = response as? HTTPURLResponse else {
                     throw InvalidResponseTypeError()
@@ -780,6 +785,10 @@ package final class HTTPClient: Sendable {
         let plan = try planCache(method: "GET", url: url, request: &request, requestOptions: requestOptions)
         if case .answered(let exchange) = plan { return exchange }
 
+        // Outside the do/catch: a configure that moved the origin is a usage
+        // error, thrown before the page is sent, not a transport failure.
+        let outgoing = try requestOptions.applied(to: request)
+
         let data: Data
         let response: URLResponse
         do {
@@ -788,7 +797,7 @@ package final class HTTPClient: Sendable {
             // options at the transport (SPEC §13 propagation 3). Validated by
             // performRequest before the first page was sent.
             (data, response) = try await transport.data(
-                for: requestOptions.applied(to: request), requestOptions: requestOptions)
+                for: outgoing, requestOptions: requestOptions)
         } catch {
             // A follow-up page's URL carries the server's query; the failure
             // propagates as the caller has always seen it, projected (SPEC §9).

@@ -46,6 +46,7 @@ pub mod mentions;
 pub mod oauth;
 pub mod operation;
 pub mod pagination;
+pub mod request_options;
 pub mod retry;
 pub mod route;
 pub mod security;
@@ -73,6 +74,7 @@ pub use oauth::{
 };
 pub use operation::Operation;
 pub use pagination::{ListMeta, ListResult, Page, PageItems};
+pub use request_options::RequestOptions;
 pub use types::{AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, SensitiveString};
 pub use version::{API_VERSION, VERSION};
 

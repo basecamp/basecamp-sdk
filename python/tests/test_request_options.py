@@ -357,6 +357,70 @@ class TestRefusal:
         with pytest.raises(UsageError):
             RequestOptions(configure=configure)  # type: ignore[arg-type]
 
+    def test_callable_instance_with_async_call_is_refused(self):
+        class Configure:
+            async def __call__(self, request: httpx.Request) -> None:
+                pass
+
+        with pytest.raises(UsageError):
+            RequestOptions(configure=Configure())  # type: ignore[arg-type]
+
+    def test_callable_instance_with_sync_call_is_accepted(self):
+        class Configure:
+            def __call__(self, request: httpx.Request) -> None:
+                request.headers["X-Configured"] = "yes"
+
+        transport = RecordingTransport(httpx.Response(200, json=PROJECT))
+        _account(transport).projects.get(project_id=1, request_options=RequestOptions(configure=Configure()))
+        assert transport.requests[0].headers["X-Configured"] == "yes"
+
+    @pytest.mark.parametrize(("first", "second"), [("X-Trace", "x-trace"), ("x-trace", "X-TRACE")])
+    def test_names_differing_only_by_case_are_refused_before_any_request(self, first, second):
+        transport = RecordingTransport(httpx.Response(200, json=[]))
+        with pytest.raises(UsageError) as exc:
+            _account(transport).projects.list(request_options=RequestOptions(headers={first: "1", second: "2"}))
+        assert exc.value.code == "usage"
+        assert transport.requests == []
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://evil.example/999/projects/1.json",  # host
+            "http://3.basecampapi.com/999/projects/1.json",  # scheme
+            "https://3.basecampapi.com:8443/999/projects/1.json",  # port
+        ],
+    )
+    def test_configure_that_moves_the_origin_is_refused_and_nothing_is_sent(self, url):
+        def configure(request: httpx.Request) -> None:
+            request.url = httpx.URL(url)
+
+        transport = RecordingTransport(httpx.Response(200, json=PROJECT))
+        with pytest.raises(UsageError) as exc:
+            _account(transport).projects.get(project_id=1, request_options=RequestOptions(configure=configure))
+        assert exc.value.code == "usage"
+        assert transport.requests == []
+
+    def test_configure_that_moves_the_origin_on_a_later_page_is_refused(self):
+        def configure(request: httpx.Request) -> None:
+            if "page=2" in str(request.url):
+                request.url = httpx.URL("https://evil.example/999/projects.json?page=2")
+
+        transport = RecordingTransport(
+            httpx.Response(200, json=[PROJECT], headers={"Link": '</999/projects.json?page=2>; rel="next"'}),
+            httpx.Response(200, json=[PROJECT]),
+        )
+        with pytest.raises(UsageError):
+            _account(transport).projects.list(request_options=RequestOptions(configure=configure))
+        assert len(transport.requests) == 1
+
+    def test_configure_may_change_path_query_and_default_port_spelling(self):
+        def configure(request: httpx.Request) -> None:
+            request.url = httpx.URL("https://3.basecampapi.com:443/999/projects/2.json?x=1")
+
+        transport = RecordingTransport(httpx.Response(200, json=PROJECT))
+        _account(transport).projects.get(project_id=1, request_options=RequestOptions(configure=configure))
+        assert transport.requests[0].url.path == "/999/projects/2.json"
+
 
 class TestAsync:
     @pytest.mark.asyncio
@@ -444,6 +508,18 @@ class TestAsync:
         transport = AsyncRecordingTransport(httpx.Response(200, json=[]))
         with pytest.raises(UsageError):
             await _async_account(transport).projects.list(request_options=RequestOptions(headers={"accept": "x"}))
+        assert transport.requests == []
+
+    @pytest.mark.asyncio
+    async def test_configure_that_moves_the_origin_is_refused_and_nothing_is_sent(self):
+        def configure(request: httpx.Request) -> None:
+            request.url = httpx.URL("https://evil.example/999/projects/1.json")
+
+        transport = AsyncRecordingTransport(httpx.Response(200, json=PROJECT))
+        with pytest.raises(UsageError):
+            await _async_account(transport).projects.get(
+                project_id=1, request_options=RequestOptions(configure=configure)
+            )
         assert transport.requests == []
 
     @pytest.mark.asyncio

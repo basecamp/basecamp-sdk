@@ -32,7 +32,7 @@ use crate::fixtures::{
     Params, TestCase, int64_param, optional_bool_param, optional_int64_list_param,
     optional_string_list_param, optional_string_param, string_param, string_param_or,
 };
-use crate::transport::ScriptedTransport;
+use crate::transport::{Probe, ScriptedTransport};
 
 const CONFORMANCE_TOKEN: &str = "conformance-test-token";
 /// Default account for conformance cases.
@@ -120,7 +120,26 @@ fn client_for(case: &TestCase, transport: ScriptedTransport) -> Result<AccountCl
         .access_token(CONFORMANCE_TOKEN)
         .http_client(transport)
         .build()?;
-    Ok(client.for_account(ACCOUNT_ID))
+    let account = client.for_account(ACCOUNT_ID);
+    // SPEC §13: the case's headers become caller headers and its probe an opaque value
+    // under a key this runner owns (the `Probe` type), which only the probe transport
+    // reads. Attached to the account scope, so every arm's call carries them, except the
+    // download arms (UploadsDownload, DownloadURL): `AccountClient::download_url` sends both
+    // its hops without options, so `uploads().download` carries them only on its `GetUpload`
+    // (SPEC §13: the download helpers do not take request options yet).
+    Ok(match &case.request_options {
+        None => account,
+        Some(fixture) => {
+            let mut options = basecamp_sdk::RequestOptions::new();
+            for (name, value) in &fixture.headers {
+                options = options.header(name, value);
+            }
+            if let Some(probe) = &fixture.probe {
+                options = options.value(Probe(probe.clone()));
+            }
+            account.with_request_options(options)
+        }
+    })
 }
 
 /// The `max_items` cap a case asks for, threaded to `collect_all`.

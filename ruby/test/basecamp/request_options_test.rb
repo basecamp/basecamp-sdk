@@ -77,7 +77,7 @@ class RequestOptionsTest < Minitest::Test
   def assert_every_request_carries(opts, count)
     assert_equal count, RecordingAdapter.seen.size
     RecordingAdapter.seen.each { |seen| assert_same opts, seen }
-    assert_requested(:any, /3\.basecampapi\.com/, headers: { "X-Request-Tag" => "tag" }, times: count)
+    assert_requested(:any, %r{\Ahttps://3\.basecampapi\.com/}, headers: { "X-Request-Tag" => "tag" }, times: count)
   end
 
   def test_every_retry_attempt_carries_the_options
@@ -185,14 +185,14 @@ class RequestOptionsTest < Minitest::Test
   end
 
   def test_owned_headers_are_refused_case_insensitively_before_any_request
-    stub_request(:any, /3\.basecampapi\.com/)
+    stub_request(:any, %r{\Ahttps://3\.basecampapi\.com/})
 
     %w[Authorization authorization USER-AGENT Accept content-type].each do |name|
       error = assert_raises(Basecamp::UsageError) { Basecamp::RequestOptions.new(headers: { name => "x" }) }
       assert_equal "usage", error.code
     end
 
-    assert_not_requested(:any, /3\.basecampapi\.com/)
+    assert_not_requested(:any, %r{\Ahttps://3\.basecampapi\.com/})
   end
 
   def test_unsafe_header_names_and_values_are_refused
@@ -204,13 +204,13 @@ class RequestOptionsTest < Minitest::Test
   end
 
   def test_a_value_that_is_not_request_options_is_a_usage_error_before_any_request
-    stub_request(:any, /3\.basecampapi\.com/)
+    stub_request(:any, %r{\Ahttps://3\.basecampapi\.com/})
     account = account_client
 
     error = assert_raises(Basecamp::UsageError) { account.projects.list(request_options: { headers: {} }) }
 
     assert_equal "usage", error.code
-    assert_not_requested(:any, /3\.basecampapi\.com/)
+    assert_not_requested(:any, %r{\Ahttps://3\.basecampapi\.com/})
   end
 
   def test_empty_options_change_nothing
@@ -337,5 +337,66 @@ class RequestOptionsTest < Minitest::Test
     assert_raises(ArgumentError) do
       Basecamp::Client.new(config: @config, token_provider: test_token_provider, faraday: :nope)
     end
+  end
+
+  def test_header_names_differing_only_by_case_are_refused_before_any_request
+    stub_request(:any, %r{\Ahttps://3\.basecampapi\.com/})
+
+    [ { "X-Trace" => "a", "x-trace" => "b" }, { "X-Trace" => "a", :"X-TRACE" => "b" },
+      { "X-Trace" => "a", :"X-Trace" => "b" } ].each do |headers|
+      error = assert_raises(Basecamp::UsageError, headers.inspect) { Basecamp::RequestOptions.new(headers: headers) }
+      assert_equal "usage", error.code
+    end
+    assert_equal({ "X-Trace" => "a", "X-Other" => "b" }, \
+      Basecamp::RequestOptions.new(headers: { "X-Trace" => "a", "X-Other" => "b" }).headers)
+
+    assert_not_requested(:any, %r{\Ahttps://3\.basecampapi\.com/})
+  end
+
+  def test_configure_that_moves_the_request_to_another_origin_is_refused_and_nothing_is_sent
+    stub_request(:any, /.*/)
+
+    [ "https://evil.example/a.json", "http://3.basecampapi.com/a.json", "https://3.basecampapi.com:8443/a.json" ].each do |target|
+      calls = 0
+      opts = Basecamp::RequestOptions.new(configure: lambda { |req|
+        calls += 1
+        req.path = target
+      })
+      error = assert_raises(Basecamp::UsageError, target) { @http.get("/a.json", request_options: opts) }
+      assert_equal "usage", error.code
+      assert_equal 1, calls, "refused on the first attempt, not retried: #{target}"
+    end
+
+    assert_empty RecordingAdapter.seen
+    assert_not_requested(:any, /.*/)
+  end
+
+  def test_configure_may_change_the_path_within_the_origin
+    stub_request(:get, url("/b.json")).to_return(status: 200, body: "{}", headers: JSON_HEADERS)
+    stub_request(:get, url("/c.json")).to_return(status: 200, body: "{}", headers: JSON_HEADERS)
+
+    stub_request(:get, url("///evil.example/a.json")).to_return(status: 200, body: "{}", headers: JSON_HEADERS)
+
+    # The origin is judged as Faraday resolves the path against the
+    # connection's url_prefix: a scheme-relative path stays on the API origin.
+    [ "/b.json", "c.json", "https://3.basecampapi.com/b.json", "https://3.basecampapi.com:443/c.json",
+      "//evil.example/a.json" ].each do |target|
+      @http.get("/a.json", request_options: Basecamp::RequestOptions.new(configure: ->(req) { req.path = target }))
+    end
+
+    assert_requested(:get, url("/b.json"), times: 2)
+    assert_requested(:get, url("/c.json"), times: 2)
+    assert_requested(:get, url("///evil.example/a.json"))
+  end
+
+  def test_the_basecamp_client_factory_reaches_the_faraday_seam
+    stub_request(:get, url("/1/projects.json")).to_return(status: 200, body: [ PROJECT ].to_json, headers: JSON_HEADERS)
+    opts = options
+
+    [ Basecamp.client(access_token: "t", account_id: "1", faraday: SEAM),
+      Basecamp.client(auth: Basecamp::BearerAuth.new(test_token_provider), account_id: "1", faraday: SEAM) \
+    ].each { |account| account.projects.list(request_options: opts).to_a }
+
+    assert_every_request_carries(opts, 2)
   end
 end

@@ -346,6 +346,82 @@ describe("per-call request options (SPEC §13)", () => {
     expect(t.seen).toHaveLength(0);
   });
 
+  it.each([
+    ["X-Trace", "x-trace"],
+    ["If-None-Match", "IF-NONE-MATCH"],
+  ])("refuses two header names differing only by case (%s, %s) with a usage error before any request", async (a, b) => {
+    const t = scripted([json(project(1))]);
+    const err = await client(t.fetch).projects.get(1, { headers: { [a]: "1", [b]: "2" } }).catch((e) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("usage");
+    expect((err as BasecampError).message).toMatch(/more than once/);
+    expect(t.seen).toHaveLength(0);
+  });
+
+  it.each([
+    ["a number", 42],
+    ["null", null],
+    ["undefined", undefined],
+  ])("refuses a non-string header value (%s) as usage, naming it as non-string", async (_label, value) => {
+    const t = scripted([json(project(1))]);
+    const headers = { "X-Tag": value } as unknown as Record<string, string>;
+    const err = await client(t.fetch).projects.get(1, { headers }).catch((e) => e);
+    expect((err as BasecampError).code).toBe("usage");
+    expect((err as BasecampError).message).toMatch(/non-string value/);
+    expect((err as BasecampError).message).not.toMatch(/CR, LF or NUL/);
+    expect(t.seen).toHaveLength(0);
+  });
+
+  it.each([
+    ["another host", "https://evil.example/999/projects/1.json"],
+    ["another scheme", "http://3.basecampapi.com/999/projects/1.json"],
+    ["another port", "https://3.basecampapi.com:8443/999/projects/1.json"],
+  ])("refuses a configure replacement to %s as usage, sending nothing", async (_label, url) => {
+    const t = scripted([json(project(1))]);
+    const err = await client(t.fetch)
+      .projects.get(1, { configure: (request) => new Request(url, request) })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("usage");
+    expect((err as BasecampError).message).toMatch(/origin/);
+    expect(t.seen).toHaveLength(0);
+  });
+
+  it("refuses a configure that moves a walk's follow-up page to another origin", async () => {
+    const t = scripted([
+      json([project(1)], { headers: { Link: `<${BASE}/projects.json?page=2>; rel="next"` } }),
+      json([project(2)]),
+    ]);
+    const err = await client(t.fetch)
+      .projects.list(undefined, {
+        configure: (request) =>
+          new URL(request.url).search === "?page=2" ? new Request("https://evil.example/p2", request) : undefined,
+      })
+      .catch((e) => e);
+    expect((err as BasecampError).code).toBe("usage");
+    expect(t.seen).toHaveLength(1);
+  });
+
+  it("allows a configure replacement to the same origin with another path", async () => {
+    const t = scripted([json(project(1))]);
+    await client(t.fetch).projects.get(1, { configure: (request) => new Request(`${BASE}/projects/1.json?x=1`, request) });
+    expect(t.seen[0]!.request.url).toBe(`${BASE}/projects/1.json?x=1`);
+  });
+
+  it.each([
+    ["a plain object", { url: "x" }],
+    ["null", null],
+    ["a string", "https://3.basecampapi.com/999/projects/1.json"],
+  ])("refuses a configure that returns %s as usage, sending nothing", async (_label, value) => {
+    const t = scripted([json(project(1))]);
+    const configure = (() => value) as unknown as RequestOptions["configure"];
+    const err = await client(t.fetch).projects.get(1, { configure }).catch((e) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("usage");
+    expect((err as BasecampError).message).toMatch(/undefined or a Request/);
+    expect(t.seen).toHaveLength(0);
+  });
+
   it("options never persist past the call", async () => {
     const t = scripted([json(project(1)), json(project(1))]);
     const c = client(t.fetch);

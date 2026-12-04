@@ -36,10 +36,16 @@ public protocol RequestOptionKey {
 ///   RFC 9110 token, or a value containing CR, LF or NUL is a `usage` error
 ///   thrown before any request is sent.
 /// - ``configure``: runs on the `URLRequest` just before each send, after the
-///   SDK's own headers and the caller's ``headers``; it may change anything.
+///   SDK's own headers and the caller's ``headers``; it may change anything
+///   but the request's origin (scheme, host, port). Moving the origin is a
+///   `usage` error and nothing is sent.
 ///
 /// Caller headers and `configure` apply only to API-origin requests; the
-/// download helpers do not take request options.
+/// download helpers do not take request options. Two caller header names that
+/// differ only by case are a `usage` error. ``URLSessionTransport`` strips
+/// the caller's header names, with `Authorization`, from a redirect that
+/// leaves the origin, and does not follow such a redirect at all when
+/// `configure` is set, since it cannot tell what `configure` changed.
 public struct RequestOptions: Sendable {
     private var values: [ObjectIdentifier: any Sendable]
 
@@ -50,7 +56,8 @@ public struct RequestOptions: Sendable {
     public var headers: [String: String]
 
     /// Mutates the native request just before each send — every retry attempt
-    /// and every page — after the SDK's last word on it.
+    /// and every page — after the SDK's last word on it. It may change anything
+    /// but the origin; a changed scheme, host or port is a `usage` error.
     public var configure: (@Sendable (inout URLRequest) -> Void)?
 
     /// Creates request options. The no-argument form is the empty default.
@@ -94,6 +101,7 @@ public struct RequestOptions: Sendable {
     /// Refuses headers the SDK owns or the HTTP stack cannot send safely.
     /// Run once per call, before any request is sent.
     func validate() throws {
+        var seen: Set<String> = []
         for (name, value) in headers {
             guard Self.isToken(name) else {
                 throw BasecampError.usage(
@@ -104,6 +112,13 @@ public struct RequestOptions: Sendable {
                 throw BasecampError.usage(
                     message: "Request option header \(name) is set by the SDK and cannot be overridden",
                     hint: "Use RequestOptions.configure to change the request directly")
+            }
+            // A dictionary keeps "X-Trace" and "x-trace" apart, but HTTP does
+            // not: which value won would depend on iteration order.
+            guard seen.insert(name.lowercased()).inserted else {
+                throw BasecampError.usage(
+                    message: "Request option header \(name) is given more than once, differing only by case",
+                    hint: nil)
             }
             if value.unicodeScalars.contains(where: { $0 == "\r" || $0 == "\n" || $0 == "\0" }) {
                 throw BasecampError.usage(
@@ -124,14 +139,28 @@ public struct RequestOptions: Sendable {
 
     /// The request as the transport receives it: caller headers set over the
     /// SDK's (replacing a same-named non-owned one), then `configure`.
-    func applied(to request: URLRequest) -> URLRequest {
+    ///
+    /// Throws `usage` when `configure` moved the request to another origin
+    /// (or left it without one): caller code may change anything on the
+    /// request but where it goes, so the credentials the SDK attached never
+    /// leave the API origin. Called before each send, so nothing is sent.
+    func applied(to request: URLRequest) throws -> URLRequest {
         guard !headers.isEmpty || configure != nil else { return request }
-        var request = request
+        var applied = request
         for (name, value) in headers {
-            request.setValue(value, forHTTPHeaderField: name)
+            applied.setValue(value, forHTTPHeaderField: name)
         }
-        configure?(&request)
-        return request
+        if let configure {
+            configure(&applied)
+            guard let before = request.url?.absoluteString,
+                  let after = applied.url?.absoluteString,
+                  isSameOrigin(before, after) else {
+                throw BasecampError.usage(
+                    message: "RequestOptions.configure changed the request's origin (scheme, host or port)",
+                    hint: "configure may change anything on the request but where it is sent")
+            }
+        }
+        return applied
     }
 
     /// RFC 9110 §5.6.2 `token`: one or more tchar.

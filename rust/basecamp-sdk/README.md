@@ -74,6 +74,73 @@ replayed once after the token provider refreshes, spending an attempt.
 The SDK sends on one [`HttpClient`]. The `reqwest` feature (on by default)
 ships one over rustls; with `--no-default-features` an application supplies its own.
 
+### Per-call request options
+
+A transport of your own often needs to know something about one call — a cache policy,
+a tracing tag. [`AccountClient::with_request_options`] gives a copy of the client whose
+calls carry a [`RequestOptions`]: opaque values keyed by their own type, which the SDK never
+reads or sends; extra headers; and a `configure` hook over the native request. Every request
+such a call makes — each retry, the replay after a refreshed 401, every page of a walk —
+reaches [`HttpClient::send_with_options`] with them, after the caller's headers are set and
+`configure` has run. The trait's default forwards to `send`, so an existing transport is
+unaffected; calls with no options still go through `send`.
+
+```rust,no_run
+use async_trait::async_trait;
+use basecamp_sdk::http::{Body, HttpClient, Request, ReqwestClient, Response};
+use basecamp_sdk::{AccountClient, Error, RequestOptions};
+use bytes::Bytes;
+
+/// The application's own key: the SDK carries it, only the transport reads it.
+#[derive(Clone)]
+enum CachePolicy {
+    CacheThenNetwork,
+}
+
+struct AppTransport {
+    inner: ReqwestClient,
+}
+
+#[async_trait]
+impl HttpClient for AppTransport {
+    async fn send(&self, request: Request<Bytes>) -> Result<Response<Body>, Error> {
+        self.inner.send(request).await
+    }
+
+    async fn send_with_options(
+        &self,
+        request: Request<Bytes>,
+        options: &RequestOptions,
+    ) -> Result<Response<Body>, Error> {
+        if let Some(CachePolicy::CacheThenNetwork) = options.get::<CachePolicy>() {
+            // answer from the application's cache when it can
+        }
+        self.inner.send(request).await
+    }
+}
+
+async fn home_screen(account: &AccountClient) -> Result<(), Error> {
+    let options = RequestOptions::new()
+        .value(CachePolicy::CacheThenNetwork)
+        .header("X-Request-Tag", "home-screen");
+    let projects = account
+        .with_request_options(options)
+        .projects()
+        .list(&Default::default())
+        .await?;
+    println!("{} project(s)", projects.len());
+    Ok(())
+}
+```
+
+`Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's as far as caller
+headers go: a caller header naming one, two names that differ only by case, or a header that
+could not be sent safely fails the call with a `usage` error before any request. The
+`configure` hook is the escape hatch: it runs last on every request, after the SDK's own
+headers and credentials, so it can replace an owned header. It cannot change the request's
+origin (scheme, host or port); a hook that does fails the call with a `usage` error and that
+request is not sent. The download helpers carry no options.
+
 ## Features
 
 | Feature | Default | What it adds |
