@@ -34,7 +34,7 @@ class GenerateTypesOpenEnumsTest < Minitest::Test
   end
 
   def test_refuses_a_non_string_enum
-    assert_match(/only string enums/, refusal("E" => { "type" => "integer", "enum" => [1, 2], "x-basecamp-open-enum" => true }))
+    assert_match(/only string enums/, refusal("E" => { "type" => "integer", "enum" => [ 1, 2 ], "x-basecamp-open-enum" => true }))
   end
 
   def test_refuses_an_enum_named_like_an_existing_types_constant
