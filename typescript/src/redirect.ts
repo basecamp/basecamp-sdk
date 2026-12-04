@@ -14,8 +14,12 @@
  *   `Authorization`, `Cookie`, `Proxy-Authorization`, every header the
  *   auth strategy set (see {@link recordCredentialHeaders}) and the caller's
  *   headers, and is not followed at all
- *   when the call set `configure` (a `usage` error, as in Swift and Kotlin),
- *   since the SDK cannot tell what `configure` added.
+ *   when the call set `configure` (as in Swift and Kotlin), since the SDK
+ *   cannot tell what `configure` added. A 3xx the transport does not follow
+ *   (that one, a missing or invalid Location, a hop past the limit, a
+ *   non-HTTP scheme, a status it does not follow) is never success: it is an
+ *   `api_error` carrying the status, whose message names the Location's
+ *   origin and never its path or query. A 304 is not a redirect and passes.
  * - **In a browser** a manual redirect is opaque (status 0, no Location), so
  *   its target cannot be checked. A request carrying caller headers or a
  *   `configure`, or a header the auth strategy set other than `Authorization`,
@@ -89,6 +93,19 @@ export function isBrowserRuntime(g: RuntimeGlobals = globalThis as RuntimeGlobal
 function customizes(options: RequestOptions | undefined): boolean {
   if (!options) return false;
   return options.configure !== undefined || Object.keys(options.headers ?? {}).length > 0;
+}
+
+/**
+ * The error for a 3xx the default transport does not follow (SPEC §13
+ * "Redirect Handling"): never success, always `api_error` with the status.
+ * The message names the Location's origin only; its path or query may be signed.
+ */
+function notFollowed(status: number, location: URL | null, why: string): BasecampError {
+  const where = location ? ` to ${location.protocol === "http:" || location.protocol === "https:" ? location.origin : location.protocol}` : "";
+  return new BasecampError("api_error", `A ${status} redirect${where} was not followed: ${why}`, {
+    httpStatus: status,
+    retryable: false,
+  });
 }
 
 /**
@@ -168,33 +185,37 @@ async function followManually(
       // A runtime taken for a server whose fetch answers like a browser's.
       throw new TypeError("redirect could not be followed: the platform returned an opaque redirect");
     }
+    const status = response.status;
+    // A 304 is not a redirect: it answers a validator (the ETag cache's, or the caller's).
+    if (status < 300 || status > 399 || status === 304) return response;
     const location = response.headers.get("Location");
-    if (!REDIRECT_STATUSES.has(response.status) || location === null) return response;
-
     void response.body?.cancel().catch(() => {});
-    if (hops + 1 > MAX_REDIRECTS) {
-      throw new TypeError(`redirect count exceeded (${MAX_REDIRECTS})`);
+    if (!REDIRECT_STATUSES.has(status) || location === null) {
+      throw notFollowed(status, null, location === null ? "it carries no Location" : "the SDK follows only 301, 302, 303, 307 and 308");
     }
+
     let next: URL;
     try {
       next = new URL(location, current.url);
     } catch {
-      throw new TypeError("redirect Location is not a valid URL");
+      throw notFollowed(status, null, "its Location is not a valid URL");
+    }
+    if (hops + 1 > MAX_REDIRECTS) {
+      throw notFollowed(status, next, `the request was already redirected ${MAX_REDIRECTS} times`);
     }
     if (next.protocol !== "http:" && next.protocol !== "https:") {
-      throw new TypeError(`redirect to an unsupported scheme: ${next.protocol}`);
+      throw notFollowed(status, next, `the SDK does not follow a redirect to ${next.protocol}`);
     }
 
     const crossOrigin = next.origin !== origin;
     if (crossOrigin && options?.configure) {
-      throw new BasecampError(
-        "usage",
-        "A redirect off the API origin is not followed for a call whose request options set configure",
-        { hint: "configure may have added a credential the SDK cannot see by name." },
+      throw notFollowed(
+        status,
+        next,
+        "it leaves the API origin and the call's request options set configure, which may have added a credential the SDK cannot see by name",
       );
     }
 
-    const status = response.status;
     const method = current.method.toUpperCase();
     const toGet = (status === 303 && method !== "HEAD") || ((status === 301 || status === 302) && method === "POST");
     const headers = new Headers(current.headers);
