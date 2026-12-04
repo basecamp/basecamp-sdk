@@ -210,6 +210,43 @@
       "$comment": "additionalProperties is false for the reason configOverrides gives: a stray key is silently ignored by every runner.",
       "additionalProperties": false
     },
+    "cacheCalls": {
+      "type": "array",
+      "minItems": 1,
+      "description": "SPEC section 17 (Response Cache and Reactive Reads). When present, the runner gives the case ONE shared in-memory response store and makes these calls in order, each dispatching the case's operation through a client built over that store (a client per distinct credential/cacheIdentity pair, reused across calls that share one). mockResponses are served across all the calls in order, so per-request assertions (headerInjected, headerAbsent, requestPath, ...) index across every call's requests, and requestCount counts them all. Every call but the last must succeed (the runner fails the case otherwise); the outcome assertions (noError, errorCode, errorType, errorField, responseBody, responseMeta) apply to the LAST call. For a call with observe, responseMeta also reads 'emissions' (the sources emitted, in order: an array of \"cache\" / \"network\") and 'notModified' (the network emission's flag; false when there was none); its responseBody and other meta keys read the last emission's value, and its error is the one the stream ended with. A case without cacheCalls runs as before, with no store.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "default",
+              "cacheOnly",
+              "networkOnly"
+            ],
+            "default": "default",
+            "description": "The call's cache policy (SPEC section 17 Cache Policy), set through the SDK's request-options key: default revalidates, cacheOnly answers from the store without sending, networkOnly sends no validators."
+          },
+          "observe": {
+            "type": "boolean",
+            "default": false,
+            "description": "Make the call through the SDK's observe combinator (SPEC section 17 Reactive Reads) instead of directly; policy is then ignored, since observe sets it on each of its passes."
+          },
+          "credential": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The access token the call's client signs with. Defaults to the runner's usual token. Two calls with different credentials and no cacheIdentity land in different derived partitions."
+          },
+          "cacheIdentity": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The call's client cacheIdentity (SPEC section 17 Partition). Defaults to none, so the partition derives from the credential."
+          }
+        },
+        "$comment": "additionalProperties is false for the reason configOverrides gives: a stray key is silently ignored by every runner.",
+        "additionalProperties": false
+      }
+    },
     "configOverrides": {
       "type": "object",
       "description": "Override client configuration for this test case (e.g., non-localhost baseUrl for HTTPS enforcement)",

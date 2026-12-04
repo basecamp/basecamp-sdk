@@ -53,6 +53,29 @@ private let temporarySkips: [String: String] = [
         "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
     "RecordingsCopyAndWait never resends a copy whose start answered 503":
         "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
+    // SPEC §17: the runner does not drive cacheCalls yet.
+    "A second read revalidates with If-None-Match and a 304 is answered from the store":
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A walk revalidated page by page returns every page when both pages answer 304":
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A cache-only read with nothing stored fails with cache_miss and sends nothing":
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A cache-only read of a stored entry sends nothing":
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A network-only read sends no validators and stores what comes back":
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A second credential over the same store sends no validators":
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "Two cache identities over the same store never share an entry":
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "Observe yields the stored value, then the fresh one":
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "Observe with nothing stored yields one network emission":
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "Observe reports notModified when revalidation answers 304":
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A failed revalidation ends observe with the error after the cached emission":
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
 ]
 
 /// The roster the run loop consults. `SWIFT_CONFORMANCE_NO_SKIPS=1` empties it,

@@ -291,6 +291,18 @@ func main() {
 var goSDKSkips = map[string]string{
 	"Mixed-case host and explicit default port stay on the mocked origin": "Go runner dials configOverrides.baseUrl directly (its httptest mock has its own origin); origin-interception normalization applies to the respx/WebMock/MSW/MockEngine runners",
 	"Bracketed IPv6 loopback origin stays on the mocked origin":           "Go runner dials configOverrides.baseUrl directly (its httptest mock has its own origin); origin-interception normalization applies to the respx/WebMock/MSW/MockEngine runners",
+	// SPEC §17: Go keeps the ETag cache the section used to specify.
+	"A second read revalidates with If-None-Match and a 304 is answered from the store": "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+	"A walk revalidated page by page returns every page when both pages answer 304": "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+	"A cache-only read with nothing stored fails with cache_miss and sends nothing": "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+	"A cache-only read of a stored entry sends nothing": "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+	"A network-only read sends no validators and stores what comes back": "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+	"A second credential over the same store sends no validators": "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+	"Two cache identities over the same store never share an entry": "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+	"Observe yields the stored value, then the fresh one": "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+	"Observe with nothing stored yields one network emission": "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+	"Observe reports notModified when revalidation answers 304": "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
+	"A failed revalidation ends observe with the error after the cached emission": "SPEC §17 response cache; not implemented in this SDK yet (Appendix F).",
 }
 
 func loadTests(filename string) ([]TestCase, error) {

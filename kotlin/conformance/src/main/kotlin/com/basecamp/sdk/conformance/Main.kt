@@ -123,6 +123,29 @@ private val KOTLIN_SKIPS: Map<String, String> = mapOf(
         "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
     "RecordingsCopyAndWait never resends a copy whose start answered 503" to
         "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
+    // SPEC §17: the runner does not drive cacheCalls yet.
+    "A second read revalidates with If-None-Match and a 304 is answered from the store" to
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A walk revalidated page by page returns every page when both pages answer 304" to
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A cache-only read with nothing stored fails with cache_miss and sends nothing" to
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A cache-only read of a stored entry sends nothing" to
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A network-only read sends no validators and stores what comes back" to
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A second credential over the same store sends no validators" to
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "Two cache identities over the same store never share an entry" to
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "Observe yields the stored value, then the fresh one" to
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "Observe with nothing stored yields one network emission" to
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "Observe reports notModified when revalidation answers 304" to
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
+    "A failed revalidation ends observe with the error after the cached emission" to
+        "SPEC §17 cacheCalls; runner support lands with this SDK's cache port.",
 )
 
 

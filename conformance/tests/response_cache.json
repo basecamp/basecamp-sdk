@@ -1,0 +1,783 @@
+[
+  {
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 1
+    },
+    "name": "A second read revalidates with If-None-Match and a 304 is answered from the store",
+    "description": "SPEC §17 Cache Algorithm steps 6 and 8. The first read stores the response under its ETag; the second sends that ETag as If-None-Match, and the 304 is answered with the stored body as a 200.",
+    "cacheCalls": [
+      {},
+      {}
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v1\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Stored",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      },
+      {
+        "status": 304
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerAbsent",
+        "path": "If-None-Match",
+        "index": 0
+      },
+      {
+        "type": "headerInjected",
+        "path": "If-None-Match",
+        "expected": "\"v1\"",
+        "index": 1
+      },
+      {
+        "type": "responseBody",
+        "path": "name",
+        "expected": "Stored"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "response-cache",
+      "etag"
+    ]
+  },
+  {
+    "name": "A walk revalidated page by page returns every page when both pages answer 304",
+    "description": "SPEC §17 'Every request of a call' and §8. Each page of a walk goes through the cache. On the second walk both pages answer 304; the first page's Link (restored from the store, since a 304 need not repeat it) is what reaches page 2, and X-Total-Count comes back from the store too.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "cacheCalls": [
+      {},
+      {}
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"p1\"",
+          "Link": "</projects.json?page=2>; rel=\"next\"",
+          "X-Total-Count": "2"
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"p2\"",
+          "X-Total-Count": "2"
+        },
+        "body": [
+          {
+            "id": 2,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 2",
+            "url": "https://3.basecampapi.com/999/projects/2.json",
+            "app_url": "https://3.basecamp.com/999/projects/2"
+          }
+        ]
+      },
+      {
+        "status": 304
+      },
+      {
+        "status": 304
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 4
+      },
+      {
+        "type": "headerInjected",
+        "path": "If-None-Match",
+        "expected": "\"p1\"",
+        "index": 2
+      },
+      {
+        "type": "headerInjected",
+        "path": "If-None-Match",
+        "expected": "\"p2\"",
+        "index": 3
+      },
+      {
+        "type": "responseBody",
+        "path": "project_count",
+        "expected": 2
+      },
+      {
+        "type": "responseBody",
+        "path": "first_project_id",
+        "expected": 1
+      },
+      {
+        "type": "responseBody",
+        "path": "last_project_id",
+        "expected": 2
+      },
+      {
+        "type": "responseMeta",
+        "path": "totalCount",
+        "expected": 2
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "response-cache",
+      "pagination"
+    ]
+  },
+  {
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 1
+    },
+    "name": "A cache-only read with nothing stored fails with cache_miss and sends nothing",
+    "description": "SPEC §17 Cache Policy and step 5, §6 cache_miss. A cacheOnly read answers from the store without sending anything; with no entry it fails with cache_miss, which is not retryable.",
+    "cacheCalls": [
+      {
+        "policy": "cacheOnly"
+      }
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "cache_miss"
+      },
+      {
+        "type": "errorField",
+        "path": "retryable",
+        "expected": false
+      }
+    ],
+    "tags": [
+      "response-cache",
+      "cache-policy"
+    ]
+  },
+  {
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 1
+    },
+    "name": "A cache-only read of a stored entry sends nothing",
+    "description": "SPEC §17 step 5. After a default read stores the response, a cacheOnly read is answered from the store with no request.",
+    "cacheCalls": [
+      {},
+      {
+        "policy": "cacheOnly"
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v1\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Stored",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "responseBody",
+        "path": "name",
+        "expected": "Stored"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "response-cache",
+      "cache-policy"
+    ]
+  },
+  {
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 1
+    },
+    "name": "A network-only read sends no validators and stores what comes back",
+    "description": "SPEC §17 Cache Policy. networkOnly sends no If-None-Match even with an entry stored, and the response it gets replaces the entry: the cacheOnly read after it answers with the new body.",
+    "cacheCalls": [
+      {},
+      {
+        "policy": "networkOnly"
+      },
+      {
+        "policy": "cacheOnly"
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v1\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Old",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v2\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "New",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerAbsent",
+        "path": "If-None-Match",
+        "index": 1
+      },
+      {
+        "type": "responseBody",
+        "path": "name",
+        "expected": "New"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "response-cache",
+      "cache-policy"
+    ]
+  },
+  {
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 1
+    },
+    "name": "A second credential over the same store sends no validators",
+    "description": "SPEC §17 Partition. With no cacheIdentity, the partition derives from the credential, so a client signed with another token over the same store finds nothing the first stored.",
+    "cacheCalls": [
+      {
+        "credential": "token-a"
+      },
+      {
+        "credential": "token-b"
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"a\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "A",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"b\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "B",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerAbsent",
+        "path": "If-None-Match",
+        "index": 1
+      },
+      {
+        "type": "responseBody",
+        "path": "name",
+        "expected": "B"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "response-cache",
+      "partition"
+    ]
+  },
+  {
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 1
+    },
+    "name": "Two cache identities over the same store never share an entry",
+    "description": "SPEC §17 Partition. Identity B reads nothing identity A stored; A's next read still revalidates its own entry.",
+    "cacheCalls": [
+      {
+        "cacheIdentity": "A"
+      },
+      {
+        "cacheIdentity": "B"
+      },
+      {
+        "cacheIdentity": "A"
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"a\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "A",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"b\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "B",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      },
+      {
+        "status": 304
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 3
+      },
+      {
+        "type": "headerAbsent",
+        "path": "If-None-Match",
+        "index": 1
+      },
+      {
+        "type": "headerInjected",
+        "path": "If-None-Match",
+        "expected": "\"a\"",
+        "index": 2
+      },
+      {
+        "type": "responseBody",
+        "path": "name",
+        "expected": "A"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "response-cache",
+      "partition"
+    ]
+  },
+  {
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 1
+    },
+    "name": "Observe yields the stored value, then the fresh one",
+    "description": "SPEC §17 Reactive Reads. With an entry stored, observe emits it from the store (sending nothing), then revalidates and emits the network value.",
+    "cacheCalls": [
+      {},
+      {
+        "observe": true
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v1\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "First",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v2\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Second",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerInjected",
+        "path": "If-None-Match",
+        "expected": "\"v1\"",
+        "index": 1
+      },
+      {
+        "type": "responseMeta",
+        "path": "emissions",
+        "expected": [
+          "cache",
+          "network"
+        ]
+      },
+      {
+        "type": "responseMeta",
+        "path": "notModified",
+        "expected": false
+      },
+      {
+        "type": "responseBody",
+        "path": "name",
+        "expected": "Second"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "response-cache",
+      "observe"
+    ]
+  },
+  {
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 1
+    },
+    "name": "Observe with nothing stored yields one network emission",
+    "description": "SPEC §17 Reactive Reads. With nothing stored the cache pass emits nothing and sends nothing; the network pass emits once.",
+    "cacheCalls": [
+      {
+        "observe": true
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v1\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Only",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "headerAbsent",
+        "path": "If-None-Match",
+        "index": 0
+      },
+      {
+        "type": "responseMeta",
+        "path": "emissions",
+        "expected": [
+          "network"
+        ]
+      },
+      {
+        "type": "responseBody",
+        "path": "name",
+        "expected": "Only"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "response-cache",
+      "observe"
+    ]
+  },
+  {
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 1
+    },
+    "name": "Observe reports notModified when revalidation answers 304",
+    "description": "SPEC §17 Reactive Reads. The network emission always comes, even on a 304, and carries notModified so a caller can skip a redraw.",
+    "cacheCalls": [
+      {},
+      {
+        "observe": true
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v1\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Stored",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      },
+      {
+        "status": 304
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerInjected",
+        "path": "If-None-Match",
+        "expected": "\"v1\"",
+        "index": 1
+      },
+      {
+        "type": "responseMeta",
+        "path": "emissions",
+        "expected": [
+          "cache",
+          "network"
+        ]
+      },
+      {
+        "type": "responseMeta",
+        "path": "notModified",
+        "expected": true
+      },
+      {
+        "type": "responseBody",
+        "path": "name",
+        "expected": "Stored"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "response-cache",
+      "observe"
+    ]
+  },
+  {
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}",
+    "pathParams": {
+      "projectId": 1
+    },
+    "name": "A failed revalidation ends observe with the error after the cached emission",
+    "description": "SPEC §17 Reactive Reads, stale on error. The revalidation answers 503 with retry disabled; observe has already emitted the stored value and ends with the retryable api_error.",
+    "configOverrides": {
+      "maxRetries": 0
+    },
+    "cacheCalls": [
+      {},
+      {
+        "observe": true
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v1\""
+        },
+        "body": {
+          "id": 1,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Stored",
+          "url": "https://3.basecampapi.com/999/projects/1.json",
+          "app_url": "https://3.basecamp.com/999/projects/1"
+        }
+      },
+      {
+        "status": 503,
+        "body": {
+          "error": "Service Unavailable"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerInjected",
+        "path": "If-None-Match",
+        "expected": "\"v1\"",
+        "index": 1
+      },
+      {
+        "type": "responseMeta",
+        "path": "emissions",
+        "expected": [
+          "cache"
+        ]
+      },
+      {
+        "type": "errorCode",
+        "expected": "api_error"
+      },
+      {
+        "type": "errorField",
+        "path": "retryable",
+        "expected": true
+      },
+      {
+        "type": "errorField",
+        "path": "httpStatus",
+        "expected": 503
+      }
+    ],
+    "tags": [
+      "response-cache",
+      "observe"
+    ]
+  }
+]

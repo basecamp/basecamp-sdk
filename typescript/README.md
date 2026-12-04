@@ -113,7 +113,7 @@ const client = createBasecampClient({
   // Optional
   baseUrl: "https://3.basecampapi.com/12345", // default
   userAgent: "my-app/1.0",
-  enableCache: true, // ETag caching (default: false)
+  enableCache: true, // response cache, see Caching (default: false)
   enableRetry: true, // Auto retry 429 and 503 (default: true)
   hooks: myHooks, // Observability hooks
   fetch: myFetch, // Transport for every API request (default: globalThis.fetch)
@@ -127,7 +127,7 @@ const client = createBasecampClient({
 Every service method takes a trailing, optional `requestOptions` argument for one call:
 
 - `values` — anything your transport needs to know about this call (a cache policy, a tracing tag). The SDK never reads, logs or sends them; read them inside `fetch` with `requestOptionsFor(request)`.
-- `headers` — extra headers sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and `Content-Type` belong to the SDK and are refused with a `usage` error before anything is sent, as are header values containing CR, LF or NUL. Sending your own `If-None-Match` makes the ETag cache leave that request alone.
+- `headers` — extra headers sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and `Content-Type` belong to the SDK and are refused with a `usage` error before anything is sent, as are header values containing CR, LF or NUL. Sending your own `If-None-Match` makes the response cache leave that request alone. The one key the SDK itself reads is `CACHE_POLICY` (see Caching).
 - `configure(request)` — runs on every attempt and page, just before `fetch`; mutate the request or return a replacement.
 - `signal` — an `AbortSignal` that cancels the call, including its retry backoff.
 
@@ -770,6 +770,7 @@ try {
 | `validation` | 400, 422 | 9 | Invalid request data |
 | `limit_exceeded` | 507 | 10 | Account limit reached (file storage, projects, webhooks) — never retryable |
 | `usage` | - | 1 | Configuration or argument error |
+| `cache_miss` | - | 11 | A `cache-only` read found nothing stored; no request was sent |
 
 ### Validation Errors
 
@@ -816,25 +817,40 @@ const client = createBasecampClient({
 });
 ```
 
-## Caching
+## Caching and cached-then-fresh reads
 
-The SDK can do ETag-based HTTP caching to reduce API calls and respect Basecamp's rate limits, but it is **off by default** — `enableCache` defaults to `false`, and a client built without it sends no `If-None-Match` and stores no responses. Opt in:
+The SDK keeps an optional store of wire responses (SPEC §17): the bytes and a short allowlist of headers the server sent, never decoded models. Reads revalidate against it with `If-None-Match` / `If-Modified-Since`, and a 304 is answered from the store as a 200. It is **off by default**.
 
 ```ts
+import { createBasecampClient, InMemoryCache, CACHE_POLICY } from "@37signals/basecamp";
+
 const client = createBasecampClient({
   accountId: "12345",
   accessToken: "token",
-  enableCache: true,
+  enableCache: true, // shorthand for cache: new InMemoryCache()
 });
 
-// First request fetches from the API and stores the ETag
-const projects = await client.projects.list();
-
-// Second request revalidates with If-None-Match; a 304 is served from the store
-const projects2 = await client.projects.list();
+// Show what was stored at once, then the fresh value when revalidation finishes.
+for await (const { value, source, notModified } of client.observe((o) => client.projects.list(undefined, o))) {
+  if (source === "network" && notModified) continue; // unchanged: skip the redraw
+  render(value);
+}
 ```
 
-The store is in-memory and per-client — it lives and dies with the client instance — holds at most 1,000 entries, and is keyed by URL plus a hash of the `Authorization` header, so a refreshed or swapped token never reads another token's entries.
+`observe` takes any read — a generated operation, a composite — as a closure over the request options it is handed, and yields one `{ value, source, notModified }` per pass: `"cache"` when something is stored (sending nothing), then always `"network"`. If revalidation fails it ends with the error after the cached emission, so you can keep showing the stored value. Breaking out of the loop cancels the request in flight.
+
+Each page of a list walk is cached and revalidated on its own, so a walk whose pages all answer 304 still returns every page with its `Link` and `X-Total-Count`. A page-at-a-time `observe` example arrives with the single-page reads.
+
+**Policy per call.** `CACHE_POLICY` is the one request-options key the SDK reads:
+
+```ts
+await client.projects.get(id, { values: { [CACHE_POLICY]: "cache-only" } });   // from the store, no request; nothing stored → cache_miss
+await client.projects.get(id, { values: { [CACHE_POLICY]: "network-only" } }); // no validators; stores what comes back
+```
+
+With no SDK store, the same key becomes `Cache-Control: only-if-cached` / `no-cache` on the request (your own `Cache-Control` header wins), so a transport with its own HTTP cache can honour it. A caller `If-None-Match` header makes the store step aside for that request.
+
+**Identity.** Entries are partitioned. Without `cacheIdentity` the partition derives from a hash of the `Authorization` header, so another token never reads this one's entries (and a refreshed token starts empty). Pass your own `ResponseCache` (IndexedDB, SQLite, …) as `cache` to share or persist entries; a store whose `persistent` is true requires `cacheIdentity` (a user id, say). `client.clearCache()` clears this client's partition; `store.clear(identity)` clears any one identity, and `store.clearAll()` everything. `InMemoryCache` holds at most 1,000 entries across partitions, evicting the oldest first.
 
 ## Observability
 

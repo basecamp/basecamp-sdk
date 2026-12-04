@@ -84,7 +84,7 @@ export function timerSafeDelayMs(retryAfterSeconds: number): number {
  * and finalizes the attempts it abandons (before the backoff sleep); the
  * terminal outcome — the response it returns, or the error it throws — is
  * deliberately NOT finalized here. The caller owns the terminal attempt's end
- * so it can record post-transform results (the client's cache middleware may
+ * so it can record post-transform results (the client's cache step may
  * rewrite a 304 into a cached 200 before its lifecycle middleware finalizes).
  */
 export interface RetryEmit {
