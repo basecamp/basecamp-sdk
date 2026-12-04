@@ -22,7 +22,16 @@ import httpx
 import respx
 
 import basecamp
-from basecamp import Client, Config, StaticTokenProvider
+from basecamp import (
+    BookmarkLink,
+    BubbleUpLink,
+    Client,
+    Config,
+    StaticTokenProvider,
+    SubscriptionLink,
+    TodoCompletionLink,
+    UnreadLink,
+)
 from basecamp.auth import BearerAuth
 from basecamp.errors import (
     BasecampError,
@@ -422,7 +431,23 @@ PROBE_KEY = object()
 # The operations whose dispatch below forwards request options. A case carrying
 # requestOptions for any other operation fails instead of silently running with
 # the options dropped.
-REQUEST_OPTIONS_OPERATIONS = frozenset({"ListProjects", "GetProject", "CreateProject", "TrashProject", "UpdateTodo"})
+REQUEST_OPTIONS_OPERATIONS = frozenset(
+    {
+        "ListProjects",
+        "GetProject",
+        "CreateProject",
+        "TrashProject",
+        "UpdateTodo",
+        # Link siblings (SPEC section 24) take request options like every generated operation.
+        "GetBookmarkByLink",
+        "BookmarkReadableByLink",
+        "DeleteBookmarkByLink",
+        "CreateBubbleUpByLink",
+        "MarkReadableReadByLink",
+        "UnsubscribeByLink",
+        "CompleteTodoByLink",
+    }
+)
 
 
 class ProbeTransport(httpx.BaseTransport):
@@ -908,6 +933,44 @@ def _summarize_search(result: Any) -> dict[str, Any]:
     }
 
 
+def _require_link(link: str | None) -> str:
+    # The schema requires `link` on every ByLink case; a case reaching here
+    # without one would otherwise send None and pass on the usage error.
+    if link is None:
+        raise ValueError("a link sibling case requires a link")
+    return link
+
+
+def case_origin(overrides: dict | None) -> str:
+    """The origin of the case's client (configOverrides.baseUrl, else the default).
+
+    Normalized to httpx's canonical request-URL form (lowercase scheme/host,
+    default port dropped). It is both the mock route's origin and what a
+    leading `{origin}` in a case's `link` stands for.
+    """
+    base_url = (overrides or {}).get("baseUrl", "https://3.basecampapi.com")
+    parsed = urlparse(base_url)
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    # urlparse's hostname strips IPv6 brackets; restore them, matching
+    # how httpx renders the request URL (http://[::1]:3000).
+    if ":" in host:
+        host = f"[{host}]"
+    default_port = {"http": 80, "https": 443}.get(scheme)
+    port = f":{parsed.port}" if parsed.port and parsed.port != default_port else ""
+    return f"{scheme}://{host}{port}"
+
+
+def resolve_link(link: str | None, overrides: dict | None) -> str | None:
+    """A case's link with its `{origin}` replaced by the case's origin.
+
+    Not only a leading one: "leading whitespace is refused" writes ` {origin}/...`.
+    """
+    if link is None:
+        return link
+    return link.replace("{origin}", case_origin(overrides), 1)
+
+
 class OperationMapper:
     """Maps conformance operation names to SDK calls."""
 
@@ -968,11 +1031,31 @@ class OperationMapper:
         request_options: basecamp.RequestOptions | None = None,
         continuation: str | None = None,
         follow_next: int = 0,
+        link: str | None = None,
     ) -> Any:
         if request_options is not None and operation not in REQUEST_OPTIONS_OPERATIONS:
             raise ValueError(f"requestOptions not forwarded for operation {operation}; add it to REQUEST_OPTIONS_OPERATIONS")
         ro = request_options
         match operation:
+            # Link siblings (SPEC section 24). The case's link string becomes
+            # the kind's typed value, as a caller rebuilding a persisted link
+            # would; validation, not the type, refuses a wrong one at runtime.
+            case "GetBookmarkByLink":
+                return self._account.bookmarks.get_bookmark_by_link(BookmarkLink(_require_link(link)), request_options=ro)
+            case "BookmarkReadableByLink":
+                return self._account.bookmarks.bookmark_readable_by_link(BookmarkLink(_require_link(link)), request_options=ro)
+            case "DeleteBookmarkByLink":
+                return self._account.bookmarks.delete_bookmark_by_link(BookmarkLink(_require_link(link)), request_options=ro)
+            case "CreateBubbleUpByLink":
+                return self._account.bubble_ups.create_bubble_up_by_link(
+                    BubbleUpLink(_require_link(link)), at=(body or {}).get("at"), request_options=ro
+                )
+            case "MarkReadableReadByLink":
+                return self._account.my_notifications.mark_readable_read_by_link(UnreadLink(_require_link(link)), request_options=ro)
+            case "UnsubscribeByLink":
+                return self._account.subscriptions.unsubscribe_by_link(SubscriptionLink(_require_link(link)), request_options=ro)
+            case "CompleteTodoByLink":
+                return self._account.todos.complete_by_link(TodoCompletionLink(_require_link(link)), request_options=ro)
             case "DownloadURL":
                 if not path:
                     raise ValueError("DownloadURL test case requires a non-empty path")
@@ -1594,16 +1677,17 @@ class TestRunner:
                     request_options=request_options_for(self._test.get("requestOptions")),
                     continuation=self._test.get("continuation"),
                     follow_next=self._test.get("followNext", 0),
+                    link=resolve_link(self._test.get("link"), self._test.get("configOverrides")),
                 )
                 return self._verify_assertions(result=result, error=None)
             except Exception as e:
                 return self._verify_assertions(result=None, error=e)
 
     def _setup_mock_responses(self) -> None:
+        # Installed even when the queue is empty: a refusal case asserts
+        # requestCount 0, and without the recorder a request that slipped out
+        # would go unseen and the assertion would hold vacuously.
         responses = self._test.get("mockResponses", [])
-        if not responses:
-            return
-
         paginates = self._auto_paginates()
         response_queue = list(responses)
         call_count = [0]
@@ -1647,21 +1731,9 @@ class TestRunner:
         # host — is served in sequence, while a misroute to a different host
         # fails instead of consuming a queued response. Path fidelity is
         # enforced by the implicit invariants in _verify_assertions.
-        overrides = self._test.get("configOverrides") or {}
-        base_url = overrides.get("baseUrl", "https://3.basecampapi.com")
-        parsed = urlparse(base_url)
-        # Normalize to httpx's canonical request-URL form (lowercase
-        # scheme/host, default port dropped) so a mixed-case or
-        # explicit-default-port baseUrl still matches the mock route.
-        scheme = parsed.scheme.lower()
-        host = (parsed.hostname or "").lower()
-        # urlparse's hostname strips IPv6 brackets; restore them, matching
-        # how httpx renders the request URL (http://[::1]:3000).
-        if ":" in host:
-            host = f"[{host}]"
-        default_port = {"http": 80, "https": 443}.get(scheme)
-        port = f":{parsed.port}" if parsed.port and parsed.port != default_port else ""
-        origin = f"{scheme}://{host}{port}"
+        # Normalized (see case_origin) so a mixed-case or explicit-default-port
+        # baseUrl still matches the mock route.
+        origin = case_origin(self._test.get("configOverrides"))
         respx.route(url__regex=rf"{re.escape(origin)}/.*").mock(side_effect=side_effect)
 
     def _auto_paginates(self) -> bool:

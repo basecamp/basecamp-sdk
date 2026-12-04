@@ -632,6 +632,38 @@ result = account.download_url(url)          # sync
 result = await account.download_url(url)    # async
 ```
 
+## Server-provided links
+
+Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
+a notification's `unread_url`, a to-do's `completion_url`. Each kind of link
+has a type (`BookmarkLink`, `UnreadLink`, `BubbleUpLink`, `StarLink`,
+`SubscriptionLink`, `TodoCompletionLink`, `SubtaskCompletionLink`), the model
+members are annotated with it, and every operation that acts on a kind has a
+`*_by_link` sibling that sends that operation to the link:
+
+```python
+from basecamp import BookmarkLink
+
+message = account.messages.get(message_id=42)
+account.bookmarks.bookmark_readable_by_link(message["bookmark_url"])
+
+for notification in account.my_notifications.get_my_notifications()["unreads"]:
+    account.my_notifications.mark_readable_read_by_link(notification["unread_url"])
+
+# A link stored as a string is rebuilt with its type:
+account.bookmarks.delete_bookmark_by_link(BookmarkLink(saved_url))
+```
+
+A sibling takes the operation's body members (`create_bubble_up_by_link(link,
+at="tomorrow")`) and returns what the id-addressed method returns, through the
+same hooks, retries and errors, and takes `request_options=` like every
+generated method: under `Client(executor=...)` the executor receives it as it
+receives the id-addressed call, the link's URL as its request URL. Before anything is sent the link must be an
+absolute URL on the configured origin (a link written on `3.basecamp.com` is
+moved onto `3.basecampapi.com`), in this client's account, and shaped like its
+kind; otherwise `UsageError` is raised. A link of the wrong kind is a mypy
+error where the service's type is known.
+
 ## Recording Summaries and Mentions
 
 `account.recordings.summarize` turns the pointer an account event feed row or a
