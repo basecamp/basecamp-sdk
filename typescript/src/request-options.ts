@@ -20,7 +20,10 @@ import type { OperationInfo } from "./hooks.js";
 
 /**
  * Options attached to one SDK call and carried to the transport on every
- * request that call makes. Options never persist past the call.
+ * request that call makes. The call takes a frozen snapshot of them at its
+ * entry (values shallow-copied, each value by reference) and uses only that:
+ * changing the object afterwards affects only calls started afterwards.
+ * Options never persist past the call.
  */
 export interface RequestOptions {
   /**
@@ -70,8 +73,10 @@ const bound = new WeakMap<Request, RequestOptions>();
 
 /**
  * The options of the SDK call that produced `request`, for use inside the
- * `fetch` passed to `createBasecampClient`. Undefined for a request made
- * without options (or one the SDK did not make).
+ * `fetch` passed to `createBasecampClient`: the call's frozen snapshot,
+ * taken when the call began (equal to the options passed then, not the same
+ * object). Undefined for a request made without options (or one the SDK did
+ * not make).
  *
  * @example
  * ```ts
@@ -87,17 +92,6 @@ const bound = new WeakMap<Request, RequestOptions>();
  * ```
  */
 export function requestOptionsFor(request: Request): RequestOptions | undefined {
-  const options = bound.get(request);
-  return options && (callOriginals.get(options) ?? options);
-}
-
-/**
- * The options the SDK bound to `request` as its call uses them: the per-call
- * copy {@link snapshotRequestOptions} made, whose caller headers are the
- * snapshot taken when the call began. For the SDK's own reads of a request's
- * options; {@link requestOptionsFor} hands a transport the caller's object.
- */
-export function boundRequestOptions(request: Request): RequestOptions | undefined {
   return bound.get(request);
 }
 
@@ -114,26 +108,54 @@ export function refuseConfigureUnderExecutor(options: RequestOptions | undefined
   }
 }
 
-/** Each per-call copy's caller-given options object. */
-const callOriginals = new WeakMap<RequestOptions, RequestOptions>();
+/** The per-call snapshots {@link snapshotRequestOptions} made. */
+const snapshots = new WeakSet<RequestOptions>();
 
 /**
- * Validates a call's options and returns the copy the call uses from then on
- * (SPEC §13: the caller headers are a per-call snapshot). Every defined
- * options object is copied, one without headers included, and the copy
- * carries the headers as validated, frozen: a caller who edits or replaces a
- * reused options object's headers and starts another call with it changes
- * what that call sends, never what this one sends on a later page or attempt.
- * Nothing is recorded on the caller's object.
+ * Validates a call's options and returns the one frozen per-call snapshot the
+ * call uses from its entry on (SPEC §13): its headers as validated, its
+ * values (a shallow copy; each value kept by reference, never read), its
+ * configure and its signal. Every request the call makes, every page of a
+ * walk, the default stack, an app executor and a transport's
+ * {@link requestOptionsFor} see this snapshot and never the caller's object,
+ * so a caller who mutates or reuses that object changes only the calls it
+ * starts afterwards. A snapshot passed in is returned as it is.
  */
 export function snapshotRequestOptions(options: RequestOptions | undefined): RequestOptions | undefined {
-  if (!options) return undefined;
+  if (!options || snapshots.has(options)) return options;
   const headers = validatedSnapshot(options);
-  const call: RequestOptions = { ...options, headers };
+  const values = options.values === undefined ? undefined : Object.freeze({ ...options.values });
+  const { configure, signal } = options;
+  const call: RequestOptions = Object.freeze({
+    ...(headers ? { headers } : {}),
+    ...(values ? { values } : {}),
+    ...(configure ? { configure } : {}),
+    ...(signal ? { signal } : {}),
+  });
+  snapshots.add(call);
   if (headers) callSnapshots.set(call, headers);
   const sdk = sdkSetHeaders.get(options);
   if (sdk) sdkSetHeaders.set(call, sdk);
-  callOriginals.set(call, callOriginals.get(options) ?? options);
+  return call;
+}
+
+/**
+ * A call's snapshot with its cache policy replaced: a new frozen snapshot
+ * carrying everything else the call's did (headers as validated, the SDK's
+ * own headers marked as such).
+ */
+export function withCachePolicyValue(options: RequestOptions, key: symbol | string, policy: unknown, signal?: AbortSignal): RequestOptions {
+  const base = snapshotRequestOptions(options)!;
+  const call: RequestOptions = Object.freeze({
+    ...base,
+    values: Object.freeze({ ...base.values, [key]: policy }),
+    ...(signal ? { signal } : {}),
+  });
+  snapshots.add(call);
+  const headers = callSnapshots.get(base);
+  if (headers) callSnapshots.set(call, headers);
+  const sdk = sdkSetHeaders.get(base);
+  if (sdk) sdkSetHeaders.set(call, sdk);
   return call;
 }
 
@@ -281,6 +303,9 @@ export function requestCallInit(
   operation?: OperationInfo,
 ): RequestCallInit | undefined {
   if (!options && !operation) return undefined;
+  // Only a snapshot is ever bound: a caller's object reaching here is
+  // snapshotted (and validated) now, once, for every request the call makes.
+  options = snapshotRequestOptions(options);
   const binder: Middleware = {
     onRequest({ request }) {
       if (options) bound.set(request, options);
@@ -313,7 +338,7 @@ export function operationFor(request: Request): OperationInfo | undefined {
 
 /** Binds `request` to `options` without applying anything. */
 export function bindRequestOptions(request: Request, options: RequestOptions): void {
-  bound.set(request, options);
+  bound.set(request, snapshotRequestOptions(options)!);
 }
 
 /**
@@ -349,7 +374,7 @@ export function applyRequestOptions(request: Request, options: RequestOptions | 
 export function applyConfigure(request: Request, options: RequestOptions | undefined): Request {
   if (!options) return request;
   const final = options.configure ? runConfigure(request, options.configure) : request;
-  bound.set(final, options);
+  bound.set(final, snapshotRequestOptions(options)!);
   return final;
 }
 

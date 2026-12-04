@@ -1,5 +1,5 @@
 import { DocumentsService as GeneratedDocumentsService } from "../generated/services/documents.js";
-import type { RequestOptions } from "../request-options.js";
+import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type { Document } from "../generated/services/documents.js";
 import { mergeReadOptions, requireRecord, requiredWritableString, writableString } from "./merge-safe.js";
 
@@ -77,6 +77,8 @@ export class DocumentsService extends GeneratedDocumentsService {
    * ```
    */
   async update(documentId: number, req: UpdateDocumentRequest, requestOptions?: RequestOptions): Promise<Document> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     const fields = await this.currentFields(documentId, requestOptions);
     if (req.title !== undefined) fields.title = req.title;
     if (req.content !== undefined) fields.content = req.content;
@@ -114,6 +116,8 @@ export class DocumentsService extends GeneratedDocumentsService {
     fn: (d: DocumentFields) => void | Promise<void>,
     requestOptions?: RequestOptions,
   ): Promise<Document> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     const fields = await this.currentFields(documentId, requestOptions);
     await fn(fields);
     return this.putFields(documentId, fields, requestOptions);

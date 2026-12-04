@@ -1,7 +1,7 @@
 import type { BasecampHooks } from "../hooks.js";
 import type { DownloadResult } from "../download.js";
 import { Errors } from "../errors.js";
-import type { RequestOptions } from "../request-options.js";
+import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import { UploadsService as GeneratedUploadsService } from "../generated/services/uploads.js";
 import type { RawClient } from "./base.js";
 
@@ -52,6 +52,8 @@ export class UploadsService extends GeneratedUploadsService {
    *   primitive (obtain the service through `createBasecampClient().uploads`).
    */
   async download(uploadId: number, requestOptions?: RequestOptions): Promise<DownloadResult> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     if (!this.downloadURLFn) {
       throw Errors.usage(
         "uploads.download requires the download primitive — obtain UploadsService via createBasecampClient(...).uploads rather than instantiating it directly",

@@ -1,5 +1,5 @@
 import { SchedulesService as GeneratedSchedulesService } from "../generated/services/schedules.js";
-import type { RequestOptions } from "../request-options.js";
+import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type {
   ReplaceEntryScheduleRequest,
   ScheduleEntry,
@@ -201,6 +201,8 @@ export class SchedulesService extends GeneratedSchedulesService {
     req: UpdateScheduleEntryRequest,
     requestOptions?: RequestOptions,
   ): Promise<ScheduleEntry> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     const current = await this.currentState(entryId, requestOptions);
     const addressed = (key: keyof UpdateScheduleEntryRequest): boolean =>
       Object.prototype.hasOwnProperty.call(req, key);
@@ -273,6 +275,8 @@ export class SchedulesService extends GeneratedSchedulesService {
     fn: (e: ScheduleEntryFields) => void | Promise<void>,
     requestOptions?: RequestOptions,
   ): Promise<ScheduleEntry> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     const fields = await this.currentFields(entryId, requestOptions);
 
     // Setter-invocation dirty tracking. A snapshot diff would be wrong, not

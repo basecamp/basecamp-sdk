@@ -1,5 +1,5 @@
 import { TodosService as GeneratedTodosService } from "../generated/services/todos.js";
-import type { RequestOptions } from "../request-options.js";
+import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type { Todo } from "../generated/services/todos.js";
 import { mergeReadOptions, requireRecord, writableIdList, writableString } from "./merge-safe.js";
 
@@ -88,6 +88,8 @@ export class TodosService extends GeneratedTodosService {
    * ```
    */
   async update(todoId: number, req: UpdateTodoRequest, requestOptions?: RequestOptions): Promise<Todo> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     const fields = await this.currentFields(todoId, requestOptions);
     if (req.content !== undefined) fields.content = req.content;
     if (req.description !== undefined) fields.description = req.description;
@@ -132,6 +134,8 @@ export class TodosService extends GeneratedTodosService {
     fn: (t: TodoFields) => void | Promise<void>,
     requestOptions?: RequestOptions,
   ): Promise<Todo> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     const fields = await this.currentFields(todoId, requestOptions);
     await fn(fields);
     return this.putFields(todoId, fields, requestOptions);

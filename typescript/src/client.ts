@@ -38,9 +38,10 @@ import {
   ownCallerHeaderNames,
   deferUntilOptions,
   operationFor,
-  boundRequestOptions,
   refuseConfigureUnderExecutor,
   requestOptionsFor,
+  snapshotRequestOptions,
+  withCachePolicyValue,
   type RequestOptions,
 } from "./request-options.js";
 import { registerLinkContext } from "./links.js";
@@ -123,6 +124,9 @@ import { AuthorizationService } from "./services/authorization.js";
 
 // Re-export types for consumer convenience
 export type { paths };
+
+/** The snapshot an executor gets for a call made without options. */
+const EMPTY_OPTIONS: RequestOptions = snapshotRequestOptions({})!;
 
 /**
  * The schema with its link members as plain strings. openapi-fetch maps every
@@ -797,7 +801,7 @@ async function executeOnce(
   hooks: "begin" | "both" | "none",
   enableRetry: boolean,
 ): Promise<Response> {
-  const options = boundRequestOptions(request);
+  const options = requestOptionsFor(request);
   refuseConfigureUnderExecutor(options);
   const prepared = applyRequestOptions(request, options);
   const method = prepared.method.toUpperCase();
@@ -819,12 +823,11 @@ async function executeOnce(
     retryPolicy: enableRetry ? policy : { ...policy, maxAttempts: 1 },
     // The cache policy applies to GETs only: a mutation is always sent.
     // An unrecognised value under the key is normalized too.
-    // The caller's own options object, as a transport's requestOptionsFor
-    // gives it; its headers already rode in `headers` as this call's snapshot.
+    // The call's frozen snapshot, never the caller's object (SPEC §13).
     requestOptions: method !== "GET" && options?.values !== undefined && CACHE_POLICY in options.values
       && options.values[CACHE_POLICY] !== "default"
-      ? { ...requestOptionsFor(request), values: { ...options.values, [CACHE_POLICY]: "default" } }
-      : requestOptionsFor(request) ?? {},
+      ? withCachePolicyValue(options, CACHE_POLICY, "default")
+      : options ?? EMPTY_OPTIONS,
     signal: options?.signal,
   };
 
@@ -1283,7 +1286,7 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
       // may have rewritten the URL the key names: the cache neither answers
       // the 304 from the store nor records the response (and onRequest's
       // deferred decision withdrew its own validator).
-      const options = boundRequestOptions(request);
+      const options = requestOptionsFor(request);
       if (aside.has(request) || stepsAside(options)) {
         noteRevalidation(options, false);
         return response;
@@ -1544,7 +1547,7 @@ function createRetryingFetch(
     // per-request middleware the base service passed, which runs after auth,
     // User-Agent and the cache. Undefined for a call made without options, and
     // then every attempt below is exactly what it was before options existed.
-    const requestOptions = boundRequestOptions(request);
+    const requestOptions = requestOptionsFor(request);
     // The SDK-built headers, snapshotted before attempt 1 applies the caller's
     // headers and configure, so a retry rebuilds from the SDK's request and
     // configure never sees its own previous attempt's edits.

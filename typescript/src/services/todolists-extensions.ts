@@ -1,5 +1,5 @@
 import { TodolistsService as GeneratedTodolistsService } from "../generated/services/todolists.js";
-import type { RequestOptions } from "../request-options.js";
+import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type { Todolist } from "../generated/services/todolists.js";
 import { Errors, truncateErrorMessage } from "../errors.js";
 import { mergeReadOptions } from "./merge-safe.js";
@@ -242,6 +242,8 @@ export class TodolistsService extends GeneratedTodolistsService {
    * ```
    */
   async update(id: number, req: UpdateTodolistRequest, requestOptions?: RequestOptions): Promise<Todolist> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     const fields = await this.currentFields(id, requestOptions);
     if (req.name !== undefined) fields.name = req.name;
     if (req.description !== undefined) fields.description = req.description;
@@ -279,6 +281,8 @@ export class TodolistsService extends GeneratedTodolistsService {
     fn: (t: TodolistFields) => void | Promise<void>,
     requestOptions?: RequestOptions,
   ): Promise<Todolist> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     const fields = await this.currentFields(id, requestOptions);
     await fn(fields);
     return this.putFields(id, fields, requestOptions);
