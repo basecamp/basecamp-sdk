@@ -82,6 +82,28 @@ if let Some(continuation) = stored.as_deref() {
 # }
 ```
 
+## Server-provided links
+
+Basecamp hands out URLs for acting on a resource — a recording's `bookmark_url`, a
+notification's `unread_url`, a to-do's `completion_url` (SPEC §24). Each model keeps the
+string and answers it as a typed link (`bookmark_link()`, `unread_link()`, …), and each
+operation that acts on a kind of link has a `_by_link` sibling that sends it there, through
+the same hooks, retries, error mapping, request options and executor as the id-addressed
+method. A link is checked first — on the API origin, in this account, of the right kind — and
+refused with a `usage` error before anything is sent or any executor is called. A link you stored is a link again with `BookmarkLink::new(stored)`.
+
+```rust,no_run
+use basecamp_sdk::links::UnreadLink;
+
+# async fn example(account: &basecamp_sdk::AccountClient, recording: &basecamp_sdk::models::Recording, stored: String) -> Result<(), basecamp_sdk::Error> {
+if let Some(link) = recording.bookmark_link() {
+    account.bookmarks().bookmark_readable_by_link(&link).await?;
+}
+account.my_notifications().mark_readable_read_by_link(&UnreadLink::new(stored)).await?;
+# Ok(())
+# }
+```
+
 ## Errors
 
 Every call answers a [`Result<T, Error>`](crate::Error). The error carries the SPEC §6

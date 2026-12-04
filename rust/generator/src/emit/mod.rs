@@ -4,6 +4,7 @@ use crate::emit::types::rust_type;
 use crate::model::{FieldType, Model, Operation, PaginationMode, Response, Shape};
 
 pub(crate) mod accessors;
+pub(crate) mod links;
 pub(crate) mod metadata;
 pub(crate) mod routes;
 pub(crate) mod services;

@@ -623,3 +623,74 @@ fn a_clearable_required_date_is_refused() {
         "{stderr}"
     );
 }
+
+// SPEC §24: a link-action operation's `_by_link` sibling must never be emitted beside a
+// method that already has its name.
+#[test]
+fn a_link_sibling_name_collision_fails_generation() {
+    let stderr = refusal(|openapi, behavior| {
+        openapi["paths"]["/{accountId}/widgets.json"]["post"]["operationId"] =
+            serde_json::json!("ReplaceWidgetByLink");
+        behavior["operations"]["ReplaceWidgetByLink"] =
+            behavior["operations"]["CreateWidget"].clone();
+    });
+    assert!(
+        stderr.contains("collides with ReplaceWidgetByLink"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_link_sibling_is_emitted_beside_its_id_method() {
+    let widgets = acceptance(|_, _| {}, "services/widgets.rs");
+    assert!(
+        widgets.contains("pub async fn trash_widget_by_link(&self, link: &WidgetLink)"),
+        "{widgets}"
+    );
+    assert!(
+        widgets.contains("link: &WidgetLink,\n        body: &CreateWidgetRequestContent,"),
+        "the sibling takes the id method's body: {widgets}"
+    );
+}
+
+#[test]
+fn a_link_action_with_query_parameters_fails_generation() {
+    let stderr = refusal(|openapi, _| {
+        openapi["paths"]["/{accountId}/buckets/{bucketId}/widgets/{widgetId}"]["delete"]
+            ["parameters"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"name": "force", "in": "query", "schema": {"type": "boolean"}}));
+    });
+    assert!(stderr.contains("the link owns its query"), "{stderr}");
+}
+
+#[test]
+fn a_kind_whose_operations_disagree_on_the_suffix_fails_generation() {
+    let stderr = refusal(|openapi, _| {
+        openapi["paths"]["/{accountId}/buckets/{bucketId}/widgets/{widgetId}"]["delete"]["x-basecamp-link-action"]
+            ["pathSuffix"] = serde_json::json!("gadgets/*");
+    });
+    assert!(stderr.contains("declares pathSuffix"), "{stderr}");
+}
+
+#[test]
+fn a_link_member_whose_kind_has_no_operation_fails_generation() {
+    let stderr = refusal(|openapi, _| {
+        openapi["components"]["schemas"]["Widget"]["properties"]["self_url"]["x-basecamp-link"]["kind"] =
+            serde_json::json!("Orphan");
+    });
+    assert!(
+        stderr.contains("Widget.self_url is a Orphan link, but no operation"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_link_on_a_member_that_is_not_a_string_fails_generation() {
+    let stderr = refusal(|openapi, _| {
+        openapi["components"]["schemas"]["Widget"]["properties"]["id"]["x-basecamp-link"] =
+            serde_json::json!({"kind": "Widget"});
+    });
+    assert!(stderr.contains("not a plain string"), "{stderr}");
+}
