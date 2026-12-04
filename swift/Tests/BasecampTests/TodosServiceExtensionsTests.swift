@@ -312,3 +312,21 @@ final class TodosServiceExtensionsTests: XCTestCase {
         XCTAssertNil(pdf.height)
     }
 }
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension TodosServiceExtensionsTests {
+    func testUpdateAndEditPassTheirRequestOptionsToEveryRequest() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: fullTodoJSON()))
+        }
+        let todos = try makeExecutorClient(executor).forAccount("999999999").todos
+
+        _ = try await todos.update(todoId: 42, req: UpdateTodoRequest(content: "x"), requestOptions: tracedOptions)
+        _ = try await todos.edit(todoId: 42, requestOptions: tracedOptions) { $0.content = "y" }
+
+        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT", "GET", "PUT"])
+        XCTAssertTrue(allTraced(executor.requests))
+    }
+}

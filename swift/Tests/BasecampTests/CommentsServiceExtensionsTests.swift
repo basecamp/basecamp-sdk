@@ -224,3 +224,19 @@ private final class CommentServer: @unchecked Sendable {
         ]
     }
 }
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension CommentsServiceExtensionsTests {
+    func testCreateWithMentionsPassesItsRequestOptionsToEveryRequest() async throws {
+        let server = CommentServer(sgids: [42: sgid42, 43: sgid43])
+        let executor = TestExecutor(transport: server.makeTransport())
+        let comments = try makeExecutorClient(executor).forAccount(accountId).comments
+
+        _ = try await comments.createWithMentions(
+            recordingId: 7, content: "<div>On it.</div>", mentions: [42, 43], requestOptions: tracedOptions)
+        _ = try await comments.expandMentions("<p>hi</p>", mentioning: [42], requestOptions: tracedOptions)
+
+        XCTAssertEqual(executor.requests.map(\.method), ["GET", "GET", "POST", "GET"])
+        XCTAssertTrue(allTraced(executor.requests))
+    }
+}

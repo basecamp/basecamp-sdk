@@ -9,6 +9,7 @@ let package = Package(
     ],
     products: [
         .library(name: "Basecamp", targets: ["Basecamp"]),
+        .library(name: "BasecampExecutorConformance", targets: ["BasecampExecutorConformance"]),
     ],
     targets: [
         .target(
@@ -32,6 +33,17 @@ let package = Package(
                 .swiftLanguageMode(.v6),
             ]
         ),
+        // The executor conformance suite (SPEC §13): public, test-framework-free,
+        // and built on the public surface only, so an app runs it against its
+        // own RequestExecutor without this repository.
+        .target(
+            name: "BasecampExecutorConformance",
+            dependencies: ["Basecamp"],
+            path: "Sources/BasecampExecutorConformance",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+            ]
+        ),
         .executableTarget(
             name: "BasecampGenerator",
             path: "Sources/BasecampGenerator",
@@ -41,7 +53,7 @@ let package = Package(
         ),
         .testTarget(
             name: "BasecampTests",
-            dependencies: ["Basecamp", "BasecampGenerator"],
+            dependencies: ["Basecamp", "BasecampGenerator", "BasecampExecutorConformance"],
             path: "Tests/BasecampTests",
             resources: [
                 .copy("Fixtures"),

@@ -243,4 +243,75 @@ public enum PublicAPIConsumer {
         return options.with(CachePolicyKey.self, .cacheOnly)
     }
 
+    // MARK: - Request executor (SPEC §13)
+
+    /// An app's own executor, written as an app writes it: it sends what it is
+    /// handed, authenticating the request itself.
+    public struct AppExecutor: RequestExecutor {
+        public init() {}
+
+        public func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+            var urlRequest = URLRequest(url: request.url)
+            urlRequest.httpMethod = request.method
+            for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+            urlRequest.setValue("Bearer app-token", forHTTPHeaderField: "Authorization")
+            if let body = request.body {
+                urlRequest.httpBody = try body.readAll()
+                _ = body.contentType
+                _ = body.length
+                _ = try body.makeStream()
+                body.onProgress?(0, body.length)
+            }
+            _ = request.operation.operation
+            _ = request.idempotent
+            _ = request.requestOptions[Basecamp.CachePolicy.Key.self]
+            _ = request.header("cache-control")
+            if request.url.host == nil { throw ExecutorError.cacheMiss }
+            if request.url.path.isEmpty { throw ExecutorError.timedOut }
+            return ExecutorResponse(status: 200, headers: ["Content-Type": "application/json"], body: Data("[]".utf8), url: request.url)
+        }
+    }
+
+    public static func executorClient() throws -> BasecampClient {
+        _ = DefaultExecutor(accessToken: "token", userAgent: "consumer/1.0")
+        _ = DefaultExecutor(tokenProvider: StaticTokenProvider("token"), userAgent: "consumer/1.0")
+        _ = DefaultExecutor(auth: BearerAuth(tokenProvider: StaticTokenProvider("token")), userAgent: "consumer/1.0")
+        _ = ExecutorRequest(
+            operation: OperationInfo(service: "S", operation: "O", resourceType: "r", isMutation: false),
+            method: "GET", url: URL(string: "https://3.basecampapi.com/1/projects.json")!, idempotent: true)
+        return try BasecampClient(executor: AppExecutor(), userAgent: "consumer/1.0", hooks: nil)
+    }
+
+    /// Streamed uploads, from a file or a stream, with progress.
+    public static func upload(account: AccountClient, file: URL) async throws {
+        _ = try await account.attachments.create(
+            body: .file(file, contentType: "image/png") { sent, total in _ = (sent, total) },
+            name: "a.png")
+        _ = try await account.campfires.createUpload(
+            campfireId: 1,
+            body: .stream(contentType: "text/plain", length: 2, onProgress: nil) { InputStream(data: Data("hi".utf8)) },
+            name: "a.txt")
+        _ = RequestBody.data(Data(), contentType: "text/plain")
+    }
+
+    // MARK: - Cache policy and reactive reads (SPEC §13)
+
+    public static func cachedThenFresh(account: AccountClient) async throws -> [Project] {
+        var latest: [Project] = []
+        for try await update in account.observe({ options in
+            Array(try await account.projects.list(requestOptions: options))
+        }) {
+            if update.source == .network && update.notModified { continue }
+            latest = update.value
+        }
+        _ = Observed(value: 1, source: .cache, notModified: false)
+        let cachedOnly = RequestOptions().with(Basecamp.CachePolicy.Key.self, .cacheOnly)
+        do {
+            _ = try await account.projects.list(requestOptions: cachedOnly)
+        } catch BasecampError.cacheMiss {
+            // nothing stored
+        }
+        _ = account.client.observe(requestOptions: .init().with(Basecamp.CachePolicy.Key.self, .networkOnly)) { _ in 1 }
+        return latest
+    }
 }

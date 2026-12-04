@@ -1,0 +1,478 @@
+import XCTest
+@testable import Basecamp
+import BasecampExecutorConformance
+
+private final class HookLog: BasecampHooks, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _events: [String] = []
+    var events: [String] { lock.withLock { _events } }
+    private func add(_ event: String) { lock.withLock { _events.append(event) } }
+
+    func onOperationStart(_ info: OperationInfo) { add("opStart") }
+    func onOperationEnd(_ info: OperationInfo, result: OperationResult) { add("opEnd") }
+    func onRequestStart(_ info: RequestInfo) { add("reqStart:\(info.attempt):\(info.url)") }
+    func onRequestEnd(_ info: RequestInfo, result: RequestResult) { add("reqEnd:\(result.statusCode)") }
+    func onRetry(_ info: RequestInfo, attempt: Int, error: any Error, delaySeconds: TimeInterval) { add("retry") }
+}
+
+private func projectsFixture() throws -> Data {
+    Data("""
+    [{"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
+    "updated_at": "2025-01-01T00:00:00Z", "name": "One", \
+    "url": "https://3.basecampapi.com/999999999/projects/1.json", \
+    "app_url": "https://3.basecamp.com/999999999/projects/1"}]
+    """.utf8)
+}
+
+private let json = ["Content-Type": "application/json"]
+
+final class ExecutorTests: XCTestCase {
+    private let accountId = "999999999"
+
+    // MARK: - What the executor is handed
+
+    func testTheExecutorGetsTheRequestAsTheSDKBuiltItWithNoCredential() async throws {
+        let body = try projectsFixture()
+        let executor = TestExecutor(status: 200, headers: json, body: body)
+        let client = try makeExecutorClient(executor)
+
+        _ = try await client.forAccount(accountId).projects.list(
+            requestOptions: RequestOptions(headers: ["X-Caller": "one"]))
+
+        let request = try XCTUnwrap(executor.requests.first)
+        XCTAssertEqual(executor.count, 1)
+        XCTAssertEqual(request.method, "GET")
+        XCTAssertEqual(request.url.absoluteString, "https://3.basecampapi.com/\(accountId)/projects.json")
+        XCTAssertEqual(request.operation.operation, "ListProjects")
+        XCTAssertTrue(request.idempotent)
+        XCTAssertNil(request.body)
+        XCTAssertEqual(request.header("User-Agent"), "test-suite")
+        XCTAssertEqual(request.header("X-Caller"), "one")
+        XCTAssertEqual(request.header("Accept"), "application/json")
+        XCTAssertNil(request.header("Authorization"), "the executor owns auth")
+        XCTAssertEqual(request.requestOptions.headers["X-Caller"], "one")
+    }
+
+    func testAMutationIsHandedItsBodyAndIsNotIdempotent() async throws {
+        let executor = TestExecutor(status: 503, headers: ["Retry-After": "1"])
+        let client = try makeExecutorClient(executor)
+
+        do {
+            _ = try await client.forAccount(accountId).comments.create(
+                recordingId: 7, req: CreateCommentRequest(content: "hi"))
+            XCTFail("expected the 503")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 503)
+        }
+        let request = try XCTUnwrap(executor.requests.first)
+        XCTAssertEqual(executor.count, 1)
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertFalse(request.idempotent)
+        XCTAssertEqual(request.header("Content-Type"), "application/json")
+        let sent = try XCTUnwrap(request.body?.readAll())
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: sent) as? [String: String], ["content": "hi"])
+    }
+
+    // MARK: - One execute per call (mutation-checked)
+
+    func testA503GetIsExecutedOnceAndNotRetried() async throws {
+        let log = HookLog()
+        let executor = TestExecutor(status: 503, headers: ["Retry-After": "1"], body: Data(#"{"error":"down"}"#.utf8))
+        let client = try makeExecutorClient(executor, enableRetry: true, hooks: log)
+
+        do {
+            _ = try await client.forAccount(accountId).projects.list()
+            XCTFail("expected the 503")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 503)
+        }
+        XCTAssertEqual(executor.count, 1, "the executor owns retry")
+        XCTAssertFalse(log.events.contains("retry"), "onRetry never fires on an app executor")
+    }
+
+    func testA401IsExecutedOnceAndSurfacesAsAuth() async throws {
+        let executor = TestExecutor(status: 401, headers: json, body: Data(#"{"error":"expired"}"#.utf8))
+        let client = try makeExecutorClient(executor)
+
+        do {
+            _ = try await client.forAccount(accountId).projects.list()
+            XCTFail("expected the 401")
+        } catch let error as BasecampError {
+            guard case .auth = error else { return XCTFail("expected auth, got \(error)") }
+        }
+        XCTAssertEqual(executor.count, 1, "no refresh-and-replay: the executor owns auth")
+    }
+
+    func testAThrownNetworkErrorIsExecutedOnceAndSurfacesAsNetwork() async throws {
+        let executor = TestExecutor { _ in throw URLError(.notConnectedToInternet) }
+        let client = try makeExecutorClient(executor, enableRetry: true)
+
+        do {
+            _ = try await client.forAccount(accountId).projects.list()
+            XCTFail("expected a network error")
+        } catch let error as BasecampError {
+            guard case .network = error else { return XCTFail("expected network, got \(error)") }
+        }
+        XCTAssertEqual(executor.count, 1)
+    }
+
+    func testAPutAnswered503IsExecutedOnce() async throws {
+        let executor = TestExecutor(status: 503, headers: ["Retry-After": "1"])
+        let client = try makeExecutorClient(executor, enableRetry: true)
+
+        do {
+            _ = try await client.forAccount(accountId).comments.update(
+                commentId: 1, req: UpdateCommentRequest(content: "x"))
+            XCTFail("expected the 503")
+        } catch is BasecampError {}
+        XCTAssertEqual(executor.count, 1)
+        XCTAssertEqual(executor.requests.first?.method, "PUT")
+    }
+
+    func testHooksFireOncePerExecuteAtAttemptOne() async throws {
+        let log = HookLog()
+        let executor = TestExecutor(status: 200, headers: json, body: try projectsFixture())
+        let client = try makeExecutorClient(executor, hooks: log)
+
+        _ = try await client.forAccount(accountId).projects.list()
+
+        XCTAssertEqual(log.events, [
+            "opStart",
+            "reqStart:1:https://3.basecampapi.com/\(accountId)/projects.json",
+            "reqEnd:200",
+            "opEnd",
+        ])
+    }
+
+    func testAFailedVoidCallEndsItsOperationOnce() async throws {
+        let log = HookLog()
+        let executor = TestExecutor(status: 500)
+        let client = try makeExecutorClient(executor, hooks: log)
+
+        do {
+            try await client.forAccount(accountId).recordings.trash(recordingId: 1)
+            XCTFail("expected the 500")
+        } catch is BasecampError {}
+        XCTAssertEqual(log.events.filter { $0 == "opEnd" }.count, 1)
+    }
+
+    // MARK: - Refusals
+
+    func testConfigureIsRefusedBeforeExecute() async throws {
+        let executor = TestExecutor(status: 200, headers: json, body: try projectsFixture())
+        let client = try makeExecutorClient(executor)
+
+        do {
+            _ = try await client.forAccount(accountId).projects.list(
+                requestOptions: RequestOptions(configure: { $0.timeoutInterval = 1 }))
+            XCTFail("expected usage")
+        } catch let error as BasecampError {
+            guard case .usage(let message, _) = error else { return XCTFail("expected usage, got \(error)") }
+            XCTAssertTrue(message.contains("configure"), message)
+        }
+        XCTAssertEqual(executor.count, 0)
+    }
+
+    func testAForbiddenCallerHeaderIsRefusedBeforeExecute() async throws {
+        let executor = TestExecutor(status: 200, headers: json, body: try projectsFixture())
+        let client = try makeExecutorClient(executor)
+
+        do {
+            _ = try await client.forAccount(accountId).projects.list(
+                requestOptions: RequestOptions(headers: ["Authorization": "Bearer nope"]))
+            XCTFail("expected usage")
+        } catch let error as BasecampError {
+            guard case .usage = error else { return XCTFail("expected usage, got \(error)") }
+        }
+        XCTAssertEqual(executor.count, 0)
+    }
+
+    func testAnExecutorClientRefusesTheSDKCache() {
+        XCTAssertThrowsError(try BasecampClient(
+            executor: TestExecutor(status: 200), userAgent: "test-suite",
+            config: BasecampConfig(enableCache: true))
+        ) { error in
+            guard case .usage(let message, _)? = error as? BasecampError else {
+                return XCTFail("expected usage, got \(error)")
+            }
+            XCTAssertTrue(message.lowercased().contains("cache"), message)
+        }
+    }
+
+    // MARK: - Pagination and download
+
+    func testEachPageIsOneExecuteAndPagesStayOnTheAPIOrigin() async throws {
+        let body = try projectsFixture()
+        let next = "https://3.basecampapi.com/\(accountId)/projects.json?page=2"
+        let executor = TestExecutor { request in
+            request.url.query == nil
+                ? ExecutorResponse(status: 200, headers: json.merging(["Link": "<\(next)>; rel=\"next\""]) { a, _ in a }, body: body)
+                : ExecutorResponse(status: 200, headers: json, body: body)
+        }
+        let client = try makeExecutorClient(executor)
+
+        _ = try await client.forAccount(accountId).projects.list(requestOptions: tracedOptions)
+
+        XCTAssertEqual(executor.requests.map(\.url.absoluteString), [
+            "https://3.basecampapi.com/\(accountId)/projects.json", next,
+        ])
+        XCTAssertTrue(allTraced(executor.requests), "the page requests carry the call's options too")
+
+        let hostile = TestExecutor { _ in
+            ExecutorResponse(status: 200, headers: json.merging(
+                ["Link": "<https://evil.example.com/projects.json?page=2>; rel=\"next\""]) { a, _ in a }, body: body)
+        }
+        do {
+            _ = try await makeExecutorClient(hostile).forAccount(accountId).projects.list()
+            XCTFail("expected the cross-origin next link to be refused")
+        } catch is BasecampError {}
+        XCTAssertEqual(hostile.count, 1)
+    }
+
+    func testDownloadHopOneGoesThroughTheExecutorAndHopTwoGoesBare() async throws {
+        let signed = "https://storage.example.com/blob?sig=secret-signature"
+        let executor = TestExecutor(status: 302, headers: ["Location": signed])
+        let storage = MockTransport(statusCode: 200, data: Data("file".utf8), headers: ["Content-Type": "text/plain"])
+        let client = try makeExecutorClient(executor, signedDownloadTransport: storage)
+
+        let result = try await client.forAccount(accountId).downloadURL(
+            "https://3.basecampapi.com/\(accountId)/blobs/abc/download/report.txt")
+
+        XCTAssertEqual(result.body, Data("file".utf8))
+        XCTAssertEqual(executor.count, 1)
+        let hop1 = try XCTUnwrap(executor.requests.first)
+        XCTAssertEqual(hop1.url.path, "/\(accountId)/blobs/abc/download/report.txt")
+        XCTAssertNil(hop1.header("Authorization"))
+        XCTAssertEqual(storage.requests.count, 1)
+        let hop2 = try XCTUnwrap(storage.requests.first)
+        XCTAssertEqual(hop2.request.url?.absoluteString, signed)
+        XCTAssertNil(hop2.request.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertFalse(hop2.followsRedirects)
+    }
+
+    // MARK: - Error mapping
+
+    func testExecutorErrorsMapToTheTaxonomy() async throws {
+        func outcome(_ thrown: any Error) async throws -> any Error {
+            let client = try makeExecutorClient(TestExecutor { _ in throw thrown })
+            do {
+                _ = try await client.forAccount(accountId).projects.list()
+            } catch {
+                return error
+            }
+            XCTFail("expected \(thrown) to fail the call")
+            return CancellationError()
+        }
+
+        let miss = try await outcome(ExecutorError.cacheMiss)
+        guard case .cacheMiss(_, let status)? = miss as? BasecampError else { return XCTFail("got \(miss)") }
+        XCTAssertNil(status)
+        XCTAssertEqual((miss as? BasecampError)?.exitCode, 11)
+        XCTAssertEqual((miss as? BasecampError)?.isRetryable, false)
+
+        let timeout = try await outcome(ExecutorError.timedOut)
+        guard case .network? = timeout as? BasecampError else { return XCTFail("got \(timeout)") }
+
+        let cancelled = try await outcome(CancellationError())
+        XCTAssertTrue(cancelled is CancellationError, "got \(cancelled)")
+        let urlCancelled = try await outcome(URLError(.cancelled))
+        XCTAssertTrue(urlCancelled is CancellationError, "got \(urlCancelled)")
+    }
+
+    func testA504AnsweringOnlyIfCachedIsACacheMiss() async throws {
+        let executor = TestExecutor(status: 504)
+        let client = try makeExecutorClient(executor)
+
+        do {
+            _ = try await client.forAccount(accountId).projects.list(
+                requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+            XCTFail("expected cacheMiss")
+        } catch let error as BasecampError {
+            guard case .cacheMiss(_, let status) = error else { return XCTFail("expected cacheMiss, got \(error)") }
+            XCTAssertEqual(status, 504)
+            XCTAssertEqual(error.httpStatusCode, 504)
+        }
+        XCTAssertEqual(executor.requests.first?.header("Cache-Control"), "only-if-cached")
+    }
+
+    func testLowercaseRetryAfterAndRequestIdAreRead() async throws {
+        let executor = TestExecutor(status: 429, headers: ["retry-after": "7", "x-request-id": "abc"])
+        do {
+            _ = try await makeExecutorClient(executor).forAccount(accountId).projects.list()
+            XCTFail("expected 429")
+        } catch let error as BasecampError {
+            guard case .rateLimit = error else { return XCTFail("expected rateLimit, got \(error)") }
+            XCTAssertEqual(error.retryAfterSeconds, 7)
+            XCTAssertEqual(error.requestId, "abc")
+        }
+    }
+
+    // MARK: - Default path: only-if-cached and the cache policy header
+
+    func testOnTheDefaultPathA504AnsweringOnlyIfCachedIsNotRetried() async throws {
+        let transport = MockTransport(statusCode: 504)
+        let client = makeTestClient(transport: transport, enableRetry: true)
+
+        do {
+            _ = try await client.forAccount(accountId).projects.list(
+                requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+            XCTFail("expected cacheMiss")
+        } catch let error as BasecampError {
+            guard case .cacheMiss(_, 504) = error else { return XCTFail("expected cacheMiss(504), got \(error)") }
+        }
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(transport.requests.first?.request.value(forHTTPHeaderField: "Cache-Control"), "only-if-cached")
+    }
+
+    func testOnTheDefaultPathURLSessionsCannotLoadFromNetworkIsACacheMiss() async throws {
+        let transport = MockTransport { _ in throw URLError(.cannotLoadFromNetwork) }
+        let client = makeTestClient(transport: transport, enableRetry: true)
+
+        do {
+            _ = try await client.forAccount(accountId).projects.list(
+                requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+            XCTFail("expected cacheMiss")
+        } catch let error as BasecampError {
+            guard case .cacheMiss(_, nil) = error else { return XCTFail("expected cacheMiss, got \(error)") }
+            XCTAssertFalse(error.isRetryable)
+        }
+        XCTAssertEqual(transport.requests.count, 1, "never retried")
+    }
+
+    func testOnTheDefaultPathAPlain504IsAnAPIError() async throws {
+        let transport = MockTransport(statusCode: 504)
+        let client = makeTestClient(transport: transport)
+        do {
+            _ = try await client.forAccount(accountId).projects.list()
+            XCTFail("expected an error")
+        } catch let error as BasecampError {
+            guard case .api = error else { return XCTFail("expected api, got \(error)") }
+        }
+    }
+
+    func testTheCachePolicySetsCacheControlOnGetsOnly() async throws {
+        let transport = MockTransport(statusCode: 200, data: try projectsFixture(), headers: json)
+        let account = makeTestClient(transport: transport).forAccount(accountId)
+
+        _ = try await account.projects.list(requestOptions: RequestOptions().with(CachePolicy.Key.self, .networkOnly))
+        XCTAssertEqual(transport.lastRequest?.request.value(forHTTPHeaderField: "Cache-Control"), "no-cache")
+
+        _ = try await account.projects.list(requestOptions: RequestOptions(headers: ["Cache-Control": "max-age=0"])
+            .with(CachePolicy.Key.self, .cacheOnly))
+        XCTAssertEqual(transport.lastRequest?.request.value(forHTTPHeaderField: "Cache-Control"), "max-age=0",
+                       "a caller Cache-Control replaces the policy's")
+
+        _ = try await account.projects.list()
+        XCTAssertNil(transport.lastRequest?.request.value(forHTTPHeaderField: "Cache-Control"))
+
+        let posts = MockTransport(statusCode: 503)
+        _ = try? await makeTestClient(transport: posts).forAccount(accountId).comments.create(
+            recordingId: 1, req: CreateCommentRequest(content: "x"),
+            requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+        XCTAssertNil(posts.lastRequest?.request.value(forHTTPHeaderField: "Cache-Control"))
+    }
+
+    // MARK: - Streaming bodies
+
+    func testAStreamedUploadReachesTheExecutorAsItsBody() async throws {
+        let payload = Data((0..<10_000).map { UInt8($0 % 251) })
+        let executor = TestExecutor(status: 200, headers: json, body: Data(#"{"attachable_sgid":"sgid"}"#.utf8))
+        let client = try makeExecutorClient(executor)
+
+        _ = try await client.forAccount(accountId).attachments.create(
+            body: .stream(contentType: "image/png", length: Int64(payload.count), open: { InputStream(data: payload) }),
+            name: "a.png")
+
+        let request = try XCTUnwrap(executor.requests.first)
+        XCTAssertEqual(request.header("Content-Type"), "image/png")
+        XCTAssertEqual(try request.body?.readAll(), payload)
+        XCTAssertEqual(request.body?.length, Int64(payload.count))
+        XCTAssertFalse(request.idempotent)
+    }
+
+    func testAStreamedUploadOnTheDefaultPathSendsItsBytesWithALength() async throws {
+        let payload = Data((0..<10_000).map { UInt8($0 % 251) })
+        let transport = MockTransport { request in
+            (Data(#"{"attachable_sgid":"sgid"}"#.utf8), makeHTTPResponse(url: request.url!.absoluteString, statusCode: 200))
+        }
+        let opened = Counter()
+        let client = makeTestClient(transport: transport)
+
+        _ = try await client.forAccount(accountId).attachments.create(
+            body: .stream(contentType: "image/png", length: Int64(payload.count), open: {
+                opened.increment()
+                return InputStream(data: payload)
+            }),
+            name: "a.png")
+
+        let sent = try XCTUnwrap(transport.lastRequest?.request)
+        XCTAssertEqual(sent.value(forHTTPHeaderField: "Content-Type"), "image/png")
+        XCTAssertEqual(sent.value(forHTTPHeaderField: "Content-Length"), String(payload.count))
+        XCTAssertNil(sent.httpBody, "a stream is not buffered into httpBody")
+        XCTAssertNotNil(sent.httpBodyStream)
+        XCTAssertGreaterThanOrEqual(opened.value, 1)
+    }
+
+    // MARK: - Executor conformance
+
+    func testTheDefaultExecutorPassesTheConformanceSuite() async throws {
+        let report = await ExecutorConformance.run(DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance"))
+        XCTAssertEqual(report.cases.map(\.name), ExecutorConformance.caseNames)
+        XCTAssertTrue(report.passed, report.description)
+    }
+
+    func testAnExecutorThatRetriesMutationsFailsTheSuite() async throws {
+        let report = await ExecutorConformance.run(RetryingEverything(DefaultExecutor(
+            accessToken: "conformance-token", userAgent: "conformance",
+            config: BasecampConfig(enableRetry: false))))
+        XCTAssertFalse(report.passed)
+        XCTAssertEqual(report["non-idempotent-once"]?.passed, false, report.description)
+        XCTAssertEqual(report["sends-as-given"]?.passed, true, report.description)
+    }
+
+    func testAnExecutorThatDropsHeadersAndMasksStatusesFailsTheSuite() async throws {
+        let report = await ExecutorConformance.run(Sloppy(DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")))
+        XCTAssertFalse(report.passed)
+        XCTAssertEqual(report["sends-as-given"]?.passed, false, report.description)
+        XCTAssertEqual(report["statuses-pass-through"]?.passed, false, report.description)
+        XCTAssertEqual(report["cancellation"]?.passed, false, report.description)
+    }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value = 0
+    var value: Int { lock.withLock { _value } }
+    func increment() { lock.withLock { _value += 1 } }
+}
+
+/// Retries every 5xx, mutations included: what the suite exists to catch.
+private struct RetryingEverything: RequestExecutor {
+    let inner: any RequestExecutor
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        var response = try await inner.execute(request)
+        var attempts = 1
+        while response.status >= 500, attempts < 3 {
+            attempts += 1
+            response = try await inner.execute(request)
+        }
+        return response
+    }
+}
+
+/// Drops caller headers, turns errors into 200s, ignores cancellation.
+private struct Sloppy: RequestExecutor {
+    let inner: any RequestExecutor
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let stripped = ExecutorRequest(
+            operation: request.operation, method: request.method, url: request.url,
+            headers: request.headers.filter { $0.key == "User-Agent" }, body: request.body,
+            idempotent: request.idempotent, requestOptions: request.requestOptions)
+        let response = try await Task.detached { try await inner.execute(stripped) }.value
+        return response.status >= 300
+            ? ExecutorResponse(status: 200, headers: ["Content-Type": "application/json"], body: Data("[]".utf8))
+            : response
+    }
+}
