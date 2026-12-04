@@ -473,6 +473,7 @@ func (c *Client) initGeneratedClient() {
 			req.Header.Set("Accept", "application/json")
 			// Per-call request options (SPEC §13): after the SDK's headers, and
 			// before etagDoer, which steps aside for a caller If-None-Match.
+			setCachePolicyHeader(req)
 			setCallerHeaders(req, callerHdr)
 			prepareStreamBody(req)
 			return nil
@@ -886,10 +887,12 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		resp     *http.Response
 		cacheKey string
 		cached   []byte
+		entry    *storedEntry
 	)
 	if c.executor != nil {
 		// SPEC §13 "Request Executor": no auth, no cache; one execute.
 		c.setDescriptiveHeaders(req)
+		setCachePolicyHeader(req)
 		setCallerHeaders(req, callerHdr)
 		resp, err = c.execute(req)
 		if err != nil {
@@ -907,10 +910,27 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 
 		// Per-call request options (SPEC §13), before the cache looks at the
 		// request so a caller If-None-Match makes it step aside.
+		setCachePolicyHeader(req)
 		setCallerHeaders(req, callerHdr)
 
-		// Make cached GETs conditional (see conditionalGET).
-		cacheKey, cached = c.conditionalGET(req)
+		// Make cached GETs conditional (see conditionalGET). A cache-only
+		// read is answered from the store, or is a miss, without sending.
+		cacheKey, entry = c.conditionalGET(req)
+		if c.cache != nil && cachePolicyOf(req) == CachePolicyCacheOnly {
+			if !entry.answerable() {
+				return nil, errCacheMissStatus("", 0)
+			}
+			return &Response{
+				Data:       entry.body,
+				StatusCode: http.StatusOK,
+				Headers:    entry.header(),
+				FromCache:  true,
+				finalURL:   entry.meta.URL,
+			}, nil
+		}
+		if entry != nil {
+			cached = entry.body
+		}
 
 		c.logger.Debug("http request", "method", method, "url", url, "attempt", attempt)
 
@@ -935,6 +955,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 	case http.StatusNotModified: // 304
 		if cached != nil && validatorReached(resp) {
 			c.logger.Debug("cache hit", "status", 304)
+			c.refreshEntry(cacheKey, entry, resp)
 			return &Response{
 				Data:       cached,
 				StatusCode: http.StatusOK,
@@ -965,7 +986,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// Cache GET responses with ETag
 		if method == "GET" && cacheKey != "" {
 			if etag := resp.Header.Get("ETag"); etag != "" {
-				_ = c.cache.Set(cacheKey, respBody, etag) // Ignore cache write errors
+				_ = c.cache.set(cacheKey, respBody, etag, metaOf(resp)) // Ignore cache write errors
 				c.logger.Debug("cache stored", "etag", etag)
 			}
 		}

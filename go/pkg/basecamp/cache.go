@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -37,8 +38,9 @@ func (c *Cache) Key(url, accountID, token string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// Each entry is one file, responses/<key>.entry, holding the ETag, a newline,
-// and the body. It is written to a uniquely named temporary file and renamed
+// Each entry is one file, responses/v2/<key>.entry, holding the ETag, a
+// newline, a JSON line of what a cache-only walk reads (the final URL, Link
+// and X-Total-Count), and the body. It is written to a uniquely named temporary file and renamed
 // into place, so a reader in any process sees a whole entry or none, and two
 // writers racing on one key leave one of their entries intact rather than one
 // response's ETag beside another's body. That pairing would be persistent: the
@@ -47,9 +49,11 @@ func (c *Cache) Key(url, accountID, token string) string {
 // atomic, and a rename that fails just leaves the previous entry in place.)
 //
 // Before #1030 the ETags lived together in etags.json and the bodies in
-// responses/<key>.body, published separately. Those files read as misses
-// here, and only Clear removes them: an older SDK sharing the directory still
-// uses them, and deleting one half would leave it an ETag without its body.
+// responses/<key>.body, published separately; after it, until the cache
+// policy, each entry was responses/<key>.entry, ETag and body. Those files
+// read as misses here, and only Clear removes them: an older SDK sharing the
+// directory still uses them, and reads any file it knows the name of as its
+// own layout, so the new layout must never be written under an old name.
 
 // GetETag returns the cached ETag for a key, or empty string if not found.
 func (c *Cache) GetETag(key string) string {
@@ -78,22 +82,55 @@ func (c *Cache) GetBody(key string) []byte {
 // entry returns a key's ETag and body, both from one stored response. Both are
 // empty when the key has no entry.
 func (c *Cache) entry(key string) (etag string, body []byte) {
+	if e := c.stored(key); e != nil {
+		return e.etag, e.body
+	}
+	return "", nil
+}
+
+// storedEntry is one stored response: its ETag and body, and what a walk
+// answered from the store reads (SPEC §13): Link, X-Total-Count and the
+// response's final URL.
+type storedEntry struct {
+	etag string
+	body []byte
+	meta entryMeta
+}
+
+type entryMeta struct {
+	Link       string `json:"link,omitempty"`
+	TotalCount string `json:"total_count,omitempty"`
+	URL        string `json:"url,omitempty"`
+}
+
+// stored returns a key's entry, or nil.
+func (c *Cache) stored(key string) *storedEntry {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
 	data, err := os.ReadFile(c.entryFile(key)) // #nosec G703 -- cache dir is caller-configured
 	if err != nil {
-		return "", nil
+		return nil
 	}
 	i := bytes.IndexByte(data, '\n')
 	if i < 1 {
-		return "", nil
+		return nil
 	}
-	return string(data[:i]), data[i+1:]
+	meta, body, ok := bytes.Cut(data[i+1:], []byte("\n"))
+	e := &storedEntry{etag: string(data[:i]), body: body}
+	if !ok || json.Unmarshal(meta, &e.meta) != nil {
+		return nil
+	}
+	return e
 }
 
 // Set stores a response body and ETag for a key.
 func (c *Cache) Set(key string, body []byte, etag string) error {
+	return c.set(key, body, etag, entryMeta{})
+}
+
+// set stores a response body and ETag for a key, with what a walk reads.
+func (c *Cache) set(key string, body []byte, etag string, meta entryMeta) error {
 	if etag == "" || strings.ContainsAny(etag, "\r\n") {
 		return fmt.Errorf("basecamp: cache: unusable ETag %q", etag)
 	}
@@ -101,7 +138,7 @@ func (c *Cache) Set(key string, body []byte, etag string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	responsesDir := filepath.Join(c.dir, "responses")
+	responsesDir := filepath.Dir(c.entryFile(key))
 	if err := os.MkdirAll(responsesDir, 0700); err != nil { // #nosec G703 -- cache dir is caller-configured
 		return err
 	}
@@ -110,7 +147,10 @@ func (c *Cache) Set(key string, body []byte, etag string) error {
 	if err != nil {
 		return err
 	}
-	_, err = tmp.WriteString(etag + "\n")
+	m, err := json.Marshal(meta)
+	if err == nil {
+		_, err = tmp.WriteString(etag + "\n" + string(m) + "\n")
+	}
 	if err == nil {
 		_, err = tmp.Write(body)
 	}
@@ -160,5 +200,5 @@ func (c *Cache) remove(key string) {
 }
 
 func (c *Cache) entryFile(key string) string {
-	return filepath.Join(c.dir, "responses", key+".entry")
+	return filepath.Join(c.dir, "responses", "v2", key+".entry")
 }

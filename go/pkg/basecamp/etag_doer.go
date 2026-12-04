@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,9 +32,21 @@ type etagDoer struct {
 }
 
 func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
-	key, cached := d.client.conditionalGET(req)
+	key, entry := d.client.conditionalGET(req)
+	if d.client.cache != nil && cachePolicyOf(req) == CachePolicyCacheOnly {
+		// Answered from the store without sending anything (SPEC §13).
+		if entry.answerable() {
+			d.client.logger.Debug("cache-only hit")
+			return entry.response(req), nil
+		}
+		return cacheMissResponse(req), nil
+	}
 	if key == "" {
 		return d.next.Do(req)
+	}
+	var cached []byte
+	if entry != nil {
+		cached = entry.body
 	}
 
 	resp, err := d.next.Do(req)
@@ -50,6 +63,7 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 		d.client.logger.Debug("cache hit", "status", http.StatusNotModified)
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxErrorBodyBytes))
 		_ = resp.Body.Close()
+		d.client.refreshEntry(key, entry, resp)
 		return notModifiedAsCached(resp, cached), nil
 
 	case resp.StatusCode == http.StatusOK && resp.Header.Get("ETag") != "" && isJSONResponse(resp):
@@ -69,7 +83,7 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 			return resp, nil
 		}
 		_ = resp.Body.Close()
-		_ = d.client.cache.Set(key, body, resp.Header.Get("ETag")) // Ignore cache write errors
+		_ = d.client.cache.set(key, body, resp.Header.Get("ETag"), metaOf(resp)) // Ignore cache write errors
 		d.client.logger.Debug("cache stored", "etag", resp.Header.Get("ETag"))
 		resp.Body = io.NopCloser(bytes.NewReader(body))
 		return resp, nil
@@ -81,19 +95,22 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 
 // conditionalGET applies the ETag store to an outgoing request (SPEC §13
 // "Cache Policy"). It returns the store key, empty when the store steps
-// aside, and the body a 304 stands for, nil unless If-None-Match was sent.
+// aside, and the stored entry, nil when there is none. The entry's validator
+// goes out as If-None-Match unless the policy is cache-only, which sends
+// nothing.
 //
 //   - Only GETs, and only with a cache configured.
 //   - Not a call carrying any caller header, conditional headers included:
-//     either can change what the response is for. A merge-safe composite's
-//     no-cache read is the SDK's, and revalidates here (SPEC §18 rule 7).
+//     either can change what the response is for. The directive a cache
+//     policy sets is the SDK's, not the caller's, and so is a merge-safe
+//     composite's no-cache read (SPEC §18 rule 7): both revalidate here.
 //   - The key is the URL and every credential the request carries:
 //     Authorization, Cookie, and any header the auth strategy has set. A
 //     request carrying none gives the store nothing to tell callers apart by,
 //     and is not stored.
-//   - If-None-Match only when the entry's body is there too, read under the
-//     same lock as its ETag, so a 304 always has the body its ETag named.
-func (c *Client) conditionalGET(req *http.Request) (key string, cached []byte) {
+//   - The ETag and body come from one read, so a 304 always has the body its
+//     ETag named.
+func (c *Client) conditionalGET(req *http.Request) (key string, entry *storedEntry) {
 	if c.cache == nil || req.Method != http.MethodGet || callerSetHeaders(req.Context()) ||
 		req.Header.Get("If-None-Match") != "" || req.Header.Get("If-Modified-Since") != "" {
 		return "", nil
@@ -104,12 +121,78 @@ func (c *Client) conditionalGET(req *http.Request) (key string, cached []byte) {
 	}
 
 	key = c.cache.Key(req.URL.String(), "", identity) // the URL already includes the account
-	if etag, body := c.cache.entry(key); etag != "" && body != nil {
-		req.Header.Set("If-None-Match", etag)
-		c.logger.Debug("cache conditional request", "etag", etag)
-		return key, body
+	entry = c.cache.stored(key)
+	if entry == nil || entry.body == nil {
+		return key, nil
 	}
-	return key, nil
+	if cachePolicyOf(req) != CachePolicyCacheOnly {
+		req.Header.Set("If-None-Match", entry.etag)
+		c.logger.Debug("cache conditional request", "etag", entry.etag)
+	}
+	return key, entry
+}
+
+// refreshEntry brings a revalidated entry's walk fields up to date with the
+// 304 that confirmed it: bc3 sends Link and X-Total-Count on a 304 too, and a
+// cache-only walk should read what the network walk last did. The entry is
+// rewritten only when they changed.
+func (c *Client) refreshEntry(key string, entry *storedEntry, resp *http.Response) {
+	if meta := metaOf(resp); meta != entry.meta {
+		_ = c.cache.set(key, entry.body, entry.etag, meta) // Ignore cache write errors
+	}
+}
+
+// metaOf is what a stored response keeps for a walk answered from the store.
+func metaOf(resp *http.Response) entryMeta {
+	return entryMeta{Link: resp.Header.Get("Link"), TotalCount: resp.Header.Get("X-Total-Count"), URL: responseURL(resp)}
+}
+
+// answerable reports whether a cache-only read can be answered from e. An
+// entry written before the store kept its URL and Link can't say whether
+// the page had a next one, so it is a miss rather than a walk cut short.
+func (e *storedEntry) answerable() bool {
+	return e != nil && e.meta.URL != ""
+}
+
+// response is the entry as the 200 it stored, answering req, at its final
+// URL, with the Link and X-Total-Count the walk reads.
+func (e *storedEntry) response(req *http.Request) *http.Response {
+	h := e.header()
+	answered := req
+	if u, err := url.Parse(e.meta.URL); err == nil && e.meta.URL != "" {
+		answered = req.Clone(req.Context())
+		answered.URL = u
+	}
+	return &http.Response{
+		Status: "200 OK", StatusCode: http.StatusOK, Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
+		Header: h, Body: io.NopCloser(bytes.NewReader(e.body)), ContentLength: int64(len(e.body)), Request: answered,
+	}
+}
+
+// header is the stored 200's headers: what the walk reads, and the body's.
+func (e *storedEntry) header() http.Header {
+	h := http.Header{}
+	h.Set("Content-Type", "application/json; charset=utf-8")
+	h.Set("Content-Length", strconv.Itoa(len(e.body)))
+	if e.meta.Link != "" {
+		h.Set("Link", e.meta.Link)
+	}
+	if e.meta.TotalCount != "" {
+		h.Set("X-Total-Count", e.meta.TotalCount)
+	}
+	return h
+}
+
+// cacheMissResponse is the 504 RFC 9111 gives only-if-cached when nothing is
+// stored: a cache-only read the store cannot answer. Nothing was sent, so the
+// request is marked only-if-cached here, whatever Cache-Control it had, and
+// every mapping reads the 504 as cache_miss.
+func cacheMissResponse(req *http.Request) *http.Response {
+	req.Header.Set("Cache-Control", "only-if-cached")
+	return &http.Response{
+		Status: "504 Gateway Timeout", StatusCode: http.StatusGatewayTimeout, Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
+		Header: http.Header{}, Body: http.NoBody, Request: req,
+	}
 }
 
 // evictingStatus reports whether status removes a stored entry: the

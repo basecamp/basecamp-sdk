@@ -356,6 +356,9 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 	if opts, ok := RequestOptionsFromContext(ctx); ok {
 		er.RequestOptions = opts
 	}
+	// The policy has no effect off a GET (SPEC §13): a write is handed
+	// Default, and an undeclared value is Default.
+	er.RequestOptions.CachePolicy = cachePolicyOf(req)
 	if requestHasBody(req) {
 		if rb := requestBodyOf(req.Body); rb != nil {
 			er.Body = rb
@@ -515,6 +518,11 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 	}
 	retryOn := retryPolicyFor(req.OperationID, req.Idempotent).RetryOn
 
+	// The call's options ride the request; a wrapper may hand it on under a
+	// context of its own.
+	if _, ok := ctx.Value(requestOptionsKey{}).(RequestOptions); !ok {
+		ctx = context.WithValue(ctx, requestOptionsKey{}, req.RequestOptions)
+	}
 	doer := &etagDoer{client: c, next: c.httpClient}
 	// Download hop 1 is recognised from the request itself, so a wrapper
 	// that hands it on under a context of its own is still served right: it
@@ -627,6 +635,7 @@ func (c *Client) executorEditor(ctx context.Context, req *http.Request) error {
 		return err
 	}
 	c.setDescriptiveHeaders(req)
+	setCachePolicyHeader(req)
 	setCallerHeaders(req, callerHdr)
 	return nil
 }
