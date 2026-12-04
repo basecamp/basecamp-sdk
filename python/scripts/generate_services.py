@@ -1182,8 +1182,11 @@ def person_id_sites(spec: dict) -> dict[str, list[tuple[str, ...]]]:
     element of an array, `{}` for each value of a map. The empty path is the body
     itself; a path ending in `[]` is an array of people. The walk follows `$ref`,
     `items`, `properties`, `additionalProperties` and `allOf`/`oneOf`/`anyOf`, and
-    stops at a schema already on the current `$ref` stack (the only recursive
-    schema, `MyAssignment`, holds no such person).
+    enters a schema at most twice on one `$ref` path. `Todolist` holds itself
+    through `groups`, which Basecamp renders one level deep (a group carries no
+    groups), so a second visit reaches every person it sends; a third would only
+    name sites no body has. (`MyAssignment`, the other recursive schema, holds
+    no such person.)
     """
     schemas = spec.get("components", {}).get("schemas", {})
     responses = spec.get("components", {}).get("responses", {})
@@ -1195,7 +1198,7 @@ def person_id_sites(spec: dict) -> dict[str, list[tuple[str, ...]]]:
     def walk(schema: dict, path: tuple[str, ...], stack: tuple[str, ...], found: set[tuple[str, ...]]) -> None:
         if "$ref" in schema:
             name = schema["$ref"].split("/")[-1]
-            if name in stack:
+            if stack.count(name) >= 2:
                 return
             if is_flexible_person(name):
                 found.add(path)

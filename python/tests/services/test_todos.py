@@ -115,9 +115,7 @@ class TestListTodosetTodos:
     @respx.mock
     @pytest.mark.asyncio
     async def test_async_lists(self):
-        respx.get(f"{BASE}/buckets/2/todosets/9/todos.json").mock(
-            return_value=httpx.Response(200, json=[_todo(3)])
-        )
+        respx.get(f"{BASE}/buckets/2/todosets/9/todos.json").mock(return_value=httpx.Response(200, json=[_todo(3)]))
 
         todos = await _async_todos().list_todoset_todos(bucket_id=2, todoset_id=9)
 

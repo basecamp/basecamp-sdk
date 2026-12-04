@@ -150,6 +150,22 @@ sdk_routes_absent_from_bc3_docs:
       so no API view is needed; covered by the "destroy json" case in
       test/controllers/recordings/bubble_ups_controller_test.rb.
 
+  - method: GET
+    path: /buckets/:id/todosets/:id/todos
+    reason: >-
+      ListTodosetTodos (loose to-dos). bc3 draws it at config/routes.rb:1200
+      (`resources :todos, only: %i[ index create new ]` inside `resources
+      :todosets` at :1199, within `resources :buckets` at :1044) — the same
+      draw as the documented CreateTodosetTodo POST at this exact path (BC3
+      #12359 documented create only). TodosController serves_api_requests;
+      #index's format.json renders app/views/api/todos/index.json.jbuilder, and
+      set_parent_recording takes params[:todoset_id] as the parent, so the
+      to-do set's direct to-dos are listed with #index's status/completed
+      filters and pagination. No test/api case exercises the GET;
+      test/integration/oauth/agent_principal_filing_test.rb:182 drives the
+      sibling POST at bucket_todoset_todos_path. Verified at bc3 master
+      8355de35dab; see spec/api-gaps/todolist-expanded-read.md.
+
 # ---------------------------------------------------------------------------
 # Known-defective SDK routes — bc3 does NOT serve these, and we know it.
 #

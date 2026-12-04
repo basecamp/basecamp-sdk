@@ -86,9 +86,9 @@ type Todolist struct {
 	// recently completed to-dos in the list and its groups. All three are nil on
 	// a read that was not expanded; Groups and RecentlyCompletedTodos are nil on
 	// a group either way.
-	RemainingTodos         []Todo     `json:"remaining_todos,omitempty"`
-	Groups                 []Todolist `json:"groups,omitempty"`
-	RecentlyCompletedTodos []Todo     `json:"recently_completed_todos,omitempty"`
+	RemainingTodos         []Todo     `json:"remaining_todos,omitzero"`
+	Groups                 []Todolist `json:"groups,omitzero"`
+	RecentlyCompletedTodos []Todo     `json:"recently_completed_todos,omitzero"`
 	// Color is one of BC3's recording colors (white, red, orange, yellow,
 	// green, blue, aqua, purple, gray, pink, brown). The key is always emitted
 	// but its value is null when unset, which decodes to "".
@@ -782,25 +782,9 @@ func todolistFromGenerated(gtl generated.Todolist) Todolist {
 	// The expanded members keep the wire's nil-versus-empty: absent stays nil,
 	// a sent [] stays a non-nil empty slice.
 	tl.PlainTextDescription = deref(gtl.PlainTextDescription)
-	tl.RemainingTodos = todosFromGenerated(gtl.RemainingTodos)
-	tl.RecentlyCompletedTodos = todosFromGenerated(gtl.RecentlyCompletedTodos)
-	if gtl.Groups != nil {
-		tl.Groups = make([]Todolist, 0, len(gtl.Groups))
-		for _, g := range gtl.Groups {
-			tl.Groups = append(tl.Groups, todolistFromGenerated(g))
-		}
-	}
+	tl.RemainingTodos = mapSlice(gtl.RemainingTodos, todoFromGenerated)
+	tl.RecentlyCompletedTodos = mapSlice(gtl.RecentlyCompletedTodos, todoFromGenerated)
+	tl.Groups = mapSlice(gtl.Groups, todolistFromGenerated)
 
 	return tl
-}
-
-func todosFromGenerated(gts []generated.Todo) []Todo {
-	if gts == nil {
-		return nil
-	}
-	todos := make([]Todo, 0, len(gts))
-	for _, gt := range gts {
-		todos = append(todos, todoFromGenerated(gt))
-	}
-	return todos
 }

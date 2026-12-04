@@ -28,7 +28,8 @@ def test_get_reads_previews_hill_chart_and_app_todoslists_url():
 
     result = Client(access_token="test-token").for_account("12345").todosets.get(todoset_id=1069479338)
 
-    assert [l["id"] for l in result["todolists"]] == [1069479519, 1069479530]
+    assert [preview["id"] for preview in result["todolists"]] == [1069479519, 1069479530]
+    assert result["todolists"][0]["description"] == "<div>Parts and wiring for the locator.</div>"
     assert result["todolists"][1]["description"] is None
     assert result["hill_chart_url"].endswith("/todosets/1069479338/hill.json")
     assert result["app_todoslists_url"].endswith("/todosets/1069479338/todolists")

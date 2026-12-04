@@ -124,6 +124,19 @@ describe("TodolistsService", () => {
       expect(group?.groups).toBeUndefined();
     });
 
+    // A group's people are FlexibleInt64 sites too: an id out of int64 range
+    // fails the read there, as it does at the list's own creator.
+    it.each([
+      ["creator", (g: any) => g.creator],
+      ["remaining_todos.[].creator", (g: any) => g.remaining_todos[0].creator],
+    ])("reads a person id at groups.[].%s as Go does", async (_site, person) => {
+      const body = structuredClone(expandedFixture) as any;
+      person(body.groups[0]).id = "9223372036854775808";
+      server.use(http.get(`${BASE_URL}/todolists/1069479519`, () => HttpResponse.json(body)));
+
+      await expect(client.todolists.get(1069479519, { expanded: true })).rejects.toThrow(/GetTodolistOrGroup.*groups/);
+    });
+
     it("sends no expanded param by default, and the read carries none of the expanded fields", async () => {
       let query: URLSearchParams | undefined;
       server.use(

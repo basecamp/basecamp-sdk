@@ -423,8 +423,7 @@ func (s *TodosService) List(ctx context.Context, todolistID int64, opts *TodoLis
 func (s *TodosService) ListInTodoset(ctx context.Context, projectID, todosetID int64, opts *TodoListOptions) (result *TodoListResult, err error) {
 	op := OperationInfo{
 		Service: "Todos", Operation: "ListInTodoset",
-		ResourceType: "todo", IsMutation: false,
-		ProjectID: projectID,
+		ResourceType: "todo", IsMutation: false, ProjectID: projectID, ResourceID: todosetID,
 	}
 	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
 		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
@@ -473,6 +472,7 @@ func (s *TodosService) listTodos(ctx context.Context, opts *TodoListOptions, fet
 	}
 
 	// Call generated client for first page (spec-conformant - no manual path construction)
+	//nolint:bodyclose // fetch returns a generated *WithResponse result, whose parser has already read and closed the body.
 	httpResp, body, firstPage, err := fetch(params)
 	if err != nil {
 		return nil, err

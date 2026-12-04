@@ -67,6 +67,7 @@ describe("TodosetsService", () => {
       const todoset = await client.todosets.get(1069479338);
       expect(todoset.todolists?.map((l) => l.id)).toEqual([1069479519, 1069479530]);
       expect(todoset.todolists?.[0]?.completed_ratio).toBe("0/3");
+      expect(todoset.todolists?.[0]?.description).toBe("<div>Parts and wiring for the locator.</div>");
       expect(todoset.todolists?.[1]?.description).toBeNull();
       expect(todoset.hill_chart_url).toBe(
         "https://3.basecampapi.com/195539477/buckets/2085958500/todosets/1069479338/hill.json"

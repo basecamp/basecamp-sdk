@@ -69,6 +69,7 @@ final class TodoReadsTests: XCTestCase {
 
         XCTAssertEqual(todoset.todolists?.map(\.id), [1069479519, 1069479530])
         XCTAssertEqual(todoset.todolists?.first?.completedRatio, "0/3")
+        XCTAssertEqual(todoset.todolists?.first?.description, "<div>Parts and wiring for the locator.</div>")
         XCTAssertNil(todoset.todolists?.last?.description)
         XCTAssertEqual(
             todoset.hillChartUrl,

@@ -114,13 +114,27 @@ class TodolistsServiceTest < Minitest::Test
     assert_equal [ 1069479601 ], group["remaining_todos"].map { |t| t["id"] }
   end
 
+  # A group's people are FlexibleInt64 sites too: an id out of int64 range
+  # fails the read there, as it does at the list's own creator.
+  def test_get_expanded_reads_a_person_id_inside_a_group_as_go_does
+    [ ->(g) { g["creator"] }, ->(g) { g["remaining_todos"][0]["creator"] } ].each do |person|
+      response = load_fixture("todolists/get-expanded.json")
+      person.call(response["groups"][0])["id"] = "9223372036854775808"
+      stub_request(:get, "https://3.basecampapi.com/12345/todolists/1069479519?expanded=true")
+        .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
+
+      error = assert_raises(Basecamp::ApiError) { @account.todolists.get(id: 1069479519, expanded: true) }
+      assert_match(/GetTodolistOrGroup.*groups/, error.message)
+    end
+  end
+
   def test_get_sends_no_expanded_param_by_default
     stub_request(:get, "https://3.basecampapi.com/12345/todolists/2")
       .to_return(status: 200, body: load_fixture("todolists/get.json").to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.todolists.get(id: 2)
 
-    refute result.key?("remaining_todos")
+    assert_not result.key?("remaining_todos")
     assert_requested(:get, "https://3.basecampapi.com/12345/todolists/2")
   end
 

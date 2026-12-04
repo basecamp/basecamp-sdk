@@ -2,10 +2,12 @@ package basecamp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 )
 
@@ -89,9 +91,13 @@ func TestTodolistsService_GetWithOptionsExpanded(t *testing.T) {
 
 func TestTodolistsService_GetSendsNoExpandedParam(t *testing.T) {
 	for name, get := range map[string]func(*TodolistsService) (*Todolist, error){
-		"Get":                   func(s *TodolistsService) (*Todolist, error) { return s.Get(context.Background(), 1069479519) },
-		"GetWithOptions nil":    func(s *TodolistsService) (*Todolist, error) { return s.GetWithOptions(context.Background(), 1069479519, nil) },
-		"GetWithOptions false":  func(s *TodolistsService) (*Todolist, error) { return s.GetWithOptions(context.Background(), 1069479519, &TodolistGetOptions{}) },
+		"Get": func(s *TodolistsService) (*Todolist, error) { return s.Get(context.Background(), 1069479519) },
+		"GetWithOptions nil": func(s *TodolistsService) (*Todolist, error) {
+			return s.GetWithOptions(context.Background(), 1069479519, nil)
+		},
+		"GetWithOptions false": func(s *TodolistsService) (*Todolist, error) {
+			return s.GetWithOptions(context.Background(), 1069479519, &TodolistGetOptions{})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var q url.Values
@@ -144,7 +150,11 @@ func TestTodolistsService_UpdateReadsUnexpanded(t *testing.T) {
 	})
 
 	if _, err := account.Todolists().Update(context.Background(), 1069479519, &UpdateTodolistRequest{Name: "Renamed"}); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatalf("Update: %v", err)
+	}
+	rename := func(f *TodolistFields) error { f.Name = "Renamed"; return nil }
+	if _, err := account.Todolists().Edit(context.Background(), 1069479519, rename); err != nil {
+		t.Fatalf("Edit: %v", err)
 	}
 }
 
@@ -241,5 +251,79 @@ func TestTodosService_ListInTodosetNotFound(t *testing.T) {
 	apiErr, ok := errors.AsType[*Error](err)
 	if !ok || apiErr.Code != CodeNotFound {
 		t.Fatalf("expected CodeNotFound, got %T %v", err, err)
+	}
+}
+
+// The gate sees which to-do set the list targets, as CreateInTodoset's does,
+// and a refusal sends nothing.
+func TestTodosService_ListInTodosetGateCarriesTheTodoset(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests++ }))
+	t.Cleanup(server.Close)
+
+	var gated OperationInfo
+	refused := errors.New("gate closed")
+	hooks := &testGatingHooks{onGate: func(ctx context.Context, op OperationInfo) (context.Context, error) {
+		gated = op
+		return ctx, refused
+	}}
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	account := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}, WithHooks(hooks)).ForAccount("99999")
+
+	_, err := account.Todos().ListInTodoset(context.Background(), 2085958500, 1069479338, nil)
+	if !errors.Is(err, refused) {
+		t.Fatalf("err = %v, want the gate's refusal", err)
+	}
+	if gated.Operation != "ListInTodoset" || gated.ProjectID != 2085958500 || gated.ResourceID != 1069479338 {
+		t.Errorf("gate saw %+v", gated)
+	}
+	if requests != 0 {
+		t.Errorf("a refused gate sent %d requests", requests)
+	}
+}
+
+// ListInTodoset follows the Link header to the next page, as List does.
+func TestTodosService_ListInTodosetFollowsPagination(t *testing.T) {
+	todo := func(id int64) string {
+		var m map[string]any
+		if err := json.Unmarshal(loadTodosFixture(t, "get.json"), &m); err != nil {
+			t.Fatal(err)
+		}
+		m["id"] = id
+		b, _ := json.Marshal(m)
+		return string(b)
+	}
+	var paths []string
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.RequestURI())
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("page") == "2" {
+			_, _ = w.Write([]byte("[" + todo(2) + "]"))
+			return
+		}
+		w.Header().Set("Link", "<"+server.URL+r.URL.Path+"?page=2>; rel=\"next\"")
+		w.Header().Set("X-Total-Count", "2")
+		_, _ = w.Write([]byte("[" + todo(1) + "]"))
+	}))
+	t.Cleanup(server.Close)
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	account := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}).ForAccount("99999")
+
+	result, err := account.Todos().ListInTodoset(context.Background(), 2085958500, 1069479338, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := todoIDs(result.Todos); !equalIDs(got, []int64{1, 2}) {
+		t.Errorf("Todos = %v", got)
+	}
+	if result.Meta.TotalCount != 2 {
+		t.Errorf("TotalCount = %d", result.Meta.TotalCount)
+	}
+	want := []string{"/99999/buckets/2085958500/todosets/1069479338/todos.json", "/99999/buckets/2085958500/todosets/1069479338/todos.json?page=2"}
+	if !slices.Equal(paths, want) {
+		t.Errorf("requests = %v, want %v", paths, want)
 	}
 }

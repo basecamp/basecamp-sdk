@@ -33,10 +33,11 @@ class TodosetsServiceTest < Minitest::Test
     result = @account.todosets.get(todoset_id: 1069479338)
 
     assert_equal [ 1069479519, 1069479530 ], result["todolists"].map { |l| l["id"] }
+    assert_equal "<div>Parts and wiring for the locator.</div>", result["todolists"][0]["description"]
     assert_nil result["todolists"][1]["description"]
     assert result["hill_chart_url"].end_with?("/todosets/1069479338/hill.json")
     assert result["app_todoslists_url"].end_with?("/todosets/1069479338/todolists")
-    refute result.key?("app_todolists_url")
+    assert_not result.key?("app_todolists_url")
   end
 
   def test_get_raises_not_found

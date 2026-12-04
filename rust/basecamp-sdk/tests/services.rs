@@ -1644,9 +1644,10 @@ async fn todolists_get_reaches_the_wire() {
 #[tokio::test]
 async fn todolists_get_expanded_sends_the_param_and_decodes_the_nested_members() {
     let server = MockServer::start().await;
-    let body: serde_json::Value =
-        serde_json::from_str(include_str!("../../../spec/fixtures/todolists/get-expanded.json"))
-            .unwrap();
+    let body: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/todolists/get-expanded.json"
+    ))
+    .unwrap();
     Mock::given(method("GET"))
         .and(path("/999/todolists/1069479519"))
         .and(wiremock::matchers::query_param("expanded", "true"))
@@ -1674,7 +1675,10 @@ async fn todolists_get_expanded_sends_the_param_and_decodes_the_nested_members()
             .map(|t| t.iter().map(|t| t.id).collect::<Vec<_>>())
     };
     assert_eq!(ids(&list.remaining_todos), Some(vec![1_069_479_520]));
-    assert_eq!(ids(&list.recently_completed_todos), Some(vec![1_069_479_525]));
+    assert_eq!(
+        ids(&list.recently_completed_todos),
+        Some(vec![1_069_479_525])
+    );
     let group = &list.groups.as_ref().unwrap()[0];
     assert_eq!(group.id, 1_069_479_600);
     assert_eq!(ids(&group.remaining_todos), Some(vec![1_069_479_601]));
@@ -1713,17 +1717,27 @@ async fn todosets_get_decodes_previews_hill_chart_and_app_todoslists_url() {
         .expect(1)
         .mount(&server)
         .await;
-    let todoset = account(&server).todosets().get(1_069_479_338).await.unwrap();
+    let todoset = account(&server)
+        .todosets()
+        .get(1_069_479_338)
+        .await
+        .unwrap();
     let previews = todoset.todolists.as_ref().unwrap();
     assert_eq!(
         previews.iter().map(|l| l.id).collect::<Vec<_>>(),
         vec![1_069_479_519, 1_069_479_530]
     );
     assert_eq!(previews[0].completed_ratio, "0/3");
+    assert_eq!(
+        previews[0].description.as_deref(),
+        Some("<div>Parts and wiring for the locator.</div>")
+    );
     assert!(previews[1].description.is_none());
     assert_eq!(
         todoset.hill_chart_url.as_deref(),
-        Some("https://3.basecampapi.com/195539477/buckets/2085958500/todosets/1069479338/hill.json")
+        Some(
+            "https://3.basecampapi.com/195539477/buckets/2085958500/todosets/1069479338/hill.json"
+        )
     );
     assert_eq!(
         todoset.app_todoslists_url.as_deref(),
@@ -2340,7 +2354,12 @@ error_case!(
 
 error_case!(
     todolists_get_maps_a_rejection,
-    |account: basecamp_sdk::AccountClient| async move { account.todolists().get(100, &GetTodolistOrGroupParams::default()).await }
+    |account: basecamp_sdk::AccountClient| async move {
+        account
+            .todolists()
+            .get(100, &GetTodolistOrGroupParams::default())
+            .await
+    }
 );
 
 error_case!(

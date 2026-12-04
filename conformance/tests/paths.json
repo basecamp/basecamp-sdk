@@ -1154,11 +1154,11 @@
             "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
             "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
             "parent": {
-              "id": 67890,
-              "title": "Todolist",
-              "type": "Todolist",
-              "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
-              "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
+              "id": 700,
+              "title": "To-dos",
+              "type": "Todoset",
+              "url": "https://3.basecampapi.com/999/buckets/12345/todosets/700.json",
+              "app_url": "https://3.basecamp.com/999/buckets/12345/todosets/700"
             },
             "bucket": {
               "id": 12345,

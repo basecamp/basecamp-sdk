@@ -40,7 +40,7 @@ type Todoset struct {
 	AppTodoslistsURL string `json:"app_todoslists_url,omitempty"`
 	// Todolists previews the to-do set's lists in position order. Every read
 	// of a to-do set carries it.
-	Todolists []TodosetTodolist `json:"todolists,omitempty"`
+	Todolists []TodosetTodolist `json:"todolists,omitzero"`
 	// HillChartURL is the API URL of the to-do set's hill chart, present only
 	// when hill charts are active or enabled on it.
 	HillChartURL string `json:"hill_chart_url,omitempty"`
@@ -139,20 +139,7 @@ func todosetFromGenerated(gts generated.Todoset) Todoset {
 		ts.ID = gts.Id
 	}
 
-	if gts.Todolists != nil {
-		ts.Todolists = make([]TodosetTodolist, 0, len(gts.Todolists))
-		for _, l := range gts.Todolists {
-			ts.Todolists = append(ts.Todolists, TodosetTodolist{
-				ID:             l.Id,
-				Title:          l.Title,
-				Description:    deref(l.Description),
-				Completed:      l.Completed,
-				CompletedRatio: l.CompletedRatio,
-				URL:            l.Url,
-				AppURL:         l.AppUrl,
-			})
-		}
-	}
+	ts.Todolists = mapSlice(gts.Todolists, todosetTodolistFromGenerated)
 
 	if gts.Position != nil {
 		pos := int(*gts.Position)
@@ -174,4 +161,18 @@ func todosetFromGenerated(gts generated.Todoset) Todoset {
 	}
 
 	return ts
+}
+
+// todosetTodolistFromGenerated maps one to-do list preview. A null description
+// reads as "", as Todolist.Description does.
+func todosetTodolistFromGenerated(l generated.TodosetTodolist) TodosetTodolist {
+	return TodosetTodolist{
+		ID:             l.Id,
+		Title:          l.Title,
+		Description:    deref(l.Description),
+		Completed:      l.Completed,
+		CompletedRatio: l.CompletedRatio,
+		URL:            l.Url,
+		AppURL:         l.AppUrl,
+	}
 }

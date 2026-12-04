@@ -800,7 +800,10 @@ async fn read_summary(
         Kind::Todolist => {
             let todolist = account
                 .todolists()
-                .get(id, &crate::services::todolists::GetTodolistOrGroupParams::default())
+                .get(
+                    id,
+                    &crate::services::todolists::GetTodolistOrGroupParams::default(),
+                )
                 .await?;
             Projected::new(
                 todolist.id,

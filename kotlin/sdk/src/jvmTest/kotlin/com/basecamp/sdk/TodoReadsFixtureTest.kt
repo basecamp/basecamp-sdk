@@ -96,6 +96,7 @@ class TodoReadsFixtureTest {
 
         assertEquals(listOf(1069479519L, 1069479530L), todoset.todolists?.map { it.id })
         assertEquals("0/3", todoset.todolists?.get(0)?.completedRatio)
+        assertEquals("<div>Parts and wiring for the locator.</div>", todoset.todolists?.get(0)?.description)
         assertNull(todoset.todolists?.get(1)?.description)
         assertEquals(
             "https://3.basecampapi.com/195539477/buckets/2085958500/todosets/1069479338/hill.json",

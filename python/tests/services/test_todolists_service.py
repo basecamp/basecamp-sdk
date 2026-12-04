@@ -262,9 +262,7 @@ class TestExpandedRead:
 
     @respx.mock
     def test_sends_expanded_and_reads_the_nested_members(self):
-        route = respx.get(f"{BASE}/todolists/1069479519").mock(
-            return_value=httpx.Response(200, json=self._expanded())
-        )
+        route = respx.get(f"{BASE}/todolists/1069479519").mock(return_value=httpx.Response(200, json=self._expanded()))
 
         result = _sync_todolists().get(id=1069479519, expanded=True)
 
@@ -275,6 +273,20 @@ class TestExpandedRead:
         group = result["groups"][0]
         assert group["id"] == 1069479600
         assert [t["id"] for t in group["remaining_todos"]] == [1069479601]
+
+    @respx.mock
+    def test_reads_a_person_id_inside_an_expanded_group_as_go_does(self):
+        # A group's people are FlexibleInt64 sites too: an id out of int64 range
+        # fails the read there, as it does at the list's own creator.
+        for site in ("creator", "remaining_todos"):
+            body = self._expanded()
+            group = body["groups"][0]
+            person = group["creator"] if site == "creator" else group["remaining_todos"][0]["creator"]
+            person["id"] = "9223372036854775808"
+            respx.get(f"{BASE}/todolists/1069479519").mock(return_value=httpx.Response(200, json=body))
+
+            with pytest.raises(ApiError, match="GetTodolistOrGroup: person id at groups"):
+                _sync_todolists().get(id=1069479519, expanded=True)
 
     @respx.mock
     def test_default_read_sends_no_expanded_param(self):
@@ -294,9 +306,7 @@ class TestExpandedRead:
     @pytest.mark.asyncio
     @respx.mock
     async def test_async_sends_expanded(self):
-        route = respx.get(f"{BASE}/todolists/1069479519").mock(
-            return_value=httpx.Response(200, json=self._expanded())
-        )
+        route = respx.get(f"{BASE}/todolists/1069479519").mock(return_value=httpx.Response(200, json=self._expanded()))
 
         result = await _async_todolists().get(id=1069479519, expanded=True)
 

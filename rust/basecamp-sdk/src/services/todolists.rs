@@ -96,7 +96,9 @@ impl TodolistsService<'_> {
         id: i64,
         request: &UpdateTodolistRequest,
     ) -> Result<Todolist, Error> {
-        let mut fields = TodolistFields::from_todolist(&self.get(id, &GetTodolistOrGroupParams::default()).await?)?;
+        let mut fields = TodolistFields::from_todolist(
+            &self.get(id, &GetTodolistOrGroupParams::default()).await?,
+        )?;
         fields.apply(request);
         self.replace(id, &fields.into_body()).await
     }
@@ -124,7 +126,9 @@ impl TodolistsService<'_> {
     where
         F: FnOnce(&mut TodolistFields) -> Result<(), Error>,
     {
-        let mut fields = TodolistFields::from_todolist(&self.get(id, &GetTodolistOrGroupParams::default()).await?)?;
+        let mut fields = TodolistFields::from_todolist(
+            &self.get(id, &GetTodolistOrGroupParams::default()).await?,
+        )?;
         mutate(&mut fields)?;
         self.replace(id, &fields.into_body()).await
     }
