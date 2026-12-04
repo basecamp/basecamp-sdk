@@ -54,15 +54,17 @@ import java.util.concurrent.atomic.AtomicLong
  * The cases:
  * - **sends-as-given**: the method, URL (query included), headers and body
  *   reach the server as the request names them, User-Agent, Accept and
- *   Content-Type each exactly once.
+ *   Content-Type each exactly once; Accept and Content-Type unchanged, while
+ *   User-Agent may be the executor's own (append the SDK's token to it).
  * - **statuses-pass-through**: 304, 401, 403, 404, 422, 429 (with
  *   Retry-After), 500 and 503 come back as responses, with their status,
  *   headers and body, never as thrown errors.
  * - **non-idempotent-once**: a non-idempotent POST answered 503 is sent once.
  * - **cache-miss**: an `only-if-cached` read with nothing cached either throws
  *   [ExecutorException.CacheMiss] or returns the 504, and is not retried.
- * - **streaming-body**: a 1 MiB streamed body arrives whole and in order, and
- *   the last progress report's sent count equals its length.
+ * - **streaming-body**: a 1 MiB streamed body arrives whole and in order; when
+ *   the executor declares [RequestExecutor.supportsUploadProgress], the last
+ *   progress report's sent count equals its length.
  * - **cancellation**: cancelling the caller while the server stalls ends
  *   [RequestExecutor.execute] with cancellation, promptly.
  */
@@ -225,8 +227,12 @@ object ExecutorConformance {
         expect(seen.header("Content-Type")?.substringBefore(';')?.trim() == "application/json") {
             "Content-Type: got ${seen.header("Content-Type")}"
         }
-        expect(seen.header("User-Agent") == "basecamp-sdk-executor-conformance") {
-            "User-Agent: got ${seen.header("User-Agent")}; the request's headers are the complete set, set not appended"
+        // The executor may replace User-Agent with the app's own (ideally with
+        // the SDK's token appended), but never add a second: a product list
+        // carries no comma outside a comment, so one is a joined second value.
+        val ua = seen.header("User-Agent")
+        expect(ua != null && ',' !in ua.replace(Regex("\\([^)]*\\)"), "")) {
+            "User-Agent: got $ua; set it (the SDK's or your own), never append a second"
         }
         // Once each: a second value fails whether it arrives on its own line
         // or joined onto the first (most client stacks join repeated values
@@ -367,8 +373,11 @@ object ExecutorConformance {
         expect(response.status == 200) { "expected 200, got ${response.status}" }
         expect(opens.get() >= 1) { "the stream was never opened" }
         expect(seen.body.contentEquals(bytes)) { "expected ${bytes.size} bytes as streamed, got ${seen.body.size}" }
-        expect(lastSent.get() == bytes.size.toLong()) { "the last progress report said ${lastSent.get()} bytes sent, not ${bytes.size}" }
-        return "${bytes.size} bytes arrived whole"
+        if (executor.supportsUploadProgress) {
+            expect(lastSent.get() == bytes.size.toLong()) { "the last progress report said ${lastSent.get()} bytes sent, not ${bytes.size}" }
+            return "${bytes.size} bytes arrived whole, progress reported to the end"
+        }
+        return "${bytes.size} bytes arrived whole (progress not declared, not checked)"
     }
 
     private suspend fun cancellation(executor: RequestExecutor, server: Loopback): String = coroutineScope {

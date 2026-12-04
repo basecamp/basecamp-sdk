@@ -90,6 +90,48 @@ class ExecutorConformanceTest {
     }
 
     @Test
+    fun anExecutorThatReplacesTheUserAgentPasses() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                val sdkToken = request.headers["User-Agent"]
+                val replaced = Headers.build {
+                    request.headers.forEach { name, values -> if (!name.equals("User-Agent", true)) appendAll(name, values) }
+                    append("User-Agent", "MyApp/5.1 (Android 15) $sdkToken")
+                }
+                inner.execute(
+                    ExecutorRequest(
+                        request.operation, request.method, request.url, replaced,
+                        request.body, request.idempotent, request.requestOptions, request.retryPolicy,
+                    ),
+                )
+            }
+        }
+        assertTrue(report.passed, report.toString())
+    }
+
+    @Test
+    fun anExecutorThatDeclaresProgressItNeverReportsIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            object : RequestExecutor {
+                override val supportsUploadProgress = true
+                override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
+                    val body = request.body ?: return inner.execute(request)
+                    val silent = com.basecamp.sdk.RequestBody.stream(body.contentType, body.length) { body.open() }
+                    return inner.execute(
+                        ExecutorRequest(
+                            request.operation, request.method, request.url, request.headers,
+                            silent, request.idempotent, request.requestOptions, request.retryPolicy,
+                        ),
+                    )
+                }
+            }
+        }
+        assertEquals(setOf("streaming-body"), failed(report), report.toString())
+    }
+
+    @Test
     fun anExecutorThatThrowsOnAnErrorStatusIsCaught() {
         val report = run { baseUrl ->
             val inner = default(baseUrl)

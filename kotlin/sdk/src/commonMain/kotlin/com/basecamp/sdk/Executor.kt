@@ -27,6 +27,15 @@ import io.ktor.utils.io.ByteReadChannel
  */
 fun interface RequestExecutor {
     suspend fun execute(request: ExecutorRequest): ExecutorResponse
+
+    /**
+     * Whether this executor calls a stream body's [RequestBody.onProgress] as
+     * bytes go out (SPEC §13). False unless it says so; the SDK never assumes
+     * progress fires, and a caller showing progress reads
+     * [com.basecamp.sdk.BasecampClient.supportsUploadProgress] and shows an
+     * indeterminate state otherwise.
+     */
+    val supportsUploadProgress: Boolean get() = false
 }
 
 /**

@@ -29,7 +29,7 @@ enum class CachePolicy {
     /**
      * `no-cache` (RFC 9111 §5.2.1.4): go to the origin before using anything
      * stored; validators may be sent and a 304 confirms what is stored; store
-     * what comes back.
+     * what comes back. A GET's policy only: a non-GET is sent with default.
      */
     NetworkOnly,
     ;

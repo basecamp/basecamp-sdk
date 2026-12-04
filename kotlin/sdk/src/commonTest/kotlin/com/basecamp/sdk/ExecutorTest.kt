@@ -337,8 +337,37 @@ class ExecutorTest {
         val sent = (put.body!!.source as RequestBody.Source.Bytes).bytes.decodeToString()
         assertTrue(sent.contains("<p>fresh</p>"), sent)
         assertFalse(sent.contains("stale"), sent)
-        // The write is unchanged: the caller's own options.
-        assertSame(options, put.requestOptions)
+        // The write is sent, never refused as a miss: a non-GET carries the
+        // default policy, the caller's headers otherwise as given.
+        assertEquals(CachePolicy.Default, put.requestOptions[CachePolicy.Key])
+        assertEquals("max-age=600", put.headers[HttpHeaders.CacheControl])
+        assertEquals(CachePolicy.NetworkOnly, ex.requests[0].requestOptions[CachePolicy.Key])
+    }
+
+    @Test
+    fun aNonGetNeverCarriesACachePolicyToTheExecutor() = runTest {
+        val ex = Recording { _, _ -> status(204, "") }
+        val options = RequestOptions.Default.with(CachePolicy.Key, CachePolicy.CacheOnly).withHeader("X-Request-Tag", "t")
+        client(ex).forAccount("12345").todos.complete(100, requestOptions = options)
+        val sent = ex.requests.single()
+        assertEquals(HttpMethod.Post, sent.method)
+        assertEquals(CachePolicy.Default, sent.requestOptions[CachePolicy.Key])
+        assertEquals("t", sent.requestOptions.headers["X-Request-Tag"])
+        assertNull(sent.headers[HttpHeaders.CacheControl])
+    }
+
+    @Test
+    fun uploadProgressIsDeclaredNotAssumed() {
+        assertFalse(client(Recording { _, _ -> status(200, "") }).supportsUploadProgress)
+        val declares = object : RequestExecutor {
+            override val supportsUploadProgress = true
+            override suspend fun execute(request: ExecutorRequest) = ExecutorResponse(200)
+        }
+        assertTrue(client(declares).supportsUploadProgress)
+        assertTrue(testBasecampClient { accessToken("t"); engine = MockEngine { respond("") } }.supportsUploadProgress)
+        val sdkStack = DefaultExecutor { accessToken("t"); engine = MockEngine { respond("") } }
+        assertTrue(sdkStack.supportsUploadProgress)
+        sdkStack.close()
     }
 
     @Test

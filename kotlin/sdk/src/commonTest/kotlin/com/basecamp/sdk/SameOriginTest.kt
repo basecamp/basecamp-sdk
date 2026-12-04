@@ -149,4 +149,67 @@ class SameOriginTest {
         assertNull(egress[1].second, "Authorization must be stripped on a cross-origin redirect")
         client.close()
     }
+
+    /**
+     * SPEC §13 "Redirect Handling": a redirect off the API origin carries no
+     * credential. An auth strategy that sets a Cookie and its own header beside
+     * the bearer token, and a caller request-option header: the foreign origin
+     * sees none of them, while the API origin saw all of them. Before the fix
+     * Ktor's HttpRedirect dropped only Authorization and copied the rest.
+     */
+    @Test fun crossOriginRedirectCarriesNoCredentialTheStrategySet() = runTest {
+        val seen = mutableListOf<Pair<String, Headers>>()
+        val strategy = AuthStrategy { request ->
+            request.headers[HttpHeaders.Authorization] = "Bearer secret-token"
+            request.headers[HttpHeaders.Cookie] = "session=s3cret"
+            request.headers["X-Api-Key"] = "k3y"
+        }
+        val client = testBasecampClient {
+            auth(strategy); baseUrl = "http://localhost:8001"
+            engine = MockEngine { req ->
+                seen += "${req.url.host}:${req.url.port}" to req.headers
+                if (req.url.port == 8001) {
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "http://localhost:8002/elsewhere"))
+                } else {
+                    respondOk("[]")
+                }
+            }
+            enableRetry = false
+        }
+        val options = RequestOptions.Default.withHeader("X-Request-Tag", "tag")
+        client.forAccount("12345").httpClient.requestWithRetry(
+            HttpMethod.Get, "http://localhost:8001/12345/projects.json", requestOptions = options,
+        )
+        assertEquals(listOf("localhost:8001", "localhost:8002"), seen.map { it.first })
+        val api = seen[0].second
+        assertEquals("Bearer secret-token", api[HttpHeaders.Authorization])
+        assertEquals("session=s3cret", api[HttpHeaders.Cookie])
+        assertEquals("k3y", api["X-Api-Key"])
+        assertEquals("tag", api["X-Request-Tag"])
+        val foreign = seen[1].second
+        for (name in listOf(HttpHeaders.Authorization, HttpHeaders.Cookie, "X-Api-Key", "X-Request-Tag")) {
+            assertNull(foreign[name], "$name must not follow a redirect off the API origin")
+        }
+        client.close()
+    }
+
+    /** A same-origin redirect keeps the credential: only leaving the origin strips it. */
+    @Test fun sameOriginRedirectKeepsTheCredential() = runTest {
+        val seen = mutableListOf<Headers>()
+        val client = testBasecampClient {
+            auth(AuthStrategy { it.headers[HttpHeaders.Cookie] = "session=s3cret" }); baseUrl = "http://localhost:8001"
+            engine = MockEngine { req ->
+                seen += req.headers
+                if (req.url.encodedPath.endsWith("projects.json")) {
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "http://localhost:8001/moved.json"))
+                } else {
+                    respondOk("[]")
+                }
+            }
+            enableRetry = false
+        }
+        client.forAccount("12345").httpClient.requestWithRetry(HttpMethod.Get, "http://localhost:8001/12345/projects.json")
+        assertEquals(listOf("session=s3cret", "session=s3cret"), seen.map { it[HttpHeaders.Cookie] })
+        client.close()
+    }
 }

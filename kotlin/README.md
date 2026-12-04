@@ -723,7 +723,18 @@ retry-eligible — `retryOn`, `baseDelayMs`, `backoff`; what the default stack w
 wants to honour it), and the call's `RequestOptions`. `request.headers` is the complete set: **set** each
 one on the outgoing request, replacing what your stack would add under the same name — an interceptor
 that appends its own `User-Agent` or `Accept` doubles the header — and add your own, such as
-`Authorization`. It returns an `ExecutorResponse` (status, headers, body bytes, and the
+`Authorization`. `Accept` and `Content-Type` go out unchanged. `User-Agent` is the one you may replace
+with your app's own; append the SDK's token from `request.headers` to it (`MyApp/5.1 basecamp-sdk-kotlin/x.y`)
+so the API can still tell which SDK version sent the request.
+
+A cache policy is a GET's: on any other method the request's options carry `CachePolicy.Default`, so a
+write called with `CacheOnly` reaches your executor as a plain send, never a miss to refuse.
+
+Upload progress is a declared capability. If your executor calls a stream body's `onProgress` as bytes
+go out (both sketches below do), say so by overriding `supportsUploadProgress` (a `RequestExecutor`
+object rather than a lambda); it is false otherwise. The SDK never assumes progress fires: read
+`client.supportsUploadProgress` before showing a progress bar, and show an indeterminate state when it
+is false. `DefaultExecutor` and a client with no executor report progress. It returns an `ExecutorResponse` (status, headers, body bytes, and the
 final URL if it followed a redirect). Under an executor the SDK:
 
 - adds no authentication — the executor authenticates, so no token is needed in the builder;

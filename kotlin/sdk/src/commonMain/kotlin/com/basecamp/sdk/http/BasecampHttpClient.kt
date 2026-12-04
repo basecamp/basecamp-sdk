@@ -11,6 +11,7 @@ import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.onUpload
 import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.content.OutgoingContent
+import io.ktor.util.AttributeKey
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.copyTo
 import kotlin.coroutines.cancellation.CancellationException
@@ -95,8 +96,16 @@ internal class BasecampHttpClient(
      * token provider's already-classified failure) propagates as-is.
      */
     private suspend fun authenticateClassified(builder: HttpRequestBuilder) {
+        val before = builder.headers.entries().associate { it.key.lowercase() to it.value }
         try {
             authStrategy.authenticate(builder)
+            // What the strategy set, by name, so a redirect off the API origin
+            // can drop exactly those (SPEC §13 "Redirect Handling").
+            val set = builder.headers.entries()
+                .filter { before[it.key.lowercase()] != it.value }
+                .map { it.key }
+                .toSet()
+            builder.attributes.put(AUTH_HEADER_NAMES, set)
         } catch (e: CancellationException) {
             throw e
         } catch (e: BasecampException) {
@@ -418,6 +427,15 @@ internal class BasecampHttpClient(
             }
         }.build()
         val idempotent = method in IDEMPOTENT_METHODS || opConfig?.idempotent == true
+        // The cache policy is a GET's (SPEC §13): on any other method the
+        // executor sees default, so a write called with cacheOnly is sent,
+        // not refused as a miss.
+        val policy = requestOptions[CachePolicy.Key]
+        val executorOptions = if (method != HttpMethod.Get && policy != null && policy != CachePolicy.Default) {
+            requestOptions.with(CachePolicy.Key, CachePolicy.Default)
+        } else {
+            requestOptions
+        }
         return ExecutorRequest(
             operation = info,
             method = method,
@@ -425,7 +443,7 @@ internal class BasecampHttpClient(
             headers = headers,
             body = body,
             idempotent = idempotent,
-            requestOptions = requestOptions,
+            requestOptions = executorOptions,
             retryPolicy = retryPolicyFor(opConfig?.retry, idempotent),
         )
     }
@@ -620,6 +638,32 @@ internal class BasecampHttpClient(
     }
 
     companion object {
+        /** The header names the [AuthStrategy] set on a request. */
+        internal val AUTH_HEADER_NAMES: AttributeKey<Set<String>> = AttributeKey("com.basecamp.sdk.AuthHeaderNames")
+
+        /** The origin of a request's first hop, carried onto its redirect hops. */
+        private val FIRST_HOP_ORIGIN: AttributeKey<String> = AttributeKey("com.basecamp.sdk.FirstHopOrigin")
+
+        /**
+         * Runs on every hop of a request on the client the SDK builds (SPEC §13
+         * "Redirect Handling"): a hop that leaves the first hop's origin carries
+         * no credential, so Authorization, Cookie and every header the
+         * [AuthStrategy] set are removed (Ktor's HttpRedirect drops only
+         * Authorization), and the caller's request-option headers with them.
+         */
+        internal fun stripCredentialsOffOrigin(request: HttpRequestBuilder, apiBaseUrl: String) {
+            val origin = request.url.buildString().let { url -> Url(url).let { "${it.protocol.name}://${it.host}:${it.port}" } }
+            val first = request.attributes.getOrNull(FIRST_HOP_ORIGIN)
+            if (first == null) {
+                request.attributes.put(FIRST_HOP_ORIGIN, origin)
+            } else if (first != origin) {
+                request.headers.remove(HttpHeaders.Authorization)
+                request.headers.remove(HttpHeaders.Cookie)
+                request.attributes.getOrNull(AUTH_HEADER_NAMES)?.forEach { request.headers.remove(it) }
+            }
+            request.attributes.getOrNull(RequestOptions.Key)?.stripHeadersOffOrigin(request, apiBaseUrl)
+        }
+
         /** Headers a materialized request cannot carry without a body. */
         private val MATERIALIZER_DROPPED_HEADERS = listOf(
             HttpHeaders.ContentType, HttpHeaders.ContentLength, HttpHeaders.TransferEncoding, HttpHeaders.Upgrade,
