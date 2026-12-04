@@ -402,8 +402,8 @@ it sends the policy as `Cache-Control` (`cacheOnly` is `only-if-cached`,
 
 `observe` reads cached-then-fresh: with an app executor (below) it runs the read
 once under `.cacheOnly`, emitting if your executor answered from its cache, then
-once under `.default`. Without one there is no SDK store, so it emits once, from
-the network.
+once under `.networkOnly` (revalidate with the origin and store the answer).
+Without one there is no SDK store, so it emits once, from the network.
 
 ```swift
 for try await update in account.observe({ options in

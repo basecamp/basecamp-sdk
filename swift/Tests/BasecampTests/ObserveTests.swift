@@ -71,8 +71,45 @@ final class ObserveTests: XCTestCase {
         XCTAssertEqual(emissions.map(\.value.name), ["old", "new"])
         XCTAssertEqual(emissions.map(\.notModified), [false, false])
         XCTAssertEqual(executor.seen.count, 2, "one execute per pass")
-        XCTAssertEqual(executor.seen.last?.requestOptions[CachePolicy.Key.self], .default)
-        XCTAssertNil(executor.seen.last?.header("Cache-Control"))
+        XCTAssertEqual(executor.seen.last?.requestOptions[CachePolicy.Key.self], .networkOnly)
+        XCTAssertEqual(executor.seen.last?.header("Cache-Control"), "no-cache")
+    }
+
+    /// Stores only what a networkOnly read brings back; answers cacheOnly from
+    /// storage and anything else from the origin without storing it.
+    private final class NetworkOnlyStoringExecutor: RequestExecutor, @unchecked Sendable {
+        private let lock = NSLock()
+        private var store: [URL: Data] = [:]
+
+        func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+            let json = ["Content-Type": "application/json"]
+            switch request.requestOptions[CachePolicy.Key.self] {
+            case .cacheOnly?:
+                guard let body = lock.withLock({ store[request.url] }) else { throw ExecutorError.cacheMiss }
+                return ExecutorResponse(status: 200, headers: json, body: body)
+            case .networkOnly?:
+                let body = ObserveTests.project("origin")
+                lock.withLock { store[request.url] = body }
+                return ExecutorResponse(status: 200, headers: json, body: body)
+            default:
+                return ExecutorResponse(status: 200, headers: json, body: ObserveTests.project("origin"))
+            }
+        }
+    }
+
+    func testObservesNetworkPassStoresSoTheNextObserveStartsFromTheCache() async throws {
+        let account = try account(NetworkOnlyStoringExecutor())
+        let read: @Sendable (RequestOptions) async throws -> Project = { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        }
+
+        let (first, firstError) = await Self.collect(account.observe(read))
+        let (second, secondError) = await Self.collect(account.observe(read))
+
+        XCTAssertNil(firstError)
+        XCTAssertNil(secondError)
+        XCTAssertEqual(first.map(\.source), [.network])
+        XCTAssertEqual(second.map(\.source), [.cache, .network])
     }
 
     func testObserveEmitsOnceWhenNothingStored() async throws {
@@ -103,7 +140,7 @@ final class ObserveTests: XCTestCase {
         guard case .network? = error as? BasecampError else { return XCTFail("expected network, got \(String(describing: error))") }
     }
 
-    func testObserveWithoutAnAppExecutorEmitsOnceAndSendsNoCacheDirective() async throws {
+    func testObserveWithoutAnAppExecutorEmitsOnceFromANetworkOnlyRead() async throws {
         let transport = MockTransport { request in
             (Self.project("fresh"), makeHTTPResponse(url: request.url!.absoluteString))
         }
@@ -115,7 +152,7 @@ final class ObserveTests: XCTestCase {
 
         XCTAssertEqual(emissions.map(\.source), [.network])
         XCTAssertEqual(transport.requests.count, 1, "no cache-only pass reaches the transport")
-        XCTAssertNil(transport.requests[0].request.value(forHTTPHeaderField: "Cache-Control"))
+        XCTAssertEqual(transport.requests[0].request.value(forHTTPHeaderField: "Cache-Control"), "no-cache")
     }
 
     func testObservePolicyOverridesTheCallersAndKeepsTheirHeaders() async throws {
@@ -127,7 +164,7 @@ final class ObserveTests: XCTestCase {
             try await account.projects.get(projectId: 1, requestOptions: options)
         })
 
-        XCTAssertEqual(executor.seen.map { $0.requestOptions[CachePolicy.Key.self] }, [.cacheOnly, .default])
+        XCTAssertEqual(executor.seen.map { $0.requestOptions[CachePolicy.Key.self] }, [.cacheOnly, .networkOnly])
         XCTAssertEqual(executor.seen.map { $0.header("X-Tag") }, ["t", "t"])
     }
 
