@@ -41,10 +41,23 @@ type FilingStatus = generated.FilingStatus
 
 // FilingStatus values.
 const (
-	FilingCompleted  FilingStatus = generated.FilingStatusCompleted
-	FilingFailed     FilingStatus = generated.FilingStatusFailed
-	FilingPending    FilingStatus = generated.FilingStatusPending
-	FilingProcessing FilingStatus = generated.FilingStatusProcessing
+	FilingStatusCompleted  FilingStatus = generated.FilingStatusCompleted
+	FilingStatusFailed     FilingStatus = generated.FilingStatusFailed
+	FilingStatusPending    FilingStatus = generated.FilingStatusPending
+	FilingStatusProcessing FilingStatus = generated.FilingStatusProcessing
+)
+
+// The FilingStatus spellings v0.40.0 shipped, before every enum constant took
+// its type's name as a prefix. legacy_enum_constants_test.go names each one.
+const (
+	// Deprecated: use FilingStatusCompleted.
+	FilingCompleted = FilingStatusCompleted
+	// Deprecated: use FilingStatusFailed.
+	FilingFailed = FilingStatusFailed
+	// Deprecated: use FilingStatusPending.
+	FilingPending = FilingStatusPending
+	// Deprecated: use FilingStatusProcessing.
+	FilingProcessing = FilingStatusProcessing
 )
 
 // FirstWeekDay is the first day of the week on a person's profile.
@@ -52,13 +65,13 @@ type FirstWeekDay = generated.FirstWeekDay
 
 // FirstWeekDay values.
 const (
-	FirstWeekDayFriday    FirstWeekDay = generated.Friday
-	FirstWeekDayMonday    FirstWeekDay = generated.Monday
-	FirstWeekDaySaturday  FirstWeekDay = generated.Saturday
-	FirstWeekDaySunday    FirstWeekDay = generated.Sunday
-	FirstWeekDayThursday  FirstWeekDay = generated.Thursday
-	FirstWeekDayTuesday   FirstWeekDay = generated.Tuesday
-	FirstWeekDayWednesday FirstWeekDay = generated.Wednesday
+	FirstWeekDayFriday    FirstWeekDay = generated.FirstWeekDayFriday
+	FirstWeekDayMonday    FirstWeekDay = generated.FirstWeekDayMonday
+	FirstWeekDaySaturday  FirstWeekDay = generated.FirstWeekDaySaturday
+	FirstWeekDaySunday    FirstWeekDay = generated.FirstWeekDaySunday
+	FirstWeekDayThursday  FirstWeekDay = generated.FirstWeekDayThursday
+	FirstWeekDayTuesday   FirstWeekDay = generated.FirstWeekDayTuesday
+	FirstWeekDayWednesday FirstWeekDay = generated.FirstWeekDayWednesday
 )
 
 // GoogleDocumentType is the kind of Google document a GoogleDocument links to.
@@ -66,10 +79,10 @@ type GoogleDocumentType = generated.GoogleDocumentType
 
 // GoogleDocumentType values.
 const (
-	GoogleDocumentTypeDoc   GoogleDocumentType = generated.Doc
-	GoogleDocumentTypeOther GoogleDocumentType = generated.Other
-	GoogleDocumentTypeSheet GoogleDocumentType = generated.Sheet
-	GoogleDocumentTypeSlide GoogleDocumentType = generated.Slide
+	GoogleDocumentTypeDoc   GoogleDocumentType = generated.GoogleDocumentTypeDoc
+	GoogleDocumentTypeOther GoogleDocumentType = generated.GoogleDocumentTypeOther
+	GoogleDocumentTypeSheet GoogleDocumentType = generated.GoogleDocumentTypeSheet
+	GoogleDocumentTypeSlide GoogleDocumentType = generated.GoogleDocumentTypeSlide
 )
 
 // ProjectConstructionStatus is the state of a project being built from a template.

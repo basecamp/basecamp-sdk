@@ -507,7 +507,7 @@ const (
 )
 
 // Filing is a move or copy of a recording into another project. It runs in the
-// background: poll GetFiling until Status leaves FilingPending and FilingProcessing.
+// background: poll GetFiling until Status leaves FilingStatusPending and FilingStatusProcessing.
 type Filing struct {
 	ID                int64        `json:"id"`
 	Status            FilingStatus `json:"status"`
@@ -515,7 +515,7 @@ type Filing struct {
 	SourceRecordingID int64        `json:"source_recording_id"`
 	URL               string       `json:"url"`
 	// DestinationRecording is the recording the move or copy made, set only once
-	// Status is FilingCompleted. For a move, its ID is the recording's new id.
+	// Status is FilingStatusCompleted. For a move, its ID is the recording's new id.
 	DestinationRecording *FilingDestinationRecording `json:"destination_recording,omitempty"`
 }
 
@@ -562,8 +562,8 @@ type CopyRecordingRequest struct {
 }
 
 // Move starts moving a recording into another project and returns the filing
-// that tracks it. Poll GetFiling until the filing leaves FilingPending and
-// FilingProcessing. Once it completes, the recording lives in the destination
+// that tracks it. Poll GetFiling until the filing leaves FilingStatusPending and
+// FilingStatusProcessing. Once it completes, the recording lives in the destination
 // project under DestinationRecording.ID, and recordingID no longer reaches it.
 // A card moved into a card table lands in Triage, or in Done if it is completed.
 // A move always gives a new id, even within the project; to move a to-do into
@@ -618,7 +618,7 @@ func (s *RecordingsService) Move(ctx context.Context, recordingID int64, req *Mo
 
 // Copy starts copying a recording into another project and returns the filing
 // that tracks it; the original stays where it is. Poll GetFiling until the
-// filing leaves FilingPending and FilingProcessing; DestinationRecording.ID is
+// filing leaves FilingStatusPending and FilingStatusProcessing; DestinationRecording.ID is
 // then the copy. A copied card lands in Triage, or in Done if it is completed.
 // The recordings that move on their own copy on their own too, except the
 // Email Forwards tool, which can't be copied.

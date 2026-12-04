@@ -93,31 +93,31 @@ func (e FilingStatus) Valid() bool {
 
 // Defines values for FirstWeekDay.
 const (
-	Friday    FirstWeekDay = "Friday"
-	Monday    FirstWeekDay = "Monday"
-	Saturday  FirstWeekDay = "Saturday"
-	Sunday    FirstWeekDay = "Sunday"
-	Thursday  FirstWeekDay = "Thursday"
-	Tuesday   FirstWeekDay = "Tuesday"
-	Wednesday FirstWeekDay = "Wednesday"
+	FirstWeekDayFriday    FirstWeekDay = "Friday"
+	FirstWeekDayMonday    FirstWeekDay = "Monday"
+	FirstWeekDaySaturday  FirstWeekDay = "Saturday"
+	FirstWeekDaySunday    FirstWeekDay = "Sunday"
+	FirstWeekDayThursday  FirstWeekDay = "Thursday"
+	FirstWeekDayTuesday   FirstWeekDay = "Tuesday"
+	FirstWeekDayWednesday FirstWeekDay = "Wednesday"
 )
 
 // Valid indicates whether the value is a known member of the FirstWeekDay enum.
 func (e FirstWeekDay) Valid() bool {
 	switch e {
-	case Friday:
+	case FirstWeekDayFriday:
 		return true
-	case Monday:
+	case FirstWeekDayMonday:
 		return true
-	case Saturday:
+	case FirstWeekDaySaturday:
 		return true
-	case Sunday:
+	case FirstWeekDaySunday:
 		return true
-	case Thursday:
+	case FirstWeekDayThursday:
 		return true
-	case Tuesday:
+	case FirstWeekDayTuesday:
 		return true
-	case Wednesday:
+	case FirstWeekDayWednesday:
 		return true
 	default:
 		return false
@@ -126,22 +126,22 @@ func (e FirstWeekDay) Valid() bool {
 
 // Defines values for GoogleDocumentType.
 const (
-	Doc   GoogleDocumentType = "doc"
-	Other GoogleDocumentType = "other"
-	Sheet GoogleDocumentType = "sheet"
-	Slide GoogleDocumentType = "slide"
+	GoogleDocumentTypeDoc   GoogleDocumentType = "doc"
+	GoogleDocumentTypeOther GoogleDocumentType = "other"
+	GoogleDocumentTypeSheet GoogleDocumentType = "sheet"
+	GoogleDocumentTypeSlide GoogleDocumentType = "slide"
 )
 
 // Valid indicates whether the value is a known member of the GoogleDocumentType enum.
 func (e GoogleDocumentType) Valid() bool {
 	switch e {
-	case Doc:
+	case GoogleDocumentTypeDoc:
 		return true
-	case Other:
+	case GoogleDocumentTypeOther:
 		return true
-	case Sheet:
+	case GoogleDocumentTypeSheet:
 		return true
-	case Slide:
+	case GoogleDocumentTypeSlide:
 		return true
 	default:
 		return false
@@ -63076,3 +63076,38 @@ func ParseUpdateWebhookResponse(rsp *http.Response) (*UpdateWebhookResponse, err
 
 	return response, nil
 }
+
+// Friday is the former spelling of FirstWeekDayFriday.
+//
+// Deprecated: use FirstWeekDayFriday.
+const Friday = FirstWeekDayFriday
+
+// Monday is the former spelling of FirstWeekDayMonday.
+//
+// Deprecated: use FirstWeekDayMonday.
+const Monday = FirstWeekDayMonday
+
+// Saturday is the former spelling of FirstWeekDaySaturday.
+//
+// Deprecated: use FirstWeekDaySaturday.
+const Saturday = FirstWeekDaySaturday
+
+// Sunday is the former spelling of FirstWeekDaySunday.
+//
+// Deprecated: use FirstWeekDaySunday.
+const Sunday = FirstWeekDaySunday
+
+// Thursday is the former spelling of FirstWeekDayThursday.
+//
+// Deprecated: use FirstWeekDayThursday.
+const Thursday = FirstWeekDayThursday
+
+// Tuesday is the former spelling of FirstWeekDayTuesday.
+//
+// Deprecated: use FirstWeekDayTuesday.
+const Tuesday = FirstWeekDayTuesday
+
+// Wednesday is the former spelling of FirstWeekDayWednesday.
+//
+// Deprecated: use FirstWeekDayWednesday.
+const Wednesday = FirstWeekDayWednesday

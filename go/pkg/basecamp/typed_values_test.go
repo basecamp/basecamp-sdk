@@ -331,7 +331,7 @@ func TestOpenEnum_KnownValueDecodesAsKnownCase(t *testing.T) {
 		string(EmbedStatusNotFound):                 "not_found",
 		string(GoogleDocumentTypeDoc):               "doc",
 		string(FirstWeekDaySunday):                  "Sunday",
-		string(FilingPending):                       "pending",
+		string(FilingStatusPending):                 "pending",
 	} {
 		if got != want {
 			t.Errorf("constant spells %q, want %q", got, want)
