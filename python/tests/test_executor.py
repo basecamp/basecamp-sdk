@@ -1049,3 +1049,150 @@ class TestCacheMissCountsServerHits:
         report = await run_executor_conformance_async(RetryingOn504())
         assert report.case("cache-miss").status == FAILED
         assert report.case("sends-as-given").status == PASSED
+
+
+# -- round 3: the walk rule, malformed replies, async callables -----------------
+
+OTHER = "https://other.example"
+
+
+class _HookEnds(BasecampHooks):
+    def __init__(self):
+        self.ends = []
+
+    def on_request_end(self, info, result):
+        self.ends.append(type(result.error).__name__ if result.error else None)
+
+
+def _default_stack_walk_error(next_url):
+    def handler(request):
+        return httpx.Response(200, json=[{"id": 1}], headers={"Link": f'<{next_url}>; rel="next"'})
+
+    client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+    with pytest.raises(ApiError) as info:
+        client.for_account("999").projects.list()
+    return info.value
+
+
+class TestWalkRule:
+    def test_a_relative_link_after_a_cross_origin_redirect_is_refused_as_the_default_stack_refuses(self):
+        ex = Recording(ok([{"id": 1}], headers={"Link": '<?page=2>; rel="next"'}, url=f"{OTHER}/999/projects.json"))
+        with pytest.raises(ApiError) as info:
+            account(ex).projects.list()
+        assert len(ex.requests) == 1
+        expected = _default_stack_walk_error(f"{OTHER}/999/projects.json?page=2")
+        assert (type(info.value), str(info.value), info.value.code) == (
+            type(expected),
+            str(expected),
+            expected.code,
+        )
+
+    def test_an_absolute_link_back_to_the_api_origin_after_a_redirect_is_followed(self):
+        page2 = f"{BASE}/999/projects.json?page=2"
+        ex = Recording(
+            ok([{"id": 1}], headers={"Link": f'<{page2}>; rel="next"'}, url=f"{OTHER}/999/projects.json"),
+            ok([{"id": 2}]),
+        )
+        result = account(ex).projects.list()
+        assert [p["id"] for p in result] == [1, 2]
+        assert [r.url for r in ex.requests] == [f"{BASE}/999/projects.json", page2]
+
+    def test_an_absolute_cross_origin_link_is_refused_as_the_default_stack_refuses(self):
+        target = f"{OTHER}/999/projects.json?page=2"
+        ex = Recording(ok([{"id": 1}], headers={"Link": f'<{target}>; rel="next"'}))
+        with pytest.raises(ApiError) as info:
+            account(ex).projects.list()
+        assert len(ex.requests) == 1
+        expected = _default_stack_walk_error(target)
+        assert (type(info.value), str(info.value)) == (type(expected), str(expected))
+
+    @pytest.mark.asyncio
+    async def test_async_relative_link_after_a_cross_origin_redirect_is_refused(self):
+        ex = AsyncRecording(
+            ok([{"id": 1}], headers={"Link": '<?page=2>; rel="next"'}, url=f"{OTHER}/999/projects.json")
+        )
+        with pytest.raises(ApiError) as info:
+            await AsyncClient(executor=ex, config=FAST).for_account("999").projects.list()
+        assert len(ex.requests) == 1
+        expected = _default_stack_walk_error(f"{OTHER}/999/projects.json?page=2")
+        assert (type(info.value), str(info.value)) == (type(expected), str(expected))
+
+    @pytest.mark.asyncio
+    async def test_async_absolute_link_back_to_the_api_origin_is_followed(self):
+        page2 = f"{BASE}/999/projects.json?page=2"
+        ex = AsyncRecording(
+            ok([{"id": 1}], headers={"Link": f'<{page2}>; rel="next"'}, url=f"{OTHER}/999/projects.json"),
+            ok([{"id": 2}]),
+        )
+        await AsyncClient(executor=ex, config=FAST).for_account("999").projects.list()
+        assert [r.url for r in ex.requests] == [f"{BASE}/999/projects.json", page2]
+
+
+_MALFORMED = [
+    pytest.param(ExecutorResponse(status="200", body=b"{}"), id="str-status"),  # type: ignore[arg-type]
+    pytest.param(ExecutorResponse(status=True, body=b"{}"), id="bool-status"),
+    pytest.param(ExecutorResponse(status=99, body=b"{}"), id="out-of-range-status"),
+    pytest.param(ExecutorResponse(status=200, headers={"X-N": 1}, body=b"{}"), id="int-header-value"),  # type: ignore[dict-item]
+    pytest.param(ExecutorResponse(status=200, headers=[("X-N", 1)], body=b"{}"), id="int-header-pair"),  # type: ignore[list-item]
+    pytest.param(ExecutorResponse(status=200, headers=7, body=b"{}"), id="int-headers"),  # type: ignore[arg-type]
+    pytest.param(ExecutorResponse(status=200, body="{}"), id="str-body"),  # type: ignore[arg-type]
+    pytest.param(ExecutorResponse(status=200, body=b"{}", url=5), id="int-url"),  # type: ignore[arg-type]
+]
+
+
+class TestMalformedReply:
+    @pytest.mark.parametrize("reply", _MALFORMED)
+    def test_is_usage_and_ends_the_hook(self, reply):
+        hooks = _HookEnds()
+        with pytest.raises(UsageError, match="ExecutorResponse"):
+            Client(executor=Recording(reply), config=FAST, hooks=hooks).for_account("999").projects.get(project_id=1)
+        assert hooks.ends == ["UsageError"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("reply", _MALFORMED)
+    async def test_async_is_usage_and_ends_the_hook(self, reply):
+        hooks = _HookEnds()
+        with pytest.raises(UsageError, match="ExecutorResponse"):
+            await (
+                AsyncClient(executor=AsyncRecording(reply), config=FAST, hooks=hooks)
+                .for_account("999")
+                .projects.get(project_id=1)
+            )
+        assert hooks.ends == ["UsageError"]
+
+    def test_a_well_formed_reply_still_passes(self):
+        reply = ExecutorResponse(
+            status=200, headers=[("Content-Type", "application/json")], body=bytearray(b'{"id": 1}')
+        )
+        assert account(Recording(reply)).projects.get(project_id=1)["id"] == 1
+
+
+class _AsyncCall:
+    async def __call__(self, request):
+        return ok()
+
+
+class _SyncCall:
+    def __call__(self, request):
+        return ok()
+
+
+class _WithExecute:
+    def __init__(self, execute):
+        self.execute = execute
+
+
+class TestExecuteCallableObjects:
+    def test_a_sync_client_refuses_an_object_with_async_call(self):
+        with pytest.raises(UsageError, match="sync execute"):
+            Client(executor=_WithExecute(_AsyncCall()), config=FAST)
+
+    def test_an_async_client_takes_an_object_with_async_call(self):
+        AsyncClient(executor=_WithExecute(_AsyncCall()), config=FAST)
+
+    def test_an_async_client_refuses_an_object_with_sync_call(self):
+        with pytest.raises(UsageError, match="async execute"):
+            AsyncClient(executor=_WithExecute(_SyncCall()), config=FAST)
+
+    def test_a_sync_client_takes_an_object_with_sync_call(self):
+        Client(executor=_WithExecute(_SyncCall()), config=FAST)
