@@ -37,6 +37,9 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # q may be nil when a continuation is given: it carries the query.
       # @param q [String] q
       # @param type_names [Array, nil] Recording types to include. Use `key` values from the metadata
       #   endpoint's `recording_search_types`. Available since Basecamp 5.
@@ -53,7 +56,10 @@ module Basecamp
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def search_page(q:, type_names: nil, bucket_ids: nil, creator_ids: nil, file_type: nil, exclude_chat: nil, since: nil, sort: nil, type: nil, bucket_id: nil, creator_id: nil, page: nil, continuation: nil)
+      def search_page(q: nil, type_names: nil, bucket_ids: nil, creator_ids: nil, file_type: nil, exclude_chat: nil, since: nil, sort: nil, type: nil, bucket_id: nil, creator_id: nil, page: nil, continuation: nil)
+        if q.nil? && (continuation.nil? || continuation.empty?)
+          raise Basecamp::UsageError.new("q is required unless a continuation is given")
+        end
         with_operation(service: "search", operation: "search", is_mutation: false) do
           params = compact_query_params(q: q, type_names: type_names, bucket_ids: bucket_ids, creator_ids: creator_ids, file_type: file_type, exclude_chat: exclude_chat, since: since, sort: sort, type: type, bucket_id: bucket_id, creator_id: creator_id, page: page)
           read_page("/search.json", params: params, operation: "Search", continuation: continuation)

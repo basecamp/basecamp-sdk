@@ -27,6 +27,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
@@ -60,6 +62,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
@@ -93,6 +97,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
@@ -126,6 +132,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
@@ -170,6 +178,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
@@ -200,6 +210,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
@@ -227,6 +239,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
@@ -256,6 +270,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param kind [String, nil] Filter by file kind: all (default), images, pdfs, documents, or videos.
       # @param people_ids [Array, nil] Restrict to files created by the given people (repeatable).
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -285,6 +301,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
@@ -312,6 +330,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
@@ -342,6 +362,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
@@ -375,6 +397,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
@@ -408,6 +432,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
@@ -452,6 +478,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.

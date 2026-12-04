@@ -113,7 +113,7 @@ fn render_params(out: &mut String, operation: &Operation) {
 
 #[allow(clippy::too_many_lines)]
 fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Result<(), String> {
-    let arguments = arguments(operation);
+    let arguments = arguments(operation, false);
 
     out.push_str(&doc_comment(operation.description.as_deref(), "    "));
     if operation.description.is_some() {
@@ -174,7 +174,7 @@ fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Resu
     )
     .unwrap();
 
-    render_operation(out, operation);
+    render_operation(out, operation, false);
     writeln!(
         out,
         "        self.client.{}(operation).await",
@@ -186,8 +186,10 @@ fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Resu
 }
 
 /// The walking method's parameters. Its page sibling takes the same ones, plus the
-/// continuation, so the two cannot drift apart.
-fn arguments(operation: &Operation) -> Vec<String> {
+/// continuation, so the two cannot drift apart, except that a walk-required query
+/// parameter is an `Option` there: a continuation carries the query (SPEC §8, steps 1
+/// and 2d).
+fn arguments(operation: &Operation, page_sibling: bool) -> Vec<String> {
     let mut arguments = vec!["&self".to_string()];
     for param in &operation.path_params {
         arguments.push(format!(
@@ -197,10 +199,15 @@ fn arguments(operation: &Operation) -> Vec<String> {
         ));
     }
     for param in operation.query_params.iter().filter(|param| param.required) {
+        let kind = borrowed_type(param.kind);
         arguments.push(format!(
             "{}: {}",
             field_ident(&param.wire_name),
-            borrowed_type(param.kind)
+            if page_sibling {
+                format!("Option<{kind}>")
+            } else {
+                kind.to_string()
+            }
         ));
     }
     let has_params = operation.query_params.iter().any(|param| !param.required);
@@ -225,7 +232,7 @@ fn arguments(operation: &Operation) -> Vec<String> {
 
 /// The request the method sends, built into `operation`: the walking method and its page
 /// sibling share this, so the sibling's first page is the walk's first request.
-fn render_operation(out: &mut String, operation: &Operation) {
+fn render_operation(out: &mut String, operation: &Operation, page_sibling: bool) {
     let path_arguments: Vec<String> = operation
         .path_params
         .iter()
@@ -247,6 +254,18 @@ fn render_operation(out: &mut String, operation: &Operation) {
         let ident = field_ident(&param.wire_name);
         let wire = string_literal(&param.wire_name);
         match (param.required, param.kind) {
+            (true, kind) if page_sibling => {
+                let send = if matches!(kind, ParamKind::StringList | ParamKind::Int64List) {
+                    "query_list"
+                } else {
+                    "query"
+                };
+                writeln!(
+                    out,
+                    "        if let Some({ident}) = {ident} {{\n            operation.{send}({wire}, {ident});\n        }}"
+                )
+                .unwrap();
+            }
             (true, ParamKind::StringList | ParamKind::Int64List) => {
                 writeln!(out, "        operation.query_list({wire}, {ident});").unwrap();
             }
@@ -291,14 +310,32 @@ fn render_page_sibling(
         Some(_) => wrapped_page_type(operation),
         None => format!("PageRead<{}>", bare_item(operation, model, response)?),
     };
-    let mut arguments = arguments(operation);
+    let mut arguments = arguments(operation, true);
     arguments.push("continuation: Option<&str>".to_string());
+    let required: Vec<&str> = operation
+        .query_params
+        .iter()
+        .filter(|param| param.required)
+        .map(|param| param.wire_name.as_str())
+        .collect();
     let walk = operation.method_name.trim_start_matches("r#");
     writeln!(
         out,
         "    /// One page of [`Self::{walk}`] (SPEC §8, Single-Page Reads).\n    ///\n    /// Exactly one request, never followed. With no `continuation`, or an empty one, it\n    /// reads the first page from these parameters, as [`Self::{walk}`] would. A non-empty\n    /// `continuation` wins: pass a page's\n    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is\n    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A\n    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose\n    /// path is not the one these path parameters build, is refused with a `usage` error\n    /// before anything is sent.",
     )
     .unwrap();
+    if !required.is_empty() {
+        let names: Vec<String> = required
+            .iter()
+            .map(|wire| format!("`{}`", field_ident(wire)))
+            .collect();
+        writeln!(
+            out,
+            "    ///\n    /// {} may be `None` when a `continuation` is given: it carries the query. `None`\n    /// with no continuation is a `usage` error before anything is sent.",
+            names.join(", ")
+        )
+        .unwrap();
+    }
     if operation.deprecated.is_some() {
         writeln!(
             out,
@@ -321,7 +358,18 @@ fn render_page_sibling(
         arguments.join(", "),
     )
     .unwrap();
-    render_operation(out, operation);
+    // A walk-required query parameter left out needs a continuation to carry the
+    // query: without one, a usage error before anything is sent.
+    for wire in &required {
+        let ident = field_ident(wire);
+        writeln!(
+            out,
+            "        if {ident}.is_none() && continuation.is_none_or(str::is_empty) {{\n            return Err(Error::usage({}));\n        }}",
+            string_literal(&format!("{wire} is required unless a continuation is given"))
+        )
+        .unwrap();
+    }
+    render_operation(out, operation, true);
     match wrapped {
         None => writeln!(
             out,

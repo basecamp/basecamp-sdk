@@ -449,6 +449,23 @@ func evaluateAssertions(
                 return .fail("Expected request path \"\(expected)\" at index \(assertion.requestIndex), got \"\(captured[idx].path)\"")
             }
 
+        case "requestQueryParam":
+            let name = assertion.fieldPath
+            let expected: ExpectedQueryValue
+            switch assertion.expected {
+            case .array(let items)?: expected = .all(items.map(\.queryText))
+            case let value?: expected = .first(value.queryText)
+            case nil: return .fail("requestQueryParam assertion missing expected value")
+            }
+            guard let idx = resolveRequestIndex(assertion.requestIndex, requestCount) else {
+                return .fail("requestQueryParam[\(assertion.requestIndex)]: no request recorded at that index (\(requestCount) requests)")
+            }
+            let url = captured[idx].request.url
+            let query = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.percentEncodedQuery }
+            if let message = queryParamFailure(name: name, actual: queryValues(query, name: name), expected: expected) {
+                return .fail("\(message) at index \(assertion.requestIndex)")
+            }
+
         case "requestMethod":
             guard let expected = assertion.expected?.stringValue?.uppercased() else {
                 return .fail("requestMethod assertion missing expected value")

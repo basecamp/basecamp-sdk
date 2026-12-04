@@ -81,6 +81,13 @@ indirect enum JSON: Codable, Equatable, Sendable {
         return nil
     }
 
+    /// A query parameter's text form for `requestQueryParam`: a string as
+    /// itself, any other scalar as its JSON spelling.
+    var queryText: String {
+        if case .string(let s) = self { return s }
+        return display
+    }
+
     /// Display form used in failure messages.
     var display: String {
         switch self {

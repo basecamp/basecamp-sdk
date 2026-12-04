@@ -89,7 +89,7 @@
   },
   {
     "name": "Auto-pagination continues past a malformed rel=next part",
-    "description": "A part that says rel=\"next\" but carries no extractable URL must not suppress a well-formed part after it. The empty <> yields nothing, so the parser continues and finds page 2. Short-circuiting there reports truncated=false for a list that has more pages (SPEC 'Link Header Parsing Algorithm', step 3b). The responseBody summary is what proves page 2's items were ACCUMULATED rather than merely fetched: requestCount only sees the second request and responseMeta.totalCount is the X-Total-Count header, so an SDK that fetched page 2 and discarded its body satisfies both. The followed URL's QUERY STRING is NOT verified here — every runner records the request path with the query stripped and no assertion type can pin a query, so requestPath index 1 confirms only the path. Swift's runner alone enforces an implicit rel=\"next\" pathAndQuery invariant (conformance/runner/swift/Sources/ConformanceRunner/Assertions.swift:196-219), so the query is pinned in exactly one of six.",
+    "description": "A part that says rel=\"next\" but carries no extractable URL must not suppress a well-formed part after it. The empty <> yields nothing, so the parser continues and finds page 2. Short-circuiting there reports truncated=false for a list that has more pages (SPEC 'Link Header Parsing Algorithm', step 3b). The responseBody summary is what proves page 2's items were ACCUMULATED rather than merely fetched: requestCount only sees the second request and responseMeta.totalCount is the X-Total-Count header, so an SDK that fetched page 2 and discarded its body satisfies both. requestPath index 1 confirms only the followed URL's path; requestQueryParam index 1 pins its query (page=2), so a walker that refetched page 1 fails in every runner, not only Swift, whose implicit rel=\"next\" pathAndQuery invariant was once the only check.",
     "operation": "ListProjects",
     "method": "GET",
     "path": "/projects.json",
@@ -113,6 +113,7 @@
     "assertions": [
       {"type": "requestCount", "expected": 2},
       {"type": "requestPath", "index": 1, "expected": "/projects.json"},
+      {"type": "requestQueryParam", "index": 1, "path": "page", "expected": "2"},
       {"type": "noError"},
       {"type": "responseMeta", "path": "truncated", "expected": false},
       {"type": "responseBody", "path": "project_count", "expected": 2},
@@ -122,7 +123,7 @@
   },
   {
     "name": "A closing bracket before the opening bracket does not hide the next link",
-    "description": "The URL is delimited by the first < and the first > AFTER it. Scanning for both from position 0 makes end < start, the guard fails, and the next link is silently lost — the SDK then reports no further pages for a list that has them. The responseBody summary is what proves page 2's items were ACCUMULATED rather than merely fetched: requestCount only sees the second request and responseMeta.totalCount is the X-Total-Count header, so an SDK that fetched page 2 and discarded its body satisfies both. The followed URL's QUERY STRING is NOT verified here — every runner records the request path with the query stripped and no assertion type can pin a query, so requestPath index 1 confirms only the path. Swift's runner alone enforces an implicit rel=\"next\" pathAndQuery invariant (conformance/runner/swift/Sources/ConformanceRunner/Assertions.swift:196-219), so the query is pinned in exactly one of six.",
+    "description": "The URL is delimited by the first < and the first > AFTER it. Scanning for both from position 0 makes end < start, the guard fails, and the next link is silently lost — the SDK then reports no further pages for a list that has them. The responseBody summary is what proves page 2's items were ACCUMULATED rather than merely fetched: requestCount only sees the second request and responseMeta.totalCount is the X-Total-Count header, so an SDK that fetched page 2 and discarded its body satisfies both. requestPath index 1 confirms only the followed URL's path; requestQueryParam index 1 pins its query (page=2), so a walker that refetched page 1 fails in every runner, not only Swift, whose implicit rel=\"next\" pathAndQuery invariant was once the only check.",
     "operation": "ListProjects",
     "method": "GET",
     "path": "/projects.json",
@@ -146,6 +147,7 @@
     "assertions": [
       {"type": "requestCount", "expected": 2},
       {"type": "requestPath", "index": 1, "expected": "/projects.json"},
+      {"type": "requestQueryParam", "index": 1, "path": "page", "expected": "2"},
       {"type": "noError"},
       {"type": "responseMeta", "path": "truncated", "expected": false},
       {"type": "responseBody", "path": "project_count", "expected": 2},
@@ -1039,6 +1041,12 @@
         "expected": "/999/projects.json"
       },
       {
+        "type": "requestQueryParam",
+        "index": 1,
+        "path": "page",
+        "expected": "7"
+      },
+      {
         "type": "responseMeta",
         "path": "itemCount",
         "expected": 1
@@ -1467,6 +1475,77 @@
       "pagination",
       "page-read",
       "security",
+      "continuation"
+    ]
+  },
+  {
+    "name": "A page read with a continuation needs no required query argument",
+    "description": "Search's q is required to read a first page, but a continuation carries the query it was built from, so a page read given one needs no q: the request is the continuation as given, its q and page included (SPEC section 8, Single-Page Reads).",
+    "operation": "SearchPage",
+    "method": "GET",
+    "path": "/search.json",
+    "continuation": "{origin}/999/search.json?q=hello&page=2",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/search.json"
+      },
+      {
+        "type": "requestQueryParam",
+        "index": 0,
+        "path": "q",
+        "expected": "hello"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "page",
+        "expected": "2"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "continuation"
+    ]
+  },
+  {
+    "name": "A page read with no continuation and no required query argument is a usage error",
+    "description": "With no continuation there is no query to carry, so a page read missing Search's required q is refused with a usage error before any request (SPEC section 8, Single-Page Reads).",
+    "operation": "SearchPage",
+    "method": "GET",
+    "path": "/search.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
       "continuation"
     ]
   },

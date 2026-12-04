@@ -68,7 +68,7 @@ class RecordingsService(BaseService):
     def list_page(
         self,
         *,
-        type: str,
+        type: str | None = None,
         bucket: str | None = None,
         status: str | None = None,
         sort: str | None = None,
@@ -87,6 +87,7 @@ class RecordingsService(BaseService):
         Args:
             type:
                 Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
+                Required unless a continuation is given: it carries the query.
             bucket: The bucket.
             status: active|archived|trashed
             sort: created_at|updated_at
@@ -100,6 +101,7 @@ class RecordingsService(BaseService):
                 configured base URL's origin, or whose path is not the one this call's path
                 parameters build, raises UsageError before any request.
         """
+        self._require_unless_continuation(continuation, type=type)
         return self._request_page(
             OperationInfo(service="recordings", operation="list", is_mutation=False),
             "/projects/recordings.json",
@@ -426,7 +428,7 @@ class AsyncRecordingsService(AsyncBaseService):
     async def list_page(
         self,
         *,
-        type: str,
+        type: str | None = None,
         bucket: str | None = None,
         status: str | None = None,
         sort: str | None = None,
@@ -445,6 +447,7 @@ class AsyncRecordingsService(AsyncBaseService):
         Args:
             type:
                 Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
+                Required unless a continuation is given: it carries the query.
             bucket: The bucket.
             status: active|archived|trashed
             sort: created_at|updated_at
@@ -458,6 +461,7 @@ class AsyncRecordingsService(AsyncBaseService):
                 configured base URL's origin, or whose path is not the one this call's path
                 parameters build, raises UsageError before any request.
         """
+        self._require_unless_continuation(continuation, type=type)
         return await self._request_page(
             OperationInfo(service="recordings", operation="list", is_mutation=False),
             "/projects/recordings.json",

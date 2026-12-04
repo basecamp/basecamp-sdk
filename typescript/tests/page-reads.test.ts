@@ -102,6 +102,19 @@ describe("projects.listPage", () => {
     expect(page.next).toBe(`${BASE_URL}/projects.json?page=2`);
   });
 
+  it("needs a walk-required query option only without a continuation", async () => {
+    const seen = serve([() => HttpResponse.json([])]);
+
+    await client.search.searchPage({ continuation: `${BASE_URL}/search.json?q=hello&page=2` });
+
+    expect(seen.map((s) => s.url)).toEqual([`${BASE_URL}/search.json?q=hello&page=2`]);
+    const err = await refusal(client.search.searchPage());
+    expect(err.code).toBe("usage");
+    expect(err.message).toContain("q is required unless a continuation is given");
+    await expect(client.recordings.listPage({ continuation: "" })).rejects.toMatchObject({ code: "usage" });
+    expect(seen).toHaveLength(1);
+  });
+
   it("follows the continuation it returned under a base URL with a doubled trailing slash", async () => {
     // openapi-fetch drops one trailing slash from the base URL, so the first
     // request keeps the other; step 2c must expect the path it really sent.
@@ -535,5 +548,70 @@ describe("walks (SPEC section 8: one next-link rule for walks and page reads)", 
 
     expect(all.map((p) => p.id)).toEqual([1, 2, 3]);
     expect(seen.at(-1)!.url).toBe(`${BASE_URL}/moved/projects.json?page=3`);
+  });
+});
+
+describe("projects.listPage with the ETag cache", () => {
+  let client: BasecampClient;
+
+  beforeEach(() => {
+    client = createBasecampClient({
+      accountId: "12345",
+      accessToken: "test-token",
+      enableRetry: false,
+      enableCache: true,
+    });
+  });
+
+  const fresh = (link: string) => () =>
+    HttpResponse.json([project(1), project(2)], {
+      headers: { ETag: '"v1"', Link: link, "X-Total-Count": "75" },
+    });
+  const notModified = (headers: Record<string, string> = {}) => () =>
+    new HttpResponse(null, { status: 304, headers: { ETag: '"v1"', ...headers } });
+  const page2 = `<${BASE_URL}/projects.json?page=2>; rel="next"`;
+
+  it("keeps the next link and total count when a 304 omits them", async () => {
+    // A 304 need not repeat Link or X-Total-Count; an unchanged first page
+    // must not read as the last one.
+    const seen = serve([fresh(page2), notModified()]);
+
+    await client.projects.listPage();
+    const page = await client.projects.listPage();
+
+    expect(seen).toHaveLength(2);
+    expect(page.items.map((p) => p.id)).toEqual([1, 2]);
+    expect(page.next).toBe(`${BASE_URL}/projects.json?page=2`);
+    expect(page.hasNext).toBe(true);
+    expect(page.totalCount).toBe(75);
+  });
+
+  it("believes a 304's own Link, and restores it on a later 304 that omits it", async () => {
+    const moved = `<${BASE_URL}/projects.json?page=2&since=later>; rel="next"`;
+    serve([fresh(page2), notModified({ Link: moved }), notModified()]);
+
+    await client.projects.listPage();
+    const revalidated = await client.projects.listPage();
+    const again = await client.projects.listPage();
+
+    expect(revalidated.next).toBe(`${BASE_URL}/projects.json?page=2&since=later`);
+    expect(again.next).toBe(`${BASE_URL}/projects.json?page=2&since=later`);
+    expect(again.totalCount).toBe(75);
+  });
+
+  it("keeps a walk going past a first page answered by a bare 304", async () => {
+    const seen = serve([
+      fresh(page2),
+      () => HttpResponse.json([project(3)]),
+      notModified(),
+      () => HttpResponse.json([project(3)]),
+    ]);
+
+    await client.projects.list();
+    const again = await client.projects.list();
+
+    expect(seen).toHaveLength(4);
+    expect(again.map((p) => p.id)).toEqual([1, 2, 3]);
+    expect(again.meta.totalCount).toBe(75);
   });
 });

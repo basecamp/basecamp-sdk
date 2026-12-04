@@ -960,6 +960,12 @@ class ServiceGenerator
     lines << '      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").'
     lines << '      # A non-empty continuation wins: this call\'s filters and page are ignored and'
     lines << '      # the continuation\'s own query is used. A nil or empty one reads the first page.'
+    lines << '      # One not on the configured base URL\'s origin, or whose path is not the one'
+    lines << '      # this call\'s path parameters build, raises UsageError before any request.'
+    required_query = op[:query_params].select { |q| q[:required] }.map { |q| to_snake_case(q[:name]) }
+    if required_query.any?
+      lines << "      # #{required_query.join(', ')} may be nil when a continuation is given: it carries the query."
+    end
     lines.concat(param_doc_lines(op))
     lines << '      # @param continuation [String, nil] a previous page\'s #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page'
     lines << if op[:pagination_key]
@@ -968,8 +974,13 @@ class ServiceGenerator
       '      # @return [Basecamp::Page<Hash>] this page\'s items and the continuation for the next one'
     end
 
-    params = [ build_params(op), 'continuation: nil' ].reject(&:empty?).join(', ')
+    params = [ build_params(op, page_sibling: true), 'continuation: nil' ].reject(&:empty?).join(', ')
     lines << "      def #{page_method_name(op)}(#{params})"
+    required_query.each do |name|
+      lines << "        if #{name}.nil? && (continuation.nil? || continuation.empty?)"
+      lines << "          raise Basecamp::UsageError.new(\"#{name} is required unless a continuation is given\")"
+      lines << '        end'
+    end
     lines << "        with_operation(#{build_hook_kwargs(op, service_name)}) do"
 
     path_expr = build_path_expression(op)
@@ -1003,7 +1014,9 @@ class ServiceGenerator
     kwargs.join(', ')
   end
 
-  def build_params(op, paginated: false)
+  # A page sibling (page_sibling: true) takes its required query parameters as
+  # nil-able: a continuation carries the query (SPEC section 8, step 2d).
+  def build_params(op, paginated: false, page_sibling: false)
     params = []
 
     # Path parameters as keyword args
@@ -1039,7 +1052,7 @@ class ServiceGenerator
     optional_query_params = op[:query_params].reject { |q| q[:required] }
 
     required_query_params.each do |q|
-      params << "#{to_snake_case(q[:name])}:"
+      params << (page_sibling ? "#{to_snake_case(q[:name])}: nil" : "#{to_snake_case(q[:name])}:")
     end
 
     optional_query_params.each do |q|

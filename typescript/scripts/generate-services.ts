@@ -1320,7 +1320,20 @@ function generateRequestInterfaces(service: ServiceDefinition): string[] {
         lines.push(` * Options for ${pageSiblingName(op)}: those of ${op.methodName} without \`maxItems\`, plus`);
         lines.push(` * the continuation from an earlier page.`);
         lines.push(` */`);
-        lines.push(`export interface ${interfaceName} extends Omit<${walkOptions}, "maxItems">, PageReadOptions {}`);
+        // A walk-required query parameter is an optional field here: a
+        // continuation carries the query (SPEC section 8, steps 1 and 2d), so
+        // it is needed only for the first page.
+        const required = op.queryParams.filter((q) => q.required);
+        if (required.length === 0) {
+          lines.push(`export interface ${interfaceName} extends Omit<${walkOptions}, "maxItems">, PageReadOptions {}`);
+        } else {
+          lines.push(`export interface ${interfaceName} extends Omit<${walkOptions}, "maxItems">, PageReadOptions {`);
+          for (const q of required) {
+            lines.push(`  /** ${q.description ? `${q.description} ` : ""}Required unless a continuation is given: it carries the query. */`);
+            lines.push(`  ${toCamelCase(q.name)}?: ${q.type};`);
+          }
+          lines.push(`}`);
+        }
         lines.push(``);
       }
     }
@@ -1678,7 +1691,14 @@ function assertNoPageSiblingCollisions(service: ServiceDefinition): void {
  */
 function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): string[] {
   const lines: string[] = [];
-  const siblingOp: ParsedOperation = { ...op, methodName: pageSiblingName(op) };
+  // Walk-required query parameters move into the options (see the page
+  // options interface): a continuation carries the query.
+  const requiredQuery = op.queryParams.filter((q) => q.required);
+  const siblingOp: ParsedOperation = {
+    ...op,
+    methodName: pageSiblingName(op),
+    queryParams: op.queryParams.map((q) => ({ ...q, required: false })),
+  };
   const { paramString } = buildMethodSignature(siblingOp, singularize(serviceName));
   const returnType = buildReturnType(op, serviceName, "Page");
   const isWrapped = !op.returnsArray;
@@ -1698,29 +1718,35 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
     const paramDesc = p.description || `The ${toHumanReadable(p.name)}`;
     lines.push(`   * @param ${p.name} - ${paramDesc}`);
   }
-  for (const q of op.queryParams.filter((qp) => qp.required)) {
-    lines.push(`   * @param ${toCamelCase(q.name)} - ${q.description || toHumanReadable(q.name)}`);
-  }
   lines.push(`   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation`);
+  if (requiredQuery.length > 0) {
+    const names = requiredQuery.map((q) => `\`${toCamelCase(q.name)}\``).join(", ");
+    lines.push(`   *   (${names} is required unless a continuation is given: it carries the query)`);
+  }
   lines.push(isWrapped
     ? `   * @returns Wrapper with ${op.paginationKey} as a Page of this page's items`
     : `   * @returns One page of results, with the continuation for the next`);
   lines.push(`   * @throws {BasecampError} \`usage\` for a continuation that is not an absolute URL on the configured origin,`);
-  lines.push(`   *   or whose path is not the one this call's path parameters build`);
+  lines.push(`   *   or whose path is not the one this call's path parameters build${requiredQuery.length > 0 ? ", or for no continuation and a missing required query option" : ""}`);
   lines.push(`   *`);
   lines.push(`   * @example`);
   lines.push(`   * \`\`\`ts`);
   const clientCall = `client.${camelCase(serviceName)}.${siblingOp.methodName}`;
-  const leadingArgs = generateExampleArgs(op, false);
+  const leadingArgs = generateExampleArgs(siblingOp, false);
+  const firstOptions = requiredQuery.map((q) => `${toCamelCase(q.name)}: "${q.name}"`).join(", ");
   const withOptions = (opts: string) => [leadingArgs, opts].filter((s) => s !== "").join(", ");
   const nextExpr = isWrapped ? `first.${op.paginationKey}.next` : "first.next";
-  lines.push(`   * const first = await ${clientCall}(${leadingArgs});`);
+  lines.push(`   * const first = await ${clientCall}(${firstOptions ? withOptions(`{ ${firstOptions} }`) : leadingArgs});`);
   lines.push(`   * if (${nextExpr}) {`);
   lines.push(`   *   const second = await ${clientCall}(${withOptions(`{ continuation: ${nextExpr} }`)});`);
   lines.push(`   * }`);
   lines.push(`   * \`\`\``);
   lines.push(`   */`);
   lines.push(`  async ${siblingOp.methodName}(${paramString}): Promise<${returnType}> {`);
+  for (const q of requiredQuery) {
+    const name = toCamelCase(q.name);
+    lines.push(`    const ${name} = this.requireUnlessContinuation(options?.continuation, "${name}", options?.${name});`);
+  }
   lines.push(isWrapped
     ? `    return this.requestPageWrapped<"${op.paginationKey}", ${elementType}>(`
     : `    return this.requestPage(`);

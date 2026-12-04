@@ -104,6 +104,20 @@ def validate_continuation(continuation: str, base_url: str, first_url: str) -> N
         )
 
 
+def require_unless_continuation(continuation: str | None, **required: object) -> None:
+    """Refuse a page read missing a required query argument and given no continuation.
+
+    A continuation carries the query of the walk it continues (SPEC section 8,
+    step 2d), so a page sibling takes its required query arguments as optional
+    and needs them only for the first page.
+    """
+    if continuation:
+        return
+    for name, value in required.items():
+        if value is None:
+            raise UsageError(f"{name} is required unless a continuation is given")
+
+
 def next_page_url(link_header: str | None, response_url: str, request_url: str) -> str | None:
     """The absolute URL of the page after this one, or None.
 

@@ -131,9 +131,8 @@ private val KOTLIN_SKIPS: Map<String, String> = mapOf(
 
 /**
  * The date window every GetUpcomingSchedule case is dispatched with. Fixed in
- * the runner because no mock runner consumes queryParams and no assertion type
- * can pin a query string — every runner records the path with the query
- * stripped.
+ * the runner rather than read from the case: the cases predate the
+ * requestQueryParam assertion, which could now pin it.
  */
 private const val UPCOMING_WINDOW_START = "2026-06-01"
 private const val UPCOMING_WINDOW_END = "2026-06-30"
@@ -659,12 +658,13 @@ private fun runTest(tc: TestCase): TestResult {
     val requestCounter = AtomicInteger(0)
     val requestTimes = mutableListOf<Long>()
     val requestPaths = mutableListOf<String>()
+    val requestQueries = mutableListOf<Parameters>()
     val requestMethods = mutableListOf<String>()
     val requestBodies = mutableListOf<JsonObject?>()
     val requestHeadersList = mutableListOf<Headers>()
     val requestContentTypes = mutableListOf<String?>()
     // Each request's raw query as the SDK sent it, for requestQueryAbsent.
-    val requestQueries = mutableListOf<String>()
+    val requestRawQueries = mutableListOf<String>()
     val responseIndex = AtomicInteger(0)
 
     // The second origin, which {{foreignOrigin}} resolves to. MockEngine
@@ -685,11 +685,12 @@ private fun runTest(tc: TestCase): TestResult {
             requestCounter.incrementAndGet()
             requestTimes.add(System.currentTimeMillis())
             requestPaths.add(request.url.encodedPath)
+            requestQueries.add(request.url.parameters)
             requestMethods.add(request.method.value.uppercase())
             requestBodies.add(parseRequestBody(request.body))
             requestHeadersList.add(request.headers)
             requestContentTypes.add(request.body.contentType?.toString())
-            requestQueries.add(request.url.encodedQuery)
+            requestRawQueries.add(request.url.encodedQuery)
             if (originOf(request.url) == foreignOriginKey) foreignCount++
         }
 
@@ -943,6 +944,21 @@ private fun runTest(tc: TestCase): TestResult {
                 }
             }
 
+            "requestQueryParam" -> {
+                val requestIndex = assertion.index ?: 0
+                val name = assertion.path
+                val expected: Any = when (val e = assertion.expected) {
+                    is JsonArray -> e.map { it.asString() ?: it.toString() }
+                    null -> return TestResult(false, "requestQueryParam assertion missing expected value")
+                    else -> e.asString() ?: e.toString()
+                }
+                val idx = resolveRequestIndex(requestIndex, requestQueries.size)
+                    ?: return TestResult(false, "requestQueryParam[$requestIndex]: no request recorded at that index (${requestQueries.size} requests)")
+                queryParamFailure(name, requestQueries[idx].getAll(name).orEmpty(), expected)?.let {
+                    return TestResult(false, "$it at index $requestIndex")
+                }
+            }
+
             "requestMethod" -> {
                 val requestIndex = assertion.index ?: 0
                 val expected = assertion.expected?.asString()?.uppercase()
@@ -1161,7 +1177,7 @@ private fun runTest(tc: TestCase): TestResult {
             }
 
             "requestQueryAbsent" -> {
-                checkRequestQueryAbsent(requestQueries, assertion.path, assertion.index ?: 0)
+                checkRequestQueryAbsent(requestRawQueries, assertion.path, assertion.index ?: 0)
                     ?.let { return TestResult(false, it) }
             }
 
@@ -1313,6 +1329,21 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             repeat(tc.followNext) {
                 val next = result.next ?: return@repeat
                 result = account.projects.listPage(continuation = next.toString())
+            }
+            DispatchResult(pageMeta = pageReadMeta(tc, result))
+        }
+
+        // q comes from the case's queryParams when it names one, else null: given
+        // a continuation, a page read needs no q (the continuation carries it);
+        // with neither, the SDK throws a usage error before any request.
+        "SearchPage" -> {
+            val q = tc.queryParams?.get("q")?.let { it.asString() ?: it.toString() }
+            val firstPage = tc.configOverrides?.page?.takeIf { it > 0 }
+            val opts = firstPage?.let { SearchPageOptions(page = it) }
+            var result = account.search.searchPage(q, opts, firstContinuation(tc))
+            repeat(tc.followNext) {
+                val next = result.next ?: return@repeat
+                result = account.search.searchPage(continuation = next.toString())
             }
             DispatchResult(pageMeta = pageReadMeta(tc, result))
         }
@@ -2125,10 +2156,9 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
-        // The window is fixed here rather than read from the case: no mock
-        // runner consumes queryParams, and no assertion type can pin a query
-        // string. Both bounds are required, so the call cannot be made without
-        // them.
+        // The window is fixed here rather than read from the case, which
+        // predates the requestQueryParam assertion. Both bounds are required, so
+        // the call cannot be made without them.
         //
         // Until #635 this operation returned a bare JsonElement, so Kotlin
         // enforced no contract on it at all — a case here would have passed

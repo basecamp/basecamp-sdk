@@ -1070,6 +1070,20 @@ export abstract class BaseService {
    * policy and error mapping apply, and the hooks see `info`, which names the
    * walking operation.
    */
+  /**
+   * A page sibling's walk-required query option (SPEC section 8, steps 1 and
+   * 2d): a continuation carries the query, so the option is needed only for the
+   * first page. With no continuation and no value, a `usage` error before any
+   * request. With a continuation the first request is never built, so the value
+   * returned then is never sent.
+   */
+  protected requireUnlessContinuation<V>(continuation: string | undefined, name: string, value: V | undefined): V {
+    if (value === undefined && !continuation) {
+      throw new BasecampError("usage", `${name} is required unless a continuation is given`);
+    }
+    return value as V;
+  }
+
   protected async requestPage<T>(
     info: OperationInfo,
     fn: () => Promise<FetchResponse<T[]>>,

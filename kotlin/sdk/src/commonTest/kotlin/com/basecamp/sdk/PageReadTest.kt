@@ -1,7 +1,9 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.projects
+import com.basecamp.sdk.generated.recordings
 import com.basecamp.sdk.generated.reports
+import com.basecamp.sdk.generated.search
 import com.basecamp.sdk.generated.services.ListProjectsOptions
 import com.basecamp.sdk.generated.services.ListProjectsPageOptions
 import com.basecamp.sdk.generated.services.GetPersonProgressOptions
@@ -279,6 +281,22 @@ class PageReadTest {
 
         assertEquals("usage", error.code)
         assertEquals(emptyList(), recorded.urls)
+        client.close()
+    }
+
+    @Test
+    fun aContinuationNeedsNoWalkRequiredQueryArgument() = runTest {
+        val recorded = Recorded()
+        val client = mockClient(recorded) { json("[]") }
+        val account = client.forAccount("12345")
+
+        account.search.searchPage(continuation = "$origin/12345/search.json?q=hello&page=2")
+        assertEquals(listOf("$origin/12345/search.json?q=hello&page=2"), recorded.urls)
+
+        val error = assertFailsWith<BasecampException.Usage> { account.search.searchPage() }
+        assertTrue("q is required unless a continuation is given" in (error.message ?: ""), error.message)
+        assertFailsWith<BasecampException.Usage> { account.recordings.listPage(continuation = "") }
+        assertEquals(1, recorded.urls.size)
         client.close()
     }
 

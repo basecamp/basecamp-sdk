@@ -722,7 +722,22 @@ def build_page_params(op: dict) -> list[dict]:
     A page read takes no cap: trimming a page and then handing out its
     continuation would skip the trimmed items for good.
     """
-    params = [p for p in build_params(op) if p["python_name"] != "max_items"]
+    required = {q["python_name"] for q in op["query_params"] if q["required"]}
+    params = []
+    for p in build_params(op):
+        if p["python_name"] == "max_items":
+            continue
+        if p["python_name"] in required:
+            # A continuation carries the query (SPEC section 8, step 2d): a
+            # required query argument is needed only for the first page.
+            p = {
+                **p,
+                "sig": f"{p['sig']} | None = None",
+                "description": " ".join(
+                    filter(None, [p.get("description"), "Required unless a continuation is given: it carries the query."])
+                ),
+            }
+        params.append(p)
     params.append(
         {
             "sig": "continuation: str | None = None",
@@ -756,6 +771,10 @@ def generate_page_method_body(op: dict, service_name: str, *, is_async: bool) ->
     path_expr = build_path_expr(op)
     params_kwarg = f"params={build_query_params_expr(op)}, " if op["query_params"] else ""
     lines = []
+    required = [q["python_name"] for q in op["query_params"] if q["required"]]
+    if required:
+        kwargs = ", ".join(f"{name}={name}" for name in required)
+        lines.append(f"        self._require_unless_continuation(continuation, {kwargs})")
     if is_wrapped_paginated(op):
         lines.append(f"        return {_await(is_async)}self._request_page_wrapped(")
         lines.append(f'            OperationInfo({info_kwargs}), {path_expr}, "{op["pagination_key"]}",')

@@ -748,9 +748,30 @@ function createLifecycleMiddleware(lifecycle: RequestLifecycle): Middleware {
 // Cache Middleware (ETag-based)
 // =============================================================================
 
+/**
+ * One cached response: its ETag, its body, and the page headers a 304 need
+ * not repeat (Link, X-Total-Count), stored and read as one value so a reader
+ * never pairs one response's body with another's continuation.
+ */
 interface CacheEntry {
-  etag: string;
-  body: string;
+  readonly etag: string;
+  readonly body: string;
+  readonly headers: Readonly<CachedPageHeaders>;
+}
+
+interface CachedPageHeaders {
+  link?: string;
+  totalCount?: string;
+}
+
+/** The Link and X-Total-Count a response carries (Headers reads are case-insensitive). */
+function pageHeadersOf(headers: Headers): CachedPageHeaders {
+  const link = headers.get("Link");
+  const totalCount = headers.get("X-Total-Count");
+  return {
+    ...(link !== null ? { link } : {}),
+    ...(totalCount !== null ? { totalCount } : {}),
+  };
 }
 
 const MAX_CACHE_ENTRIES = 1000;
@@ -852,7 +873,23 @@ function createCacheMiddleware(): Middleware {
       if (response.status === 304) {
         const entry = cache.get(cacheKey);
         if (entry) {
+          // A 304 need not repeat Link or X-Total-Count: its own value wins,
+          // else the cached one, so an unchanged page doesn't read as the
+          // last one. A merge that changed anything is stored back, so a
+          // later 304 restores the latest continuation, not the first 200's.
+          const pageHeaders = { ...entry.headers, ...pageHeadersOf(response.headers) };
+          const etag = response.headers.get("ETag") ?? entry.etag;
+          if (
+            etag !== entry.etag ||
+            pageHeaders.link !== entry.headers.link ||
+            pageHeaders.totalCount !== entry.headers.totalCount
+          ) {
+            cache.set(cacheKey, Object.freeze({ etag, body: entry.body, headers: Object.freeze(pageHeaders) }));
+          }
+
           const headers = new Headers(response.headers);
+          if (pageHeaders.link !== undefined) headers.set("Link", pageHeaders.link);
+          if (pageHeaders.totalCount !== undefined) headers.set("X-Total-Count", pageHeaders.totalCount);
           headers.set("X-From-Cache", "1");
           const cached = new Response(entry.body, {
             status: 200,
@@ -870,8 +907,9 @@ function createCacheMiddleware(): Middleware {
         const etag = response.headers.get("ETag");
         if (etag) {
           const body = await response.clone().text();
-          evictOldest();
-          cache.set(cacheKey, { etag, body });
+          if (!cache.has(cacheKey)) evictOldest();
+          cache.delete(cacheKey);
+          cache.set(cacheKey, Object.freeze({ etag, body, headers: Object.freeze(pageHeadersOf(response.headers)) }));
         }
       }
 

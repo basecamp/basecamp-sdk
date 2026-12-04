@@ -8,7 +8,9 @@ mod support;
 
 use basecamp_sdk::ErrorCode;
 use basecamp_sdk::services::projects::ListProjectsParams;
+use basecamp_sdk::services::recordings::ListRecordingsParams;
 use basecamp_sdk::services::reports::GetPersonProgressParams;
+use basecamp_sdk::services::search::SearchParams;
 use serde_json::json;
 use support::{HookLog, account, project};
 use wiremock::matchers::{method, path, query_param};
@@ -187,6 +189,47 @@ async fn a_continuation_for_another_path_is_refused_before_any_request() {
         assert_eq!(error.code(), ErrorCode::Usage, "{continuation}");
         assert!(error.message().contains("another list"), "{error}");
     }
+}
+
+/// SPEC §8 steps 1 and 2d: a walk-required query parameter is needed only for the first
+/// page, since a continuation carries the query.
+#[tokio::test]
+async fn a_continuation_needs_no_walk_required_query_argument() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/search.json"))
+        .and(query_param("q", "hello"))
+        .and(query_param("page", "2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = account(&server);
+    let continuation = format!("{}/999/search.json?q=hello&page=2", server.uri());
+    client
+        .search()
+        .search_page(None, &SearchParams::default(), Some(&continuation))
+        .await
+        .unwrap();
+
+    let error = client
+        .search()
+        .search_page(None, &SearchParams::default(), None)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage);
+    assert!(
+        error
+            .message()
+            .contains("q is required unless a continuation is given"),
+        "{error}"
+    );
+    let error = client
+        .recordings()
+        .list_page(None, &ListRecordingsParams::default(), Some(""))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage);
 }
 
 #[tokio::test]

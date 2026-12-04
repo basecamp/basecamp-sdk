@@ -195,6 +195,26 @@ final class PageReadTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 0)
     }
 
+    /// A walk-required query parameter is needed only for the first page: a
+    /// continuation carries the query (SPEC section 8, steps 1 and 2d).
+    func testAContinuationNeedsNoWalkRequiredQueryArgument() async throws {
+        let transport = MockTransport { request in
+            try respond(request, [])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.search.searchPage(continuation: "\(origin)/999999999/search.json?q=hello&page=2")
+        XCTAssertEqual(transport.requests[0].request.url?.absoluteString, "\(origin)/999999999/search.json?q=hello&page=2")
+
+        await assertUsage {
+            _ = try await account.search.searchPage()
+        }
+        await assertUsage {
+            _ = try await account.recordings.listPage(continuation: "")
+        }
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
     func testCrossOriginContinuationIsRefusedBeforeAnyRequest() async {
         let transport = MockTransport { request in
             try respond(request, [projectJSON(1)])
@@ -675,5 +695,116 @@ private final class Counter: @unchecked Sendable {
             value += 1
             return value
         }
+    }
+}
+
+/// A server for the ETag-cache page reads: pages of projects, each with a
+/// fixed ETag, answering a matching If-None-Match with a 304. By default the
+/// 304 omits Link and X-Total-Count, as HTTP allows; `link304` gives it a Link
+/// of its own.
+private final class RevalidatingPages: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _link304: String?
+    private var _requests: [String] = []
+
+    var link304: String? {
+        get { lock.withLock { _link304 } }
+        set { lock.withLock { _link304 = newValue } }
+    }
+
+    /// Requests so far, as "page<N>:<If-None-Match>".
+    var requests: [String] { lock.withLock { _requests } }
+
+    func handle(_ request: URLRequest) throws -> (Data, URLResponse) {
+        let query = request.url?.query ?? ""
+        let page = query.contains("page=2") ? 2 : 1
+        let ifNoneMatch = request.value(forHTTPHeaderField: "If-None-Match")
+        let link304 = lock.withLock { () -> String? in
+            _requests.append("page\(page):\(ifNoneMatch ?? "")")
+            return _link304
+        }
+        let etag = "\"page\(page)\""
+        if ifNoneMatch == etag {
+            var headers = ["ETag": etag]
+            if let link304 { headers["Link"] = link304 }
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 304, httpVersion: "HTTP/1.1", headerFields: headers)!
+            return (Data(), response)
+        }
+        var headers = ["ETag": etag, "X-Total-Count": "75"]
+        if page == 1 {
+            headers["Link"] = "<\(origin)/999999999/projects.json?page=2>; rel=\"next\""
+        }
+        return try respond(
+            request, page == 1 ? [projectJSON(1), projectJSON(2)] : [projectJSON(3)], headers: headers)
+    }
+}
+
+/// A 304 need not repeat Link or X-Total-Count. With the ETag cache on, an
+/// unchanged page answered by one that omits them must still read as the page
+/// it stands for, not as the last page.
+final class PageReadETagCacheTests: XCTestCase {
+    private func account(_ server: RevalidatingPages) -> AccountClient {
+        let transport = MockTransport { request in try server.handle(request) }
+        return makeTestClient(transport: transport, enableCache: true).forAccount("999999999")
+    }
+
+    private let page2 = "\(origin)/999999999/projects.json?page=2"
+
+    func testABare304KeepsTheNextLinkAndTotalCount() async throws {
+        let server = RevalidatingPages()
+        let account = account(server)
+
+        _ = try await account.projects.listPage()
+        let page = try await account.projects.listPage()
+
+        XCTAssertEqual(server.requests, ["page1:", "page1:\"page1\""])
+        XCTAssertEqual(page.items.map { $0.id }, [1, 2])
+        XCTAssertEqual(page.next, page2)
+        XCTAssertTrue(page.hasNext)
+        XCTAssertEqual(page.totalCount, 75)
+    }
+
+    func testABare304KeepsAContinuationsTotalCount() async throws {
+        let server = RevalidatingPages()
+        let account = account(server)
+
+        _ = try await account.projects.listPage(continuation: page2)
+        let page = try await account.projects.listPage(continuation: page2)
+
+        XCTAssertEqual(server.requests, ["page2:", "page2:\"page2\""])
+        XCTAssertEqual(page.items.map { $0.id }, [3])
+        XCTAssertNil(page.next)
+        XCTAssertEqual(page.totalCount, 75)
+    }
+
+    func testA304sOwnLinkWinsAndIsRestoredByALaterBare304() async throws {
+        let server = RevalidatingPages()
+        let account = account(server)
+        let moved = "\(origin)/999999999/projects.json?page=2&since=later"
+
+        _ = try await account.projects.listPage()
+        server.link304 = "<\(moved)>; rel=\"next\""
+        let revalidated = try await account.projects.listPage()
+        server.link304 = nil
+        let again = try await account.projects.listPage()
+
+        XCTAssertEqual(revalidated.next, moved)
+        XCTAssertEqual(again.next, moved, "the 304's Link is stored back, so a later bare 304 restores it")
+        XCTAssertEqual(again.totalCount, 75)
+    }
+
+    func testAWalkGoesOnPastAFirstPageAnsweredByABare304() async throws {
+        let server = RevalidatingPages()
+        let account = account(server)
+
+        _ = try await account.projects.list()
+        let again = try await account.projects.list()
+
+        // Only the first page is conditional: the walk fetches later pages
+        // through HTTPClient.fetchPage, which the cache doesn't cover.
+        XCTAssertEqual(server.requests, ["page1:", "page2:", "page1:\"page1\"", "page2:"])
+        XCTAssertEqual(again.items.map { $0.id }, [1, 2, 3])
+        XCTAssertEqual(again.meta.totalCount, 75)
     }
 }

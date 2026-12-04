@@ -495,7 +495,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingCheckinsPage(options: EverythingCheckinsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -528,7 +530,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingCommentsPage(options: EverythingCommentsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -569,7 +573,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingCompletedCardsPage(options: EverythingCompletedCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -618,7 +624,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingCompletedTodosPage(options: EverythingCompletedTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -667,7 +675,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingFilesPage(options: EverythingFilesPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<EverythingFile> {
         var queryItems: [URLQueryItem] = []
         if let kind = options?.kind {
@@ -708,7 +718,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingForwardsPage(options: EverythingForwardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -741,7 +753,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingMessagesPage(options: EverythingMessagesPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -782,7 +796,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingNoDueDateCardsPage(options: EverythingNoDueDateCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -831,7 +847,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingNoDueDateTodosPage(options: EverythingNoDueDateTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -880,7 +898,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingNotNowCardsPage(options: EverythingNotNowCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -929,7 +949,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingOpenCardsPage(options: EverythingOpenCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -978,7 +1000,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingOpenTodosPage(options: EverythingOpenTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1063,7 +1087,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingUnassignedCardsPage(options: EverythingUnassignedCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1112,7 +1138,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func everythingUnassignedTodosPage(options: EverythingUnassignedTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {

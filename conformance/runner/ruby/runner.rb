@@ -451,6 +451,24 @@ module UrlOrigin
   end
 end
 
+# requestQueryParam: a String expected compares the parameter's first value,
+# an Array every value in order, and a parameter the request did not carry
+# fails. Blank values are kept, so a present-but-empty parameter is not missing.
+module QueryParam
+  def self.check(query, name, expected)
+    values = URI.decode_www_form(query.to_s).filter_map { |key, value| value if key == name }
+    want = expected.is_a?(Array) ? expected.map(&:to_s) : expected.to_s
+
+    if values.empty?
+      "Expected query parameter #{name.inspect}, but the request did not carry it"
+    elsif expected.is_a?(Array)
+      "Expected query parameter #{name.inspect} = #{want.inspect}, got #{values.inspect}" unless values == want
+    elsif values.first != want
+      "Expected query parameter #{name.inspect} = #{want.inspect}, got #{values.first.inspect}"
+    end
+  end
+end
+
 # Test execution tracking
 class TestTracker
   attr_reader :requests, :foreign_count
@@ -529,6 +547,15 @@ class OperationMapper
       first_page = page.to_i.positive? ? page.to_i : nil
       last = follow_pages(continuation, follow_next) do |c, first|
         @account.projects.list_page(page: first ? first_page : nil, continuation: c)
+      end
+      summarize_page(last)
+    # q comes from the case's queryParams when it names one, else nil: given a
+    # continuation, a page read needs no q (the continuation carries it); with
+    # neither, the SDK raises a usage error before any request.
+    when "SearchPage"
+      first_page = page.to_i.positive? ? page.to_i : nil
+      last = follow_pages(continuation, follow_next) do |c, first|
+        @account.search.search_page(q: query_params["q"], page: first ? first_page : nil, continuation: c)
       end
       summarize_page(last)
     when "GetPersonProgressPage"
@@ -775,9 +802,9 @@ class OperationMapper
       @account.reports.person_progress(
         person_id: path_params["personId"]
       )
-    # The window is fixed here rather than read from the case: no mock runner
-    # consumes query_params, and no assertion type can pin a query string. Both
-    # bounds are required, so the call cannot be made without them. The flat
+    # The window is fixed here rather than read from the case, which predates
+    # the requestQueryParam assertion. Both bounds are required, so the call
+    # cannot be made without them. The flat
     # summary keeps the responseBody assertions portable to Go and TypeScript,
     # which resolve only top-level keys.
     when "GetUpcomingSchedule"
@@ -1027,9 +1054,8 @@ class OperationMapper
   private
 
   # The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-  # the runner because no mock runner consumes query_params and no assertion type
-  # can pin a query string — every runner records the path with the query
-  # stripped.
+  # the runner rather than read from the case: the cases predate the
+  # requestQueryParam assertion, which could now pin it.
   UPCOMING_WINDOW_START = "2026-06-01"
   UPCOMING_WINDOW_END = "2026-06-30"
 
@@ -1928,6 +1954,16 @@ class TestRunner
       when "foreignRequestCount"
         message = ForeignRequestCount.failure(@tracker.foreign_count, assertion["expected"], assertion["max"])
         failures << message if message
+
+      when "requestQueryParam"
+        name = assertion["path"]
+        idx = assertion["index"] || 0
+        request = request_at(idx)
+        if request.nil?
+          failures << "Expected query parameter #{name.inspect} on request index #{idx}, but only #{@tracker.request_count} requests were recorded"
+        elsif (message = QueryParam.check(URI.parse(request[:uri]).query, name, assertion["expected"]))
+          failures << "#{message} on request index #{idx}"
+        end
 
       when "requestMethod"
         expected = assertion["expected"]

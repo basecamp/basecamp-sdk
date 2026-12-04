@@ -84,7 +84,7 @@ class SearchService(BaseService):
     def search_page(
         self,
         *,
-        q: str,
+        q: str | None = None,
         type_names: list[str] | None = None,
         bucket_ids: list[int] | None = None,
         creator_ids: list[int] | None = None,
@@ -113,7 +113,7 @@ class SearchService(BaseService):
         - creator_id: prefer creator_ids[].
 
         Args:
-            q: The q.
+            q: Required unless a continuation is given: it carries the query.
             type_names: Recording types to include. Use `key` values from the metadata endpoint's
                 `recording_search_types`. Available since Basecamp 5.
             bucket_ids: Project IDs to filter by. Available since Basecamp 5.
@@ -135,6 +135,7 @@ class SearchService(BaseService):
                 configured base URL's origin, or whose path is not the one this call's path
                 parameters build, raises UsageError before any request.
         """
+        self._require_unless_continuation(continuation, q=q)
         return self._request_page(
             OperationInfo(service="search", operation="search", is_mutation=False),
             "/search.json",
@@ -244,7 +245,7 @@ class AsyncSearchService(AsyncBaseService):
     async def search_page(
         self,
         *,
-        q: str,
+        q: str | None = None,
         type_names: list[str] | None = None,
         bucket_ids: list[int] | None = None,
         creator_ids: list[int] | None = None,
@@ -273,7 +274,7 @@ class AsyncSearchService(AsyncBaseService):
         - creator_id: prefer creator_ids[].
 
         Args:
-            q: The q.
+            q: Required unless a continuation is given: it carries the query.
             type_names: Recording types to include. Use `key` values from the metadata endpoint's
                 `recording_search_types`. Available since Basecamp 5.
             bucket_ids: Project IDs to filter by. Available since Basecamp 5.
@@ -295,6 +296,7 @@ class AsyncSearchService(AsyncBaseService):
                 configured base URL's origin, or whose path is not the one this call's path
                 parameters build, raises UsageError before any request.
         """
+        self._require_unless_continuation(continuation, q=q)
         return await self._request_page(
             OperationInfo(service="search", operation="search", is_mutation=False),
             "/search.json",

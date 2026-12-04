@@ -70,7 +70,8 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
      * A non-empty [continuation] wins: this call's filters and `page` are ignored
      * and the request is the continuation as given, carrying its own query. An
      * empty or null continuation reads the first page from this call's arguments.
-     * @param type Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
+     * @param type Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault. Required unless a
+     *   [continuation] is given: it carries the query. Missing with none, a [BasecampException.Usage].
      * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
@@ -78,7 +79,8 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
      */
-    suspend fun listPage(type: String, options: ListRecordingsPageOptions? = null, continuation: String? = null): Page<Recording> {
+    suspend fun listPage(type: String? = null, options: ListRecordingsPageOptions? = null, continuation: String? = null): Page<Recording> {
+        requireUnlessContinuation(continuation, "type", type)
         val info = OperationInfo(
             service = "Recordings",
             operation = "ListRecordings",

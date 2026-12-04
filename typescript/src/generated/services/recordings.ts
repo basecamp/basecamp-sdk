@@ -37,7 +37,10 @@ export interface ListRecordingOptions extends PaginationOptions {
  * Options for listPage: those of list without `maxItems`, plus
  * the continuation from an earlier page.
  */
-export interface ListPageRecordingOptions extends Omit<ListRecordingOptions, "maxItems">, PageReadOptions {}
+export interface ListPageRecordingOptions extends Omit<ListRecordingOptions, "maxItems">, PageReadOptions {
+  /** Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault Required unless a continuation is given: it carries the query. */
+  type?: "Comment" | "Document" | "Door" | "Kanban::Card" | "Kanban::Step" | "Message" | "Question::Answer" | "Schedule::Entry" | "Todo" | "Todolist" | "Upload" | "Vault";
+}
 
 /**
  * Request parameters for copy.
@@ -170,21 +173,22 @@ export class RecordingsService extends BaseService {
    * A non-empty continuation wins: this call's filters and `page` are
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
-   * @param type - Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   *   (`type` is required unless a continuation is given: it carries the query)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
-   *   or whose path is not the one this call's path parameters build
+   *   or whose path is not the one this call's path parameters build, or for no continuation and a missing required query option
    *
    * @example
    * ```ts
-   * const first = await client.recordings.listPage("type");
+   * const first = await client.recordings.listPage({ type: "type" });
    * if (first.next) {
-   *   const second = await client.recordings.listPage("type", { continuation: first.next });
+   *   const second = await client.recordings.listPage({ continuation: first.next });
    * }
    * ```
    */
-  async listPage(type: "Comment" | "Document" | "Door" | "Kanban::Card" | "Kanban::Step" | "Message" | "Question::Answer" | "Schedule::Entry" | "Todo" | "Todolist" | "Upload" | "Vault", options?: ListPageRecordingOptions): Promise<Page<Recording>> {
+  async listPage(options?: ListPageRecordingOptions): Promise<Page<Recording>> {
+    const type = this.requireUnlessContinuation(options?.continuation, "type", options?.type);
     return this.requestPage(
       {
         service: "Recordings",
