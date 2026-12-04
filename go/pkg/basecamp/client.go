@@ -486,6 +486,9 @@ func (c *Client) initGeneratedClient() {
 		gen, err := generated.NewClientWithResponses(serverURL,
 			generated.WithHTTPClient(&etagDoer{client: c, next: c.httpClient}),
 			generated.WithRetryConfig(retryCfg),
+			// The path probe runs first, so a probed request stops before
+			// authentication can fetch or refresh a token for it.
+			generated.WithRequestEditorFn(pathProbeEditor),
 			generated.WithRequestEditorFn(authEditor))
 		if err != nil {
 			panic(fmt.Sprintf("basecamp: failed to create generated client: %v", err))

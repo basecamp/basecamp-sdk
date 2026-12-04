@@ -267,7 +267,8 @@ export class GaugesService extends BaseService {
    * @param projectId - The project ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -293,7 +294,7 @@ export class GaugesService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/projects/{projectId}/gauge/needles.json", params: { projectId } }
     );
   }
 
@@ -379,7 +380,8 @@ export class GaugesService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -403,7 +405,7 @@ export class GaugesService extends BaseService {
             query: { "bucket_ids": options?.bucketIds, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/reports/gauges.json", params: {} }
     );
   }
 }

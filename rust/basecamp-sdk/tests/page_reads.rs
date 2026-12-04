@@ -120,16 +120,17 @@ async fn following_a_continuation_sends_exactly_one_request_to_it() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/999/projects.json"))
-        .respond_with(projects(
-            &[1, 2],
-            Some("</999/projects/archive.json?page=2>; rel=\"next\""),
-            None,
-        ))
+        .and(query_param("page", "2"))
+        .respond_with(projects(&[3], None, None))
         .mount(&server)
         .await;
     Mock::given(method("GET"))
-        .and(path("/999/projects/archive.json"))
-        .respond_with(projects(&[3], None, None))
+        .and(path("/999/projects.json"))
+        .respond_with(projects(
+            &[1, 2],
+            Some("</999/projects.json?page=2&x=y>; rel=\"next\""),
+            None,
+        ))
         .mount(&server)
         .await;
     let client = account(&server);
@@ -157,8 +158,35 @@ async fn following_a_continuation_sends_exactly_one_request_to_it() {
     assert!(!second.has_next());
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 2);
-    assert_eq!(requests[1].url.path(), "/999/projects/archive.json");
-    assert_eq!(requests[1].url.query(), Some("page=2"));
+    assert_eq!(requests[1].url.path(), "/999/projects.json");
+    assert_eq!(requests[1].url.query(), Some("page=2&x=y"));
+}
+
+/// SPEC §8 step 2c: a continuation on the configured origin is followed only on the path
+/// this call's path parameters build, so one saved from another list is not read as this one.
+#[tokio::test]
+async fn a_continuation_for_another_path_is_refused_before_any_request() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(projects(&[1], None, None))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let client = account(&server);
+    let origin = server.uri();
+    for continuation in [
+        format!("{origin}/999/people.json?page=2"),
+        format!("{origin}/1000/projects.json?page=2"),
+        format!("{origin}/999/projects.json/x?page=2"),
+    ] {
+        let error = client
+            .projects()
+            .list_page(&ListProjectsParams::default(), Some(&continuation))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage, "{continuation}");
+        assert!(error.message().contains("another list"), "{error}");
+    }
 }
 
 #[tokio::test]

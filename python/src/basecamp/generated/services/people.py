@@ -39,7 +39,8 @@ class PeopleService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters given here are ignored. None or an empty
                 string reads the first page. One that is not an absolute URL on the configured base
-                URL's origin raises UsageError before any request.
+                URL's origin, or whose path is not the one this call's path parameters build, raises
+                UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="people", operation="list_pingable", is_mutation=False),
@@ -190,7 +191,8 @@ class PeopleService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="people", operation="list", is_mutation=False),
@@ -337,7 +339,8 @@ class PeopleService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="people", operation="list_for_project", is_mutation=False, project_id=project_id),
@@ -456,7 +459,8 @@ class AsyncPeopleService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters given here are ignored. None or an empty
                 string reads the first page. One that is not an absolute URL on the configured base
-                URL's origin raises UsageError before any request.
+                URL's origin, or whose path is not the one this call's path parameters build, raises
+                UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="people", operation="list_pingable", is_mutation=False),
@@ -607,7 +611,8 @@ class AsyncPeopleService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="people", operation="list", is_mutation=False),
@@ -756,7 +761,8 @@ class AsyncPeopleService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="people", operation="list_for_project", is_mutation=False, project_id=project_id),

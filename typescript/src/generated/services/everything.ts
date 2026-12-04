@@ -344,7 +344,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -368,7 +369,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/cards/completed.json", params: {} }
     );
   }
 
@@ -412,7 +413,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -436,7 +438,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/cards/no_due_date.json", params: {} }
     );
   }
 
@@ -480,7 +482,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -504,7 +507,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/cards/not_now.json", params: {} }
     );
   }
 
@@ -548,7 +551,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -572,7 +576,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/cards/open.json", params: {} }
     );
   }
 
@@ -644,7 +648,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -668,7 +673,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/cards/unassigned.json", params: {} }
     );
   }
 
@@ -712,7 +717,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -736,7 +742,7 @@ export class EverythingService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/checkins.json", params: {} }
     );
   }
 
@@ -780,7 +786,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -804,7 +811,7 @@ export class EverythingService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/comments.json", params: {} }
     );
   }
 
@@ -848,7 +855,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -872,7 +880,7 @@ export class EverythingService extends BaseService {
             query: { kind: options?.kind, "people_ids[]": options?.peopleIds, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/files.json", params: {} }
     );
   }
 
@@ -916,7 +924,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -940,7 +949,7 @@ export class EverythingService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/forwards.json", params: {} }
     );
   }
 
@@ -984,7 +993,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -1008,7 +1018,7 @@ export class EverythingService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/messages.json", params: {} }
     );
   }
 
@@ -1052,7 +1062,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -1076,7 +1087,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/todos/completed.json", params: {} }
     );
   }
 
@@ -1120,7 +1131,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -1144,7 +1156,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/todos/no_due_date.json", params: {} }
     );
   }
 
@@ -1188,7 +1200,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -1212,7 +1225,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/todos/open.json", params: {} }
     );
   }
 
@@ -1284,7 +1297,8 @@ export class EverythingService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -1308,7 +1322,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/todos/unassigned.json", params: {} }
     );
   }
 }

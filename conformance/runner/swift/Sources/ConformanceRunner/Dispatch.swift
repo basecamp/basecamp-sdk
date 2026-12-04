@@ -455,11 +455,22 @@ private func pageMeta<Item>(_ page: Page<Item>, account: AccountClient) -> PageM
 }
 
 private func originTemplated(_ url: String, baseURL: String) -> String {
-    guard let base = URL(string: baseURL), let scheme = base.scheme, let host = base.host else {
-        return url
-    }
-    let origin = "\(scheme)://\(host)" + (base.port.map { ":\($0)" } ?? "")
+    guard let origin = mockOrigin(baseURL) else { return url }
     return url.hasPrefix(origin) ? "{origin}" + url.dropFirst(origin.count) : url
+}
+
+/// A case's literal continuation with its leading `{origin}` written as the
+/// mock server's origin: the inverse of `originTemplated`.
+private func originFilled(_ continuation: String, baseURL: String) -> String {
+    guard continuation.hasPrefix("{origin}"), let origin = mockOrigin(baseURL) else { return continuation }
+    return origin + continuation.dropFirst("{origin}".count)
+}
+
+private func mockOrigin(_ baseURL: String) -> String? {
+    guard let base = URL(string: baseURL), let scheme = base.scheme, let host = base.host else {
+        return nil
+    }
+    return "\(scheme)://\(host)" + (base.port.map { ":\($0)" } ?? "")
 }
 
 /// Dispatches the test operation against the SDK and returns observed metadata.
@@ -493,7 +504,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         let firstPage = tc.configOverrides?.page ?? 0
         var page = try await account.projects.listPage(
             options: firstPage > 0 ? ListPageProjectOptions(page: firstPage) : nil,
-            continuation: tc.continuation)
+            continuation: tc.continuation.map { originFilled($0, baseURL: account.baseURL) })
         for _ in 0..<(tc.followNext ?? 0) {
             guard let next = page.next else { break }
             page = try await account.projects.listPage(continuation: String(next))
@@ -506,7 +517,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         var result = try await account.reports.personProgressPage(
             personId: personId,
             options: firstPage > 0 ? PersonProgressPageReportOptions(page: firstPage) : nil,
-            continuation: tc.continuation)
+            continuation: tc.continuation.map { originFilled($0, baseURL: account.baseURL) })
         for _ in 0..<(tc.followNext ?? 0) {
             guard let next = result.events.next else { break }
             result = try await account.reports.personProgressPage(

@@ -67,7 +67,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_completed_cards", is_mutation=False),
@@ -135,7 +136,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_no_due_date_cards", is_mutation=False),
@@ -203,7 +205,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_not_now_cards", is_mutation=False),
@@ -273,7 +276,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_open_cards", is_mutation=False),
@@ -359,7 +363,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_unassigned_cards", is_mutation=False),
@@ -407,7 +412,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_checkins", is_mutation=False),
@@ -453,7 +459,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_comments", is_mutation=False),
@@ -525,7 +532,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_files", is_mutation=False),
@@ -571,7 +579,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_forwards", is_mutation=False),
@@ -617,7 +626,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_messages", is_mutation=False),
@@ -683,7 +693,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_completed_todos", is_mutation=False),
@@ -751,7 +762,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_no_due_date_todos", is_mutation=False),
@@ -821,7 +833,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_open_todos", is_mutation=False),
@@ -907,7 +920,8 @@ class EverythingService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="everything", operation="get_everything_unassigned_todos", is_mutation=False),
@@ -977,7 +991,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_completed_cards", is_mutation=False),
@@ -1045,7 +1060,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_no_due_date_cards", is_mutation=False),
@@ -1113,7 +1129,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_not_now_cards", is_mutation=False),
@@ -1183,7 +1200,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_open_cards", is_mutation=False),
@@ -1269,7 +1287,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_unassigned_cards", is_mutation=False),
@@ -1319,7 +1338,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_checkins", is_mutation=False),
@@ -1367,7 +1387,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_comments", is_mutation=False),
@@ -1439,7 +1460,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_files", is_mutation=False),
@@ -1487,7 +1509,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_forwards", is_mutation=False),
@@ -1535,7 +1558,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_messages", is_mutation=False),
@@ -1601,7 +1625,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_completed_todos", is_mutation=False),
@@ -1669,7 +1694,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_no_due_date_todos", is_mutation=False),
@@ -1739,7 +1765,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_open_todos", is_mutation=False),
@@ -1825,7 +1852,8 @@ class AsyncEverythingService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="everything", operation="get_everything_unassigned_todos", is_mutation=False),

@@ -161,6 +161,17 @@ fn list_meta<T>(result: &ListResult<T>) -> BTreeMap<String, Value> {
     ])
 }
 
+/// The case's literal continuation, its leading `{origin}` written as the client's origin:
+/// the inverse of what `page_read_meta` does to `next`.
+fn continuation_with_origin(account: &AccountClient, case: &TestCase) -> Option<String> {
+    case.continuation.as_deref().map(|continuation| {
+        continuation.strip_prefix("{origin}").map_or_else(
+            || continuation.to_string(),
+            |rest| format!("{}{rest}", account.base_url().origin().ascii_serialization()),
+        )
+    })
+}
+
 /// What a page read (SPEC §8, Single-Page Reads) reports. `next` is written with the
 /// client's origin as `{origin}`, so a fixture can pin it without knowing the mock's.
 fn page_read_meta<T>(account: &AccountClient, page: &PageRead<T>) -> BTreeMap<String, Value> {
@@ -240,7 +251,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             };
             let service = account.projects();
             let mut page = service
-                .list_page(&params, case.continuation.as_deref())
+                .list_page(&params, continuation_with_origin(account, case).as_deref())
                 .await?;
             for _ in 0..case.follow_next.unwrap_or(0) {
                 let Some(next) = page.next.clone() else {
@@ -1111,7 +1122,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let service = account.reports();
             let person_id = id("personId");
             let mut page = service
-                .person_progress_page(person_id, &params, case.continuation.as_deref())
+                .person_progress_page(person_id, &params, continuation_with_origin(account, case).as_deref())
                 .await?;
             for _ in 0..case.follow_next.unwrap_or(0) {
                 let Some(next) = page.events.next.clone() else {

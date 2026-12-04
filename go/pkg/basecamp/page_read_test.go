@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -144,7 +146,7 @@ func TestProjectsListPage_EmptyPageHasNonNilItems(t *testing.T) {
 
 func TestProjectsListPage_FollowsContinuationVerbatim(t *testing.T) {
 	ps := newPageServer(t,
-		pageResponse{link: `</12345/projects/archive.json?page=2&x=y>; rel="next"`, body: twoProjects},
+		pageResponse{link: `</12345/projects.json?page=2&x=y>; rel="next"`, body: twoProjects},
 		pageResponse{link: `<projects.json?page=3>; rel="next"`, total: "3", body: oneProject},
 	)
 	projects := ps.account().Projects()
@@ -161,14 +163,14 @@ func TestProjectsListPage_FollowsContinuationVerbatim(t *testing.T) {
 		t.Fatalf("second page: %v", err)
 	}
 	got := ps.seen()
-	if len(got) != 2 || got[1] != "/12345/projects/archive.json?page=2&x=y" {
+	if len(got) != 2 || got[1] != "/12345/projects.json?page=2&x=y" {
 		t.Fatalf("requests = %v, want the continuation sent verbatim as the second", got)
 	}
 	if len(second.Items) != 1 || second.Items[0].ID != 3 {
 		t.Errorf("second items = %+v", second.Items)
 	}
 	// A relative next link resolves against the URL this response answered.
-	if want := ps.URL + "/12345/projects/projects.json?page=3"; second.Next != want {
+	if want := ps.URL + "/12345/projects.json?page=3"; second.Next != want {
 		t.Errorf("second Next = %q, want %q", second.Next, want)
 	}
 	if second.TotalCount == nil || *second.TotalCount != 3 {
@@ -443,8 +445,7 @@ func TestProjectsListPage_ResolvesNextAgainstTheRedirectedURL(t *testing.T) {
 	ps = redirectServer(t,
 		func(*http.Request) string { return `<projects.json?page=9>; rel="next"` },
 		map[string]func() string{
-			"/12345/projects.json":     func() string { return "/12345/moved/projects.json" },
-			"/12345/old/projects.json": func() string { return ps.URL + "/12345/moved/projects.json?page=2" },
+			"/12345/projects.json": func() string { return ps.URL + "/12345/moved/projects.json" },
 		})
 	projects := ps.account().Projects()
 
@@ -456,7 +457,7 @@ func TestProjectsListPage_ResolvesNextAgainstTheRedirectedURL(t *testing.T) {
 		t.Errorf("first Next = %q, want %q", first.Next, want)
 	}
 
-	cont, err := projects.ListPage(t.Context(), nil, ps.URL+"/12345/old/projects.json?page=2")
+	cont, err := projects.ListPage(t.Context(), nil, ps.URL+"/12345/projects.json?page=2")
 	if err != nil {
 		t.Fatalf("continuation: %v", err)
 	}
@@ -536,7 +537,9 @@ func walkBothWays(t *testing.T, client *Client, check func(t *testing.T, items i
 
 // The walks resolve each next link against the URL that answered, after the
 // redirect the transport followed: on the first page and on a later one. Every
-// redirect here is same-origin, so each link is followed.
+// redirect here is same-origin, so each link is followed. The walk follows
+// links onto paths its call never built (moved/, old/), which a page read's
+// continuation check (SPEC §8 step 2c) would refuse: walks never run it.
 func TestWalks_ResolveNextAgainstTheRedirectedURL(t *testing.T) {
 	ps := &pageServer{}
 	ps.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -623,5 +626,111 @@ func TestWalks_CheckNextAgainstTheRequestOrigin(t *testing.T) {
 		if strings.Contains(uri, "page=3") {
 			t.Errorf("the other origin's Link was followed: %v", other.seen())
 		}
+	}
+}
+
+// countingTokenProvider counts the tokens it hands out, so a test can tell
+// that a refused continuation never reached authentication.
+type countingTokenProvider struct{ calls atomic.Int32 }
+
+func (p *countingTokenProvider) AccessToken(context.Context) (string, error) {
+	p.calls.Add(1)
+	return "token", nil
+}
+
+func (p *countingTokenProvider) Refresh(context.Context) error { return nil }
+
+// SPEC §8 step 2c, for every page sibling: a continuation on the configured
+// origin whose path is not the one this call's arguments build is refused with
+// a usage error before any request, authentication or request hook; one on
+// that path is sent, once. The second half is also what proves each sibling's
+// first request goes through the generated client, where the path probe stops
+// it: a sibling that sent its first request itself would send two.
+func TestPageSiblingsScopeAContinuationToTheirPath(t *testing.T) {
+	cases := append([]pageParityCase{
+		{"Projects.List", `[]`, nil, func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.Projects().ListPage(ctx, nil, continuationFrom(ctx))
+			return err
+		}},
+		{"Timeline.PersonProgress", progressPage2, nil, func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.Timeline().PersonProgressPage(ctx, 45678, nil, continuationFrom(ctx))
+			return err
+		}},
+	}, pageSiblingParityCases...)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// The path this sibling's arguments build: its first request's.
+			ps := newPageServer(t, pageResponse{body: tc.body})
+			if err := tc.page(t.Context(), ps.account()); err != nil {
+				t.Fatalf("first page: %v", err)
+			}
+			first, err := url.Parse(ps.seen()[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			call := func(continuation string) (*pageServer, *countingTokenProvider, int, error) {
+				ps := newPageServer(t, pageResponse{body: tc.body})
+				tokens := &countingTokenProvider{}
+				var requestHooks int
+				hooks := &testHooks{onRequestStart: func(ctx context.Context, _ RequestInfo) context.Context {
+					requestHooks++
+					return ctx
+				}}
+				cfg := &Config{BaseURL: ps.URL, CacheEnabled: false}
+				ac := NewClient(cfg, tokens, WithMaxRetries(1), WithHooks(hooks)).ForAccount("12345")
+				ctx := context.WithValue(t.Context(), continuationKey{}, strings.ReplaceAll(continuation, "{origin}", ps.URL))
+				return ps, tokens, requestHooks, tc.page(ctx, ac)
+			}
+
+			for _, foreign := range []string{
+				"{origin}/12345/projects/archive.json?page=2",                           // another operation
+				"{origin}/99999" + strings.TrimPrefix(first.Path, "/12345") + "?page=2", // another account
+				"{origin}" + first.Path + "/x?page=2",                                   // another path
+			} {
+				ps, tokens, hooks, err := call(foreign)
+				requireUsage(t, err)
+				if got := ps.seen(); len(got) != 0 {
+					t.Errorf("%s: sent %v, want no request", foreign, got)
+				}
+				if n := tokens.calls.Load(); n != 0 || hooks != 0 {
+					t.Errorf("%s: %d token reads, %d request hooks; want none", foreign, n, hooks)
+				}
+			}
+
+			ps, _, _, err = call("{origin}" + first.Path + "?page=2")
+			if err != nil {
+				t.Fatalf("continuation on the call's own path: %v", err)
+			}
+			if got := ps.seen(); len(got) != 1 || got[0] != first.Path+"?page=2" {
+				t.Errorf("requests = %v, want the continuation alone", got)
+			}
+		})
+	}
+}
+
+// The brief's case: a continuation saved from one todolist's todos, passed
+// with another todolist's id, is refused rather than silently reading the
+// first list's page.
+func TestTodosListPage_RefusesAnotherListsContinuation(t *testing.T) {
+	ps := newPageServer(t,
+		pageResponse{link: `</12345/todolists/1/todos.json?page=2>; rel="next"`, body: `[]`},
+		pageResponse{body: `[]`})
+	todos := ps.account().Todos()
+	first, err := todos.ListPage(t.Context(), 1, nil, "")
+	if err != nil {
+		t.Fatalf("first page: %v", err)
+	}
+	_, err = todos.ListPage(t.Context(), 2, nil, first.Next)
+	requireUsage(t, err)
+	if got := ps.seen(); len(got) != 1 {
+		t.Errorf("requests = %v, want only the first page", got)
+	}
+	if _, err := todos.ListPage(t.Context(), 1, nil, first.Next); err != nil {
+		t.Fatalf("same list: %v", err)
+	}
+	if got := ps.seen(); len(got) != 2 || got[1] != "/12345/todolists/1/todos.json?page=2" {
+		t.Errorf("requests = %v, want the continuation second", got)
 	}
 }

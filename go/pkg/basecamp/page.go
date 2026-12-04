@@ -3,6 +3,7 @@ package basecamp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -153,11 +154,68 @@ func (c *Client) checkContinuation(continuation string) error {
 // (doRequestURL: authentication, headers, transport hooks, retry policy and
 // error mapping). The response's answeredURL is where the next link resolves;
 // the continuation is the origin it is checked against.
-func (c *Client) fetchContinuation(ctx context.Context, continuation string) (*Response, error) {
+//
+// first is the page sibling's own first request. It is not sent: it runs
+// under probeFirstPath only to learn the path this call's parameters build,
+// which the continuation's path must equal (SPEC §8 step 2c).
+func (c *Client) fetchContinuation(ctx context.Context, continuation string, first func(context.Context) error) (*Response, error) {
 	if err := c.checkContinuation(continuation); err != nil {
 		return nil, err
 	}
+	if err := checkContinuationPath(ctx, continuation, first); err != nil {
+		return nil, err
+	}
 	return c.doRequestURL(ctx, "GET", continuation, nil)
+}
+
+// pathProbeKey marks a context whose generated request is built but not sent:
+// pathProbeEditor records its path and stops it with errPathProbed.
+type pathProbeKey struct{}
+
+// errPathProbed stops a probed request after its editors have seen it and
+// before it reaches the transport, so nothing is sent and no request hook
+// fires.
+var errPathProbed = errors.New("basecamp: first-request path probed, not sent")
+
+// pathProbeEditor is the generated client's first request editor (before
+// authentication, which may fetch a token). Under a probe context it records
+// the request's escaped path and refuses the request; otherwise it does
+// nothing.
+func pathProbeEditor(ctx context.Context, req *http.Request) error {
+	if probe, ok := ctx.Value(pathProbeKey{}).(*string); ok {
+		*probe = req.URL.EscapedPath()
+		return errPathProbed
+	}
+	return nil
+}
+
+// checkContinuationPath refuses a continuation whose path is not the path of
+// the first request first would send (SPEC §8 step 2c), so a continuation
+// saved from one project's list, another operation, or another account is not
+// read as this call's page. It learns that path by running first under a
+// probe context, so the comparison is against the request the page sibling
+// itself builds, not a second spelling of the route; the probe stops it
+// before it is sent.
+func checkContinuationPath(ctx context.Context, continuation string, first func(context.Context) error) error {
+	var path string
+	err := first(context.WithValue(ctx, pathProbeKey{}, &path))
+	if !errors.Is(err, errPathProbed) {
+		if err == nil {
+			// first sent its request: it did not go through the generated
+			// client. A bug in this package, never a caller's.
+			return fmt.Errorf("basecamp: page sibling's first request was sent while probing its path")
+		}
+		return err
+	}
+	u, err := url.Parse(continuation)
+	if err != nil {
+		return ErrUsage("page continuation must be an absolute URL")
+	}
+	if u.EscapedPath() != path {
+		return ErrUsage(fmt.Sprintf("page continuation is for another list: its path %s is not this call's %s",
+			truncate(u.EscapedPath()), path))
+	}
+	return nil
 }
 
 // newPage assembles a Page from one response: its items, the next link
@@ -187,7 +245,10 @@ func readPage[T any](
 	decode func([]byte) ([]T, error),
 ) (*Page[T], error) {
 	if continuation != "" {
-		resp, err := c.fetchContinuation(ctx, continuation)
+		resp, err := c.fetchContinuation(ctx, continuation, func(ctx context.Context) error {
+			_, _, err := first(ctx) //nolint:bodyclose // a probe sends nothing
+			return err
+		})
 		if err != nil {
 			return nil, err
 		}

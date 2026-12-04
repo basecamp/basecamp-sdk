@@ -243,12 +243,12 @@ func (s *GaugesService) List(ctx context.Context, opts *GaugeListOptions) (resul
 // Reads").
 //
 // An empty continuation reads the first page: List's first request, with this
-// call's filters, where a positive page starts at that page (0 or negative
-// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
-// verbatim with its own query, and this call's filters and page are ignored.
-// No item cap (Limit or a per-operation default) applies. A continuation that
-// is not an absolute URL on the client's base-URL origin fails with a usage
-// error before any request.
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *GaugesService) ListPage(ctx context.Context, opts *GaugeListOptions, continuation string) (result *Page[Gauge], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Gauges", Operation: "List",
@@ -369,13 +369,13 @@ func (s *GaugesService) ListNeedles(ctx context.Context, projectID int64, opts *
 // request, that page's items, and a continuation for the page after it (SPEC
 // §8 "Single-Page Reads").
 //
-// An empty continuation reads the first page: ListNeedles's first request,
-// with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// An empty continuation reads the first page: ListNeedles's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *GaugesService) ListNeedlesPage(ctx context.Context, projectID int64, opts *GaugeNeedleListOptions, continuation string) (result *Page[GaugeNeedle], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Gauges", Operation: "ListNeedles",

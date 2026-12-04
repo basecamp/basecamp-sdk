@@ -404,7 +404,7 @@ open class BaseService: @unchecked Sendable {
     ) async throws -> (Data, HTTPURLResponse, String) {
         let url: String
         if let continuation, !continuation.isEmpty {
-            url = try continuationURL(continuation)
+            url = try continuationURL(continuation, firstURL: firstPageURL(path, queryItems: nil))
         } else {
             url = try firstPageURL(path, queryItems: queryItems)
         }
@@ -420,7 +420,10 @@ open class BaseService: @unchecked Sendable {
     /// and on the configured base URL's origin. Deliberately stricter than
     /// `buildURL` and the transport's own guard: both wave any localhost URL
     /// through, and `buildURL` appends a schemeless string to the base URL.
-    private func continuationURL(_ continuation: String) throws -> String {
+    /// Its path must also be `firstURL`'s, the first request this call's path
+    /// parameters build (SPEC section 8, step 2c), so a continuation saved from
+    /// another list, operation or account is not read as this one.
+    private func continuationURL(_ continuation: String, firstURL: String) throws -> String {
         guard let url = URL(string: continuation),
               let scheme = url.scheme, !scheme.isEmpty,
               let host = url.host, !host.isEmpty
@@ -433,6 +436,13 @@ open class BaseService: @unchecked Sendable {
             throw BasecampError.usage(
                 message: "Page continuation points to a different origin than the configured base URL: \(BasecampError.truncate(continuation))",
                 hint: "Pass the `next` string of a page this operation returned.")
+        }
+        let actual = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? url.path
+        let expected = URLComponents(string: firstURL)?.percentEncodedPath ?? ""
+        guard actual == expected else {
+            throw BasecampError.usage(
+                message: "Page continuation is for another list: its path \(BasecampError.truncate(actual)) is not this call's \(expected)",
+                hint: "Pass a continuation back with the path parameters (account, project, list) that produced it.")
         }
         return continuation
     }

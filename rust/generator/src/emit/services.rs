@@ -296,7 +296,7 @@ fn render_page_sibling(
     let walk = operation.method_name.trim_start_matches("r#");
     writeln!(
         out,
-        "    /// One page of [`Self::{walk}`] (SPEC §8, Single-Page Reads).\n    ///\n    /// Exactly one request, never followed. With no `continuation`, or an empty one, it\n    /// reads the first page from these parameters, as [`Self::{walk}`] would. A non-empty\n    /// `continuation` wins: pass a page's\n    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is\n    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A\n    /// continuation that is not an absolute URL on the client's `base_url` origin is refused\n    /// with a `usage` error before anything is sent.",
+        "    /// One page of [`Self::{walk}`] (SPEC §8, Single-Page Reads).\n    ///\n    /// Exactly one request, never followed. With no `continuation`, or an empty one, it\n    /// reads the first page from these parameters, as [`Self::{walk}`] would. A non-empty\n    /// `continuation` wins: pass a page's\n    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is\n    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A\n    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose\n    /// path is not the one these path parameters build, is refused with a `usage` error\n    /// before anything is sent.",
     )
     .unwrap();
     if operation.deprecated.is_some() {

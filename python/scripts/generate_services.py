@@ -707,7 +707,8 @@ def page_continuation_doc(op: dict) -> str:
         "A non-empty continuation wins: the request is a GET to it verbatim, using the "
         f"continuation's own query, and {_ignored_on_continuation(op)} given here are ignored. "
         "None or an empty string reads the first page. One that is not an absolute "
-        "URL on the configured base URL's origin raises UsageError before any request."
+        "URL on the configured base URL's origin, or whose path is not the one this "
+        "call's path parameters build, raises UsageError before any request."
     )
 
 

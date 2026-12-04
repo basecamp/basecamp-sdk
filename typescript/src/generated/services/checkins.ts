@@ -195,7 +195,8 @@ export class CheckinsService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -219,7 +220,7 @@ export class CheckinsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/my/question_reminders.json", params: {} }
     );
   }
 
@@ -370,7 +371,8 @@ export class CheckinsService extends BaseService {
    * @param questionnaireId - The questionnaire ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -396,7 +398,7 @@ export class CheckinsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/questionnaires/{questionnaireId}/questions.json", params: { questionnaireId } }
     );
   }
 
@@ -554,7 +556,8 @@ export class CheckinsService extends BaseService {
    * @param questionId - The question ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -580,7 +583,7 @@ export class CheckinsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/questions/{questionId}/answers.json", params: { questionId } }
     );
   }
 
@@ -668,7 +671,8 @@ export class CheckinsService extends BaseService {
    * @param questionId - The question ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -693,7 +697,7 @@ export class CheckinsService extends BaseService {
             path: { questionId },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/questions/{questionId}/answers/by.json", params: { questionId } }
     );
   }
 
@@ -743,7 +747,8 @@ export class CheckinsService extends BaseService {
    * @param personId - The person ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -769,7 +774,7 @@ export class CheckinsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/questions/{questionId}/answers/by/{personId}", params: { questionId, personId } }
     );
   }
 

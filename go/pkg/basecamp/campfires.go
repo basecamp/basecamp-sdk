@@ -276,12 +276,12 @@ func (s *CampfiresService) List(ctx context.Context, opts *CampfireListOptions) 
 // Reads").
 //
 // An empty continuation reads the first page: List's first request, with this
-// call's filters, where a positive page starts at that page (0 or negative
-// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
-// verbatim with its own query, and this call's filters and page are ignored.
-// No item cap (Limit or a per-operation default) applies. A continuation that
-// is not an absolute URL on the client's base-URL origin fails with a usage
-// error before any request.
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *CampfiresService) ListPage(ctx context.Context, opts *CampfireListOptions, continuation string) (result *Page[Campfire], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Campfires", Operation: "List",
@@ -441,12 +441,12 @@ func (s *CampfiresService) ListLines(ctx context.Context, campfireID int64, opts
 // "Single-Page Reads").
 //
 // An empty continuation reads the first page: ListLines's first request, with
-// this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *CampfiresService) ListLinesPage(ctx context.Context, campfireID int64, opts *CampfireLineListOptions, continuation string) (result *Page[CampfireLine], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Campfires", Operation: "ListLines",
@@ -729,13 +729,13 @@ func (s *CampfiresService) ListUploads(ctx context.Context, campfireID int64, op
 // request, that page's items, and a continuation for the page after it (SPEC
 // §8 "Single-Page Reads").
 //
-// An empty continuation reads the first page: ListUploads's first request,
-// with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// An empty continuation reads the first page: ListUploads's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *CampfiresService) ListUploadsPage(ctx context.Context, campfireID int64, opts *CampfireUploadListOptions, continuation string) (result *Page[CampfireLine], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Campfires", Operation: "ListUploads",
@@ -958,9 +958,10 @@ func (s *CampfiresService) ListChatbots(ctx context.Context, bucketID, campfireI
 // opts is unused: it is taken only so a caller switches from ListChatbots by
 // adding Page, and none of its fields (Limit, Page) applies. A non-empty
 // continuation (a previous Page.Next) wins: it is sent verbatim with its own
-// query. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// query. No item cap (Limit or a per-operation default) applies. A continuation
+// that is not an absolute URL on the client's base-URL origin, or whose path is
+// not the one this call's arguments build, fails with a usage error before any
+// request.
 func (s *CampfiresService) ListChatbotsPage(ctx context.Context, bucketID, campfireID int64, opts *ChatbotListOptions, continuation string) (result *Page[Chatbot], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Campfires", Operation: "ListChatbots",

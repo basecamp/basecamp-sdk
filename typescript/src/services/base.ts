@@ -535,7 +535,7 @@ function makePage<T>(items: T[], next: string | null, totalCount: number | null)
  * same-origin with the configured base URL, so a tampered or foreign
  * continuation never receives credentials. Every refusal is a `usage` error.
  */
-function continuationTarget(continuation: string, configuredBaseUrl: string): URL {
+function continuationTarget(continuation: string, configuredBaseUrl: string, route: PageRoute): URL {
   let url: URL;
   try {
     url = new URL(continuation);
@@ -567,7 +567,43 @@ function continuationTarget(continuation: string, configuredBaseUrl: string): UR
       { hint: "A continuation is only valid on the client that produced it." },
     );
   }
+  const expected = firstRequestPath(configuredBaseUrl, route);
+  if (url.pathname !== expected) {
+    throw new BasecampError(
+      "usage",
+      `Page continuation is for another list: its path ${truncateErrorMessage(url.pathname)} is not this call's ${expected}`,
+      { hint: "Pass a continuation back with the same path parameters (account, project, list) that produced it." },
+    );
+  }
   return url;
+}
+
+/**
+ * The route of a page sibling's first request: the openapi-fetch path template
+ * and the path parameters it fills, exactly as the sibling's own request sends
+ * them.
+ */
+export interface PageRoute {
+  path: string;
+  params: Record<string, string | number>;
+}
+
+/**
+ * The URL path a page sibling's first request goes to (SPEC section 8, step
+ * 2c): the route's template filled as openapi-fetch's default path serializer
+ * fills a simple-style parameter (`encodeURIComponent`), appended to the
+ * configured base URL, which carries the account, then parsed so it compares
+ * in the same form as the continuation's `pathname`.
+ */
+function firstRequestPath(configuredBaseUrl: string, route: PageRoute): string {
+  const filled = route.path.replace(/\{([^}]+)\}/g, (_, name: string) => {
+    const value = route.params[name];
+    if (value === undefined) {
+      throw new BasecampError("usage", `Missing path parameter ${name} for ${route.path}`);
+    }
+    return encodeURIComponent(String(value));
+  });
+  return new URL(`${configuredBaseUrl.replace(/\/+$/, "")}${filled}`).pathname;
 }
 
 /**
@@ -1036,9 +1072,10 @@ export abstract class BaseService {
   protected async requestPage<T>(
     info: OperationInfo,
     fn: () => Promise<FetchResponse<T[]>>,
-    continuation?: string,
+    continuation: string | undefined,
+    route: PageRoute,
   ): Promise<Page<T>> {
-    return this.readOnePage<T[], Page<T>>(info, fn, continuation, (data, next, totalCount) =>
+    return this.readOnePage<T[], Page<T>>(info, fn, continuation, route, (data, next, totalCount) =>
       makePage(data ?? [], next, totalCount));
   }
 
@@ -1050,9 +1087,10 @@ export abstract class BaseService {
     info: OperationInfo,
     fn: () => Promise<FetchResponse<Record<string, unknown>>>,
     key: K,
-    continuation?: string,
+    continuation: string | undefined,
+    route: PageRoute,
   ): Promise<Omit<Record<string, unknown>, K> & Record<K, Page<TItem>>> {
-    return this.readOnePage(info, fn, continuation, (data, next, totalCount) => {
+    return this.readOnePage(info, fn, continuation, route, (data, next, totalCount) => {
       const body = (data ?? {}) as Record<string, unknown>;
       const wrapper: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(body)) {
@@ -1071,11 +1109,12 @@ export abstract class BaseService {
     info: OperationInfo,
     fn: () => Promise<FetchResponse<D>>,
     continuation: string | undefined,
+    route: PageRoute,
     build: (data: D | undefined, next: string | null, totalCount: number | null) => R,
   ): Promise<R> {
-    // Both checks run before any request, and before the operation's hooks:
+    // Every check runs before any request, and before the operation's hooks:
     // like a generated method's client-side validation, nothing was attempted.
-    const target = continuation ? continuationTarget(continuation, this.baseUrl) : undefined;
+    const target = continuation ? continuationTarget(continuation, this.baseUrl, route) : undefined;
     const send: () => Promise<FetchResponse<D>> = target
       ? () => this.getContinuation<D>(target)
       : fn;

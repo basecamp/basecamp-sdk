@@ -468,9 +468,10 @@ abstract class BaseService(
     protected suspend fun <T> requestPage(
         info: OperationInfo,
         continuation: String?,
+        path: String,
         fn: suspend () -> HttpResponse,
         parseItems: (String) -> List<T>,
-    ): Page<T> = requestPageWrapped(info, continuation, fn, parseItems) { _, page -> page }
+    ): Page<T> = requestPageWrapped(info, continuation, path, fn, parseItems) { _, page -> page }
 
     /**
      * [requestPage] for a wrapped operation: [buildResult] decodes this
@@ -481,6 +482,7 @@ abstract class BaseService(
     protected suspend fun <T, R> requestPageWrapped(
         info: OperationInfo,
         continuation: String?,
+        path: String,
         fn: suspend () -> HttpResponse,
         parseItems: (String) -> List<T>,
         buildResult: (String, Page<T>) -> R,
@@ -493,7 +495,7 @@ abstract class BaseService(
             // The URL this read requests, before any redirect the transport
             // follows: the validated continuation, or the first-page URL, which
             // [fn] builds from the base URL (see [firstRequestOrigin]).
-            val requestUrl = if (continuation.isNullOrEmpty()) firstRequestOrigin else checkedContinuation(continuation)
+            val requestUrl = if (continuation.isNullOrEmpty()) firstRequestOrigin else checkedContinuation(continuation, path)
             val response = if (continuation.isNullOrEmpty()) fn() else fetchNextPage(info, requestUrl)
             val decoded = decodePage(info, response, parseItems)
             val page = Page(
@@ -518,9 +520,12 @@ abstract class BaseService(
      * request: a persisted continuation is input whoever can write the caller's
      * storage controls, and credentials must never follow it off that origin.
      * No localhost exemption, unlike [accountUrl]: the rule is the base URL's
-     * origin, not "somewhere safe".
+     * origin, not "somewhere safe". Its path must also be the one [path], the
+     * account-relative path of this call's first request, builds under the base
+     * URL (SPEC section 8, step 2c), so a continuation saved from another list,
+     * operation or account is not read as this one.
      */
-    private fun checkedContinuation(continuation: String): String {
+    private fun checkedContinuation(continuation: String, path: String): String {
         if (parseAbsoluteUrl(continuation) == null) {
             throw BasecampException.Usage(
                 "Page continuation is not an absolute URL: " + BasecampException.truncateMessage(continuation)
@@ -530,6 +535,14 @@ abstract class BaseService(
             throw BasecampException.Usage(
                 "Page continuation points to a different origin than base URL: " +
                     BasecampException.truncateMessage(continuation)
+            )
+        }
+        val actual = Url(continuation).encodedPath
+        val expected = Url(accountUrl(path)).encodedPath
+        if (actual != expected) {
+            throw BasecampException.Usage(
+                "Page continuation is for another list: its path " +
+                    BasecampException.truncateMessage(actual) + " is not this call's " + expected
             )
         }
         return continuation

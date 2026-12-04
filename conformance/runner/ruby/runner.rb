@@ -1233,7 +1233,7 @@ class OperationMapper
   # The continuation crosses each call as a String rebuilt from its JSON
   # encoding, so nothing but its string form carries over.
   def follow_pages(continuation, follow_next, key: nil)
-    result = yield continuation, true
+    result = yield with_origin(continuation), true
     follow_next.to_i.times do
       current = key ? result[key] : result
       break unless current.has_next?
@@ -1255,10 +1255,19 @@ class OperationMapper
   end
 
   def origin_placeholder(url)
+    url.start_with?(mock_origin) ? "{origin}#{url.delete_prefix(mock_origin)}" : url
+  end
+
+  # A case's literal continuation with its leading {origin} written as the
+  # mock server's origin: the inverse of origin_placeholder.
+  def with_origin(continuation)
+    continuation&.start_with?("{origin}") ? "#{mock_origin}#{continuation.delete_prefix("{origin}")}" : continuation
+  end
+
+  def mock_origin
     base = URI.parse(@account.config.base_url)
     port = base.port && base.port != base.default_port ? ":#{base.port}" : ""
-    origin = "#{base.scheme.downcase}://#{base.host.downcase}#{port}"
-    url.start_with?(origin) ? "{origin}#{url.delete_prefix(origin)}" : url
+    "#{base.scheme.downcase}://#{base.host.downcase}#{port}"
   end
 
   # Flatten an accumulated project list into top-level scalars.

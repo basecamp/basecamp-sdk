@@ -372,12 +372,12 @@ func (s *VaultsService) List(ctx context.Context, vaultID int64, opts *VaultList
 // Reads").
 //
 // An empty continuation reads the first page: List's first request, with this
-// call's filters, where a positive page starts at that page (0 or negative
-// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
-// verbatim with its own query, and this call's filters and page are ignored.
-// No item cap (Limit or a per-operation default) applies. A continuation that
-// is not an absolute URL on the client's base-URL origin fails with a usage
-// error before any request.
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *VaultsService) ListPage(ctx context.Context, vaultID int64, opts *VaultListOptions, continuation string) (result *Page[Vault], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Vaults", Operation: "List",
@@ -655,12 +655,12 @@ func (s *DocumentsService) List(ctx context.Context, vaultID int64, opts *Docume
 // Reads").
 //
 // An empty continuation reads the first page: List's first request, with this
-// call's filters, where a positive page starts at that page (0 or negative
-// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
-// verbatim with its own query, and this call's filters and page are ignored.
-// No item cap (Limit or a per-operation default) applies. A continuation that
-// is not an absolute URL on the client's base-URL origin fails with a usage
-// error before any request.
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *DocumentsService) ListPage(ctx context.Context, vaultID int64, opts *DocumentListOptions, continuation string) (result *Page[Document], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Documents", Operation: "List",
@@ -901,12 +901,12 @@ func (s *UploadsService) List(ctx context.Context, vaultID int64, opts *UploadLi
 // Reads").
 //
 // An empty continuation reads the first page: List's first request, with this
-// call's filters, where a positive page starts at that page (0 or negative
-// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
-// verbatim with its own query, and this call's filters and page are ignored.
-// No item cap (Limit or a per-operation default) applies. A continuation that
-// is not an absolute URL on the client's base-URL origin fails with a usage
-// error before any request.
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *UploadsService) ListPage(ctx context.Context, vaultID int64, opts *UploadListOptions, continuation string) (result *Page[Upload], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Uploads", Operation: "List",
@@ -1346,9 +1346,10 @@ func (s *UploadsService) ListVersions(ctx context.Context, uploadID int64, opts 
 // opts is unused: it is taken only so a caller switches from ListVersions by
 // adding Page, and none of its fields (Limit, Page) applies. A non-empty
 // continuation (a previous Page.Next) wins: it is sent verbatim with its own
-// query. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// query. No item cap (Limit or a per-operation default) applies. A continuation
+// that is not an absolute URL on the client's base-URL origin, or whose path is
+// not the one this call's arguments build, fails with a usage error before any
+// request.
 func (s *UploadsService) ListVersionsPage(ctx context.Context, uploadID int64, opts *UploadVersionListOptions, continuation string) (result *Page[UploadVersion], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Uploads", Operation: "ListVersions",

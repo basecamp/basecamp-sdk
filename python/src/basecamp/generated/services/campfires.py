@@ -49,7 +49,8 @@ class CampfiresService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters given here are ignored. None or an empty
                 string reads the first page. One that is not an absolute URL on the configured base
-                URL's origin raises UsageError before any request.
+                URL's origin, or whose path is not the one this call's path parameters build, raises
+                UsageError before any request.
         """
         return self._request_page(
             OperationInfo(
@@ -191,7 +192,8 @@ class CampfiresService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="campfires", operation="list", is_mutation=False),
@@ -270,7 +272,8 @@ class CampfiresService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="campfires", operation="list_lines", is_mutation=False, resource_id=campfire_id),
@@ -400,7 +403,8 @@ class CampfiresService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="campfires", operation="list_uploads", is_mutation=False, resource_id=campfire_id),
@@ -470,7 +474,8 @@ class AsyncCampfiresService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters given here are ignored. None or an empty
                 string reads the first page. One that is not an absolute URL on the configured base
-                URL's origin raises UsageError before any request.
+                URL's origin, or whose path is not the one this call's path parameters build, raises
+                UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(
@@ -612,7 +617,8 @@ class AsyncCampfiresService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="campfires", operation="list", is_mutation=False),
@@ -691,7 +697,8 @@ class AsyncCampfiresService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="campfires", operation="list_lines", is_mutation=False, resource_id=campfire_id),
@@ -821,7 +828,8 @@ class AsyncCampfiresService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="campfires", operation="list_uploads", is_mutation=False, resource_id=campfire_id),

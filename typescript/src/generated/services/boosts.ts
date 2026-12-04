@@ -223,7 +223,8 @@ export class BoostsService extends BaseService {
    * @param recordingId - The recording ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -249,7 +250,7 @@ export class BoostsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/recordings/{recordingId}/boosts.json", params: { recordingId } }
     );
   }
 
@@ -339,7 +340,8 @@ export class BoostsService extends BaseService {
    * @param eventId - The event ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -365,7 +367,7 @@ export class BoostsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/recordings/{recordingId}/events/{eventId}/boosts.json", params: { recordingId, eventId } }
     );
   }
 

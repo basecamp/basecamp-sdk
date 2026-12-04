@@ -115,7 +115,8 @@ class TodolistsService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="todolists", operation="list", is_mutation=False, resource_id=todoset_id),
@@ -250,7 +251,8 @@ class AsyncTodolistsService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="todolists", operation="list", is_mutation=False, resource_id=todoset_id),

@@ -89,7 +89,8 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      * @param uploadId The upload ID
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun listVersionsPage(uploadId: Long, continuation: String? = null): Page<UploadVersion> {
         val info = OperationInfo(
@@ -100,7 +101,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = uploadId,
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/uploads/${uploadId}/versions.json", {
             httpGet("/uploads/${uploadId}/versions.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<UploadVersion>>(body)
@@ -185,7 +186,8 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun listPage(vaultId: Long, options: ListUploadsPageOptions? = null, continuation: String? = null): Page<Upload> {
         val info = OperationInfo(
@@ -199,7 +201,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/vaults/${vaultId}/uploads.json", {
             httpGet("/vaults/${vaultId}/uploads.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Upload>>(body)

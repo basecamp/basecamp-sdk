@@ -511,7 +511,8 @@ impl AccountClient {
 
     /// The request a page read sends: `operation` itself for the first page (a `page` that is
     /// not positive dropped, as the walk drops it), or a GET to the continuation once it has
-    /// been checked as an absolute URL on the configured origin — the continuation wins, and
+    /// been checked as an absolute URL on the configured origin whose path is the one
+    /// `operation`'s path parameters build (SPEC §8 step 2c) — the continuation wins, and
     /// `operation`'s filters and `page` are not sent.
     fn continue_at(
         &self,
@@ -532,6 +533,16 @@ impl AccountClient {
             return Err(Error::usage(format!(
                 "page continuation points to a different origin than base_url: {}",
                 redact_url(&url)
+            )));
+        }
+        // The first request this call would send, built as it would be sent: a continuation
+        // saved from another list, operation or account names another path.
+        let first = self.url_for(&operation)?;
+        if url.path() != first.path() {
+            return Err(Error::usage(format!(
+                "page continuation is for another list: its path {} is not this call's {}",
+                url.path(),
+                first.path()
             )));
         }
         Ok(Operation::at(operation.route, operation.info, url))

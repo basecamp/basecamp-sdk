@@ -214,7 +214,7 @@ class PageReadTest {
     fun followingAContinuationSendsExactlyOneRequestToThatUrl() = runTest {
         val recorded = Recorded()
         val client = mockClient(recorded) { json("[${projectJson(3)}]") }
-        val continuation = "$origin/12345/projects/archive.json?page=2&status=trashed"
+        val continuation = "$origin/12345/projects.json?page=2&status=trashed"
 
         // Options are ignored once a continuation is given: it already carries
         // the query of the walk it continues.
@@ -278,6 +278,25 @@ class PageReadTest {
         }
 
         assertEquals("usage", error.code)
+        assertEquals(emptyList(), recorded.urls)
+        client.close()
+    }
+
+    @Test
+    fun aContinuationForAnotherPathIsRefusedBeforeAnyRequest() = runTest {
+        // SPEC section 8, step 2c: same origin, but another operation, account or person.
+        val recorded = Recorded()
+        val client = mockClient(recorded) { json("[]") }
+        val account = client.forAccount("12345")
+
+        for (continuation in listOf("$origin/12345/people.json?page=2", "$origin/99999/projects.json?page=2")) {
+            val error = assertFailsWith<BasecampException.Usage> { account.projects.listPage(continuation = continuation) }
+            assertTrue("another list" in (error.message ?: ""), error.message)
+        }
+        assertFailsWith<BasecampException.Usage> {
+            account.reports.personProgressPage(456, continuation = "$origin/12345/reports/users/progress/1.json?page=2")
+        }
+
         assertEquals(emptyList(), recorded.urls)
         client.close()
     }

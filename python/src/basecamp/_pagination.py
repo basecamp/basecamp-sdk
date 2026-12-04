@@ -72,14 +72,17 @@ class Page(Generic[T]):
         return iter(self.items)
 
 
-def validate_continuation(continuation: str, base_url: str) -> None:
-    """Refuse a continuation that is not an absolute URL on the configured origin.
+def validate_continuation(continuation: str, base_url: str, first_url: str) -> None:
+    """Refuse a continuation that is not an absolute URL on the configured origin, on this call's path.
 
     A continuation is caller-held input: a persisted one is whatever the
     caller's storage holds. It must parse as an absolute URL (scheme and host)
     and share the configured base URL's origin, or credentials would be sent
-    where the client was not configured to send them. Raises ``UsageError``
-    before any request is made.
+    where the client was not configured to send them. Its path must also be
+    ``first_url``'s, the first request this call's path parameters build
+    (SPEC section 8, step 2c), so one saved from another list, operation or
+    account is not read as this one. Raises ``UsageError`` before any
+    request is made.
     """
     try:
         parsed = httpx.URL(continuation)
@@ -90,6 +93,12 @@ def validate_continuation(continuation: str, base_url: str) -> None:
     if not _security.same_origin(continuation, base_url):
         raise UsageError(
             f"Page continuation origin does not match configured base URL: {_security.truncate(continuation)}"
+        )
+    expected_path = httpx.URL(first_url).path
+    if parsed.path != expected_path:
+        raise UsageError(
+            f"Page continuation is for another list: its path {_security.truncate(parsed.path)} "
+            f"is not this call's {expected_path}"
         )
 
 
