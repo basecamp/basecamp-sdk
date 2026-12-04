@@ -363,9 +363,24 @@ class ExecutorResponse:
     url: str | None = None
 
 
+def supports_upload_progress(executor: object) -> bool:
+    """Whether an executor declares that it calls a body's ``on_progress``.
+
+    Upload progress is a declared capability: an executor sets a
+    ``supports_upload_progress = True`` attribute when it reports progress as
+    bytes go out. Absent, it is False, and nothing may assume ``on_progress``
+    fires: show an indeterminate state instead.
+    """
+    return getattr(executor, "supports_upload_progress", False) is True
+
+
 @runtime_checkable
 class RequestExecutor(Protocol):
-    """What ``Client(executor=...)`` takes."""
+    """What ``Client(executor=...)`` takes.
+
+    Optionally, ``supports_upload_progress = True`` declares that it calls a
+    body's ``on_progress`` (see :func:`supports_upload_progress`).
+    """
 
     def execute(self, request: ExecutorRequest) -> ExecutorResponse: ...
 

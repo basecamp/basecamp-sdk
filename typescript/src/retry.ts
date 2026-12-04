@@ -8,7 +8,7 @@
  */
 
 // errors.ts imports nothing, so this edge introduces no cycle.
-import { errorFromParsedBody, parseRetryAfter } from "./errors.js";
+import { BasecampError, errorFromParsedBody, isOnlyIfCachedMiss, parseRetryAfter } from "./errors.js";
 
 /**
  * Retry configuration matching x-basecamp-retry extension schema.
@@ -152,7 +152,11 @@ export async function executeWithRetry(
         signal?.aborted === true ||
         (error instanceof DOMException &&
           (error.name === "AbortError" || error.name === "TimeoutError"));
-      if (isAbort || attempt >= config.maxAttempts) {
+      // A classified, non-retryable refusal from beneath (the default
+      // transport refusing a cross-origin redirect under configure, a
+      // cache_miss) is an answer, not a blip.
+      const refused = error instanceof BasecampError && !error.retryable;
+      if (isAbort || refused || attempt >= config.maxAttempts) {
         throw error;
       }
 
@@ -176,7 +180,9 @@ export async function executeWithRetry(
     // Terminal: a status outside the declared retryOn set, or a spent
     // budget — maxAttempts is a total attempt count, so attempt N is
     // terminal when it equals the cap.
-    if (!config.retryOn.includes(response.status) || attempt >= config.maxAttempts) {
+    // An only-if-cached 504 is a cache miss (SPEC §6 step 10): terminal
+    // whatever the declared set says — the download hop's set holds 504.
+    if (!config.retryOn.includes(response.status) || attempt >= config.maxAttempts || isOnlyIfCachedMiss(response)) {
       return response;
     }
 

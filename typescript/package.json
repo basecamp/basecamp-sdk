@@ -13,6 +13,10 @@
     "./oauth": {
       "import": "./dist/oauth/index.js",
       "types": "./dist/oauth/index.d.ts"
+    },
+    "./executor-conformance": {
+      "import": "./dist/executor-conformance/index.js",
+      "types": "./dist/executor-conformance/index.d.ts"
     }
   },
   "files": [
