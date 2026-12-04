@@ -27,7 +27,7 @@ import { BasecampError, Errors, isBasecampError, truncateErrorMessage } from "..
 import type { BasecampErrorOptions, ErrorCode } from "../errors.js";
 import { RecordingsService as GeneratedRecordingsService } from "../generated/services/recordings.js";
 import type { RawClient } from "./base.js";
-import { ownCallerHeaderNames, type RequestOptions } from "../request-options.js";
+import { ownCallerHeaderNames, snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import { policyOf } from "../cache.js";
 import type { components } from "../generated/schema.js";
 import type { Person } from "../generated/services/people.js";
@@ -1370,6 +1370,9 @@ export class RecordingsService extends GeneratedRecordingsService {
    *   Campfire without the client's shared discovery cache, so they stay its own.
    */
   async summarize(ref: RecordingRef, requestOptions?: RequestOptions): Promise<RecordingSummary> {
+    // One snapshot of the call's options, taken now and used throughout: the
+    // index choice and every read see the headers the call began with.
+    requestOptions = snapshotRequestOptions(requestOptions);
     // `isSafeInteger`, not `isInteger`, and for two different reasons — one per
     // id, both worth stating because a reader checking only the first would
     // think the second was along for the ride.

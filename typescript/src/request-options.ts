@@ -119,18 +119,18 @@ const callOriginals = new WeakMap<RequestOptions, RequestOptions>();
 
 /**
  * Validates a call's options and returns the copy the call uses from then on
- * (SPEC §13: the caller headers are a per-call snapshot). The copy carries the
- * headers as validated, frozen, so a caller who edits a reused options object
- * and starts another call with it changes what that call sends, never what
- * this one sends on a later page or attempt. Options without headers are
- * returned as given.
+ * (SPEC §13: the caller headers are a per-call snapshot). Every defined
+ * options object is copied, one without headers included, and the copy
+ * carries the headers as validated, frozen: a caller who edits or replaces a
+ * reused options object's headers and starts another call with it changes
+ * what that call sends, never what this one sends on a later page or attempt.
+ * Nothing is recorded on the caller's object.
  */
 export function snapshotRequestOptions(options: RequestOptions | undefined): RequestOptions | undefined {
-  validateRequestOptions(options);
-  if (!options?.headers) return options;
-  const headers = validatedHeaders.get(options)!;
+  if (!options) return undefined;
+  const headers = validatedSnapshot(options);
   const call: RequestOptions = { ...options, headers };
-  validatedHeaders.set(call, headers);
+  if (headers) callSnapshots.set(call, headers);
   const sdk = sdkSetHeaders.get(options);
   if (sdk) sdkSetHeaders.set(call, sdk);
   callOriginals.set(call, callOriginals.get(options) ?? options);
@@ -149,21 +149,22 @@ const TRANSPORT_HEADERS = new Set([
   "host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "expect", "te", "trailer",
 ]);
 
-// The headers each options object was last validated with, copied and frozen,
-// so a caller who mutates options.headers mid-call (between retries, or
-// between a walk's pages) cannot send what validation never saw.
-const validatedHeaders = new WeakMap<RequestOptions, Readonly<Record<string, string>>>();
+// Each per-call copy's caller headers, as validated and frozen. Only the
+// copies snapshotRequestOptions makes are keys, never a caller's object, so
+// no call can read another call's headers.
+const callSnapshots = new WeakMap<RequestOptions, Readonly<Record<string, string>>>();
 
 /**
  * Refuses, with a `usage` error, caller headers the SDK owns or that the HTTP
  * stack cannot send safely. Called once per call, before any request.
  */
 export function validateRequestOptions(options: RequestOptions | undefined): void {
-  if (!options) return;
-  if (!options.headers) {
-    validatedHeaders.delete(options);
-    return;
-  }
+  if (options) validatedSnapshot(options);
+}
+
+/** Validates `options`' caller headers and returns a frozen copy of them. */
+function validatedSnapshot(options: RequestOptions): Readonly<Record<string, string>> | undefined {
+  if (!options.headers) return undefined;
   const seen = new Set<string>();
   const snapshot: Record<string, string> = {};
   for (const [name, value] of Object.entries(options.headers)) {
@@ -203,21 +204,16 @@ export function validateRequestOptions(options: RequestOptions | undefined): voi
     }
     snapshot[name] = value;
   }
-  validatedHeaders.set(options, Object.freeze(snapshot));
+  return Object.freeze(snapshot);
 }
 
 /**
- * The caller headers this call sends: the copy taken when they were
- * validated, never the live object. Options that reach here unvalidated are
- * validated now.
+ * The caller headers this call sends: a per-call copy's snapshot, never the
+ * live object. Options that are not a call's copy are validated now, and
+ * what they hold now is what is returned.
  */
 function callerHeaders(options: RequestOptions): Readonly<Record<string, string>> | undefined {
-  // The snapshot first: a caller who drops options.headers after validation
-  // still sent what validation saw.
-  const validated = validatedHeaders.get(options);
-  if (validated || !options.headers) return validated;
-  validateRequestOptions(options);
-  return validatedHeaders.get(options);
+  return callSnapshots.get(options) ?? validatedSnapshot(options);
 }
 
 /**

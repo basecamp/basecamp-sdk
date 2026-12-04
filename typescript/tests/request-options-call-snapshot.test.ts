@@ -71,5 +71,22 @@ for (const stack of ["default", "executor"] as const) {
       expect(byUrl((u) => u.pathname.endsWith("/projects.json"))).toEqual(["a", "a"]);
       expect(byUrl((u) => /\/projects\/9(\.json)?$/.test(u.pathname))).toEqual(["b"]);
     });
+
+    it("are snapshotted for options that began with no headers", async () => {
+      const { client, sent, release, firstPage } = harness(stack);
+      const options: RequestOptions = {};
+
+      const walk = client.projects.list(undefined, options);
+      await firstPage;
+      // The caller gives the shared options headers and starts another call with them.
+      (options as { headers?: Record<string, string> }).headers = { "X-Tenant": "b" };
+      await client.projects.get(9, options);
+      release();
+      await walk;
+
+      const byUrl = (pred: (u: URL) => boolean) => sent.filter((s) => pred(new URL(s.url))).map((s) => s.tenant);
+      expect(byUrl((u) => u.pathname.endsWith("/projects.json"))).toEqual([null, null]);
+      expect(byUrl((u) => /\/projects\/9(\.json)?$/.test(u.pathname))).toEqual(["b"]);
+    });
   });
 }

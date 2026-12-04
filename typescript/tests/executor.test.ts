@@ -606,6 +606,19 @@ describe("recordings.summarize: chat-line discovery carries the options on every
     expect(projectReads(t)).toBe(1);
   });
 
+  it("reused options choose the index by what they carry now", async () => {
+    const t = discovery({ project: false });
+    const c = client(t.executor);
+    const headers: Record<string, string> = { "X-Tag": "t" };
+    const options: RequestOptions = { headers };
+    await c.recordings.summarize(ref(9), options);
+    // The app adds a Cache-Control to the same options and summarizes again.
+    headers["Cache-Control"] = "no-cache";
+    await c.recordings.summarize(ref(10), options);
+    const projectReads = t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
+    expect(projectReads).toBe(2);
+  });
+
   it("a call that sets configure, which can change who is asking, discovers outside the shared cache", async () => {
     const t = discovery({ project: false });
     // The default stack, the only one configure runs on.
