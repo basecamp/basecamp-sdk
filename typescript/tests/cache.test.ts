@@ -272,6 +272,64 @@ describe("response cache (SPEC §17)", () => {
       await c.projects.get(1, { headers: { "If-None-Match": '"mine"' } });
       expect(store.size).toBe(0);
     });
+
+    it("cache-only ignores a caller If-None-Match: a stored entry answers, nothing is sent", async () => {
+      const t = scripted([json(project(1, "stored"), { ETag: '"v1"' })]);
+      const c = client(t.fetch);
+      await c.projects.get(1);
+      const options: RequestOptions = { ...cacheOnly, headers: { "If-None-Match": '"mine"' } };
+      expect((await c.projects.get(1, options)).name).toBe("stored");
+      expect(t.seen).toHaveLength(1);
+    });
+
+    it("cache-only with a caller If-None-Match and nothing stored fails cache_miss, sending nothing", async () => {
+      const t = scripted([]);
+      const c = client(t.fetch);
+      const options: RequestOptions = { ...cacheOnly, headers: { "If-None-Match": '"mine"' } };
+      await expect(c.projects.get(1, options)).rejects.toMatchObject({ code: "cache_miss" });
+      expect(t.seen).toHaveLength(0);
+    });
+  });
+
+  describe("no credential, no partition", () => {
+    const cookie = (value: string) => ({
+      auth: { authenticate: async (headers: Headers) => { headers.set("Cookie", value); } },
+      accessToken: undefined,
+    });
+
+    it("without cacheIdentity or Authorization the store is neither read nor written", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1, "a"), { ETag: '"a"' }), json(project(1, "b"), { ETag: '"b"' })]);
+      const a = client(t.fetch, { cache: store, ...cookie("session=a") });
+      const b = client(t.fetch, { cache: store, ...cookie("session=b") });
+      await a.projects.get(1);
+      expect(store.size).toBe(0);
+      expect((await b.projects.get(1)).name).toBe("b");
+      expect(t.seen[1]!.headers["cookie"]).toBe("session=b");
+      expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+      expect(store.size).toBe(0);
+    });
+
+    it("cache-only fails cache_miss without sending; clearCache is a no-op", async () => {
+      const store = new InMemoryCache();
+      await store.set("credential:0000000000000000", `${BASE}/projects/1`, { etag: '"x"', body: new Uint8Array(), headers: {} });
+      const t = scripted([]);
+      const c = client(t.fetch, { cache: store, ...cookie("session=a") });
+      await expect(c.projects.get(1, cacheOnly)).rejects.toMatchObject({ code: "cache_miss" });
+      expect(t.seen).toHaveLength(0);
+      await c.clearCache();
+      expect(store.size).toBe(1);
+    });
+
+    it("a cacheIdentity gives such a client a partition", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1), { ETag: '"a"' })]);
+      const c = client(t.fetch, { cache: store, ...cookie("session=a"), cacheIdentity: "user-1" });
+      await c.projects.get(1);
+      expect(store.size).toBe(1);
+      await c.projects.get(1, cacheOnly);
+      expect(t.seen).toHaveLength(1);
+    });
   });
 
   describe("identity isolation", () => {

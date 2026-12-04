@@ -267,10 +267,16 @@ export class CacheLayer {
     this.cacheIdentity = cacheIdentity;
   }
 
-  /** The partition for a request signed with `authorization`. */
-  async partitionFor(authorization: string | null): Promise<string> {
+  /**
+   * The partition for a request signed with `authorization`, or undefined
+   * when there is no cacheIdentity and no Authorization header: no
+   * credential, no partition (an auth strategy that signs some other way
+   * must name a cacheIdentity to use the store).
+   */
+  async partitionFor(authorization: string | null): Promise<string | undefined> {
     if (this.cacheIdentity !== undefined) return this.cacheIdentity;
-    const value = authorization ?? "";
+    if (!authorization) return undefined;
+    const value = authorization;
     const memo = this.#hashes.get(value);
     if (memo) return memo;
     const pending = this.#pending.get(value);
@@ -336,22 +342,30 @@ export class CacheLayer {
       if (cacheControl) request.headers.set("Cache-Control", cacheControl);
       return transmit(request);
     }
-    // 2–3. Not a GET, or the caller does its own conditional GET.
-    if (!isGet || callerSetsHeader(options, "If-None-Match")) return transmit(request);
+    // 2. Not a GET.
+    if (!isGet) return transmit(request);
 
-    // 4.
+    // 3. Partition. No cacheIdentity and no Authorization: nothing to key on.
     const partition = await this.partitionFor(request.headers.get("Authorization"));
     const url = request.url;
-    let entry = await this.#get(partition, url);
 
-    // 5. Answer from the store, sending nothing.
+    // 4. cache-only never sends, a caller If-None-Match notwithstanding:
+    // answer from the store or fail cache_miss.
     if (policy === "cache-only") {
-      if (entry && decodes(entry)) return answer(entry, toHeaders(entry.headers), url);
-      if (entry) await this.#remove(partition, url);
+      const stored = partition === undefined ? undefined : await this.#get(partition, url);
+      if (stored && decodes(stored)) return answer(stored, toHeaders(stored.headers), url);
+      if (stored) await this.#remove(partition!, url);
       throw new BasecampError("cache_miss", `Nothing stored for ${url}`, {
-        hint: "A cache-only read sends no request; read with the default policy to fetch it.",
+        hint: partition === undefined
+          ? "No cacheIdentity and no Authorization header, so nothing is stored; name a cacheIdentity to use the store with this auth strategy."
+          : "A cache-only read sends no request; read with the default policy to fetch it.",
       });
     }
+
+    // 5. The caller does its own conditional GET, or there is no partition:
+    // the store neither reads nor writes.
+    if (partition === undefined || callerSetsHeader(options, "If-None-Match")) return transmit(request);
+    let entry = await this.#get(partition, url);
 
     // 6. Validators.
     if (policy === "default" && entry) {

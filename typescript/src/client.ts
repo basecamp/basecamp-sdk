@@ -573,7 +573,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       if (!store) return;
       const headers = new Headers();
       await authStrategy.authenticate(headers);
-      await store.clear(await cacheLayer.partitionFor(headers.get("Authorization")));
+      const partition = await cacheLayer.partitionFor(headers.get("Authorization"));
+      if (partition !== undefined) await store.clear(partition);
     },
     writable: false,
     enumerable: false,

@@ -848,9 +848,9 @@ await client.projects.get(id, { values: { [CACHE_POLICY]: "cache-only" } });   /
 await client.projects.get(id, { values: { [CACHE_POLICY]: "network-only" } }); // no validators; stores what comes back
 ```
 
-With no SDK store, the same key becomes `Cache-Control: only-if-cached` / `no-cache` on the request (your own `Cache-Control` header wins), so a transport with its own HTTP cache can honour it. A caller `If-None-Match` header makes the store step aside for that request.
+With no SDK store, the same key becomes `Cache-Control: only-if-cached` / `no-cache` on the request (your own `Cache-Control` header wins), so a transport with its own HTTP cache can honour it. A caller `If-None-Match` header makes the store step aside for that request, except under `cache-only`, which never sends anything.
 
-**Identity.** Entries are partitioned. Without `cacheIdentity` the partition derives from a hash of the `Authorization` header, so another token never reads this one's entries (and a refreshed token starts empty). Pass your own `ResponseCache` (IndexedDB, SQLite, …) as `cache` to share or persist entries; a store whose `persistent` is true requires `cacheIdentity` (a user id, say). `client.clearCache()` clears this client's partition; `store.clear(identity)` clears any one identity, and `store.clearAll()` everything. `InMemoryCache` holds at most 1,000 entries across partitions, evicting the oldest first.
+**Identity.** Entries are partitioned. Without `cacheIdentity` the partition derives from a hash of the `Authorization` header, so another token never reads this one's entries (and a refreshed token starts empty). A client whose auth strategy sets no `Authorization` header has no partition until you name a `cacheIdentity`: until then reads bypass the store and `cache-only` fails with `cache_miss`. Pass your own `ResponseCache` (IndexedDB, SQLite, …) as `cache` to share or persist entries; a store whose `persistent` is true requires `cacheIdentity` (a user id, say). `client.clearCache()` clears this client's partition; `store.clear(identity)` clears any one identity, and `store.clearAll()` everything. `InMemoryCache` holds at most 1,000 entries across partitions, evicting the oldest first.
 
 ## Observability
 
