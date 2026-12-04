@@ -583,7 +583,16 @@ impl AccountClient {
         let started = Instant::now();
         let hooks = self.shared.hooks.clone();
         crate::hooks::guarded(|| hooks.on_operation_start(&operation.info));
+        // Rust cancels a call by dropping its future, which would skip the end below: the
+        // guard reports it instead, so every operation start has exactly one end.
+        let mut cancelled = EndsOnDrop {
+            hooks: &hooks,
+            info: &operation.info,
+            started,
+            armed: true,
+        };
         let outcome = work.await;
+        cancelled.armed = false;
         let result = OperationResult {
             error: outcome.as_ref().err(),
             duration: started.elapsed(),
@@ -682,6 +691,30 @@ impl AccountClient {
             url.query_pairs_mut().extend_pairs(&operation.query);
         }
         Ok(url)
+    }
+}
+
+/// Ends an operation whose future was dropped before it finished: the end hook sees a
+/// `usage` error saying so (cancellation is the caller's act, as `DeviceFlowReason::Cancelled`
+/// is), so the operation hooks pair up however the call ends.
+struct EndsOnDrop<'a> {
+    hooks: &'a Arc<dyn Hooks>,
+    info: &'a OperationInfo,
+    started: Instant,
+    armed: bool,
+}
+
+impl Drop for EndsOnDrop<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            let error =
+                Error::usage("operation cancelled: its future was dropped before it finished");
+            let result = OperationResult {
+                error: Some(&error),
+                duration: self.started.elapsed(),
+            };
+            crate::hooks::guarded(|| self.hooks.on_operation_end(self.info, &result));
+        }
     }
 }
 
