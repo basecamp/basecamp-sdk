@@ -981,7 +981,7 @@ class ServiceGenerator
     params = [ build_params(op, page_sibling: true), 'continuation: nil' ].reject(&:empty?).join(', ')
     lines << "      def #{page_method_name(op)}(#{params})"
     required_query.each do |name|
-      lines << "        if #{name}.nil? && (continuation.nil? || continuation.empty?)"
+      lines << "        if #{name}.nil? && continuation.to_s.empty?"
       lines << "          raise Basecamp::UsageError.new(\"#{name} is required unless a continuation is given\")"
       lines << '        end'
     end

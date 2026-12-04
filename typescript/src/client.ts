@@ -888,10 +888,11 @@ function createCacheMiddleware(): Middleware {
           // later 304 restores the latest continuation, not the first 200's.
           const pageHeaders = { ...entry.headers, ...pageHeadersOf(response.headers) };
           const etag = response.headers.get("ETag") || entry.etag;
-          // Store back only over the entry revalidated: a 200 stored since is
-          // newer than this 304 and keeps its place.
+          // Store back only over the entry revalidated, by identity (every
+          // store is a new frozen object): a 200 or 304 stored since is newer
+          // than this one and keeps its place, even under the same ETag.
           if (
-            cache.get(cacheKey)?.etag === entry.etag &&
+            cache.get(cacheKey) === entry &&
             (etag !== entry.etag ||
               pageHeaders.link !== entry.headers.link ||
               pageHeaders.totalCount !== entry.headers.totalCount)
@@ -903,6 +904,9 @@ function createCacheMiddleware(): Middleware {
           if (pageHeaders.link !== undefined) headers.set("Link", pageHeaders.link);
           if (pageHeaders.totalCount !== undefined) headers.set("X-Total-Count", pageHeaders.totalCount);
           headers.set("X-From-Cache", "1");
+          // The 304's Content-Length (often 0) describes no body; openapi-fetch
+          // reads a "0" as no data, which would turn the cached page empty.
+          headers.delete("Content-Length");
           const cached = new Response(entry.body, {
             status: 200,
             headers,

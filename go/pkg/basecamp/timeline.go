@@ -417,8 +417,8 @@ func (s *TimelineService) projectTimelineFirst(ctx context.Context, projectID in
 // PersonProgress returns the activity timeline for a specific person.
 //
 // Each page of this endpoint returns a wrapped response with {person, events}.
-// Pagination is handled with a custom loop since followPagination expects bare
-// arrays.
+// Later pages are followed by followWrappedPagination, which decodes each
+// page's events and otherwise follows exactly as every other walk does.
 //
 // Pagination options:
 //   - Limit: maximum number of events to return (0 = DefaultTimelineLimit, negative = unlimited)
@@ -474,70 +474,18 @@ func (s *TimelineService) PersonProgress(ctx context.Context, personID int64, op
 		}, nil
 	}
 
-	// Custom wrapped pagination for PersonProgress.
-	// Each page returns {person, events} — we can't use followPagination which
-	// expects bare arrays. Instead, follow the same approach: parse Link headers,
-	// validate same-origin, fetch with doRequestURL.
-	truncated := false
-	if resp.HTTPResponse.Request != nil && resp.HTTPResponse.Request.URL != nil {
-		nextLinkHeader := resp.HTTPResponse.Header.Get("Link")
-		nextLink := parseNextLink(nextLinkHeader)
-		currentPageURL := resp.HTTPResponse.Request.URL.String()
-
-		for page := 2; nextLink != "" && page <= s.client.parent.httpOpts.MaxPages; page++ {
-			// Resolve against the current page and validate same-origin
-			// (nextPageURL, shared with PersonProgressPage).
-			nextURL, linkErr := nextPageURL(currentPageURL, currentPageURL, nextLinkHeader)
-			if linkErr != nil {
-				return nil, linkErr
-			}
-
-			pageResp, fetchErr := s.client.parent.doRequestURL(ctx, "GET", nextURL, nil)
-			if fetchErr != nil {
-				return nil, fetchErr
-			}
-
-			// Parse wrapped response — we only need events
-			var wrapper struct {
-				Events []json.RawMessage `json:"events"`
-			}
-			if unmarshalErr := json.Unmarshal(pageResp.Data, &wrapper); unmarshalErr != nil {
-				return nil, fmt.Errorf("failed to parse person progress page %d: %w", page, unmarshalErr)
-			}
-
-			for _, raw := range wrapper.Events {
-				var ge generated.TimelineEvent
-				if unmarshalErr := json.Unmarshal(raw, &ge); unmarshalErr != nil {
-					return nil, fmt.Errorf("failed to parse timeline event: %w", unmarshalErr)
-				}
-				events = append(events, timelineEventFromGenerated(ge))
-			}
-
-			// Check limit after adding items from this page
-			if limit > 0 && len(events) >= limit {
-				excess := len(events) - limit
-				if excess > 0 {
-					events = events[:limit]
-				}
-				// Truncated if we dropped items OR more pages exist
-				nextLinkHeader = pageResp.Headers.Get("Link")
-				nextLink = parseNextLink(nextLinkHeader)
-				if excess > 0 || nextLink != "" {
-					truncated = true
-				}
-				break
-			}
-
-			nextLinkHeader = pageResp.Headers.Get("Link")
-			nextLink = parseNextLink(nextLinkHeader)
-			currentPageURL = nextURL
+	// Every later page is wrapped too: the shared follower decodes each one's
+	// events, with the redirect and origin handling every walk gets.
+	rawMore, truncated, err := s.client.parent.followWrappedPagination(ctx, resp.HTTPResponse, len(events), limit, personProgressPageEvents)
+	if err != nil {
+		return nil, err
+	}
+	for _, raw := range rawMore {
+		var ge generated.TimelineEvent
+		if err := json.Unmarshal(raw, &ge); err != nil {
+			return nil, fmt.Errorf("failed to parse timeline event: %w", err)
 		}
-
-		// If we exited the loop because of MaxPages (page > MaxPages with nextLink still set)
-		if nextLink != "" && !truncated {
-			truncated = true
-			s.client.parent.logger.Warn("pagination capped", "maxPages", s.client.parent.httpOpts.MaxPages)
-		}
+		events = append(events, timelineEventFromGenerated(ge))
 	}
 
 	return &PersonProgressResult{Person: person, Events: events, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
@@ -612,6 +560,18 @@ func (s *TimelineService) PersonProgressPage(ctx context.Context, personID int64
 		return nil, err
 	}
 	return &PersonProgressPageResult{Person: person, Events: page}, nil
+}
+
+// personProgressPageEvents decodes one later person-progress page to its raw
+// events, for followWrappedPagination.
+func personProgressPageEvents(data []byte) ([]json.RawMessage, error) {
+	var wrapper struct {
+		Events []json.RawMessage `json:"events"`
+	}
+	if err := json.Unmarshal(data, &wrapper); err != nil {
+		return nil, fmt.Errorf("failed to parse person progress page: %w", err)
+	}
+	return wrapper.Events, nil
 }
 
 // personProgressFirst sends the first request PersonProgress and

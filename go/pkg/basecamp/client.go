@@ -609,6 +609,23 @@ func (c *Client) FollowPagination(ctx context.Context, httpResp *http.Response, 
 
 // followPagination is the internal implementation that also reports truncation.
 func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, firstPageCount, limit int) (items []json.RawMessage, truncated bool, err error) {
+	return c.followWrappedPagination(ctx, httpResp, firstPageCount, limit, bareArrayPage)
+}
+
+// bareArrayPage decodes a page whose body is the bare JSON array of its items.
+func bareArrayPage(data []byte) ([]json.RawMessage, error) {
+	var items []json.RawMessage
+	if err := json.Unmarshal(data, &items); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+	return items, nil
+}
+
+// followWrappedPagination is followPagination for any page shape: decode
+// returns one later page's items from its body. Every walk follows through it,
+// so a wrapped endpoint (PersonProgress) gets the same redirect handling,
+// origin checks and fail-closed request requirement as a bare-array one.
+func (c *Client) followWrappedPagination(ctx context.Context, httpResp *http.Response, firstPageCount, limit int, decode func([]byte) ([]json.RawMessage, error)) (items []json.RawMessage, truncated bool, err error) {
 	if httpResp == nil {
 		return nil, false, nil
 	}
@@ -653,10 +670,9 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 			return nil, false, err
 		}
 
-		// Parse response as array
-		var pageItems []json.RawMessage
-		if err := json.Unmarshal(resp.Data, &pageItems); err != nil {
-			return nil, false, fmt.Errorf("failed to parse response: %w", err)
+		pageItems, err := decode(resp.Data)
+		if err != nil {
+			return nil, false, err
 		}
 		allResults = append(allResults, pageItems...)
 		currentCount += len(pageItems)

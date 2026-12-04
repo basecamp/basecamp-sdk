@@ -494,7 +494,8 @@ class OperationMapper
     when "SearchPage"
       first_page = page.to_i.positive? ? page.to_i : nil
       last = follow_pages(continuation, follow_next) do |c, first|
-        @account.search.search_page(q: query_params["q"], page: first ? first_page : nil, continuation: c)
+        # Only the first call takes q: a followed continuation carries it.
+        @account.search.search_page(q: first ? query_params["q"] : nil, page: first ? first_page : nil, continuation: c)
       end
       summarize_page(last)
     when "GetPersonProgressPage"

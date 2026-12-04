@@ -94,17 +94,23 @@ func (c *Cache) GetETag(key string) string {
 // storedETag reads only an entry's first line, since the body can be tens of
 // megabytes. The caller holds the lock.
 func (c *Cache) storedETag(key string) string {
+	return c.storedHeader(key).ETag
+}
+
+// storedHeader reads an entry's first line (its ETag and page headers), or the
+// zero header when the key has none. The caller holds the lock.
+func (c *Cache) storedHeader(key string) entryHeader {
 	f, err := os.Open(c.entryFile(key)) // #nosec G703 -- cache dir is caller-configured
 	if err != nil {
-		return ""
+		return entryHeader{}
 	}
 	defer func() { _ = f.Close() }()
 	line, err := bufio.NewReader(f).ReadBytes('\n')
 	if err != nil {
-		return ""
+		return entryHeader{}
 	}
 	h, _ := parseEntryHeader(line[:len(line)-1])
-	return h.ETag
+	return h
 }
 
 // GetBody returns the cached response body for a key, or nil if not found.
@@ -226,8 +232,13 @@ func (c *Cache) revalidated(key string, cached *cacheEntry, notModified http.Hea
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		// Only over the entry this 304 revalidated: another response stored
-		// meanwhile is newer than this merge, and its body is not ours.
-		if c.storedETag(key) == cached.etag {
+		// meanwhile is newer than this merge, and its body or page headers are
+		// not ours. Its ETag alone can't tell: a concurrent 200 or 304 can
+		// change Link or X-Total-Count under the same ETag. The body is not
+		// compared, since an ETag stands for one body. (Within one process;
+		// another process sharing the directory can still publish between
+		// this read and the rename.)
+		if c.storedHeader(key) == (entryHeader{ETag: cached.etag, Link: cached.link, TotalCount: cached.totalCount}) {
 			_ = c.write(key, merged) // Ignore cache write errors
 		}
 	}

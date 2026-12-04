@@ -283,6 +283,26 @@ func TestCache_RevalidatedNeverOverwritesANewerEntry(t *testing.T) {
 	}
 }
 
+// A concurrent response stored under the same ETag with different page
+// headers is newer than a late 304's merge of the entry it revalidated, so
+// the merge does not replace it.
+func TestCache_RevalidatedNeverOverwritesANewerEntryWithTheSameETag(t *testing.T) {
+	c := NewCache(t.TempDir())
+	old := cacheEntry{etag: `"v1"`, body: []byte("[]"), link: "<a>; rel=\"next\"", totalCount: "5"}
+	newer := cacheEntry{etag: `"v1"`, body: []byte("[]"), link: "<c>; rel=\"next\"", totalCount: "6"}
+	if err := c.put("k", newer); err != nil {
+		t.Fatal(err)
+	}
+
+	headers := c.revalidated("k", &old, http.Header{"Link": {"<b>; rel=\"next\""}})
+	if got := headers.Get("Link"); got != "<b>; rel=\"next\"" {
+		t.Errorf("Link = %q, want the 304's own", got)
+	}
+	if got := c.load("k"); got == nil || got.link != newer.link || got.totalCount != newer.totalCount {
+		t.Errorf("entry after a late revalidation = %+v, want the newer one untouched", got)
+	}
+}
+
 // A bare 304 restores the Link a page read saw on the 200 (the first field),
 // not a join of every field, so a page is no more resumable revalidated than
 // fresh.

@@ -57,7 +57,7 @@ module Basecamp
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def search_page(q: nil, type_names: nil, bucket_ids: nil, creator_ids: nil, file_type: nil, exclude_chat: nil, since: nil, sort: nil, type: nil, bucket_id: nil, creator_id: nil, page: nil, continuation: nil)
-        if q.nil? && (continuation.nil? || continuation.empty?)
+        if q.nil? && continuation.to_s.empty?
           raise Basecamp::UsageError.new("q is required unless a continuation is given")
         end
         with_operation(service: "search", operation: "search", is_mutation: false) do

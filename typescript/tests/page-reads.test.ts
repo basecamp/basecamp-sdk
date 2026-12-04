@@ -112,6 +112,8 @@ describe("projects.listPage", () => {
     expect(err.code).toBe("usage");
     expect(err.message).toContain("q is required unless a continuation is given");
     await expect(client.recordings.listPage({ continuation: "" })).rejects.toMatchObject({ code: "usage" });
+    // A plain-JavaScript caller's null is no more a value than undefined.
+    await expect(client.search.searchPage({ q: null as unknown as string })).rejects.toMatchObject({ code: "usage" });
     expect(seen).toHaveLength(1);
   });
 
@@ -635,6 +637,51 @@ describe("projects.listPage with the ETag cache", () => {
     expect(after.items.map((p) => p.id)).toEqual([3]);
     expect(after.next).toBe(`${BASE_URL}/projects.json?page=2&v=2`);
     expect(after.totalCount).toBe(76);
+  });
+
+  it("reads a 304 carrying Content-Length: 0 as the cached page, not an empty one", async () => {
+    serve([fresh(page2), notModified({ "Content-Length": "0" })]);
+
+    await client.projects.listPage();
+    const page = await client.projects.listPage();
+
+    expect(page.items.map((p) => p.id)).toEqual([1, 2]);
+    expect(page.next).toBe(`${BASE_URL}/projects.json?page=2`);
+  });
+
+  it("leaves an entry a concurrent 200 stored under the same ETag in place of a late 304's merge", async () => {
+    const newerLink = `<${BASE_URL}/projects.json?page=2&v=new>; rel="next"`;
+    const lateLink = `<${BASE_URL}/projects.json?page=2&v=late>; rel="next"`;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const sent: Array<string | null> = [];
+    const responses: Array<() => Response | Promise<Response>> = [
+      fresh(page2),
+      async () => {
+        await held;
+        return new HttpResponse(null, { status: 304, headers: { ETag: '"v1"', Link: lateLink } });
+      },
+      () => HttpResponse.json([project(1), project(2)], { headers: { ETag: '"v1"', Link: newerLink, "X-Total-Count": "80" } }),
+      notModified(),
+    ];
+    server.use(
+      http.all("*", ({ request }) => {
+        sent.push(request.headers.get("If-None-Match"));
+        return responses[sent.length - 1]!();
+      }),
+    );
+
+    await client.projects.listPage();
+    const lagging = client.projects.listPage();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    await client.projects.listPage();
+    release();
+    const late = await lagging;
+    const after = await client.projects.listPage();
+
+    expect(late.next).toBe(`${BASE_URL}/projects.json?page=2&v=late`);
+    expect(after.next).toBe(`${BASE_URL}/projects.json?page=2&v=new`);
+    expect(after.totalCount).toBe(80);
   });
 
   it("keeps the cached ETag when a 304 sends an empty one", async () => {
