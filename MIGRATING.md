@@ -79,24 +79,25 @@ A request struct built with `..Default::default()` now sends `1970-01-01` for an
 unset required date and the first variant for an unset required enum, where it
 sent `""` (which Basecamp refused). Set them.
 
-**Swift.** Response instants are `Timestamp` (`.date` is a `Date`; it keeps and
-re-sends the string it read) and calendar dates are `CalendarDate`; both decode
-under any `JSONDecoder`, with no date strategy. Enums have `case
-unknown(String)`, an `init(rawValue:)` that never fails, and camel-cased case
-names (`.kanbanCard`, `.companyHq`, `.notFound`). Request bodies keep string
-dates, so the composites can still clear one with `""`.
+**Swift.** Response instants are `Date` and calendar dates `CalendarDate`.
+Both decode under any `JSONDecoder`, with no date strategy: models code their
+instants themselves and write them back as UTC with milliseconds. Enums are
+structs over the raw string, with a constant per known value (`.kanbanCard`,
+`.companyHq`, `.notFound`), an `init(rawValue:)` that never fails, `allKnown`
+and `isKnown`/`isUnknown`. Request bodies keep string dates, so the composites
+can still clear one with `""`.
 
 | Was | Now |
 |---|---|
 | `todo.dueOn == "2024-03-01"` | `todo.dueOn == CalendarDate(year: 2024, month: 3, day: 1)`, or `todo.dueOn?.description` |
-| `project.createdAt` (a `String`) | `project.createdAt.date` |
+| `project.createdAt` (a `String`) | `project.createdAt` (a `Date`) |
 | `recording.type == "Kanban::Card"` | `recording.type == .kanbanCard`; `.rawValue` gives the string |
 | `CreateProjectRequest(admissions: "team", name: n, purpose: "topic")` | `CreateProjectRequest(admissions: .team, name: n, purpose: .topic)`, or `ProjectPurpose(rawValue: "new_value")` |
 | `UpdateGoogleDocumentRequest(documentType: "doc")` | `UpdateGoogleDocumentRequest(documentType: .doc)` |
 
-An exhaustive `switch` over an enum that was already a Swift enum needs a
-`.unknown` case, and multi-word case names changed. `Timestamp` and
-`CalendarDate` are new top-level names and can clash with your own.
+A `switch` over an enum that was already a Swift enum needs a `default`, since
+the enum is now a struct, and multi-word names changed. `CalendarDate` is a new
+top-level name and can clash with your own.
 
 **Kotlin.** Response instants are `kotlin.time.Instant` (stable in Kotlin 2.4,
 no opt-in) and calendar dates `kotlinx.datetime.LocalDate`; the SDK now depends

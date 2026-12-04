@@ -1950,7 +1950,7 @@ them again with its own decoder must get the same values.
 |-----|-------------|--------|-----------------|
 | Go | `time.Time` | `types.Date` (generated); `YYYY-MM-DD` `string` on the hand-written `basecamp` structs | `types.FlexibleTime` (response), `string` (request) |
 | Rust | `types::DateTime` (jiff `Timestamp`) | `types::Date` (jiff `civil::Date`) | `types::FlexibleTime` (response), `String` (request) |
-| Swift | `Timestamp` (keeps the string it read; `.date` is a `Date`) | `CalendarDate` | `String` |
+| Swift | `Date` (decoded and encoded by each model's own `init(from:)`/`encode(to:)`, written as UTC with milliseconds) | `CalendarDate` | `String` |
 | Kotlin | `kotlin.time.Instant` | `kotlinx.datetime.LocalDate` | `String` |
 | TypeScript | `string` | `string` | `string` |
 | Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`) |
@@ -1986,7 +1986,7 @@ the SDK does not know yet.
 |-----|-------|
 | Go | named string type with constants (`generated.RecordingStatus`, `generated.RecordingStatusActive`); any string converts |
 | Rust | enum with `Unknown(String)`, `#[non_exhaustive]`, serde through the raw string |
-| Swift | `enum` with `case unknown(String)`, a never-failing `init(rawValue:)`, `allKnown`; `==` and hashing go through `rawValue`; case names camel-cased from the raw value (`kanbanCard`, `companyHq`) |
+| Swift | `struct X: RawRepresentable` over the raw string with a never-failing `init(rawValue:)` and a `static let` per known value camel-cased from it (`.kanbanCard`, `.companyHq`), `allKnown`, `isKnown`/`isUnknown`: an open set has no exhaustive `switch` |
 | Kotlin | `@JvmInline value class X(val value: String)` with companion constants (`RecordingType.CHAT_LINES_TEXT`), `entries`, `isKnown`: an open set has no exhaustive `when`, and a known value has one spelling |
 | TypeScript | the literal union widened with `(string & {})` in `schema.d.ts`, plus `as const` value objects in `enums.ts`; the raw openapi-fetch client is typed over `WirePaths`, where open enums are plain `string`, because openapi-fetch's `Readable`/`Writable` recurse into `string & {}` and mangle it |
 | Python | `StrEnum` of named values; fields are `X \| str`, values stay `str` at runtime |
