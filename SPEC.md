@@ -3079,10 +3079,14 @@ FUNCTION cacheMiddleware(request, cache) → Response
 
   ON RESPONSE:
     1. If method ≠ GET → pass through.
-    2. If status == 304 and cache has entry → return cached body as 200.
+    2. If status == 304 and cache has entry → return cached body as 200, with
+       the 304's headers. A 304 need not repeat Link or X-Total-Count: for
+       each, the 304's own value wins, else the entry's is restored, so an
+       unchanged page keeps its continuation and total count. When that
+       changes the entry's ETag, Link or X-Total-Count, store the merge back.
     3. If status is 2xx and response has ETag header:
        a. Clone response body.
-       b. Store {etag, body} in cache at key.
+       b. Store {etag, body, Link, X-Total-Count} in cache at key, as one entry.
        c. Evict oldest if cache.size ≥ MAX_CACHE_ENTRIES.
     4. → response.
 END

@@ -7,9 +7,13 @@ import Foundation
 package final class ETagCache: Sendable {
     package static let defaultMaxEntries = 1000
 
-    private struct Entry: Sendable {
-        let etag: String
-        let data: Data
+    /// One cached response: its ETag, its body and the page headers a 304
+    /// need not repeat (`Link`, `X-Total-Count`), always read and written
+    /// together.
+    package struct Entry: Sendable, Equatable {
+        package let etag: String
+        package let data: Data
+        package let headers: [String: String]
     }
 
     private let lock = NSLock()
@@ -36,8 +40,38 @@ package final class ETagCache: Sendable {
         }
     }
 
-    /// Stores a response with its ETag for a URL.
-    package func store(url: String, data: Data, etag: String) {
+    /// Revalidates the entry for a URL on a 304, under one lock: each of
+    /// `headerNames` takes the 304's value when it sent one, else keeps the
+    /// cached one; the ETag likewise. A merge that changed anything is stored
+    /// back, so a later 304 restores the latest continuation rather than the
+    /// first 200's. Returns the merged entry, or nil if nothing is cached.
+    ///
+    /// - Parameter notModifiedValue: the 304's own value for a header name
+    ///   (looked up case-insensitively by the caller), or nil.
+    package func revalidate(
+        url: String, etag: String?, headerNames: [String],
+        notModifiedValue: (String) -> String?
+    ) -> Entry? {
+        lock.withLock {
+            guard let cached = entries[url] else { return nil }
+            var headers: [String: String] = [:]
+            for name in headerNames {
+                if let value = notModifiedValue(name) ?? cached.headers[name] {
+                    headers[name] = value
+                }
+            }
+            let merged = Entry(etag: etag ?? cached.etag, data: cached.data, headers: headers)
+            if merged != cached {
+                entries[url] = merged
+            }
+            return merged
+        }
+    }
+
+    /// Stores a response with its ETag for a URL, plus the headers that
+    /// describe its body (`Link`, `X-Total-Count`), so a 304 that omits
+    /// them can still be read as the page it stands for.
+    package func store(url: String, data: Data, etag: String, headers: [String: String] = [:]) {
         lock.withLock {
             let isUpdate = entries[url] != nil
 
@@ -52,7 +86,7 @@ package final class ETagCache: Sendable {
                 insertionOrder.removeFirst()
             }
 
-            entries[url] = Entry(etag: etag, data: data)
+            entries[url] = Entry(etag: etag, data: data, headers: headers)
             insertionOrder.append(url)
         }
     }

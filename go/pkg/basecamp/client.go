@@ -861,10 +861,11 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 	case http.StatusNotModified: // 304
 		if cached != nil {
 			c.logger.Debug("cache hit", "status", 304)
+			// A 304 need not repeat Link or X-Total-Count (Cache.revalidated).
 			return &Response{
-				Data:        cached,
+				Data:        cached.body,
 				StatusCode:  http.StatusOK,
-				Headers:     resp.Header,
+				Headers:     c.cache.revalidated(cacheKey, cached, resp.Header),
 				FromCache:   true,
 				answeredURL: responseRequestURL(resp),
 			}, nil
@@ -891,7 +892,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// Cache GET responses with ETag
 		if method == "GET" && cacheKey != "" {
 			if etag := resp.Header.Get("ETag"); etag != "" {
-				_ = c.cache.Set(cacheKey, respBody, etag) // Ignore cache write errors
+				_ = c.cache.put(cacheKey, cachedPageHeaders(cacheEntry{etag: etag, body: respBody}, resp.Header)) // Ignore cache write errors
 				c.logger.Debug("cache stored", "etag", etag)
 			}
 		}
