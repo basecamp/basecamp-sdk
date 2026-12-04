@@ -242,6 +242,11 @@ struct Runner {
                 return .fail("mockResponses[\(i)] must set exactly one of status or networkError (got status=\(mock.status.map(String.init) ?? "nil"), networkError=\(mock.isNetworkError))")
             }
         }
+        // Before dispatch, so an errorRaised case cannot take a resolver error
+        // for the SDK's own (unresolvedHeaderToken).
+        if let failure = unresolvedHeaderToken(tc.responses.map(\.allHeaders)) {
+            return .fail("fixture error: \(failure)")
+        }
 
         // maxItems reaches the SDK only through the per-operation options of
         // the arms that thread it. Any other operation would run UNBOUNDED

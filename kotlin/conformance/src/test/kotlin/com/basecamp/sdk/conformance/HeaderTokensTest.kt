@@ -78,4 +78,14 @@ class HeaderTokensTest {
         val error = assertFailsWith<IllegalArgumentException> { resolveHeaderValue("{{now}}", nowMs, foreignOrigin) }
         assertContains(error.message ?: "", "{{httpdate+Ns}} and {{foreignOrigin}}")
     }
+
+    // Checked before dispatch: raised while serving, the resolver's error would
+    // reach the SDK as a transport error and satisfy an errorRaised case.
+    @Test
+    fun `a case's unresolved header token is found before dispatch`() {
+        val typo = """<{{foreignOrign}}/projects.json?page=2>; rel="next""""
+        val found = unresolvedHeaderToken(listOf(mapOf("Link" to "</projects.json?page=2>; rel=\"next\""), mapOf("Link" to typo)))
+        assertContains(found ?: "", "mockResponses[1].headers.Link")
+        assertEquals(null, unresolvedHeaderToken(listOf(mapOf("Link" to "<{{foreignOrigin}}/a>"), mapOf("Retry-After" to "{{httpdate+2s}}"))))
+    }
 }

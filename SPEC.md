@@ -3206,7 +3206,9 @@ differently behaved per host (one saturates, one clamps, four run long), so a fi
 assert six different things. An unrecognised `{{…}}` token is a runner error, never served literally,
 whether it is the whole value or embedded in a longer one, and the fixture schema rejects one too: a
 typo'd `{{foreignOrigin}}` inside a `Link` would otherwise resolve as a same-origin path, and a case
-counting foreign requests would pass having never named the foreign origin.
+counting foreign requests would pass having never named the foreign origin. A runner checks every
+mock header before it dispatches the case and fails the case as a fixture error: raised while serving,
+the resolver's error would reach the SDK as a transport error, which an `errorRaised` case accepts.
 Each runner's resolver is unit-tested the way `checkDelayGaps` is.
 
 A header value MAY also carry **`{{foreignOrigin}}`**, anywhere inside it (a `Link` target, a
@@ -3236,7 +3238,7 @@ undocumented:
 | `headerValue` | Named header has specific value |
 | `errorType` | Error type classification |
 | `noError` | Operation completed without error |
-| `errorRaised` | Operation failed, without naming how — the code-agnostic inverse of `noError`. For cases the SDKs refuse by *different* mechanisms (a hand-written guard raises `api_error`; a model decoder raises its own language's decode failure), so no single `errorType` is assertable and what all six agree on is that the call fails at all. Declaring it also tells the decoder-backed runners that a decode failure is the behaviour under test rather than a stale fixture body, which switches the stop-on-mismatch policy off for that case — so every fixture declaring it must have a non-`errorRaised` control sibling whose decoded body differs in exactly one field, enforced by `conformance/check_kill_case_controls.py`. |
+| `errorRaised` | Operation failed, without naming how — the code-agnostic inverse of `noError`. For cases the SDKs refuse by *different* mechanisms (a hand-written guard raises `api_error`; a model decoder raises its own language's decode failure), so no single `errorType` is assertable and what all six agree on is that the call fails at all. Declaring it also tells the decoder-backed runners that a decode failure is the behaviour under test rather than a stale fixture body, which switches the stop-on-mismatch policy off for that case — so every fixture declaring it must have a non-`errorRaised` control sibling whose decoded body differs in exactly one field, enforced by `conformance/check_kill_case_controls.py`. A case whose error comes after its first response may instead carry a first body identical to a decoded control's, if it pins a later request with `requestPath` at index 1 or more. |
 | `requestPath` | URL path of the outgoing request |
 | `requestMethod` | HTTP method of the outgoing request |
 | `requestBody` | Value at `path` (dot-notation key) inside the captured JSON request body — or, with `path` omitted, the **whole** body: `expected` must equal it exactly, so a key the SDK added is a failure, not an unnoticed extra. A request that sent no JSON body fails in either form, as does a body that omits the named key. |

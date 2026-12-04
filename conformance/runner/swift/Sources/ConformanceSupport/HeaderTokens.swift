@@ -55,3 +55,22 @@ public func resolveHeaderValue(_ raw: String, now: Date, foreignOrigin: String) 
     formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
     return formatter.string(from: Date(timeIntervalSince1970: seconds))
 }
+
+/// The first header, across a case's mock responses in order, whose value does
+/// not resolve, as `mockResponses[i].headers.<name>: <why>`; nil when all do.
+///
+/// A runner checks this before dispatch: a resolver error raised while serving
+/// would reach the SDK as a transport error, and an errorRaised case would
+/// count it as the error it expects.
+public func unresolvedHeaderToken(_ responseHeaders: [[String: String]]) -> String? {
+    for (i, headers) in responseHeaders.enumerated() {
+        for name in headers.keys.sorted() {
+            do {
+                _ = try resolveHeaderValue(headers[name]!, now: Date(timeIntervalSince1970: 0), foreignOrigin: "http://127.0.0.1:1")
+            } catch {
+                return "mockResponses[\(i)].headers.\(name): \(error)"
+            }
+        }
+    }
+    return nil
+}

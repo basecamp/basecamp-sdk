@@ -1799,6 +1799,17 @@ function installMockHandlers(tc: TestCase): {
         `[${tc.name}] mockResponses[${i}] must set exactly one of status or networkError (got status=${String(mock.status)}, networkError=${String(mock.networkError)})`,
       );
     }
+    // Header tokens are checked here, before dispatch: a resolver error raised
+    // while serving would reach the SDK as a transport error, and an errorRaised
+    // case would count it as the error it expects. This throw fails the case
+    // from outside the dispatch, so no errorRaised can absorb it.
+    for (const [name, value] of Object.entries(mock.headers ?? {})) {
+      try {
+        resolveHeaderValue(value, Date.now(), "http://127.0.0.1:1");
+      } catch (e) {
+        throw new Error(`[${tc.name}] fixture error: mockResponses[${i}].headers.${name}: ${(e as Error).message}`);
+      }
+    }
   });
 
   let responseIndex = 0;
@@ -2727,6 +2738,19 @@ describe("foreign mock origin", () => {
     expect(response.url).toBe(`${tracker.foreignOrigin}/moved.json`);
     expect(tracker.requestCount()).toBe(2);
     expect(tracker.foreignRequestCount()).toBe(1);
+  });
+
+  // Checked before dispatch, so an errorRaised case cannot take the resolver's
+  // error for the SDK's own.
+  it("fails a case whose header carries an unresolved token before dispatch", () => {
+    expect(() =>
+      installMockHandlers(
+        wiringCase(
+          [{ status: 200, headers: { Link: '<{{foreignOrign}}/projects.json?page=2>; rel="next"' }, body: [] }],
+          [{ type: "errorRaised" }],
+        ),
+      ),
+    ).toThrow(/fixture error: mockResponses\[0\]\.headers\.Link/);
   });
 
   it("fails an unknown assertion type", () => {

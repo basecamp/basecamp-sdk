@@ -1547,6 +1547,14 @@ class TestRunner:
                     False,
                     f"mockResponses[{i}] must set exactly one of status or networkError",
                 )
+            # Header tokens are checked here, before dispatch: a resolver error raised
+            # while serving would reach the SDK as a transport error, and an errorRaised
+            # case would count it as the error it expects.
+            for name, value in r.get("headers", {}).items():
+                try:
+                    resolve_header_value(value, time.time(), FOREIGN_ORIGIN_CANDIDATES[0])
+                except ValueError as e:
+                    return TestResult(self._test["name"], False, f"fixture error: mockResponses[{i}].headers.{name}: {e}")
 
         with respx.mock:
             self._setup_mock_responses()

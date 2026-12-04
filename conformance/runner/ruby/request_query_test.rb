@@ -63,4 +63,22 @@ class ForeignRequestCountTest < Minitest::Test
     refute_nil ForeignRequestCount.failure(0, "0", nil)
     refute_nil ForeignRequestCount.failure(0, 0.5, nil)
   end
+
+  # Raised while serving, the resolver's error would reach the SDK as a
+  # transport error, and errorRaised would take it for the SDK's own. The case
+  # fails before dispatch instead: ErrorMapper raising here would otherwise
+  # satisfy errorRaised.
+  def test_an_unresolved_header_token_fails_the_case_before_dispatch
+    test_case = {
+      "name" => "typo'd token",
+      "operation" => "ListProjects",
+      "mockResponses" => [
+        { "status" => 200, "headers" => { "Link" => '<{{foreignOrign}}/projects.json?page=2>; rel="next"' }, "body" => [] }
+      ],
+      "assertions" => [ { "type" => "errorRaised" } ]
+    }
+    result = TestRunner.new(test_case, TestTracker.new, ErrorMapper.new(RuntimeError.new("the SDK failed"))).run
+    refute result.passed
+    assert_includes result.message, "fixture error: mockResponses[0].headers.Link"
+  end
 end

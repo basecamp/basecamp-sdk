@@ -578,7 +578,7 @@
   },
   {
     "name": "A walk refuses a foreign next link served after a same-origin redirect",
-    "description": "Page 2 answers a same-origin 302, and the page it redirects to names the next page on another origin. Whatever the transport does with the redirect, nothing reaches that origin, no item from it is returned, and the walk fails: a transport that follows redirects lands on the moved page and the walk refuses its Link with an error, and one that does not hands the 302 to the SDK, which fails on its status before any Link is read (the 302's own body and Link are what a walk decoding it as a page would have continued on). foreignRequestCount counts the requests the runner's second origin received, and errorRaised is what keeps that count from passing vacuously: a walk that stopped quietly after page 1, or after the moved page, would reach no foreign origin either. Both mechanisms end in an error, so the case asserts the outcome rather than which of the two holds it, and needs no skip in any runner. Swift's conformance transport hands the 302 back rather than following it, so in Swift this case pins only the status path; the post-redirect origin check under URLSession's follow is pinned by swift/Tests/BasecampTests/PageReadTests.swift. The first body is the same page every other ListProjects walk case serves first, so their decode controls it (check_kill_case_controls.py).",
+    "description": "Page 2 answers a same-origin 302, and the page it redirects to names the next page on another origin. Whatever the transport does with the redirect, nothing reaches that origin, no item from it is returned, and the walk fails: a transport that follows redirects lands on the moved page and the walk refuses its Link with an error, and one that does not hands the 302 to the SDK, which fails on its status before any Link is read (the 302's own body and Link are what a walk decoding it as a page would have continued on). foreignRequestCount counts the requests the runner's second origin received, and errorRaised is what keeps that count from passing vacuously: a walk that stopped quietly after page 1, or after the moved page, would reach no foreign origin either. Both mechanisms end in an error, so the case asserts the outcome rather than which of the two holds it, and needs no skip in any runner. Swift's conformance transport hands the 302 back rather than following it, so in Swift this case pins only the status path; the post-redirect origin check under URLSession's follow is pinned by swift/Tests/BasecampTests/PageReadTests.swift. The first body is the same page every other ListProjects walk case serves first, so their decode controls it (check_kill_case_controls.py), and the requestPath pin on request 1 shows the walk got past it: an error raised on page 1 would satisfy errorRaised too.",
     "operation": "ListProjects",
     "method": "GET",
     "path": "/projects.json",
@@ -665,6 +665,11 @@
       },
       {
         "type": "errorRaised"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/projects.json",
+        "index": 1
       }
     ],
     "tags": [
@@ -676,7 +681,7 @@
   },
   {
     "name": "A walk refuses a next link on the origin a redirect landed on",
-    "description": "Page 2 answers a 302 to another origin, which answers 200 with a Link to its own next page. A transport that follows redirects reaches that origin once, by its own redirect policy. The walk resolves the Link against the URL that answered, landing on that origin, and checks it against the URL it requested, so it refuses it and raises: one foreign request. A walk that checked against the URL that answered would follow it, a second foreign request; one that resolved against the URL requested would land home and finish without an error. A transport that does not follow redirects hands the 302 to the SDK, which must fail on its status and never reach the other origin; the 302 carries a JSON body and a Link so an SDK that decoded it as a page would continue, finish without an error, and fail errorRaised. All of these outcomes but the two bugs satisfy errorRaised with foreignRequestCount at most 1. The first body is the same page every other ListProjects walk case serves first, so their decode controls it (check_kill_case_controls.py).",
+    "description": "Page 2 answers a 302 to another origin, which answers 200 with a Link to its own next page. A transport that follows redirects reaches that origin once, by its own redirect policy. The walk resolves the Link against the URL that answered, landing on that origin, and checks it against the URL it requested, so it refuses it and raises: one foreign request. A walk that checked against the URL that answered would follow it, a second foreign request; one that resolved against the URL requested would land home and finish without an error. A transport that does not follow redirects hands the 302 to the SDK, which must fail on its status and never reach the other origin; the 302 carries a JSON body and a Link so an SDK that decoded it as a page would continue, finish without an error, and fail errorRaised. All of these outcomes but the two bugs satisfy errorRaised with foreignRequestCount at most 1. The first body is the same page every other ListProjects walk case serves first, so their decode controls it (check_kill_case_controls.py), and the requestPath pin on request 1 shows the walk got past it: an error raised on page 1 would satisfy errorRaised too.",
     "operation": "ListProjects",
     "method": "GET",
     "path": "/projects.json",
@@ -763,6 +768,11 @@
       },
       {
         "type": "errorRaised"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/projects.json",
+        "index": 1
       }
     ],
     "tags": [

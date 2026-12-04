@@ -32,7 +32,8 @@ One exception, and only one: a first body EQUAL to a decoded control's first
 body is accepted with no field under test (see `identical_control`). It is for
 an errorRaised case whose error comes later in the exchange (a walk refusing a
 redirected Link), where the first body is an ordinary page; the control decodes
-the same body without errorRaised, so drift still fails loudly there.
+the same body without errorRaised, so drift still fails loudly there. The kill
+must pin a later request's path, so the exchange is shown to get that far.
 
 Three deliberate restrictions, all load-bearing — a looser version of this gate
 can be satisfied by a body that is never decoded:
@@ -139,6 +140,16 @@ def same_json(a, b) -> bool:
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
 
 
+def reaches_a_later_request(case: dict) -> bool:
+    """Whether the case pins a request after the first by its path."""
+    return any(
+        a.get("type") == "requestPath"
+        and type(a.get("index")) is int
+        and a["index"] >= 1
+        for a in case.get("assertions", [])
+    )
+
+
 def identical_control(kill: dict, controls: list[dict]) -> str | None:
     """The name of a decoded control whose first body EQUALS the kill's, if any.
 
@@ -151,12 +162,15 @@ def identical_control(kill: dict, controls: list[dict]) -> str | None:
     case's one-field sibling. Equal means equal: any added, dropped or changed
     value, at any depth, is not this case and is judged by the rules above.
 
-    The kill must serve more than one response: with one, there is no later
-    exchange for the error to come from, so an identical first body is either
-    the error's own source or a case that tests nothing, and either way it is
-    judged by the rules above.
+    The kill must prove the later exchange happened: a `requestPath` assertion
+    at request index 1 or later, which every runner fails when no such request
+    was made. A second queued response proves nothing, since a decoy is never
+    consumed, and without the pin an error raised on the first response,
+    decoding it say, would satisfy errorRaised with an identical first body
+    and no field under test. And it must serve more than one response, or
+    there is no later exchange for that request to be.
     """
-    if len(kill.get("mockResponses", [])) < 2:
+    if len(kill.get("mockResponses", [])) < 2 or not reaches_a_later_request(kill):
         return None
     body = consumed_any_body(kill)
     if body is None:

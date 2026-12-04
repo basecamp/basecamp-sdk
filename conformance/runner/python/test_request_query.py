@@ -121,6 +121,25 @@ def test_a_redirect_to_the_foreign_origin_is_served_from_the_same_queue():
     assert runner.foreign_count == 1
 
 
+def test_an_unresolved_header_token_fails_the_case_before_dispatch():
+    # Raised while serving, the resolver's error would reach the SDK as a
+    # transport error, and errorRaised would take it for the SDK's own.
+    case = _case(
+        [{"status": 200, "headers": {"Link": '<{{foreignOrign}}/projects.json?page=2>; rel="next"'}, "body": []}],
+        [{"type": "errorRaised"}],
+    )
+    dispatched = []
+
+    def fetch(runner):
+        dispatched.append(True)
+        raise RuntimeError("the SDK failed")
+
+    _, _, result, _ = _run(case, fetch)
+    assert dispatched == []
+    assert not result.passed
+    assert "fixture error: mockResponses[0].headers.Link" in result.message
+
+
 def test_an_unknown_assertion_type_fails():
     case = _case([{"status": 200, "body": []}], [{"type": "noSuchAssertion"}])
     _, _, result, _ = _run(case, lambda runner: {})

@@ -292,14 +292,20 @@ out, code = run(pair(control=control_case(mockResponses=[
     ok_response(body(description=MALFORMED_DESCRIPTION)),
     ok_response(body()),
 ])))
-expect_pass("control body is identical to the kill body", out, code)
+expect_fail("control body is identical to a kill body that pins no later request", out, code,
+            "no non-errorRaised case for operation 'UpdateTodo'")
 
 ARRAY_BODY = [body(), body(id=457, title="Buy bread")]
 
 
-def array_kill(first: object) -> dict:
-    return kill_case(name="walk refuses a redirected Link", operation="ListTodos",
+LATER_REQUEST = {"type": "requestPath", "expected": "/x", "index": 1}
+
+
+def array_kill(first: object, pin: dict | None = LATER_REQUEST) -> dict:
+    kill = kill_case(name="walk refuses a redirected Link", operation="ListTodos",
                      mockResponses=[ok_response(first), {"status": 302, "headers": {"Location": "/x"}}])
+    kill["assertions"] = kill["assertions"] + ([pin] if pin else [])
+    return kill
 
 
 def array_control(first: object, status: int = 200) -> dict:
@@ -330,11 +336,25 @@ for label, control_first, kill_first in [
     expect_fail(f"an array first body with {label}", out, code,
                 "has no object-shaped body to control against")
 
-# Identity stands for an error that comes LATER in the exchange, so a kill that
-# serves one response has no later exchange: an identical first body there is
-# the error's own source, or a case testing nothing, and identity buys nothing.
+# Identity stands for an error that comes LATER in the exchange, so the kill must
+# show the exchange got there by pinning a later request's path. A second queued
+# response is not that: a decoy is never consumed, and an error raised on the
+# first response would satisfy errorRaised with nothing under test.
+for label, pin in [
+    ("no request pin", None),
+    ("a pin on the first request", {**LATER_REQUEST, "index": 0}),
+    ("a pin on the last request only", {**LATER_REQUEST, "index": -1}),
+    ("a boolean index", {**LATER_REQUEST, "index": True}),
+    ("a pin of another type", {"type": "requestMethod", "expected": "GET", "index": 1}),
+]:
+    out, code = run([array_control(ARRAY_BODY), array_kill(ARRAY_BODY, pin)])
+    expect_fail(f"an identical array first body with {label}", out, code,
+                "has no object-shaped body to control against")
+
+# ...and a kill that serves one response has no later exchange either.
 out, code = run([array_control(ARRAY_BODY), kill_case(name="k", operation="ListTodos",
-                 mockResponses=[ok_response(ARRAY_BODY)])])
+                 mockResponses=[ok_response(ARRAY_BODY)],
+                 assertions=[{"type": "errorRaised"}, LATER_REQUEST])])
 expect_fail("an identical array first body on a single-response kill", out, code,
             "has no object-shaped body to control against")
 
@@ -346,7 +366,8 @@ expect_fail("an identical array first body whose control is not decoded", out, c
 # ...and on a kill whose own first response is not decoded, identity buys nothing.
 out, code = run([array_control(ARRAY_BODY), kill_case(name="k", operation="ListTodos",
                  mockResponses=[ok_response(ARRAY_BODY, status=204),
-                                {"status": 302, "headers": {"Location": "/x"}}])])
+                                {"status": 302, "headers": {"Location": "/x"}}],
+                 assertions=[{"type": "errorRaised"}, LATER_REQUEST])])
 expect_fail("an identical array first body on an undecoded kill response", out, code,
             "has no object-shaped body to control against")
 

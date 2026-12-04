@@ -649,6 +649,11 @@ private fun runTest(tc: TestCase): TestResult {
             return TestResult(false, "mockResponses[$i] must set exactly one of status or networkError (got status=${mr.status}, networkError=${mr.networkError})")
         }
     }
+    // Before dispatch, so an errorRaised case cannot take a resolver error for
+    // the SDK's own (unresolvedHeaderToken).
+    unresolvedHeaderToken(tc.mockResponses.map { it.headers })?.let {
+        return TestResult(false, "fixture error: $it")
+    }
 
     // Track requests
     val requestCounter = AtomicInteger(0)

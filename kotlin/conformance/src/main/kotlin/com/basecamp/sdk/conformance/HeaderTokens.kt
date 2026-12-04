@@ -54,3 +54,24 @@ fun resolveHeaderValue(raw: String, nowMs: Long, foreignOrigin: String): String 
     val seconds = Math.floorDiv(nowMs, 1000L) + inner.groupValues[1].toLong() + 1
     return GMTDate(seconds * 1000).toHttpDate()
 }
+
+/**
+ * The first header, across a case's mock responses in order, whose value does
+ * not resolve, as `mockResponses[i].headers.<name>: <why>`; null when all do.
+ *
+ * A runner checks this before dispatch: a resolver error raised while serving
+ * would reach the SDK as a transport error, and an errorRaised case would count
+ * it as the error it expects.
+ */
+fun unresolvedHeaderToken(responseHeaders: List<Map<String, String>>): String? {
+    responseHeaders.forEachIndexed { i, headers ->
+        for ((name, value) in headers) {
+            try {
+                resolveHeaderValue(value, 0L, "http://127.0.0.1:1")
+            } catch (e: IllegalArgumentException) {
+                return "mockResponses[$i].headers.$name: ${e.message}"
+            }
+        }
+    }
+    return null
+}

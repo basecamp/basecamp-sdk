@@ -66,4 +66,15 @@ final class HeaderTokensTests: XCTestCase {
             XCTAssertTrue("\(error)".contains("{{httpdate+Ns}} and {{foreignOrigin}}"), "\(error)")
         }
     }
+
+    // Checked before dispatch: raised while serving, the resolver's error would
+    // reach the SDK as a transport error and satisfy an errorRaised case.
+    func testACaseUnresolvedHeaderTokenIsFoundBeforeDispatch() {
+        let found = unresolvedHeaderToken([
+            ["Link": "</projects.json?page=2>; rel=\"next\""],
+            ["Link": "<{{foreignOrign}}/projects.json?page=2>; rel=\"next\""],
+        ])
+        XCTAssertTrue(found?.contains("mockResponses[1].headers.Link") ?? false, String(describing: found))
+        XCTAssertNil(unresolvedHeaderToken([["Link": "<{{foreignOrigin}}/a>"], ["Retry-After": "{{httpdate+2s}}"]]))
+    }
 }

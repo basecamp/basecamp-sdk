@@ -1557,6 +1557,14 @@ class TestRunner
       if has_status == has_network_error
         return TestResult.new(@test["name"], false, "mockResponses[#{i}] must set exactly one of status or networkError")
       end
+      # Header tokens are checked here, before dispatch: a resolver error raised
+      # while serving would reach the SDK as a transport error, and an errorRaised
+      # case would count it as the error it expects.
+      (r["headers"] || {}).each do |name, value|
+        HeaderTokens.resolve(value, Time.now, "http://127.0.0.1:1")
+      rescue ArgumentError => e
+        return TestResult.new(@test["name"], false, "fixture error: mockResponses[#{i}].headers.#{name}: #{e.message}")
+      end
     end
 
     setup_mock_responses

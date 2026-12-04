@@ -232,7 +232,7 @@
         },
         "page": {
           "type": "integer",
-          "description": "Pin the list operation to a single page. A positive value must select exactly that page: one request, no Link rel=next follow (SPEC section 8). Zero or a negative value pins nothing: the walk runs and its first request carries no page parameter at all. Runners pass every value, zero and negatives included, through the operation's own page option, so a fixture using it needs the dispatch case to forward it, and a runner that dropped a non-positive value itself would make a case about one pass without reaching the SDK."
+          "description": "Pin the list operation to a single page. A positive value must select exactly that page: one request, no Link rel=next follow (SPEC section 8). Zero or a negative value pins nothing: the walk runs and its first request carries no page parameter at all. On a walk dispatch (ListProjects, ListTodolistGroups), runners pass every value, zero and negatives included, through the operation's own page option, so a runner that dropped a non-positive value itself would make a case about one pass without reaching the SDK. The single-page dispatches (ListProjectsPage, GetPersonProgressPage) forward only a positive value; no fixture gives them another."
         },
         "maxRetries": {
           "type": "integer",

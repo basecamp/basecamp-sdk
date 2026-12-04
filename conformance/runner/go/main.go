@@ -330,6 +330,14 @@ func runTest(tc TestCase) TestResult {
 				Message: fmt.Sprintf("mockResponses[%d] must set exactly one of status or networkError (got status=%d, networkError=%t)", i, mr.Status, mr.NetworkError),
 			}
 		}
+		// Header tokens are checked here, before dispatch: a resolver error raised
+		// while serving would reach the SDK as a transport error, and an errorRaised
+		// case would count it as the error it expects.
+		for name, value := range mr.Headers {
+			if _, err := resolveHeaderValue(value, time.Now(), "http://127.0.0.1:1"); err != nil {
+				return TestResult{Name: tc.Name, Passed: false, Message: fmt.Sprintf("fixture error: mockResponses[%d].headers.%s: %v", i, name, err)}
+			}
+		}
 	}
 
 	// Track request count and timing with mutex protection
