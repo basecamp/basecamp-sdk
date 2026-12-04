@@ -220,10 +220,7 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 		switch {
 		case doErr != nil:
 			lastErr = downloadTransportError(ctx.Err(), doErr)
-		case r.StatusCode == http.StatusTooManyRequests ||
-			r.StatusCode == http.StatusBadGateway ||
-			r.StatusCode == http.StatusServiceUnavailable ||
-			r.StatusCode == http.StatusGatewayTimeout:
+		case containsStatus(downloadRetryOn(), r.StatusCode):
 			// Read only the prefix checkResponse needs for the error message,
 			// then drain the remainder up to MaxErrorBodyBytes so the
 			// connection can return to the keep-alive pool before the next

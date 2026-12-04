@@ -1452,3 +1452,93 @@ func TestDefaultExecutor_WrappedNeverFollowsDownloadHop1(t *testing.T) {
 		t.Fatalf("the signed URL was fetched with Authorization %q", v)
 	}
 }
+
+// SPEC §14 "Hop-1 Retry": a wrapper around the default executor gets the
+// download set {429, 502, 503, 504} on hop 1. A 500 is answered once.
+func TestDefaultExecutor_WrappedDownloadHop1DoesNotRetry500(t *testing.T) {
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	cfg := &Config{BaseURL: srv.URL}
+	wrapper := &passingExecutor{inner: NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))}
+	c := NewClient(cfg, nil, WithExecutor(wrapper))
+	_, err := c.ForAccount("1").DownloadURL(context.Background(), srv.URL+"/1/blobs/x/download/a.txt")
+	if err == nil {
+		t.Fatal("a 500 on hop 1 succeeded")
+	}
+	if n := hits.Load(); n != 1 {
+		t.Fatalf("hop 1 answering 500 was sent %d times, want 1", n)
+	}
+}
+
+// A 503 on hop 1 is retried by the wrapped default executor, and the SDK then
+// fetches hop 2 from the redirect.
+func TestDefaultExecutor_WrappedDownloadHop1Retries503(t *testing.T) {
+	var hop1 atomic.Int64
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/signed/a.txt" {
+			_, _ = io.WriteString(w, "file")
+			return
+		}
+		if hop1.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		http.Redirect(w, r, srv.URL+"/signed/a.txt?sig=x", http.StatusFound)
+	}))
+	defer srv.Close()
+	cfg := &Config{BaseURL: srv.URL}
+	wrapper := &passingExecutor{inner: NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))}
+	c := NewClient(cfg, nil, WithExecutor(wrapper))
+	res, err := c.ForAccount("1").DownloadURL(context.Background(), srv.URL+"/1/blobs/x/download/a.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if hop1.Load() != 2 || string(body) != "file" {
+		t.Fatalf("hop 1 sent %d times, body %q; want 2 and the signed file", hop1.Load(), body)
+	}
+}
+
+// An app executor is handed §14's download set on hop 1.
+func TestExecutor_DownloadHop1CarriesTheDownloadRetrySet(t *testing.T) {
+	f := &fakeExecutor{respond: func(int, *ExecutorRequest) (*http.Response, error) {
+		return answer(http.StatusInternalServerError, `{}`), nil
+	}}
+	c, _ := executorAccount(t, f, nil)
+	_, _ = c.ForAccount("1").DownloadURL(context.Background(), "https://3.basecampapi.com/1/blobs/x/download/a.txt")
+	if f.count() != 1 {
+		t.Fatalf("%d executes", f.count())
+	}
+	p := f.reqs[0].RetryPolicy
+	if fmt.Sprint(p.RetryOn) != "[429 502 503 504]" || p.MaxAttempts < 2 {
+		t.Fatalf("hop 1 retry policy %+v, want RetryOn [429 502 503 504] and retries allowed", p)
+	}
+}
+
+// The default executor retries the set the request carries: a wrapper that
+// narrows it is obeyed.
+func TestDefaultExecutor_RetriesTheRequestsOwnSet(t *testing.T) {
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	cfg := &Config{BaseURL: srv.URL}
+	inner := NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+	narrowing := ExecutorFunc(func(ctx context.Context, req *ExecutorRequest) (*http.Response, error) {
+		req.RetryPolicy.RetryOn = []int{http.StatusTooManyRequests}
+		return inner.Execute(ctx, req)
+	})
+	a := NewClient(cfg, nil, WithExecutor(narrowing)).ForAccount("1")
+	_, _ = a.Projects().Get(context.Background(), 7)
+	if n := hits.Load(); n != 1 {
+		t.Fatalf("a 503 outside the request's set was sent %d times, want 1", n)
+	}
+}
