@@ -815,6 +815,12 @@ val fake = object : ProjectsApi {
 }
 ```
 
+A few list methods also keep an older overload taking `PaginationOptions`
+(`campfires.list(PaginationOptions(...))`). On the interface it forwards to the
+primary overload, the one taking the method's own options type
+(`ListCampfiresOptions`), so a fake overrides that one and answers every
+form of the call.
+
 The hand-written composites (`todos.update`, `todos.edit`,
 `recordings.summarize`, ...) live on the service classes only and are not
 interface members.
