@@ -108,11 +108,12 @@ describe("default transport outside a browser", () => {
     expect(t.sent[2]!.headers["x-tenant"]).toBeUndefined();
   });
 
-  it("a cross-origin hop is refused as usage, unsent, when configure is set", async () => {
+  it("a cross-origin hop is refused as api_error, unsent, when configure is set", async () => {
     const t = scripted([redirect(302, OTHER + "/file"), ok]);
     const error = await transport(t.fetchImpl)(apiRequest("/projects.json", { configure: () => {} })).catch((e) => e);
     expect(error).toBeInstanceOf(BasecampError);
-    expect((error as BasecampError).code).toBe("usage");
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
     expect(t.sent).toHaveLength(1);
   });
 
@@ -125,7 +126,11 @@ describe("default transport outside a browser", () => {
 
   it(`follows at most ${MAX_REDIRECTS} hops`, async () => {
     const t = scripted(Array.from({ length: MAX_REDIRECTS + 1 }, (_, i) => redirect(302, `/hop${i}`)));
-    await expect(transport(t.fetchImpl)(apiRequest("/projects.json"))).rejects.toThrow(/redirect count exceeded/);
+    const error = await transport(t.fetchImpl)(apiRequest("/projects.json")).catch((e) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
+    expect((error as BasecampError).message).toMatch(/already redirected 10 times/);
     expect(t.sent).toHaveLength(MAX_REDIRECTS + 1);
   });
 
@@ -144,10 +149,6 @@ describe("default transport outside a browser", () => {
     expect(t.sent[1]!.body).toBe('{"a":1}');
   });
 
-  it("a redirect without a Location is the answer", async () => {
-    const t = scripted([() => new Response(null, { status: 302 })]);
-    expect((await transport(t.fetchImpl)(apiRequest("/projects.json"))).status).toBe(302);
-  });
 
   it("an opaque redirect (a browser's fetch, misdetected) fails closed", async () => {
     const t = scripted([() => Response.redirect(API + "/x", 302)]);
@@ -199,7 +200,7 @@ describe("the client's default transport (no fetch option)", () => {
     expect(seen).toEqual([{ auth: null, tenant: null }]);
   });
 
-  it("refuses a cross-origin redirect as usage, without retrying, when configure is set", async () => {
+  it("refuses a cross-origin redirect as api_error, without retrying, when configure is set", async () => {
     let hops = 0;
     server.use(
       http.get(`${API}/projects/1`, () => { hops++; return new HttpResponse(null, { status: 302, headers: { Location: OTHER + "/p.json" } }); }),
@@ -208,7 +209,10 @@ describe("the client's default transport (no fetch option)", () => {
     const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
     const error = await client.projects.get(1, { configure: (r) => { r.headers.set("X-Secret", "s"); } }).catch((e) => e);
     expect(error).toBeInstanceOf(BasecampError);
-    expect((error as BasecampError).code).toBe("usage");
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
+    expect((error as BasecampError).message).toContain(OTHER);
+    expect((error as BasecampError).message).not.toContain("/p.json");
     expect(hops).toBe(1);
   });
 });
@@ -308,5 +312,76 @@ describe("a cross-origin redirect carries no credential the auth strategy set (S
       expect(response.status).toBe(200);
       assertClean();
     });
+  });
+});
+
+describe("a 3xx the default transport does not follow is never success (SPEC §13)", () => {
+  const transport = (fetchImpl: (r: Request, i?: RequestInit) => Promise<Response>) => createDefaultTransport(fetchImpl, () => false);
+  const SIGNED = OTHER + "/bucket/secret-path.bin?X-Amz-Signature=s1gn4ture";
+
+  const refusal = async (responses: Array<(req: Request) => Response>, options?: RequestOptions) => {
+    const t = scripted(responses);
+    const error = await transport(t.fetchImpl)(apiRequest("/projects.json", options)).catch((e) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).retryable).toBe(false);
+    return { error: error as BasecampError, sent: t.sent };
+  };
+
+  for (const [name, responses, status] of [
+    ["a 302 without a Location", [() => new Response(null, { status: 302 })], 302],
+    ["a 300 (a status it does not follow)", [redirect(300, SIGNED)], 300],
+    ["a 302 to an invalid Location", [redirect(302, "http://[::1")], 302],
+    ["a 302 to a non-HTTP scheme", [redirect(302, "ftp://files.example/secret-path?sig=s1gn4ture")], 302],
+  ] as const) {
+    it(`${name} raises api_error with the status`, async () => {
+      const { error, sent } = await refusal([...responses]);
+      expect(error.httpStatus).toBe(status);
+      expect(sent).toHaveLength(1);
+      expect(error.message).not.toContain("secret-path");
+      expect(error.message).not.toContain("s1gn4ture");
+    });
+  }
+
+  it("a cross-origin hop refused under configure names the origin, never the path or query", async () => {
+    const { error } = await refusal([redirect(307, SIGNED)], { configure: () => {} });
+    expect(error.httpStatus).toBe(307);
+    expect(error.message).toContain(OTHER);
+    expect(error.message).not.toContain("secret-path");
+    expect(error.message).not.toContain("s1gn4ture");
+  });
+
+  it("a 304 is not a redirect: it comes back as a response", async () => {
+    const t = scripted([() => new Response(null, { status: 304 })]);
+    const response = await transport(t.fetchImpl)(apiRequest("/projects.json"));
+    expect(response.status).toBe(304);
+  });
+
+  it("through the client, an unfollowed 302 on a body-decoding GET raises api_error 302, naming the origin only", async () => {
+    let hops = 0;
+    server.use(
+      http.get(`${API}/projects/1`, () => {
+        hops++;
+        return new HttpResponse(null, { status: 302, headers: { Location: SIGNED } });
+      }),
+    );
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+    const error = await client.projects.get(1, { configure: () => {} }).catch((e) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
+    expect((error as BasecampError).message).toContain(OTHER);
+    expect((error as BasecampError).message).not.toContain("secret-path");
+    expect((error as BasecampError).message).not.toContain("s1gn4ture");
+    expect(hops).toBe(1);
+  });
+
+  it("through the client, a Location-less 302 is not decoded as success", async () => {
+    server.use(http.get(`${API}/projects/1`, () => new HttpResponse(null, { status: 302 })));
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+    const error = await client.projects.get(1).catch((e) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
   });
 });
