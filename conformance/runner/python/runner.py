@@ -16,7 +16,7 @@ from email.utils import formatdate
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 import httpx
 import respx
@@ -424,8 +424,8 @@ class ErrorMapper:
 
 
 # The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-# the runner because no mock runner consumes query_params and no assertion type
-# can pin a query string — every runner records the path with the query stripped.
+# the runner rather than read from the case: the cases predate the
+# requestQueryParam assertion, which could now pin it.
 UPCOMING_WINDOW_START = "2026-06-01"
 UPCOMING_WINDOW_END = "2026-06-30"
 
@@ -738,9 +738,29 @@ def _summarize_projects(result: Any) -> dict[str, Any]:
     }
 
 
+def check_query_param(query: str, name: str, expected: Any) -> str | None:
+    """Check one requestQueryParam assertion against a raw query string; None when it holds.
+
+    A string expected value compares the parameter's first value, a list
+    compares every value in order, and a parameter the request did not carry
+    fails. Blank values are kept, so a present-but-empty parameter is not
+    "missing".
+    """
+    values = [v for k, v in parse_qsl(query, keep_blank_values=True) if k == name]
+    if not values:
+        return f"Expected query parameter {name!r}, but the request did not carry it"
+    if isinstance(expected, list):
+        want = [str(v) for v in expected]
+        if values != want:
+            return f"Expected query parameter {name!r} = {want!r}, got {values!r}"
+        return None
+    if values[0] != str(expected):
+        return f"Expected query parameter {name!r} = {str(expected)!r}, got {values[0]!r}"
+    return None
+
+
 # The query every Search case is dispatched with. Fixed in the runner for the
-# same reason UPCOMING_WINDOW_START is: no mock runner consumes query_params and
-# no assertion type can pin a query string.
+# same reason UPCOMING_WINDOW_START is.
 SEARCH_QUERY = "Leto"
 
 
@@ -1270,6 +1290,18 @@ class OperationMapper:
                     page,
                 )
                 return self._summarize_page(page_result)
+            # q comes from the case's queryParams when it names one, else None:
+            # given a continuation, a page read needs no q (the continuation
+            # carries it); with neither, the SDK raises a usage error first.
+            case "SearchPage":
+                q = query_params.get("q")
+                page_result = self._page_chain(
+                    lambda c, p: self._account.search.search_page(q=q, page=p, continuation=c),
+                    continuation,
+                    follow_next,
+                    page,
+                )
+                return self._summarize_page(page_result)
             case "GetPersonProgressPage":
                 wrapper = self._page_chain(
                     lambda c, p: self._account.reports.person_progress_page(
@@ -1283,10 +1315,9 @@ class OperationMapper:
                 summary = self._summarize_page(wrapper["events"])
                 summary["personId"] = (wrapper.get("person") or {}).get("id")
                 return summary
-            # The window is fixed here rather than read from the case: no mock
-            # runner consumes query_params, and no assertion type can pin a
-            # query string. Both bounds are required, so the call cannot be made
-            # without them. The flat summary keeps the responseBody assertions
+            # The window is fixed here rather than read from the case, which
+            # predates the requestQueryParam assertion. Both bounds are required,
+            # so the call cannot be made without them. The flat summary keeps the responseBody assertions
             # portable to Go and TypeScript, which resolve only top-level keys.
             case "GetUpcomingSchedule":
                 return _summarize_upcoming(
@@ -1766,6 +1797,17 @@ class TestRunner:
                         actual_path = urlparse(request["url"]).path
                         if actual_path != expected:
                             failures.append(f"Expected request path {expected!r} on request index {idx}, got {actual_path!r}")
+
+                case "requestQueryParam":
+                    name = assertion["path"]
+                    idx = assertion.get("index", 0)
+                    request = self._request_at(idx)
+                    if request is None:
+                        failures.append(f"Expected query parameter {name!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                    else:
+                        message = check_query_param(urlparse(request["url"]).query, name, assertion.get("expected"))
+                        if message is not None:
+                            failures.append(f"{message} on request index {idx}")
 
                 case "requestMethod":
                     expected = assertion["expected"]

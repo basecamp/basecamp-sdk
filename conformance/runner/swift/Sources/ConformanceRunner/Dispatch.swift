@@ -111,9 +111,8 @@ private func resultJSON<T: Encodable>(_ value: T) throws -> JSON? {
 }
 
 /// The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-/// the runner because no mock runner consumes queryParams and no assertion type
-/// can pin a query string — every runner records the path with the query
-/// stripped.
+/// the runner rather than read from the case: the cases predate the
+/// requestQueryParam assertion, which could now pin it.
 private let upcomingWindowStart = "2026-06-01"
 private let upcomingWindowEnd = "2026-06-30"
 
@@ -526,6 +525,21 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         var meta = pageMeta(result.events, account: account)
         meta.personId = result.person.id.value
         return DispatchResult(page: meta)
+
+    // q comes from the case's queryParams when it names one, else nil: given a
+    // continuation, a page read needs no q (the continuation carries it); with
+    // neither, the SDK throws a usage error before any request.
+    case "SearchPage":
+        let firstPage = tc.configOverrides?.page ?? 0
+        var page = try await account.search.searchPage(
+            q: (tc.queryParams?["q"]).map(\.queryText),
+            options: firstPage > 0 ? SearchPageSearchOptions(page: firstPage) : nil,
+            continuation: tc.continuation.map { originFilled($0, baseURL: account.baseURL) })
+        for _ in 0..<(tc.followNext ?? 0) {
+            guard let next = page.next else { break }
+            page = try await account.search.searchPage(continuation: String(next))
+        }
+        return DispatchResult(page: pageMeta(page, account: account))
 
     case "Search":
         let results = try await account.search.search(q: searchQuery)
@@ -1218,9 +1232,9 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         _ = try await account.reports.personProgress(personId: pathParams.longParam("personId"))
         return DispatchResult()
 
-    // The window is fixed here rather than read from the case: no mock runner
-    // consumes queryParams, and no assertion type can pin a query string. Both
-    // bounds are required, so the call cannot be made without them.
+    // The window is fixed here rather than read from the case, which predates
+    // the requestQueryParam assertion. Both bounds are required, so the call
+    // cannot be made without them.
     //
     // Swift is the tier where the pre-#635 contract actually threw: this returns
     // the typed content and BaseService decodes it strictly, so every value in

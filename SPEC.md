@@ -1469,7 +1469,11 @@ FUNCTION readPage(operation, params, continuation?) → Page<T>
   1. If continuation is null or empty:
        request ← the first request the walking method would build from params
        (path parameters, filters and, where the operation declares one, `page`:
-       a positive `page` starts the page reads at that page).
+       a positive `page` starts the page reads at that page). A query
+       parameter the walking method requires (Search's `q`, ListRecordings'
+       `type`) is optional in the page sibling's signature, since a
+       continuation carries it; absent here → ⊥ BasecampError(code: "usage")
+       before any request. Path parameters stay required.
   2. Otherwise:
        a. Parse continuation as a URL. If it does not parse, or is not absolute
           (no scheme or no host) → ⊥ BasecampError(code: "usage").
@@ -1477,8 +1481,8 @@ FUNCTION readPage(operation, params, continuation?) → Page<T>
        c. If continuation's path is not the path of the request step 1 would
           build from params (its query aside) → ⊥ BasecampError(code: "usage").
        d. request ← GET continuation, verbatim. params' query filters and `page`
-          are ignored: the continuation already carries the query of the walk it
-          continues.
+          are ignored, and a query parameter the walk requires may be absent:
+          the continuation already carries the query of the walk it continues.
      All three checks run before any request is sent.
   3. response ← send request through the operation's ordinary path: the same
      authentication, headers, hooks (OperationInfo names the walking
@@ -1547,8 +1551,9 @@ Rules that follow from it:
 | Wrapped response | the walk's wrapper, its paginated member a `Page<Item>` |
 
 The conformance cases in `pagination.json` tagged `page-read` run the page
-siblings of `ListProjects` and `GetPersonProgress`. Their dispatch keys are the
-operation id with `Page` appended; the case fields `continuation` (a literal
+siblings of `ListProjects`, `GetPersonProgress` and `Search`. Their dispatch keys are the
+operation id with `Page` appended (`SearchPage` takes `q` from the case's
+`queryParams` when it names one, and otherwise passes none); the case fields `continuation` (a literal
 continuation for the first call, `{origin}` in it standing for the mock
 server's origin) and `followNext` (how many times to call again with the
 previous page's `next`, passed through its string form) drive them, and `responseMeta` reads `itemCount`, `hasNext`, `totalCount` and
@@ -3240,13 +3245,15 @@ undocumented:
 | `errorField` | Specific field value on the error object |
 | `headerInjected` | Header was injected with specific value |
 | `requestScheme` | URL scheme (http/https) of request |
+| `requestQueryParam` | Query parameter `path` of the outgoing request: a string `expected` compares its first value, an array every value in order. A parameter the request did not carry fails, even against `""`. |
 | `urlOrigin` | Origin validation result (accepted/rejected) |
 | `responseMeta` | Metadata on paginated response (totalCount, truncated) |
 
 <!-- @assertion-types:end -->
 
 The per-request assertions — `headerPresent`, `headerAbsent`, `headerInjected`,
-`requestPath`, `requestMethod`, `requestBody`, `requestBodyAbsent` — take an
+`requestPath`, `requestQueryParam`, `requestMethod`, `requestBody`,
+`requestBodyAbsent` — take an
 optional `index` naming which recorded request to inspect (0-based; negative
 counts from the end, so `-1` is the last request). It defaults to `0`, and an
 index past the number of recorded requests fails rather than passing vacuously.
@@ -3254,13 +3261,13 @@ index past the number of recorded requests fails rather than passing vacuously.
 `path` is optional for `requestBody` alone, because its path-less form has a
 meaning (the whole body, above). Every other path-taking type — `errorField`,
 `headerAbsent`, `headerInjected`, `headerPresent`, `headerValue`,
-`requestBodyAbsent`, `responseBody`, `responseMeta` — requires it, and
-`conformance/schema.json` rejects a fixture that omits it, so the form reaches
+`requestBodyAbsent`, `requestQueryParam`, `responseBody`, `responseMeta` —
+requires it, and `conformance/schema.json` rejects a fixture that omits it, so the form reaches
 `make conformance-fixtures-check` with a message naming the field rather than a
 runner that cannot execute it (#587). The same schema requires `expected` on a
 `requestBody` assertion, since a path-less one has nothing else to say: without
 it, `{"type": "requestBody"}` was schema-valid and failed in a different way per
-runner.
+runner. It requires `expected` on `requestQueryParam` for the same reason.
 
 ### Test Categories and Owning Sections
 
@@ -5559,6 +5566,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `pagination.json` | Page read: continuation for another path, operation or account refused | §8 |
 | `pagination.json` | Page read: cross-origin Link and continuation refused | §8, §9 |
 | `pagination.json` | Page read: wrapped response | §8 |
+| `pagination.json` | Page read: a walk-required query argument absent beside a continuation (sent as the continuation carries it), and absent with none (usage error, no request) | §8 |
 | `status-codes.json` | GET → 200 | §11 |
 | `status-codes.json` | PUT → 200 | §11 |
 | `status-codes.json` | POST create → 201 | §11 |

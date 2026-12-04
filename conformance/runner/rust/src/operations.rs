@@ -41,8 +41,8 @@ const CONFORMANCE_TOKEN: &str = "conformance-test-token";
 const ACCOUNT_ID: &str = "999";
 
 /// The date window every `GetUpcomingSchedule` case is dispatched with. Fixed here rather
-/// than read from the case because no mock runner consumes queryParams and no assertion
-/// type can pin a query string.
+/// than read from the case: the cases predate the requestQueryParam assertion, which
+/// could now pin it.
 const UPCOMING_WINDOW_START: &str = "2026-06-01";
 const UPCOMING_WINDOW_END: &str = "2026-06-30";
 
@@ -167,7 +167,12 @@ fn continuation_with_origin(account: &AccountClient, case: &TestCase) -> Option<
     case.continuation.as_deref().map(|continuation| {
         continuation.strip_prefix("{origin}").map_or_else(
             || continuation.to_string(),
-            |rest| format!("{}{rest}", account.base_url().origin().ascii_serialization()),
+            |rest| {
+                format!(
+                    "{}{rest}",
+                    account.base_url().origin().ascii_serialization()
+                )
+            },
         )
     })
 }
@@ -1122,7 +1127,11 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let service = account.reports();
             let person_id = id("personId");
             let mut page = service
-                .person_progress_page(person_id, &params, continuation_with_origin(account, case).as_deref())
+                .person_progress_page(
+                    person_id,
+                    &params,
+                    continuation_with_origin(account, case).as_deref(),
+                )
                 .await?;
             for _ in 0..case.follow_next.unwrap_or(0) {
                 let Some(next) = page.events.next.clone() else {
@@ -1205,6 +1214,37 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         }
 
         // --- search / everything -------------------------------------------------------
+        // q comes from the case's queryParams when it names one, else None: given a
+        // continuation, a page read needs no q (the continuation carries it); with
+        // neither, the SDK raises a usage error before any request.
+        "SearchPage" => {
+            let q = case.query_params.get("q").map(|q| match q {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            });
+            let params = search::SearchParams {
+                page: page_param(case),
+                ..Default::default()
+            };
+            let service = account.search();
+            let mut page = service
+                .search_page(
+                    q.as_deref(),
+                    &params,
+                    continuation_with_origin(account, case).as_deref(),
+                )
+                .await?;
+            for _ in 0..case.follow_next.unwrap_or(0) {
+                let Some(next) = page.next.clone() else {
+                    break;
+                };
+                page = service.search_page(None, &params, Some(&next)).await?;
+            }
+            Ok(Outcome::List {
+                meta: page_read_meta(account, &page),
+                value: summarize_search(&page.items),
+            })
+        }
         "Search" => {
             list_with(
                 account,

@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -120,6 +121,33 @@ func requestHeadersAt(requestHeaders []http.Header, index int) (http.Header, boo
 		return nil, false
 	}
 	return requestHeaders[i], true
+}
+
+// checkQueryParam validates one requestQueryParam assertion against a
+// request's decoded query, returning "" when it holds. A string expected
+// compares the parameter's first value, an array compares every value in
+// order, and a parameter the request did not carry fails — values.Get would
+// answer "" for it, which an expected "" would wrongly accept.
+func checkQueryParam(values url.Values, name string, expected interface{}) string {
+	actual, present := values[name]
+	if !present {
+		return fmt.Sprintf("Expected query parameter %q, but the request did not carry it", name)
+	}
+	if arr, ok := expected.([]interface{}); ok {
+		want := make([]string, len(arr))
+		for i, item := range arr {
+			want[i] = expectedString(item)
+		}
+		if !slices.Equal(actual, want) {
+			return fmt.Sprintf("Expected query parameter %q = %q, got %q", name, want, actual)
+		}
+		return ""
+	}
+	want := expectedString(expected)
+	if actual[0] != want {
+		return fmt.Sprintf("Expected query parameter %q = %q, got %q", name, want, actual[0])
+	}
+	return ""
 }
 
 // assertionIndex returns the Index value, defaulting to 0 if unset.
@@ -289,9 +317,8 @@ func loadTests(filename string) ([]TestCase, error) {
 const testAccountID = "999"
 
 // The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-// the runner rather than read from the case because no mock runner consumes
-// queryParams and no assertion type can pin a query string — every runner
-// records the request path with the query stripped.
+// the runner rather than read from the case: the cases predate the
+// requestQueryParam assertion, which could now pin it.
 const (
 	upcomingWindowStart = "2026-06-01"
 	upcomingWindowEnd   = "2026-06-30"
@@ -334,6 +361,7 @@ func runTest(tc TestCase) TestResult {
 	var requestCount int
 	var requestTimes []time.Time
 	var requestPaths []string
+	var requestQueries []url.Values
 	var requestMethods []string
 	var requestBodies []map[string]interface{}
 	var requestHeaders []http.Header
@@ -365,6 +393,7 @@ func runTest(tc TestCase) TestResult {
 		requestCount++
 		requestTimes = append(requestTimes, time.Now())
 		requestPaths = append(requestPaths, r.URL.Path)
+		requestQueries = append(requestQueries, r.URL.Query())
 		requestMethods = append(requestMethods, r.Method)
 		requestBodies = append(requestBodies, body)
 		requestHeaders = append(requestHeaders, r.Header.Clone())
@@ -512,7 +541,7 @@ func runTest(tc TestCase) TestResult {
 
 	// Run assertions
 	for _, assertion := range tc.Assertions {
-		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestMethods, requestBodies, requestHeaders); result != nil {
+		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestQueries, requestMethods, requestBodies, requestHeaders); result != nil {
 			return *result
 		}
 	}
@@ -970,6 +999,32 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		var last *basecamp.Page[basecamp.Project]
 		err := followPages(tc, origin, func(continuation string) (string, error) {
 			page, err := account.Projects().ListPage(ctx, listOpts, continuation)
+			if err != nil {
+				return "", err
+			}
+			last = page
+			return page.Next, nil
+		})
+		if err != nil {
+			return operationResult{err: err}
+		}
+		return operationResult{meta: pageMeta(last, origin)}
+
+	// q comes from the case's queryParams when it names one, else "": a page
+	// read given a continuation needs no q, since the continuation carries it,
+	// and one with neither is the usage error the SDK raises before any request.
+	case "SearchPage":
+		query := ""
+		if q, ok := tc.QueryParams["q"]; ok {
+			query = fmt.Sprint(q)
+		}
+		var searchOpts *basecamp.SearchOptions
+		if pin := firstPageOverride(tc); pin > 0 {
+			searchOpts = &basecamp.SearchOptions{Page: pin}
+		}
+		var last *basecamp.Page[basecamp.SearchResult]
+		err := followPages(tc, origin, func(continuation string) (string, error) {
+			page, err := account.Search().SearchPage(ctx, query, searchOpts, continuation)
 			if err != nil {
 				return "", err
 			}
@@ -1925,9 +1980,9 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			},
 		}
 
-	// The window is fixed here rather than read from the case: no mock runner
-	// consumes queryParams, and no assertion type can pin a query string. Both
-	// bounds are required, so the call cannot be made without them.
+	// The window is fixed here rather than read from the case, which predates
+	// the requestQueryParam assertion. Both bounds are required, so the call
+	// cannot be made without them.
 	//
 	// The result is a flat summary of the DECODED envelope. Go resolves a
 	// responseBody path as a top-level key only, so a nested assertion would not
@@ -2356,6 +2411,7 @@ func checkAssertion(
 	requestCount int,
 	requestTimes []time.Time,
 	requestPaths []string,
+	requestQueries []url.Values,
 	requestMethods []string,
 	requestBodies []map[string]interface{},
 	requestHeaders []http.Header,
@@ -2484,6 +2540,16 @@ func checkAssertion(
 		}
 		if requestPaths[i] != expected {
 			return fail(tc, fmt.Sprintf("Expected request path %q on request index %d, got %q", expected, idx, requestPaths[i]))
+		}
+
+	case "requestQueryParam":
+		idx := assertionIndex(assertion)
+		i, ok := resolveIndex(idx, len(requestQueries))
+		if !ok {
+			return fail(tc, fmt.Sprintf("Expected query parameter %q on request index %d, but only %d requests were recorded", assertion.Path, idx, len(requestQueries)))
+		}
+		if msg := checkQueryParam(requestQueries[i], assertion.Path, assertion.Expected); msg != "" {
+			return fail(tc, fmt.Sprintf("%s on request index %d", msg, idx))
 		}
 
 	case "requestMethod":

@@ -36,6 +36,7 @@ import { checkDelayGaps } from "./delay-gaps.js";
 import { resolveHeaderValue } from "./header-tokens.js";
 import { errorRaisedFailure } from "./error-raised.js";
 import { checkRequestCount, checkUrlOrigin, requestCountApplies } from "./request-count.js";
+import { checkQueryParam } from "./query-param.js";
 
 // =============================================================================
 // Types mirroring conformance/schema.json
@@ -375,9 +376,8 @@ function mapScheduleEntryWireFields(body: Record<string, unknown>): UpdateSchedu
 }
 
 // The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-// the runner because no mock runner consumes queryParams and no assertion type
-// can pin a query string — every runner records the path with the query
-// stripped.
+// the runner rather than read from the case: the cases predate the
+// requestQueryParam assertion, which could now pin it.
 const UPCOMING_WINDOW_START = "2026-06-01";
 const UPCOMING_WINDOW_END = "2026-06-30";
 
@@ -838,6 +838,22 @@ async function executeOperation(
         const firstPage = positivePage(tc);
         const page = await readPageChain(tc, (continuation, first) =>
           client.projects.listPage({
+            ...(continuation === undefined ? {} : { continuation }),
+            ...(first && firstPage !== undefined ? { page: firstPage } : {}),
+          }),
+        );
+        return { meta: pageReadMeta(tc, page) };
+      }
+
+      // q comes from the case's queryParams when it names one, else absent:
+      // given a continuation, a page read needs no q (the continuation carries
+      // it); with neither, the SDK raises a usage error before any request.
+      case "SearchPage": {
+        const q = tc.queryParams?.q;
+        const firstPage = positivePage(tc);
+        const page = await readPageChain(tc, (continuation, first) =>
+          client.search.searchPage({
+            ...(q === undefined ? {} : { q: String(q) }),
             ...(continuation === undefined ? {} : { continuation }),
             ...(first && firstPage !== undefined ? { page: firstPage } : {}),
           }),
@@ -1464,9 +1480,9 @@ async function executeOperation(
         await client.reports.personProgress(Number(params.personId));
         break;
 
-      // The window is fixed here rather than read from the case: no mock runner
-      // consumes queryParams, and no assertion type can pin a query string. Both
-      // bounds are required, so the call cannot be made without them. The flat
+      // The window is fixed here rather than read from the case, which predates
+      // the requestQueryParam assertion. Both bounds are required, so the call
+      // cannot be made without them. The flat
       // summary keeps the responseBody assertions portable — TypeScript, like
       // Go, resolves a responseBody path as a top-level key only.
       case "GetUpcomingSchedule": {
@@ -1761,6 +1777,7 @@ function installMockHandlers(tc: TestCase): {
   requestCount: () => number;
   requestTimes: () => number[];
   requestPaths: () => string[];
+  requestQueries: () => URLSearchParams[];
   requestMethods: () => string[];
   requestBodies: () => unknown[];
   requestHeaders: () => Record<string, string>[];
@@ -1785,6 +1802,7 @@ function installMockHandlers(tc: TestCase): {
   let responseIndex = 0;
   const times: number[] = [];
   const paths: string[] = [];
+  const queries: URLSearchParams[] = [];
   const methods: string[] = [];
   const bodies: unknown[] = [];
   const requestHeadersList: Record<string, string>[] = [];
@@ -1812,6 +1830,7 @@ function installMockHandlers(tc: TestCase): {
     times.push(performance.now());
     const url = new URL(request.url);
     paths.push(url.pathname);
+    queries.push(url.searchParams);
     methods.push(request.method);
     const headerObj: Record<string, string> = {};
     request.headers.forEach((v, k) => { headerObj[k] = v; });
@@ -1915,6 +1934,7 @@ function installMockHandlers(tc: TestCase): {
     requestCount: () => count,
     requestTimes: () => times,
     requestPaths: () => paths,
+    requestQueries: () => queries,
     requestMethods: () => methods,
     requestBodies: () => bodies,
     requestHeaders: () => requestHeadersList,
@@ -2122,6 +2142,21 @@ function checkAssertions(
           recordedPaths[i],
           `[${tc.name}] expected request path ${expected} on request index ${idx}, got ${recordedPaths[i]}`,
         ).toBe(expected);
+        break;
+      }
+
+      case "requestQueryParam": {
+        const name = String(assertion.path);
+        const idx = assertion.index ?? 0;
+        const recordedQueries = tracker.requestQueries();
+        const i = resolveRequestIndex(recordedQueries.length, idx);
+        if (i === undefined) {
+          throw new Error(
+            `[${tc.name}] expected query parameter ${name} on request index ${idx}, but only ${recordedQueries.length} requests were recorded`,
+          );
+        }
+        const failure = checkQueryParam(recordedQueries[i], name, assertion.expected);
+        expect(failure, `[${tc.name}] ${failure} on request index ${idx}`).toBeUndefined();
         break;
       }
 

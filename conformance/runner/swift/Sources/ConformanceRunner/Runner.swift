@@ -17,7 +17,7 @@ private let operationsHonoringMaxItems: Set<String> = ["ListProjects"]
 /// let the SDK walk the whole collection while the fixture believed it had
 /// pinned one page.
 private let operationsHonoringPage: Set<String> = [
-    "ListProjects", "ListProjectsPage", "GetPersonProgressPage",
+    "ListProjects", "ListProjectsPage", "GetPersonProgressPage", "SearchPage",
 ]
 
 /// Temporary capability skips, keyed by exact test name.

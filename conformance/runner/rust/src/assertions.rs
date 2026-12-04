@@ -232,6 +232,14 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
                 ))
             }
         }
+        "requestQueryParam" => {
+            let name = &assertion.path;
+            let (i, index) = pick(assertion, recorded.urls.len(), || {
+                format!("Expected query parameter {name:?}")
+            })?;
+            check_query_param(query_of(&recorded.urls[i]), name, &assertion.expected)
+                .map_err(|message| format!("{message} on request index {index}"))
+        }
         "requestMethod" => {
             let expected = expected_string(assertion)?;
             let (i, index) = pick(assertion, recorded.methods.len(), || {
@@ -516,6 +524,51 @@ fn integral(f: f64) -> Option<i64> {
     }
 }
 
+/// The query string of a recorded request URL (without its fragment), or "".
+fn query_of(url: &str) -> &str {
+    let url = url.split_once('#').map_or(url, |(before, _)| before);
+    url.split_once('?').map_or("", |(_, query)| query)
+}
+
+/// Validates one `requestQueryParam` assertion against a raw query string. A string
+/// `expected` compares the parameter's first value, an array compares every value in
+/// order, and a parameter the request did not carry fails.
+fn check_query_param(query: &str, name: &str, expected: &Value) -> Result<(), String> {
+    let actual: Vec<String> = url::form_urlencoded::parse(query.as_bytes())
+        .filter(|(key, _)| key == name)
+        .map(|(_, value)| value.into_owned())
+        .collect();
+    let text = |value: &Value| match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    match (actual.first(), expected) {
+        (None, _) => Err(format!(
+            "Expected query parameter {name:?}, but the request did not carry it"
+        )),
+        (Some(_), Value::Array(items)) => {
+            let want: Vec<String> = items.iter().map(text).collect();
+            if actual == want {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Expected query parameter {name:?} = {want:?}, got {actual:?}"
+                ))
+            }
+        }
+        (Some(first), other) => {
+            let want = text(other);
+            if *first == want {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Expected query parameter {name:?} = {want:?}, got {first:?}"
+                ))
+            }
+        }
+    }
+}
+
 fn expected_string(assertion: &Assertion) -> Result<&str, String> {
     match &assertion.expected {
         Value::String(text) => Ok(text),
@@ -612,6 +665,23 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::time::Instant;
+
+    #[test]
+    fn query_param_compares_first_or_all_values_and_fails_when_missing() {
+        let query = query_of(
+            "http://localhost/999/search.json?q=hello&ids%5B%5D=1&ids%5B%5D=2&blank=#frag",
+        );
+        assert!(check_query_param(query, "q", &json!("hello")).is_ok());
+        assert!(check_query_param(query, "q", &json!("bye")).is_err());
+        assert!(check_query_param(query, "ids[]", &json!(["1", "2"])).is_ok());
+        assert!(check_query_param(query, "ids[]", &json!(["2", "1"])).is_err());
+        assert!(check_query_param(query, "ids[]", &json!(["1"])).is_err());
+        assert!(check_query_param(query, "ids[]", &json!("1")).is_ok());
+        assert!(check_query_param(query, "blank", &json!("")).is_ok());
+        assert!(check_query_param(query, "absent", &json!("")).is_err());
+        assert!(check_query_param(query, "absent", &json!([])).is_err());
+        assert!(check_query_param(query_of("/999/search.json"), "q", &json!("hello")).is_err());
+    }
 
     #[test]
     fn index_resolves_negative_from_the_end_and_refuses_past_end() {
