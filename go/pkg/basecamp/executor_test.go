@@ -79,7 +79,7 @@ func asError(t *testing.T, err error) *Error {
 // One send, whatever the answer (SPEC §13 "Request Executor", rule 2).
 
 func TestExecutor_GET503_IsOneExecute(t *testing.T) {
-	f := &fakeExecutor{respond: always(503, "", "Retry-After", "0")}
+	f := &fakeExecutor{respond: always(503, "", "Retry-After", "0")} //nolint:bodyclose // the SDK under test closes each answer
 	c, account := executorAccount(t, f, nil, WithBaseDelay(time.Millisecond))
 
 	_, err := account.Projects().List(context.Background(), nil)
@@ -100,7 +100,7 @@ func TestExecutor_GET503_IsOneExecute(t *testing.T) {
 }
 
 func TestExecutor_PUT503_IsOneExecute(t *testing.T) {
-	f := &fakeExecutor{respond: always(503, "")}
+	f := &fakeExecutor{respond: always(503, "")} //nolint:bodyclose // the SDK under test closes each answer
 	c, account := executorAccount(t, f, nil, WithBaseDelay(time.Millisecond))
 
 	_, err := account.Projects().Update(context.Background(), 7, &UpdateProjectRequest{Name: "x"})
@@ -138,7 +138,7 @@ func TestExecutor_401WithRefreshableProvider_IsNotReplayed(t *testing.T) {
 	}
 	refreshes.Store(0)
 
-	f := &fakeExecutor{respond: always(401, `{"error":"expired"}`)}
+	f := &fakeExecutor{respond: always(401, `{"error":"expired"}`)} //nolint:bodyclose // the SDK under test closes each answer
 	c, account := executorAccount(t, f, am)
 
 	_, err := c.Get(context.Background(), "/1/projects.json")
@@ -234,7 +234,7 @@ func TestExecutor_CancellationPropagatesUnwrapped(t *testing.T) {
 }
 
 func TestExecutor_OnlyIfCached504_IsCacheMiss(t *testing.T) {
-	f := &fakeExecutor{respond: always(504, "")}
+	f := &fakeExecutor{respond: always(504, "")} //nolint:bodyclose // the SDK under test closes each answer
 	c, account := executorAccount(t, f, nil)
 	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"Cache-Control": {"only-if-cached"}}})
 
@@ -336,7 +336,7 @@ func TestExecutor_RequestShape(t *testing.T) {
 }
 
 func TestExecutor_RefusedHeaderSendsNothing(t *testing.T) {
-	f := &fakeExecutor{respond: always(200, "[]")}
+	f := &fakeExecutor{respond: always(200, "[]")} //nolint:bodyclose // the SDK under test closes each answer
 	c, account := executorAccount(t, f, nil)
 	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"Authorization": {"Bearer x"}}})
 	_, err := account.Projects().List(ctx, nil)
@@ -467,7 +467,7 @@ func TestExecutor_Hooks(t *testing.T) {
 
 	// A gate still gates.
 	g := gatingRecordingHooks{&execRecordingHooks{gateErr: ErrBulkheadFull}}
-	f2 := &fakeExecutor{respond: always(200, "[]")}
+	f2 := &fakeExecutor{respond: always(200, "[]")} //nolint:bodyclose // the SDK under test closes each answer
 	_, account2 := executorAccount(t, f2, nil, WithHooks(g))
 	if _, err := account2.Projects().List(context.Background(), nil); !errors.Is(err, ErrBulkheadFull) {
 		t.Fatalf("gate: %v", err)
@@ -478,7 +478,7 @@ func TestExecutor_Hooks(t *testing.T) {
 }
 
 func TestExecutor_ConstructionRefusals(t *testing.T) {
-	f := &fakeExecutor{respond: always(200, "[]")}
+	f := &fakeExecutor{respond: always(200, "[]")} //nolint:bodyclose // the SDK under test closes each answer
 	cases := map[string]func(){
 		"WithTransport": func() {
 			NewClient(&Config{BaseURL: "https://3.basecampapi.com"}, nil, WithExecutor(f), WithTransport(http.DefaultTransport))
@@ -571,7 +571,7 @@ func TestExecutor_DownloadHop1ThroughExecutor(t *testing.T) {
 	}
 
 	// An executor that followed the redirect itself returns the file.
-	f2 := &fakeExecutor{respond: always(200, "direct", "Content-Type", "text/plain")}
+	f2 := &fakeExecutor{respond: always(200, "direct", "Content-Type", "text/plain")} //nolint:bodyclose // the SDK under test closes each answer
 	_, account2 := executorAccount(t, f2, nil)
 	res, err = account2.DownloadURL(context.Background(), "https://3.basecampapi.com/1/blobs/x/download/a.txt")
 	if err != nil {
@@ -584,7 +584,7 @@ func TestExecutor_DownloadHop1ThroughExecutor(t *testing.T) {
 	}
 
 	// A 503 on hop 1 is answered once.
-	f3 := &fakeExecutor{respond: always(503, "")}
+	f3 := &fakeExecutor{respond: always(503, "")} //nolint:bodyclose // the SDK under test closes each answer
 	_, account3 := executorAccount(t, f3, nil, WithBaseDelay(time.Millisecond))
 	if _, err := account3.DownloadURL(context.Background(), "https://3.basecampapi.com/1/blobs/x/download/a.txt"); err == nil || f3.count() != 1 {
 		t.Fatalf("hop-1 503: err=%v, %d executes", err, f3.count())
@@ -676,7 +676,7 @@ func TestDefaultStack_StreamingUpload(t *testing.T) {
 }
 
 func TestRequestBody_Validation(t *testing.T) {
-	_, account := executorAccount(t, &fakeExecutor{respond: always(201, "{}")}, nil)
+	_, account := executorAccount(t, &fakeExecutor{respond: always(201, "{}")}, nil) //nolint:bodyclose // the SDK under test closes each answer
 	for name, b := range map[string]*RequestBody{
 		"nil":          nil,
 		"no source":    {ContentType: "a/b"},
