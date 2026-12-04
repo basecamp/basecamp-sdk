@@ -50,7 +50,7 @@ module Basecamp
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def list_page(type: nil, bucket: nil, status: nil, sort: nil, direction: nil, page: nil, continuation: nil)
-        if type.nil? && (continuation.nil? || continuation.empty?)
+        if type.nil? && continuation.to_s.empty?
           raise Basecamp::UsageError.new("type is required unless a continuation is given")
         end
         with_operation(service: "recordings", operation: "list", is_mutation: false) do

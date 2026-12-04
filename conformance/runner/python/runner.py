@@ -1355,8 +1355,16 @@ class OperationMapper:
             # carries it); with neither, the SDK raises a usage error first.
             case "SearchPage":
                 q = query_params.get("q")
+                calls = 0
+
+                def read_search(c: str | None, p: int | None) -> Any:
+                    # Only the first call takes q: a followed continuation carries it.
+                    nonlocal calls
+                    calls += 1
+                    return self._account.search.search_page(q=q if calls == 1 else None, page=p, continuation=c)
+
                 page_result = self._page_chain(
-                    lambda c, p: self._account.search.search_page(q=q, page=p, continuation=c),
+                    read_search,
                     continuation,
                     follow_next,
                     page,

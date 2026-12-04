@@ -86,7 +86,8 @@ def validate_continuation(continuation: str, base_url: str, first_url: str) -> N
     """
     try:
         parsed = httpx.URL(continuation)
-    except (httpx.InvalidURL, TypeError) as e:
+        _ = parsed.host  # decodes the IDNA host, raising on an invalid A-label
+    except (httpx.InvalidURL, TypeError, ValueError) as e:
         raise UsageError(f"Invalid page continuation: {_security.truncate(str(continuation))}") from e
     if not parsed.scheme or not parsed.host:
         raise UsageError(f"Page continuation must be an absolute URL: {_security.truncate(continuation)}")

@@ -105,6 +105,24 @@ class TestNextPageUrl:
         with pytest.raises(ApiError, match="different origin"):
             next_page_url('<?page=2>; rel="next"', elsewhere, PROJECTS)
 
+    def test_an_ipv6_host_is_not_confused_with_a_port(self):
+        from basecamp import _security
+
+        assert not _security.same_origin("http://[::1:8080]/12345/projects.json", "http://[::1]:8080")
+        assert not _security.same_origin("https://[2001:db8::1:8443]/x", "https://[2001:db8::1]:8443")
+        assert _security.same_origin("http://[::1]:8080/x", "http://[::1]:8080")
+
+    @pytest.mark.parametrize(
+        "link",
+        [
+            '<https://user:pw@3.basecampapi.com/12345/projects.json?page=2>; rel="next"',
+            '<https://xn--zz-.com/12345/projects.json?page=2>; rel="next"',
+        ],
+    )
+    def test_a_link_with_userinfo_or_an_invalid_host_is_refused(self, link):
+        with pytest.raises(ApiError, match="different origin"):
+            next_page_url(link, PROJECTS, PROJECTS)
+
 
 class TestProjectsListPage:
     @respx.mock
@@ -222,6 +240,11 @@ class TestProjectsListPage:
             # continuation's own origin check refuses these.
             "http://localhost/12345/projects.json?page=2",
             "http://localhost:1/12345/projects.json?page=2",
+            # Userinfo would have httpx send Basic auth in place of the token.
+            "https://user:pw@3.basecampapi.com/12345/projects.json?page=2",
+            "https://user@3.basecampapi.com/12345/projects.json?page=2",
+            # An invalid IDNA label raises IDNAError from httpx's parser.
+            "https://xn--zz-.com/12345/projects.json?page=2",
         ],
     )
     def test_bad_continuation_is_refused_with_usage_before_any_request(self, account, continuation):

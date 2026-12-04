@@ -54,7 +54,8 @@ package final class ETagCache: Sendable {
     /// merge, which answers the request. A merge that changed anything is
     /// stored back, so a later 304 restores the latest continuation rather
     /// than the first 200's, but only over the snapshot itself: an entry a
-    /// concurrent 200 stored since is newer than this 304 and keeps its place.
+    /// concurrent 200 or 304 stored since is newer than this 304 and keeps its
+    /// place, even under the same ETag, so the whole entry is compared.
     ///
     /// - Parameter notModifiedValue: the 304's own value for a header name
     ///   (looked up case-insensitively by the caller), or nil.
@@ -72,7 +73,7 @@ package final class ETagCache: Sendable {
         let merged = Entry(etag: freshETag ?? snapshot.etag, data: snapshot.data, headers: headers)
         if merged != snapshot {
             lock.withLock {
-                if entries[url]?.etag == snapshot.etag {
+                if entries[url] == snapshot {
                     entries[url] = merged
                 }
             }

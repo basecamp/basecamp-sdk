@@ -1067,7 +1067,7 @@ export abstract class BaseService {
    * returned then is never sent.
    */
   protected requireUnlessContinuation<V>(continuation: string | undefined, name: string, value: V | undefined): V {
-    if (value === undefined && !continuation) {
+    if (value == null && !continuation) {
       throw new BasecampError("usage", `${name} is required unless a continuation is given`);
     }
     return value as V;

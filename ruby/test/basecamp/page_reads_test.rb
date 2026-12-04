@@ -116,6 +116,8 @@ class PageReadsTest < Minitest::Test
     error = assert_raises(Basecamp::UsageError) { @account.search.search_page }
     assert_match(/q is required unless a continuation is given/, error.message)
     assert_raises(Basecamp::UsageError) { @account.recordings.list_page(continuation: "") }
+    # A continuation that isn't a String is a usage error, not a NoMethodError.
+    assert_raises(Basecamp::UsageError) { @account.search.search_page(continuation: 42) }
   end
 
   def test_non_positive_page_is_not_sent

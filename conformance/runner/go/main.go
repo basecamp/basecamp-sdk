@@ -1061,8 +1061,15 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			searchOpts = &basecamp.SearchOptions{Page: pin}
 		}
 		var last *basecamp.Page[basecamp.SearchResult]
+		first := true
 		err := followPages(tc, origin, func(continuation string) (string, error) {
-			page, err := account.Search().SearchPage(ctx, query, searchOpts, continuation)
+			// Only the first call takes q: a followed continuation carries it.
+			q := ""
+			if first {
+				q = query
+			}
+			first = false
+			page, err := account.Search().SearchPage(ctx, q, searchOpts, continuation)
 			if err != nil {
 				return "", err
 			}

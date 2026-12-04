@@ -867,7 +867,8 @@ async function executeOperation(
         const firstPage = positivePage(tc);
         const page = await readPageChain(tc, (continuation, first) =>
           client.search.searchPage({
-            ...(q === undefined ? {} : { q: String(q) }),
+            // Only the first call takes q: a followed continuation carries it.
+            ...(first && q !== undefined ? { q: String(q) } : {}),
             ...(continuation === undefined ? {} : { continuation }),
             ...(first && firstPage !== undefined ? { page: firstPage } : {}),
           }),

@@ -46,8 +46,8 @@ func (p *Page[T]) HasNext() bool {
 }
 
 // nextPageURL is the one next-link resolution every Link-following path in this
-// package shares: the walks (followPagination, GetAllWithLimit, PersonProgress)
-// and the page siblings. It parses rel="next" from linkHeader, resolves it
+// package shares: the walks (followPagination and followWrappedPagination,
+// which PersonProgress uses, and GetAllWithLimit) and the page siblings. It parses rel="next" from linkHeader, resolves it
 // against responseURL (the URL that answered, after any redirect the transport
 // followed), and refuses a target off requestURL's origin (the URL the request
 // was sent to), so a walk and a page read cannot disagree about what the next
