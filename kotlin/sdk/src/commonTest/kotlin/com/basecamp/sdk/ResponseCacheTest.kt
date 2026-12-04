@@ -8,6 +8,11 @@ import io.ktor.http.*
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import com.basecamp.sdk.services.BaseService
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -499,6 +504,79 @@ class ResponseCacheTest {
         assertFailsWith<BasecampException.CacheMiss> { account.projects.get(1L, requestOptions = withCallerValidator) }
         // Only the seeding read went out.
         assertEquals(1, server.requests.size)
+    }
+
+    @Test
+    fun aCallerIfModifiedSinceStepsTheStoreAsideExceptUnderCacheOnly() = runTest {
+        val store = InMemoryCache()
+        val server = Server(ok(project("Stored"), "ETag" to "\"v1\""), ok(project("Fresh"), "ETag" to "\"v2\""))
+        val client = client(server, store = store, identity = "u1")
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+        val since = "Wed, 01 Jan 2025 00:00:00 GMT"
+
+        val fresh = account.projects.get(1L, requestOptions = RequestOptions().withHeader("if-modified-since", since))
+
+        assertEquals("Fresh", fresh.name)
+        // The store sent no validator of its own and kept what it held.
+        assertNull(server.requests[1].headers[HttpHeaders.IfNoneMatch])
+        assertEquals(since, server.requests[1].headers[HttpHeaders.IfModifiedSince])
+        assertEquals("\"v1\"", store.get("u1", projectUrl)?.etag)
+        // Under cacheOnly it still answers from the store, sending nothing.
+        assertEquals("Stored", account.projects.get(1L, requestOptions = cacheOnly.withHeader("If-Modified-Since", since)).name)
+        assertEquals(2, server.requests.size)
+    }
+
+    @Test
+    fun withACacheIdentityCacheOnlyAndClearCacheNeverRunTheAuthStrategy() = runTest {
+        var authCalls = 0
+        val server = Server(ok(project("Stored"), "ETag" to "\"v1\""))
+        val client = testBasecampClient {
+            auth(AuthStrategy { authCalls++; it.headers.append(HttpHeaders.Authorization, "Bearer t") })
+            baseUrl = base
+            engine = server.engine
+            enableCache = true
+            cacheIdentity = "u1"
+            enableRetry = false
+        }
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+        assertEquals(1, authCalls)
+
+        assertEquals("Stored", account.projects.get(1L, requestOptions = cacheOnly).name)
+        client.clearCache()
+        assertFailsWith<BasecampException.CacheMiss> { account.projects.get(1L, requestOptions = cacheOnly) }
+
+        assertEquals(1, authCalls)
+        assertEquals(1, server.requests.size)
+    }
+
+    /** Stands in for a generated streaming list, which no service emits yet. */
+    private class FlowService(client: AccountClient) : BaseService(client) {
+        fun names(options: RequestOptions) = requestPaginatedAsFlow(
+            OperationInfo("Projects", "ListProjects", "project", false),
+            options,
+            { httpGet("/projects.json") },
+        ) { body -> Json.parseToJsonElement(body).jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content } }
+    }
+
+    @Test
+    fun aFlowWalkCarriesTheCallsOptionsToEveryPage() = runTest {
+        val store = InMemoryCache()
+        val page2 = "$base/12345/projects.json?page=2"
+        val server = Server(
+            ok("[${project("One")}]", "ETag" to "\"p1\"", "Link" to "<$page2>; rel=\"next\""),
+            ok("[${project("Two")}]", "ETag" to "\"p2\""),
+        )
+        val client = client(server, store = store, identity = "u1")
+        val service = FlowService(client.forAccount("12345"))
+
+        assertEquals(listOf("One", "Two"), service.names(RequestOptions().withHeader("X-Probe", "1")).toList())
+        assertEquals(listOf("1", "1"), server.requests.map { it.headers["X-Probe"] })
+
+        // A cacheOnly walk is the store's, page 2 included: nothing more is sent.
+        assertEquals(listOf("One", "Two"), service.names(cacheOnly).toList())
+        assertEquals(2, server.requests.size)
     }
 
     @Test

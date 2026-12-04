@@ -166,9 +166,12 @@ internal class BasecampHttpClient(
         val store = cache
         val policy = requestOptions[CachePolicy.Key] ?: CachePolicy.Default
         // SPEC §17 steps 1-3: no store or not a GET — the store is neither read
-        // nor written. A caller If-None-Match (the caller revalidating itself)
-        // steps the store aside too, except under cacheOnly, which never sends.
-        val callerRevalidates = requestOptions.headers.keys.any { it.equals(HttpHeaders.IfNoneMatch, ignoreCase = true) }
+        // nor written. A caller If-None-Match or If-Modified-Since (the caller
+        // revalidating itself) steps the store aside too, except under
+        // cacheOnly, which never sends.
+        val callerRevalidates = requestOptions.headers.keys.any {
+            it.equals(HttpHeaders.IfNoneMatch, ignoreCase = true) || it.equals(HttpHeaders.IfModifiedSince, ignoreCase = true)
+        }
         if (store == null || method != HttpMethod.Get || (callerRevalidates && policy != CachePolicy.CacheOnly)) {
             return requestRetrying(method, url, attempt, operationName) {
                 request(method, url, body, requestOptions)

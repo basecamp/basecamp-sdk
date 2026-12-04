@@ -628,12 +628,26 @@ abstract class BaseService(
         info: OperationInfo,
         fn: suspend () -> HttpResponse,
         parseItems: (String) -> List<T>,
+    ): Flow<T> = requestPaginatedAsFlow(info, RequestOptions.Default, fn, parseItems)
+
+    /**
+     * [requestPaginatedAsFlow] carrying the caller's [RequestOptions] to every
+     * request the walk makes, as [requestPaginated] does: the first page, each
+     * page after it, each retry attempt, and (under networkOnly) each refetch
+     * of a stored page that did not decode. A cacheOnly walk is answered page
+     * by page from the store.
+     */
+    protected fun <T> requestPaginatedAsFlow(
+        info: OperationInfo,
+        requestOptions: RequestOptions,
+        fn: suspend () -> HttpResponse,
+        parseItems: (String) -> List<T>,
     ): Flow<T> = flow {
         val startTime = currentTimeMillis()
         hooks.safeOnOperationStart(info)
 
         try {
-            var currentResponse = fn()
+            var currentResponse = callWithRequestOptions(requestOptions, fn)
 
             if (!currentResponse.status.isSuccess()) {
                 throw errorFromResponse(currentResponse)
@@ -643,7 +657,7 @@ abstract class BaseService(
                 // The refetch is networkOnly like every other decodeAnswer
                 // caller's: if removing the corrupt entry failed, a default
                 // refetch could be answered 304 from it again.
-                info, currentResponse, { callWithRequestOptions(currentRequestOptions().networkOnly(), fn) },
+                info, currentResponse, { callWithRequestOptions(requestOptions.networkOnly(), fn) },
             ) { body, _ -> parseItems(body) }
             currentResponse = answeredFirst
             for (item in firstPageItems) emit(item)
@@ -661,7 +675,9 @@ abstract class BaseService(
                     )
                 }
 
-                val pageResponse = http.requestWithRetry(HttpMethod.Get, nextUrl, operationName = info.operation)
+                val pageResponse = http.requestWithRetry(
+                    HttpMethod.Get, nextUrl, operationName = info.operation, requestOptions = requestOptions,
+                )
 
                 if (!pageResponse.status.isSuccess()) {
                     throw errorFromResponse(pageResponse)
@@ -672,7 +688,7 @@ abstract class BaseService(
                     {
                         http.requestWithRetry(
                             HttpMethod.Get, nextUrl, operationName = info.operation,
-                            requestOptions = RequestOptions.with(CachePolicy.Key, CachePolicy.NetworkOnly),
+                            requestOptions = requestOptions.networkOnly(),
                         )
                     },
                 ) { body, _ -> parseItems(body) }
