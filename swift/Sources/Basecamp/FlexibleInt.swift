@@ -24,10 +24,11 @@ enum PersonIDReading: Equatable, Sendable {
 /// `strconv.ParseInt(s, 10, 64)`, scan order included.
 ///
 /// This is the one person-id grammar for this module. Both sites that read a
-/// wire person id out of a string go through it — the pre-decode normalizer
-/// (`BaseService.normalizeWalk`, against `go/pkg/basecamp/normalize.go:45`) and
-/// the flexible reader (``FlexibleInt/init(from:)``, against
-/// `go/pkg/types/flexible_int64.go:34`) — because the Go lines governing the two
+/// wire person id out of a string go through it — the flexible reader
+/// (``FlexibleInt/read(from:)``, against `go/pkg/types/flexible_int64.go:34`),
+/// which the generated `Person` also reads its sentinel through, and the
+/// normalizer kept as the tests' oracle (`BaseService.normalizeWalk`, against
+/// `go/pkg/basecamp/normalize.go:45`) — because the Go lines governing the two
 /// are the same line, and two hand-written copies drift.
 ///
 /// It takes one optional ASCII sign, then one or more ASCII digits, and nothing

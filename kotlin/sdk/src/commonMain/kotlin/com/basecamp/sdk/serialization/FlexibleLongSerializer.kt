@@ -33,7 +33,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * [parseInt64] for the grammar, for which refusal Go turns into `0` and which
  * it raises, and for why the two cannot be told apart without walking the
  * string the way Go walks it. `go/pkg/types/flexible_int64.go:34-47` is the
- * line being matched; [PersonSerializer] reads the same scan's verdict to
+ * line being matched; [OnePassPersonSerializer] reads the same scan's verdict to
  * label a sentinel, and [normalizePersonIds] runs it too, so all three agree
  * on every value.
  */
@@ -55,7 +55,7 @@ object FlexibleLongSerializer : KSerializer<Long> {
     /**
      * The reader's verdict on an id already read off the wire as a
      * [JsonElement]. [deserialize] is this over the element it decodes; the
-     * one-pass person decode ([PersonSerializer]) calls it directly, because it
+     * one-pass person decode ([OnePassPersonSerializer]) calls it directly, because it
      * has to see the element itself — a quoted sentinel is what earns a
      * `system_label` — and must not read the id twice.
      */

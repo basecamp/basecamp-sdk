@@ -1689,7 +1689,31 @@ paths and reads a person's id at decode. So a string id on a person-shaped
 object that is not a `Person` (the plain-`int64` types in the table below) now
 fails as it does in Go rather than being rewritten, and a free-form member
 (`WebhookEvent.details`, Swift's `FeedEvent.details`) carries the id as the
-wire sent it. A body decoded from storage onto the model gets the same person
+wire sent it.
+
+The narrowing loses nothing BC3 sends, and that is checked rather than assumed.
+The rewrite keyed on the `personable_type` key on the wire, and the only
+objects that carry it are BC3's full person partial, which decodes as `Person`
+(it is the only schema in `openapi.json` that declares the key). The four
+plain-id person shapes are BC3's `people/_person_minimal` partial — `id`,
+`name`, `avatar_url`, no `personable_type` — so the rewrite never touched them
+either, and a sentinel there failed the read before as it does now (and in Go):
+
+| Schema | BC3 view (via `people/_person_minimal`) |
+|---|---|
+| `UpcomingSchedulePerson` | `api/schedules/calendar/_entry` (creator, participants), `_assignable` (assignees, completion creator) |
+| `MyAssignmentAssignee` | `api/my/assignments/_assignable` (assignees) |
+| `OutOfOfficePerson` | `api/out_of_offices/show` (person) |
+| `TemplateLibraryConfirmationPerson` | `api/template_library/copies/add_people_confirmation` (people) |
+
+`PersonIdReachDifferentialTest` (Kotlin) and `PersonIdReachDifferentialTests`
+(Swift) hold this: every `spec/fixtures` body and `conformance/tests` mock
+body, decoded into every generated model by the old pipeline and the new one,
+gives the same outcome; with each `personable_type` object's id seeded to a
+sentinel in turn, a difference never lands on `Person` — only on a schema whose
+id the reference reads as a strict `int64`, which is where a person body
+decodes as a model it is not. Both fail if a schema other than `Person`
+declares `personable_type`: one that does must decode through the one pass. A body decoded from storage onto the model gets the same person
 the SDK returned, with no normalizer to remember.
 
 The keys are not unique to the wrappers, which is why the boundary matters.
