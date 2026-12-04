@@ -132,6 +132,42 @@ final class ObservePagesTests: XCTestCase {
         XCTAssertEqual(transport.requests.map { $0.requestOptions?[CachePolicy.Key.self] }, [.networkOnly, .networkOnly])
     }
 
+    private func capped(_ maxPages: Int, _ server: TwoPages) -> AccountClient {
+        BasecampClient(
+            tokenProvider: StaticTokenProvider("test-token"), userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", maxPages: maxPages),
+            transport: MockTransport { try server.handle($0) }
+        ).forAccount("1")
+    }
+
+    /// A network walk stopped by maxPages with a next link left is not
+    /// complete, as the cache pass's rule and §8 truncation say: a reader that
+    /// reconciles deletions on complete must not drop what it never read.
+    func testANetworkWalkCutShortByMaxPagesIsIncomplete() async throws {
+        let server = TwoPages(page2Stored: true)
+
+        let (emissions, error) = await Self.collect(observe(capped(1, server)))
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.source), [.network])
+        XCTAssertEqual(emissions.map(\.complete), [false])
+        XCTAssertNotNil(emissions.last?.pages.last?.next)
+        XCTAssertEqual(server.requests, ["page1"])
+    }
+
+    func testANetworkWalkThatEndsUnderTheCapIsComplete() async throws {
+        for cap in [2, 3] {
+            let server = TwoPages(page2Stored: true)
+
+            let (emissions, error) = await Self.collect(observe(capped(cap, server)))
+
+            XCTAssertNil(error)
+            XCTAssertEqual(emissions.map(\.complete), [true], "cap \(cap)")
+            XCTAssertNil(emissions.last?.pages.last?.next)
+            XCTAssertEqual(server.requests, ["page1", "page2"])
+        }
+    }
+
     func testANetworkErrorAfterTheCacheEmissionEndsTheStreamWithIt() async throws {
         let server = TwoPages(page2Stored: true)
         let account = makeTestClient(transport: MockTransport { try server.handle($0) }, enableCache: true)

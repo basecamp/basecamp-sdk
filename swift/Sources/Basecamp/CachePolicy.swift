@@ -245,9 +245,10 @@ extension BasecampClient {
     /// `.cacheOnly` and stops at the first miss or error, so a miss on page 2
     /// still yields page 1, with `complete` false. Nothing stored, nothing
     /// yielded. The network pass walks from the first page under
-    /// `.networkOnly` and always yields, `complete` true, or ends the stream
-    /// with its error after any cache emission. Both passes stop after the
-    /// client's `maxPages`. Cancelling the iterating task, or dropping the
+    /// `.networkOnly` and always yields, or ends the stream with its error
+    /// after any cache emission. Both passes stop after the client's
+    /// `maxPages`, and in both `complete` is whether the last page read had no
+    /// `next`: a walk cut short by the cap is not complete. Cancelling the iterating task, or dropping the
     /// stream, cancels the read in flight.
     public func observePages<Item: Sendable>(
         requestOptions: RequestOptions = .init(),
@@ -285,7 +286,7 @@ extension BasecampClient {
                         pages.append(try await readPage(next, networkOnly))
                         next = pages.last?.next
                     } while next != nil && pages.count < maxPages
-                    continuation.yield(ObservedPages(pages: pages, source: .network, complete: true))
+                    continuation.yield(ObservedPages(pages: pages, source: .network, complete: pages.last?.next == nil))
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)

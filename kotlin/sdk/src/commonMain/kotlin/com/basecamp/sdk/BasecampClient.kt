@@ -410,7 +410,8 @@ class BasecampClient internal constructor(
      * the last hit had no next page). Unlike [observe] over a whole walk, a miss
      * on page 2 keeps page 1. Then a network pass walks from the first page
      * under [CachePolicy.NetworkOnly] and emits every page
-     * ([ObservedSource.Network], always complete); a failure there ends the flow with its error,
+     * ([ObservedSource.Network], [ObservedPages.complete] when the last page
+     * read had no next page, so not when `maxPages` stopped it); a failure there ends the flow with its error,
      * after any cache emission. With no app executor there is only the network
      * pass. Each pass reads at most the client's `maxPages` pages.
      *
@@ -451,7 +452,7 @@ class BasecampClient internal constructor(
             pages.add(page)
             continuation = page.next
         }
-        emit(ObservedPages(pages.toList(), ObservedSource.Network, complete = true))
+        emit(ObservedPages(pages.toList(), ObservedSource.Network, complete = pages.last().next == null))
     }
 }
 

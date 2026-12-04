@@ -62,8 +62,10 @@ data class Observed<out T>(
  * [pages] are in order from the first page. On a [ObservedSource.Cache]
  * emission they are the stored prefix of the list, and [complete] says whether
  * the last of them had no next page; on the [ObservedSource.Network] emission
- * they are the whole walk, and [complete] is always true: the walk ended, at the
- * last page or at the client's `maxPages`, as a whole walk does.
+ * they are the walk from the first page, and [complete] says the same of its
+ * last page: false when the client's `maxPages` stopped the walk short of the
+ * end (SPEC.md §8 truncation), so a caller reconciling on [complete] never
+ * drops what it did not read.
  */
 data class ObservedPages<T>(
     val pages: List<Page<T>>,

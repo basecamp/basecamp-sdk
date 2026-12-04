@@ -977,22 +977,40 @@ class ExecutorTest {
         assertEquals(2, calls)
     }
 
-    @Test
-    fun observePagesNetworkEmissionIsCompleteAtTheMaxPagesCap() = runTest {
+    /** A two-page list, page 1 linking to page 2, on the default stack under [cap]. */
+    private suspend fun networkWalkUnderCap(cap: Int): Pair<ObservedPages<*>, Int> {
         var calls = 0
         val c = testBasecampClient {
             accessToken("t")
             baseUrl = base
-            maxPages = 1
+            maxPages = cap
             engine = MockEngine {
                 calls++
-                respond("[$project]", HttpStatusCode.OK, Headers.build { appendAll(json); append("Link", "<$page2>; rel=\"next\"") })
+                val headers = Headers.build { appendAll(json); if (calls == 1) append("Link", "<$page2>; rel=\"next\"") }
+                respond("[$project]", HttpStatusCode.OK, headers)
             }
         }
-        val seen = c.observeProjectPages().toList()
+        return c.observeProjectPages().toList().single() to calls
+    }
+
+    @Test
+    fun observePagesNetworkEmissionIsIncompleteWhenTheMaxPagesCapLeavesANextPage() = runTest {
+        // Complete means the list was read to its end (§8 truncation): a caller
+        // reconciling deletions on it must not drop what page 2 holds.
+        val (seen, calls) = networkWalkUnderCap(1)
         assertEquals(1, calls)
-        assertEquals(page2, seen.single().pages.single().next)
-        assertTrue(seen.single().complete, "a network emission is the whole walk (SPEC §13 observePages)")
+        assertEquals(page2, seen.pages.single().next)
+        assertFalse(seen.complete)
+    }
+
+    @Test
+    fun observePagesNetworkEmissionIsCompleteWhenTheWalkReachesTheLastPage() = runTest {
+        for (cap in listOf(2, 3)) {
+            val (seen, calls) = networkWalkUnderCap(cap)
+            assertEquals(2, calls, "cap=$cap")
+            assertEquals(listOf(page2, null), seen.pages.map { it.next }, "cap=$cap")
+            assertTrue(seen.complete, "cap=$cap")
+        }
     }
 
     @Test

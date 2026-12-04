@@ -203,4 +203,32 @@ describe("observePages on the default stack", () => {
 
     expect(emitted[0]).toEqual({ source: "cache", complete: false, ids: [[1], [1], [1]] });
   });
+
+  describe("the network emission's complete follows the last page read, as §8 truncation does", () => {
+    const capped = (maxPages: number) =>
+      createBasecampClient({
+        accountId: "999",
+        accessToken: "tok",
+        baseUrl: API,
+        enableRetry: false,
+        maxPages,
+        fetch: async (request) =>
+          isPage2((request as Request).url) ? json([project(2)]) : json([project(1)], next(2)),
+      });
+
+    it("stopped at the page cap with a next link still present: complete is false", async () => {
+      const client = capped(1);
+      const emissions: ObservedPages<{ id: number }>[] = [];
+      for await (const e of pagesOf(client)) emissions.push(e);
+      expect(emissions.map(shape)).toEqual([{ source: "network", complete: false, ids: [[1]] }]);
+      expect(emissions[0]!.pages.at(-1)!.next).toBe(`${API}/projects.json?page=2`);
+    });
+
+    it("a two-page walk under a cap of two or more ends complete", async () => {
+      for (const maxPages of [2, 3]) {
+        const { emitted } = await collect(pagesOf(capped(maxPages)));
+        expect(emitted).toEqual([{ source: "network", complete: true, ids: [[1], [2]] }]);
+      }
+    });
+  });
 });

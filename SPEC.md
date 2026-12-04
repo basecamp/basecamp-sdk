@@ -2722,13 +2722,14 @@ FUNCTION observePages(readPage: (Continuation?, RequestOptions) → Page<T>, opt
      policy cacheOnly, then each next page from its continuation, stopping at the first
      cache_miss or error. If at least one page hit, emit
      ObservedPages(pages: the hits, source: "cache", complete: whether the last hit had no next).
-  2. Network pass: walk from the first page with policy networkOnly; emit
-     ObservedPages(pages: all of them, source: "network", complete: true); the stream ends.
+  2. Network pass: walk from the first page with policy networkOnly, up to the client's
+     maxPages; emit ObservedPages(pages: all of them, source: "network", complete: whether
+     the last page read had no next); the stream ends.
      An error ends the stream with it; a cache emission already made stands.
 END
 
 `observePages` keeps the cached prefix where `observe` over a whole walk is all or nothing
-(a miss on page 2 would discard page 1). It takes a page sibling (§8 single-page reads) and
+(a miss on page 2 would discard page 1). `complete` means the walk reached a page with no next link, in either pass. A walk that `maxPages` stops with a next link still present is not complete; it is truncated, as in §8. So an app that reconciles its own copy against the walk, removing what the walk didn't return, may do so only on a complete emission. It takes a page sibling (§8 single-page reads) and
 lands with them, in the same SDKs as `observe`: Swift, Kotlin and TypeScript.
 
 
