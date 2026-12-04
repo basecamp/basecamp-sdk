@@ -7,6 +7,7 @@
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import type { RequestOptions } from "../../request-options.js";
+import type { RequestBody } from "../../executor.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
@@ -589,7 +590,7 @@ export class CampfiresService extends BaseService {
   /**
    * Upload a file to a campfire
    * @param campfireId - The campfire ID
-   * @param data - Binary file data to upload
+   * @param data - Binary file data to upload: bytes, a string, or a RequestBody (a Blob or a stream factory, with optional length and onProgress)
    * @param contentType - MIME type of the file (e.g., "image/png", "application/pdf")
    * @param name - Filename for the uploaded file (e.g. "report.pdf").
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -601,7 +602,7 @@ export class CampfiresService extends BaseService {
    * const result = await client.campfires.createUpload(123, fileData, "image/png", "name");
    * ```
    */
-  async createUpload(campfireId: number, data: ArrayBuffer | Uint8Array | string, contentType: string, name: string, requestOptions?: RequestOptions): Promise<CampfireLine> {
+  async createUpload(campfireId: number, data: ArrayBuffer | Uint8Array | string | RequestBody, contentType: string, name: string, requestOptions?: RequestOptions): Promise<CampfireLine> {
     const response = await this.request(
       {
         service: "Campfires",
@@ -612,16 +613,13 @@ export class CampfiresService extends BaseService {
       },
       (init) =>
         this.client.POST("/chats/{campfireId}/uploads.json", {
-          ...init,
+          ...this.rawBody(init, data),
           params: {
             path: { campfireId },
             query: { name: name },
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             header: { "Content-Type": contentType } as any,
           },
-          body: data as unknown as string,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          bodySerializer: (body: unknown) => body as any,
         })
       , requestOptions
     );

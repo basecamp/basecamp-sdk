@@ -1,0 +1,122 @@
+/**
+ * Cache policy and reactive reads (SPEC §13 "Cache Policy and Reactive Reads").
+ *
+ * The policy is a per-call request option under the SDK's own key, the only
+ * key in `values` the SDK reads. This client has no response store of its
+ * own, so it acts on the policy in HTTP's terms only: on a GET whose policy is
+ * cache-only or network-only it sets `Cache-Control: only-if-cached` or
+ * `no-cache` before the caller's headers (so a caller `Cache-Control`
+ * replaces it), and the key still reaches the transport or executor with the
+ * rest of the options.
+ */
+
+import type { RequestOptions } from "./request-options.js";
+
+/**
+ * The request-options key the SDK reads (the only one in `values` it reads).
+ *
+ * @example
+ * ```ts
+ * await client.projects.list(undefined, { values: { [CACHE_POLICY]: "cache-only" } });
+ * ```
+ */
+export const CACHE_POLICY: unique symbol = Symbol.for("@37signals/basecamp.cachePolicy");
+
+/**
+ * Per-call cache policy, with the meaning of the matching RFC 9111 request
+ * directive: `"default"` revalidates (no directive), `"cache-only"` is
+ * `only-if-cached`, `"network-only"` is `no-cache`. Anything else under the
+ * key is treated as `"default"`.
+ */
+export type CachePolicy = "default" | "cache-only" | "network-only";
+
+/** One emission of `client.observe`. */
+export interface Observed<T> {
+  value: T;
+  source: "cache" | "network";
+  /**
+   * Network emissions only: every request of the read was answered 304 from
+   * the SDK's store, so `value` equals the cached emission's. This client has
+   * no store, so it is always false here.
+   */
+  notModified: boolean;
+}
+
+/** The policy a call's options carry; anything unrecognised is the default. */
+export function policyOf(options: RequestOptions | undefined): CachePolicy {
+  const value = options?.values?.[CACHE_POLICY];
+  return value === "cache-only" || value === "network-only" ? value : "default";
+}
+
+/** The RFC 9111 request directive a policy stands for, if any. */
+export function directive(policy: CachePolicy): string | undefined {
+  return policy === "cache-only" ? "only-if-cached" : policy === "network-only" ? "no-cache" : undefined;
+}
+
+/**
+ * Sets the policy's `Cache-Control` on a GET ("No SDK store"). Called before
+ * the caller's headers are applied, so a caller `Cache-Control` wins.
+ */
+export function applyCachePolicyHeader(request: Request, options: RequestOptions | undefined): void {
+  if (request.method.toUpperCase() !== "GET") return;
+  const value = directive(policyOf(options));
+  if (value) request.headers.set("Cache-Control", value);
+}
+
+/**
+ * Cached-then-fresh over any read that passes the options it is handed to
+ * every call it makes (SPEC "Reactive reads").
+ *
+ * The cache pass runs only when `hasCache` (a client built with an app
+ * executor, whose cache is the executor's to say): one read with the
+ * cache-only policy, which emits on success and emits nothing on any error
+ * (`cache_miss` included). The network pass always runs, with the default
+ * policy; its error ends the stream after any cache emission. Leaving a
+ * `for await` early (or calling `return()`) aborts the request in flight.
+ */
+export function observe<T>(
+  read: (options: RequestOptions) => Promise<T>,
+  options: RequestOptions | undefined,
+  hasCache: boolean,
+): AsyncIterable<Observed<T>> {
+  return {
+    [Symbol.asyncIterator](): AsyncIterator<Observed<T>> {
+      const controller = new AbortController();
+      const signal = options?.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+      const withPolicy = (policy: CachePolicy): RequestOptions => ({
+        ...options,
+        values: { ...options?.values, [CACHE_POLICY]: policy },
+        signal,
+      });
+      let phase: "cache" | "network" | "done" = hasCache ? "cache" : "network";
+      const done = (): IteratorResult<Observed<T>> => ({ done: true, value: undefined });
+
+      return {
+        async next(): Promise<IteratorResult<Observed<T>>> {
+          if (phase === "cache") {
+            phase = "network";
+            try {
+              const value = await read(withPolicy("cache-only"));
+              if ((phase as string) === "done") return done();
+              return { done: false, value: { value, source: "cache", notModified: false } };
+            } catch {
+              // Nothing stored, or nothing usable: no cache emission.
+              if ((phase as string) === "done") return done();
+            }
+          }
+          if (phase === "network") {
+            phase = "done";
+            const value = await read(withPolicy("default"));
+            return { done: false, value: { value, source: "network", notModified: false } };
+          }
+          return done();
+        },
+        async return(): Promise<IteratorResult<Observed<T>>> {
+          phase = "done";
+          controller.abort();
+          return done();
+        },
+      };
+    },
+  };
+}

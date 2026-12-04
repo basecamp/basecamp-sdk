@@ -30,9 +30,11 @@ import { ListResult, parseTotalCount, type PaginationOptions } from "../paginati
 import { personIdNumber, scanPersonId } from "../person-id.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "../pagination-utils.js";
 import { saturatingBackoff, timerSafeDelayMs } from "../retry.js";
+import { bindRequestBody, isRequestBody, openBody, usesExecutor, type RequestBody } from "../executor.js";
 import { malformedResponse } from "./merge-safe.js";
 import type { paths } from "../generated/schema.js";
 import type createClient from "openapi-fetch";
+import type { Middleware } from "openapi-fetch";
 import {
   applyRequestOptions,
   requestCallInit,
@@ -542,7 +544,7 @@ export abstract class BaseService {
    * (without the factory), the fallback is unauthenticated — page 1 will
    * succeed via the authenticated raw client, but page 2+ may 401.
    */
-  protected readonly fetchPage: (url: string, requestOptions?: RequestOptions) => Promise<Response>;
+  protected readonly fetchPage: (url: string, requestOptions?: RequestOptions, operation?: OperationInfo) => Promise<Response>;
 
   /**
    * Maximum pages to follow before stopping (safety cap).
@@ -571,14 +573,20 @@ export abstract class BaseService {
     url: string,
     init: RequestInit,
     requestOptions?: RequestOptions,
+    operation?: OperationInfo,
   ) => Promise<Response>;
 
   constructor(
     client: RawClient,
     hooks?: BasecampHooks,
-    fetchPage?: (url: string, requestOptions?: RequestOptions) => Promise<Response>,
+    fetchPage?: (url: string, requestOptions?: RequestOptions, operation?: OperationInfo) => Promise<Response>,
     maxPages?: number,
-    authenticatedFetch?: (url: string, init: RequestInit, requestOptions?: RequestOptions) => Promise<Response>,
+    authenticatedFetch?: (
+      url: string,
+      init: RequestInit,
+      requestOptions?: RequestOptions,
+      operation?: OperationInfo,
+    ) => Promise<Response>,
     baseUrl?: string,
     private readonly enableRetry = true,
   ) {
@@ -611,6 +619,37 @@ export abstract class BaseService {
         requestOptions,
       )));
     this.baseUrl = baseUrl ?? "";
+  }
+
+  /**
+   * The openapi-fetch init for a raw (`application/octet-stream`) body.
+   * Bytes and strings pass as they are, unserialized. A caller-built
+   * {@link RequestBody} is sent from its source — a stream opened lazily, on
+   * the platform's first pull — and bound to the request that carries it, so
+   * a retry or a 307/308 re-opens it and an app executor receives it as given.
+   */
+  protected rawBody(
+    init: RequestCallInit | undefined,
+    data: ArrayBuffer | Uint8Array | string | RequestBody,
+  ): RequestCallInit & { body: string; bodySerializer: (body: unknown) => string; duplex?: "half" } {
+    const verbatim = (body: unknown) => body as string;
+    if (!isRequestBody(data)) {
+      return { ...init, body: data as unknown as string, bodySerializer: verbatim };
+    }
+    const opened = openBody(data);
+    const binder: Middleware = {
+      onRequest({ request }) {
+        bindRequestBody(request, data);
+        return undefined;
+      },
+    };
+    return {
+      ...init,
+      middleware: [...(init?.middleware ?? []), binder],
+      body: opened.init as unknown as string,
+      bodySerializer: verbatim,
+      ...(opened.stream ? { duplex: "half" as const } : {}),
+    };
   }
 
   /**
@@ -653,7 +692,8 @@ export abstract class BaseService {
       // Look up retry config from operation metadata
       const opMeta = (metadata as any).operations?.[info.operation];
       const retryConfig = opMeta?.retry ?? { maxAttempts: 1, baseDelayMs: 1000, backoff: "exponential", retryOn: [] };
-      const maxAttempts: number = this.enableRetry ? (retryConfig.maxAttempts ?? 1) : 1;
+      // An app executor owns retry: each upload is exactly one execute.
+      const maxAttempts: number = this.enableRetry && !usesExecutor(this.client) ? (retryConfig.maxAttempts ?? 1) : 1;
       const retryOn: number[] = retryConfig.retryOn ?? [];
 
       let response: Response | undefined;
@@ -663,9 +703,11 @@ export abstract class BaseService {
 
         const reqStart = performance.now();
         try {
-          response = requestOptions
-            ? await this.authenticatedFetch(url, { method, body: formData }, requestOptions)
-            : await this.authenticatedFetch(url, { method, body: formData });
+          response = usesExecutor(this.client)
+            ? await this.authenticatedFetch(url, { method, body: formData }, requestOptions, info)
+            : requestOptions
+              ? await this.authenticatedFetch(url, { method, body: formData }, requestOptions)
+              : await this.authenticatedFetch(url, { method, body: formData });
         } catch (fetchErr) {
           const durationMs = Math.round(performance.now() - reqStart);
           const error = fetchErr instanceof Error ? fetchErr : new Error(String(fetchErr));
@@ -770,7 +812,7 @@ export abstract class BaseService {
     }
 
     try {
-      const { data, error, response } = await fn(requestCallInit(requestOptions));
+      const { data, error, response } = await fn(requestCallInit(requestOptions, usesExecutor(this.client) ? info : undefined));
       result.durationMs = Math.round(performance.now() - start);
 
       // Check for errors
@@ -838,7 +880,7 @@ export abstract class BaseService {
     }
 
     try {
-      const { data, error, response } = await fn(requestCallInit(requestOptions));
+      const { data, error, response } = await fn(requestCallInit(requestOptions, usesExecutor(this.client) ? info : undefined));
       result.durationMs = Math.round(performance.now() - start);
 
       // Check for errors
@@ -926,7 +968,7 @@ export abstract class BaseService {
     }
 
     try {
-      const { data, error, response } = await fn(requestCallInit(requestOptions));
+      const { data, error, response } = await fn(requestCallInit(requestOptions, usesExecutor(this.client) ? info : undefined));
       result.durationMs = Math.round(performance.now() - start);
 
       if (!response.ok || error) {
@@ -1060,9 +1102,11 @@ export abstract class BaseService {
         );
       }
 
-      response = requestOptions
-        ? await this.fetchPage(nextUrl, requestOptions)
-        : await this.fetchPage(nextUrl);
+      // Under an app executor each page is one execute, carrying the
+      // operation it belongs to; the default stack's call shape is unchanged.
+      response = usesExecutor(this.client)
+        ? await this.fetchPage(nextUrl, requestOptions, info)
+        : requestOptions ? await this.fetchPage(nextUrl, requestOptions) : await this.fetchPage(nextUrl);
 
       if (!response.ok) {
         throw await errorFromResponse(response, response.headers.get("X-Request-Id") ?? undefined);
@@ -1124,9 +1168,11 @@ export abstract class BaseService {
         );
       }
 
-      response = requestOptions
-        ? await this.fetchPage(nextUrl, requestOptions)
-        : await this.fetchPage(nextUrl);
+      // Under an app executor each page is one execute, carrying the
+      // operation it belongs to; the default stack's call shape is unchanged.
+      response = usesExecutor(this.client)
+        ? await this.fetchPage(nextUrl, requestOptions, info)
+        : requestOptions ? await this.fetchPage(nextUrl, requestOptions) : await this.fetchPage(nextUrl);
 
       if (!response.ok) {
         throw await errorFromResponse(response, response.headers.get("X-Request-Id") ?? undefined);

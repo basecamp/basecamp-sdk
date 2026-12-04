@@ -1,0 +1,344 @@
+/**
+ * The request executor (SPEC §13 "Request Executor").
+ *
+ * A client built with `executor` hands every API request (each call, each
+ * page of a walk, each multipart upload, a download's first hop) to it as an
+ * {@link ExecutorRequest} and steps aside: no auth, no retry, no ETag cache, no
+ * redirect policy. The executor returns the final `Response`, which the SDK
+ * maps (SPEC §6) and decodes as it always has.
+ *
+ * {@link defaultExecutor} is the SDK's own stack (auth, retry by
+ * `idempotent`, the default transport's redirect policy) as an executor, for
+ * an app that wants to wrap it rather than replace it.
+ */
+
+import type { AuthStrategy } from "./auth-strategy.js";
+import { bearerAuth } from "./auth-strategy.js";
+import type { TokenProvider } from "./client.js";
+import { BasecampError, Errors, noteCacheDirective } from "./errors.js";
+import metadata from "./generated/metadata.js";
+import type { OperationInfo } from "./hooks.js";
+import { createDefaultTransport, setBodyReopener } from "./redirect.js";
+import { applyRequestOptions, bindRequestOptions, type RequestOptions } from "./request-options.js";
+import {
+  DEFAULT_RETRY_CONFIG,
+  NO_RETRY_CONFIG,
+  TerminalRetryError,
+  executeWithRetry,
+  type RetryConfig,
+} from "./retry.js";
+
+// =============================================================================
+// Types
+// =============================================================================
+
+/**
+ * Where a request body's bytes come from: bytes in memory, a `Blob` (a
+ * `File` included), or a function that opens a fresh stream of them. The
+ * function may be called again for a resend (a retry, a 307/308), so it must
+ * start from the first byte each time.
+ */
+export type RequestBodySource = Uint8Array | Blob | (() => ReadableStream<Uint8Array>);
+
+/**
+ * A raw request body the caller builds, for the `application/octet-stream`
+ * uploads (`attachments.create`, `campfires.createUpload`), so a large file
+ * is never held in memory and its progress reaches the caller's UI.
+ *
+ * Progress under the SDK's own stack: a stream source reports each chunk as
+ * the platform pulls it from the stream; bytes and `Blob` sources, which
+ * the platform sends whole, report once (`sent === total`) when the response
+ * arrives. Streaming a request body needs `fetch` with `duplex: "half"`
+ * support: Node 18+, Deno and Bun do; among browsers, Chromium-based ones
+ * (over HTTP/2 or HTTP/3), while Firefox and Safari refuse a stream body, so
+ * in a browser pass a `Blob` (or `File`) instead.
+ */
+export interface RequestBody {
+  source: RequestBodySource;
+  /** The body's length in bytes, when known (a stream's is otherwise unknown). */
+  length?: number;
+  /** Upload progress: bytes sent so far and the total, when known. */
+  onProgress?: (sent: number, total: number | undefined) => void;
+}
+
+/** A body as the executor receives it: a {@link RequestBody} with its content type. */
+export interface ExecutorRequestBody extends RequestBody {
+  contentType: string;
+}
+
+/**
+ * One API request, as the SDK hands it to an executor.
+ *
+ * JSON bodies arrive as bytes (`source` a `Uint8Array`), multipart bodies as
+ * their encoded bytes, and a caller's {@link RequestBody} as given.
+ */
+export interface ExecutorRequest {
+  /** What the call is (the same value the operation hooks see). */
+  operation: OperationInfo;
+  /** The method the SDK built; never changed after this point. */
+  method: string;
+  /** Absolute, on the API origin (a walk's next page: same-origin, checked). */
+  url: string;
+  /** User-Agent, Accept, Content-Type and the caller's validated headers; never Authorization. */
+  headers: Headers;
+  body: ExecutorRequestBody | null;
+  /** Whether resending it after a lost answer is safe. */
+  idempotent: boolean;
+  /** The call's options, values untouched. */
+  requestOptions: RequestOptions;
+  /** The call's cancellation (the same signal as `requestOptions.signal`). */
+  signal: AbortSignal | undefined;
+}
+
+/**
+ * Sends one API request and returns the final response, whatever its status.
+ *
+ * Throw {@link CacheMissError} for an `only-if-cached` request it cannot
+ * answer (or return a 504), {@link TimeoutError} when it gave up waiting, and
+ * let an abort of `request.signal` reject as the platform does. Any other
+ * throw is a failure to send. A `Response` built by hand has an empty `url`;
+ * the SDK then takes `request.url` as where it came from.
+ */
+export type RequestExecutor = (request: ExecutorRequest) => Promise<Response>;
+
+/** An executor's typed miss: a cache-only read found nothing stored. Maps to `cache_miss`. */
+export class CacheMissError extends Error {
+  constructor(message = "Nothing is cached for this request") {
+    super(message);
+    this.name = "CacheMissError";
+  }
+}
+
+/** An executor gave up waiting. Maps to a retryable `network` error. */
+export class TimeoutError extends Error {
+  constructor(message = "The request timed out") {
+    super(message);
+    this.name = "TimeoutError";
+  }
+}
+
+// =============================================================================
+// Bodies
+// =============================================================================
+
+/** True for a caller-built {@link RequestBody} (as opposed to raw bytes or a string). */
+export function isRequestBody(value: unknown): value is RequestBody {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !(value instanceof ArrayBuffer) &&
+    !ArrayBuffer.isView(value) &&
+    "source" in value
+  );
+}
+
+/** The length a body declares, or that its bytes or Blob have. */
+export function bodyLength(body: RequestBody): number | undefined {
+  if (body.length !== undefined) return body.length;
+  if (body.source instanceof Uint8Array) return body.source.byteLength;
+  if (typeof Blob !== "undefined" && body.source instanceof Blob) return body.source.size;
+  return undefined;
+}
+
+function safeProgress(body: RequestBody, sent: number, total: number | undefined): void {
+  try {
+    body.onProgress?.(sent, total);
+  } catch {
+    // A progress callback never fails the upload.
+  }
+}
+
+/**
+ * Opens a body for one send. A stream source is opened lazily, on the
+ * platform's first pull, so a request built and never sent (an app executor's
+ * case) never opens it; each chunk pulled is reported to `onProgress`.
+ */
+export function openBody(body: RequestBody): { init: Uint8Array | Blob | ReadableStream<Uint8Array>; stream: boolean } {
+  const source = body.source;
+  if (typeof source !== "function") return { init: source, stream: false };
+  const total = bodyLength(body);
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let sent = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      reader ??= source().getReader();
+      const { done, value } = await reader.read();
+      if (done) {
+        controller.close();
+        return;
+      }
+      sent += value.byteLength;
+      controller.enqueue(value);
+      safeProgress(body, sent, total);
+    },
+    async cancel(reason) {
+      await reader?.cancel(reason);
+    },
+  });
+  return { init: stream, stream: true };
+}
+
+/** Reports a bytes or Blob body as sent, once its response has arrived. */
+export function reportWholeBodySent(body: RequestBody | undefined): void {
+  if (!body || typeof body.source === "function") return;
+  const length = bodyLength(body);
+  if (length !== undefined) safeProgress(body, length, length);
+}
+
+/** Caller-built bodies, bound to the Request that carries them. */
+const requestBodies = new WeakMap<Request, RequestBody>();
+
+/** Binds a caller-built body to the request that carries it. */
+export function bindRequestBody(request: Request, body: RequestBody): void {
+  requestBodies.set(request, body);
+}
+
+/** The caller-built body bound to `request`, if any. */
+export function requestBodyFor(request: Request): RequestBody | undefined {
+  return requestBodies.get(request);
+}
+
+/** Raw openapi-fetch clients built with an app executor. */
+const executorClients = new WeakSet<object>();
+
+/** Marks a raw client as built with an app executor. */
+export function markExecutorClient(client: object): void {
+  executorClients.add(client);
+}
+
+/** True when `client` was built with an app executor. */
+export function usesExecutor(client: object): boolean {
+  return executorClients.has(client);
+}
+
+// =============================================================================
+// Mapping an executor's outcome
+// =============================================================================
+
+/**
+ * Maps a throw from an app executor to what the caller sees (SPEC §13 table).
+ * An abort of the call's signal (the platform's cancellation) propagates
+ * unwrapped, as does a BasecampError the executor chose to throw.
+ */
+export function mapExecutorError(error: unknown, signal: AbortSignal | undefined): unknown {
+  if (signal?.aborted) return error;
+  if (error instanceof BasecampError) return error;
+  if (error instanceof CacheMissError) {
+    return new BasecampError("cache_miss", error.message, {
+      retryable: false,
+      hint: "Nothing is cached for this request; read it with the default cache policy to fetch it.",
+      cause: error,
+    });
+  }
+  const cause = error instanceof Error ? error : new Error(String(error));
+  if (error instanceof TimeoutError || (error instanceof DOMException && error.name === "TimeoutError")) {
+    return Errors.network("The request executor timed out", cause);
+  }
+  if (error instanceof DOMException && error.name === "AbortError") return error;
+  return Errors.network(`The request executor failed to send the request: ${cause.message}`, cause);
+}
+
+// =============================================================================
+// The default executor
+// =============================================================================
+
+/** Options for {@link defaultExecutor}: the client's own stack, as an executor. */
+export interface DefaultExecutorOptions {
+  /** OAuth access token or async function that returns one. */
+  accessToken?: TokenProvider;
+  /** Authentication strategy (alternative to accessToken). */
+  auth?: AuthStrategy;
+  /** Retry 429 and 503 (and network errors) on idempotent requests (defaults to true). */
+  enableRetry?: boolean;
+  /** Each request's time budget across its attempts, in milliseconds (defaults to 30000). */
+  requestTimeoutMs?: number;
+  /**
+   * The transport beneath it. Defaults to the platform `fetch` under the
+   * SDK's redirect policy (SPEC §13 "Never across an origin").
+   */
+  fetch?: (request: Request) => Promise<Response>;
+}
+
+function retryConfigFor(request: ExecutorRequest): RetryConfig {
+  if (!request.idempotent) return NO_RETRY_CONFIG;
+  const meta = (metadata.operations as Record<string, { retry?: RetryConfig } | undefined>)[request.operation.operation];
+  return meta?.retry ?? DEFAULT_RETRY_CONFIG;
+}
+
+/**
+ * The SDK's own stack as a {@link RequestExecutor}: authenticates every
+ * attempt, retries an idempotent request on 429 and 503 (honouring
+ * `Retry-After`) and on network errors, never retries an `only-if-cached`
+ * 504, applies the call's `configure`, opens a stream body once per attempt,
+ * and sends through the default transport and its redirect policy. A request
+ * that outlives `requestTimeoutMs` rejects with {@link TimeoutError}.
+ *
+ * Use it to wrap the SDK's behavior (to log, or to route some operations to
+ * your own runtime). It holds no ETag cache and fires no hooks of its own: a
+ * client built on any executor fires request hooks once per execute.
+ *
+ * @example
+ * ```ts
+ * const sdk = defaultExecutor({ accessToken });
+ * const client = createBasecampClient({
+ *   accountId,
+ *   executor: (request) => request.operation.service === "Campfires" ? myRuntime(request) : sdk(request),
+ * });
+ * ```
+ */
+export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestExecutor {
+  const { accessToken, auth, enableRetry = true, requestTimeoutMs = 30000 } = options;
+  if (auth && accessToken) {
+    throw new BasecampError("usage", "Provide either 'auth' or 'accessToken', not both");
+  }
+  if (!auth && !accessToken) {
+    throw new BasecampError("usage", "Either 'auth' or 'accessToken' is required");
+  }
+  const authStrategy: AuthStrategy = auth ?? bearerAuth(accessToken!);
+  const transport = options.fetch ?? createDefaultTransport();
+
+  return async (request) => {
+    const declared = retryConfigFor(request);
+    const config: RetryConfig = { ...declared, maxAttempts: enableRetry ? declared.maxAttempts : 1 };
+    const timeout = AbortSignal.timeout(requestTimeoutMs);
+    const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
+    const body = request.body;
+
+    const makeAttempt = async (): Promise<Response> => {
+      const headers = new Headers(request.headers);
+      try {
+        await authStrategy.authenticate(headers);
+      } catch (error) {
+        throw new TerminalRetryError(error);
+      }
+      const opened = body ? openBody(body) : undefined;
+      let built = new Request(request.url, {
+        method: request.method,
+        headers,
+        body: opened?.init ?? null,
+        signal,
+        ...(opened?.stream ? { duplex: "half" } : {}),
+      } as RequestInit);
+      if (body && opened?.stream) setBodyReopener(built, () => openBody(body).init);
+      bindRequestOptions(built, request.requestOptions);
+      try {
+        built = applyRequestOptions(built, request.requestOptions);
+        if (body && opened?.stream) setBodyReopener(built, () => openBody(body).init);
+      } catch (error) {
+        throw new TerminalRetryError(error);
+      }
+      const response = noteCacheDirective(built.headers, await transport(built));
+      reportWholeBodySent(body ?? undefined);
+      return response;
+    };
+
+    const noop = () => {};
+    try {
+      return await executeWithRetry(makeAttempt, config, { begin: noop, finalize: noop, retrying: noop }, signal);
+    } catch (error) {
+      const reason = error instanceof TerminalRetryError ? error.reason : error;
+      if (timeout.aborted && !request.signal?.aborted) throw new TimeoutError();
+      throw reason;
+    }
+  };
+}
