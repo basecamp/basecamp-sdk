@@ -75,9 +75,20 @@ deprecated aliases of the same typed value, so a linter flags them:
 | `purpose: Some("team".into())` | `purpose: Some(ProjectPurpose::Team)`, or `ProjectPurpose::from("new_value")` |
 | `date: "2024-02-29".into()` | `date: Date::parse("2024-02-29")?` |
 
-A request struct built with `..Default::default()` now sends `1970-01-01` for an
-unset required date and the first variant for an unset required enum, where it
-sent `""` (which Basecamp refused). Set them.
+A request struct with a required field no longer implements `Default`, so
+`..Default::default()` on it stops compiling rather than sending `1970-01-01`
+for an unset date or a made-up value for an unset enum. Build it with `new`,
+which takes the required fields in declaration order (a `String` field as
+anything `Into<String>`) and leaves every optional field `None`; set optional
+fields by struct update. Request structs whose fields are all optional, query
+parameter structs and response structs keep `Default`. An open enum's
+`Default` is `Unknown("")`, never a value the API declares.
+
+| Was | Now |
+|---|---|
+| `CreateTodoRequestContent { content: c, ..Default::default() }` | `CreateTodoRequestContent::new(c)` |
+| `CreateTimesheetEntryRequestContent { date, hours: "1.5".into(), description: Some(d), ..Default::default() }` | `CreateTimesheetEntryRequestContent { description: Some(d), ..CreateTimesheetEntryRequestContent::new(date, "1.5") }` |
+| `RecordingStatus::default()` (was `Active`) | `RecordingStatus::Unknown("".into())`; name the value you mean |
 
 **Swift.** Response instants are `Date` and calendar dates `CalendarDate`.
 Both decode under any `JSONDecoder`, with no date strategy: models code their
