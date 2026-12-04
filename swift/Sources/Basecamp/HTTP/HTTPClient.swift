@@ -292,21 +292,6 @@ package final class HTTPClient: Sendable {
             throw BasecampError.usage(message: "Invalid URL: \(url)", hint: nil)
         }
 
-        // The ETag cache is a store (SPEC §13 "Cache Policy and Reactive
-        // Reads"): a cacheOnly GET is answered from it, or is a cache miss,
-        // and nothing is sent either way.
-        if method.uppercased() == "GET", cacheApplies, let cache,
-           requestOptions[CachePolicy.Key.self] == .cacheOnly {
-            try assertSameOrigin(url)
-            guard let cached = cache.data(for: url) else {
-                throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
-            }
-            let response = HTTPURLResponse(
-                url: requestURL, statusCode: 200, httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"])!
-            return (cached, response)
-        }
-
         var request = URLRequest(url: requestURL)
         request.httpMethod = method
         request.timeoutInterval = config.timeoutInterval
@@ -315,6 +300,15 @@ package final class HTTPClient: Sendable {
         // the request, so a cross-origin redirect drops exactly those headers.
         try assertSameOrigin(url)
         _ = try await Self.authenticateRecording(authStrategy, &request)
+
+        // The ETag cache is a store (SPEC §13 "Cache Policy and Reactive
+        // Reads"), keyed by URL and the identity just authenticated. A
+        // cacheOnly GET is answered from it, or is a cache miss, and nothing
+        // is sent either way.
+        let usesStore = method.uppercased() == "GET" && cacheApplies && cache != nil
+        if usesStore, requestOptions[CachePolicy.Key.self] == .cacheOnly {
+            return try storedAnswer(Self.storeKey(url, request), url: requestURL)
+        }
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
@@ -339,11 +333,19 @@ package final class HTTPClient: Sendable {
         // SDK itself put a validator on may have its 304 answered from the
         // store: a 304 to anything else (a PUT, the caller's own conditional
         // GET) is that response, not a cached success.
+        var storeKey: String?
         var sdkValidated = false
-        if method.uppercased() == "GET", cacheApplies, let cache, let etag = cache.etag(for: url) {
+        // Re-run after a retry's re-authentication: a refreshed credential is
+        // a different key, so the validator follows it.
+        func applyValidator(_ request: inout URLRequest) {
+            guard usesStore, let cache else { return }
+            let key = Self.storeKey(url, request)
+            storeKey = key
+            let etag = cache.etag(for: key)
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
-            sdkValidated = true
+            sdkValidated = etag != nil
         }
+        applyValidator(&request)
 
         // Retry loop — gated on operation idempotency (SPEC §7). An operation is
         // retry-eligible iff its method is naturally idempotent OR the operation
@@ -397,24 +399,16 @@ package final class HTTPClient: Sendable {
 
                 // Handle 304 Not Modified — return cached data with a synthetic 200 response
                 // so callers don't need to special-case 304 in their status checks.
-                if httpResponse.statusCode == 304, sdkValidated, let cache, let cached = cache.data(for: url) {
+                if httpResponse.statusCode == 304, sdkValidated, let storeKey,
+                   let stored = storedResponse(storeKey, url: requestURL, over: httpResponse) {
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
                             statusCode: 200, durationMs: durationMs, fromCache: true))
                     }
-                    let syntheticResponse = HTTPURLResponse(
-                        url: httpResponse.url ?? requestURL,
-                        statusCode: 200,
-                        httpVersion: "HTTP/1.1",
-                        headerFields: httpResponse.allHeaderFields as? [String: String] ?? [:]
-                    )!
-                    directive = .done(cached, syntheticResponse)
+                    Revalidation.record(notModified: true)
+                    directive = .done(stored.0, stored.1)
                 } else {
-                    // Cache successful GET responses with ETag
-                    if method == "GET", httpResponse.statusCode == 200, cacheApplies,
-                       let cache, let etag = httpResponse.value(forHTTPHeaderField: "ETag") {
-                        cache.store(url: url, data: data, etag: etag)
-                    }
+                    if let storeKey { store(httpResponse, data, key: storeKey) }
 
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
@@ -427,7 +421,13 @@ package final class HTTPClient: Sendable {
                     // cache miss, never retried, whatever the retry set says.
                     let cacheMiss = statusCode == 504 && BasecampError.directivesIncludeOnlyIfCached(
                         outgoing.value(forHTTPHeaderField: "Cache-Control"))
-                    if effectiveConfig.retryOn.contains(statusCode), attempt < maxAttempts, !cacheMiss {
+                    if cacheMiss {
+                        // Mapped here, from the request as sent (after
+                        // configure), so the status mapping never re-reads
+                        // it from the request before configure.
+                        directive = .fail(BasecampError.cacheMiss(
+                            message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504))
+                    } else if effectiveConfig.retryOn.contains(statusCode), attempt < maxAttempts {
                         // Parsed once: the same value governs the sleep and
                         // rides on the error onRetry receives (SPEC §7 step 3i).
                         let retryAfter = BasecampError.parseRetryAfter(
@@ -446,6 +446,7 @@ package final class HTTPClient: Sendable {
                         )
                         directive = .retry(error: error, delaySeconds: delaySeconds)
                     } else {
+                        if usesStore { Revalidation.record(notModified: false) }
                         directive = .done(data, httpResponse)
                     }
                 }
@@ -522,6 +523,7 @@ package final class HTTPClient: Sendable {
 
                 // Re-authenticate for retry (e.g. refresh expired token)
                 _ = try await Self.authenticateRecording(authStrategy, &request)
+                applyValidator(&request)
             }
         }
 
@@ -543,12 +545,25 @@ package final class HTTPClient: Sendable {
 
         try assertSameOrigin(url)
         _ = try await Self.authenticateRecording(authStrategy, &request)
+
+        // A follow-up page goes through the store as the first page does
+        // (SPEC §13 "Cache Policy and Reactive Reads"): a cacheOnly walk is
+        // answered page by page from it, or misses, sending nothing.
+        let usesStore = cache != nil && !requestOptions.hasConditionalHeader
+            && !additionalHeaders.keys.contains { RequestOptions.isConditionalHeaderName($0) }
+        let storeKey = usesStore ? Self.storeKey(url, request) : nil
+        if let storeKey, requestOptions[CachePolicy.Key.self] == .cacheOnly {
+            return try storedAnswer(storeKey, url: requestURL)
+        }
+
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         Self.applyCachePolicy(method: "GET", requestOptions: requestOptions, to: &request)
         for (name, value) in additionalHeaders {
             request.setValue(value, forHTTPHeaderField: name)
         }
+        let etag = storeKey.flatMap { cache?.etag(for: $0) }
+        if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
 
         // Outside the do/catch: a configure that moved the origin is a usage
         // error, thrown before the page is sent, not a transport failure.
@@ -582,7 +597,79 @@ package final class HTTPClient: Sendable {
             throw Self.invalidResponseType
         }
 
+        if httpResponse.statusCode == 504,
+           BasecampError.directivesIncludeOnlyIfCached(outgoing.value(forHTTPHeaderField: "Cache-Control")) {
+            throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504)
+        }
+        guard let storeKey else { return (data, httpResponse) }
+        if httpResponse.statusCode == 304, etag != nil,
+           let stored = storedResponse(storeKey, url: requestURL, over: httpResponse) {
+            Revalidation.record(notModified: true)
+            return stored
+        }
+        store(httpResponse, data, key: storeKey)
+        Revalidation.record(notModified: false)
         return (data, httpResponse)
+    }
+
+    // MARK: - The ETag store (SPEC §13, §17)
+
+    /// The response headers an entry keeps and answers with: what a walk
+    /// reads from a page besides its body.
+    static let storedHeaderNames = ["Link", "X-Total-Count"]
+
+    /// Statuses that remove an entry (SPEC §13 "Stale on error"): the server
+    /// refused the resource, so a later cacheOnly read must miss rather than
+    /// resurrect it. A retryable failure (a 503) keeps it.
+    static let evictingStatuses: Set<Int> = [401, 403, 404, 410]
+
+    /// An entry's key: the URL and every credential header the auth strategy
+    /// set on this request (the names `authenticateRecording` recorded), so a
+    /// client reused under another identity never reads the last one's
+    /// entries. Process-local: it is never logged, rendered or sent.
+    static func storeKey(_ url: String, _ request: URLRequest) -> String {
+        recordedAuthHeaderNames(in: request).reduce(url) { key, name in
+            key + "\n" + name + ":" + (request.value(forHTTPHeaderField: name) ?? "")
+        }
+    }
+
+    /// A cacheOnly read's answer from the store: the entry as a 200, or a
+    /// cache miss.
+    private func storedAnswer(_ key: String, url: URL) throws -> (Data, HTTPURLResponse) {
+        guard let stored = storedResponse(key, url: url) else {
+            throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
+        }
+        return stored
+    }
+
+    /// The entry for `key` as a 200: the headers of `response` (a 304) when
+    /// given, with the entry's stored headers wherever it lacks them.
+    private func storedResponse(
+        _ key: String, url: URL, over response: HTTPURLResponse? = nil
+    ) -> (Data, HTTPURLResponse)? {
+        guard let entry = cache?.entry(for: key) else { return nil }
+        var headers = response?.allHeaderFields as? [String: String] ?? ["Content-Type": "application/json"]
+        for (name, value) in entry.headers
+        where !headers.keys.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+            headers[name] = value
+        }
+        let synthetic = HTTPURLResponse(
+            url: response?.url ?? url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+        return (entry.data, synthetic)
+    }
+
+    /// Stores a 200 that carries an ETag; removes the entry on a refusal.
+    private func store(_ response: HTTPURLResponse, _ data: Data, key: String) {
+        guard let cache else { return }
+        if response.statusCode == 200, let etag = response.value(forHTTPHeaderField: "ETag") {
+            var headers: [String: String] = [:]
+            for name in Self.storedHeaderNames {
+                if let value = response.value(forHTTPHeaderField: name) { headers[name] = value }
+            }
+            cache.store(url: key, data: data, etag: etag, headers: headers)
+        } else if Self.evictingStatuses.contains(response.statusCode) {
+            cache.remove(key)
+        }
     }
 
     /// Authenticated GET without redirect following, under the SPEC §14 hop-1

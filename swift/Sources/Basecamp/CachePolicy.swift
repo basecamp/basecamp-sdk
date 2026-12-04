@@ -72,6 +72,34 @@ public struct Observed<Value: Sendable>: Sendable {
     }
 }
 
+/// What the ETag store saw during one observe network pass: every response
+/// to a request it validated, and how many of them were a 304 it answered.
+/// `notModified` is true only when every one was (a walk whose every page
+/// came back 304). An app executor's responses are not counted, so under one
+/// it stays false.
+final class Revalidation: @unchecked Sendable {
+    @TaskLocal static var current: Revalidation?
+
+    private let lock = NSLock()
+    private var responses = 0
+    private var notModified = 0
+
+    static func record(notModified: Bool) {
+        current?.add(notModified: notModified)
+    }
+
+    private func add(notModified wasNotModified: Bool) {
+        lock.withLock {
+            responses += 1
+            if wasNotModified { notModified += 1 }
+        }
+    }
+
+    var allNotModified: Bool {
+        lock.withLock { responses > 0 && notModified == responses }
+    }
+}
+
 extension RequestOptions {
     /// The options for the read a merge-safe composite makes before its write
     /// (SPEC §18 rule 7): the caller's headers, values and `configure`, but the
@@ -118,7 +146,8 @@ extension BasecampClient {
     /// or ends the stream with its error after the cached emission. Under the
     /// default executor with the ETag cache on (`enableCache`), that cache is
     /// the store: the first pass is answered from it without a send, or is a
-    /// miss. With neither there is no store, so there is one network
+    /// miss, and a network emission whose every request the origin answered
+    /// 304 from that store has `notModified` set. With neither there is no store, so there is one network
     /// emission: an `only-if-cached` sent to the origin could come back fresh
     /// and be labelled `.cache`. That emission's request still carries
     /// `Cache-Control: no-cache`, as any `.networkOnly` GET does. The options handed to `read` are
@@ -144,10 +173,13 @@ extension BasecampClient {
                         }
                     }
                     try Task.checkCancellation()
-                    let fresh = try await read(requestOptions.with(CachePolicy.Key.self, .networkOnly))
-                    // A 304 the ETag cache answers comes back as its stored
-                    // 200, so a network emission is never `notModified` here.
-                    continuation.yield(Observed(value: fresh, source: .network, notModified: false))
+                    // The ETag cache answers a 304 with its stored 200; the
+                    // log records that, so the emission can say notModified.
+                    let log = Revalidation()
+                    let fresh = try await Revalidation.$current.withValue(log) {
+                        try await read(requestOptions.with(CachePolicy.Key.self, .networkOnly))
+                    }
+                    continuation.yield(Observed(value: fresh, source: .network, notModified: log.allNotModified))
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)

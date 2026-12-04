@@ -2,6 +2,11 @@ import Foundation
 
 /// In-memory cache for ETag-based HTTP caching.
 ///
+/// Keys are the caller's to form: `HTTPClient` keys an entry by URL and the
+/// credential headers the auth strategy set (`HTTPClient.storeKey`), so one
+/// identity's entry never answers another's read. An entry keeps the
+/// response headers a walk needs (`Link`, `X-Total-Count`) beside the body.
+///
 /// Thread-safe via `NSLock`. Bounded to `maxEntries` to prevent unbounded growth.
 /// When the cache is full, the oldest entry (by insertion order) is evicted (FIFO).
 package final class ETagCache: Sendable {
@@ -10,6 +15,7 @@ package final class ETagCache: Sendable {
     private struct Entry: Sendable {
         let etag: String
         let data: Data
+        let headers: [String: String]
     }
 
     private let lock = NSLock()
@@ -36,8 +42,24 @@ package final class ETagCache: Sendable {
         }
     }
 
-    /// Stores a response with its ETag for a URL.
-    package func store(url: String, data: Data, etag: String) {
+    /// The stored body and headers for a key, or nil if not cached.
+    package func entry(for url: String) -> (data: Data, headers: [String: String])? {
+        lock.withLock {
+            entries[url].map { ($0.data, $0.headers) }
+        }
+    }
+
+    /// Removes the entry for a key, if any.
+    package func remove(_ url: String) {
+        lock.withLock {
+            if entries.removeValue(forKey: url) != nil {
+                insertionOrder.removeAll { $0 == url }
+            }
+        }
+    }
+
+    /// Stores a response with its ETag (and the headers to answer with) for a key.
+    package func store(url: String, data: Data, etag: String, headers: [String: String] = [:]) {
         lock.withLock {
             let isUpdate = entries[url] != nil
 
@@ -52,7 +74,7 @@ package final class ETagCache: Sendable {
                 insertionOrder.removeFirst()
             }
 
-            entries[url] = Entry(etag: etag, data: data)
+            entries[url] = Entry(etag: etag, data: data, headers: headers)
             insertionOrder.append(url)
         }
     }
