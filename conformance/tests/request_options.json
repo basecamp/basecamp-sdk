@@ -526,5 +526,197 @@
       "cache-miss",
       "error-mapping"
     ]
+  },
+  {
+    "name": "A merge-safe update's read revalidates whatever the caller's cache policy",
+    "description": "SPEC §18 rule 7. The read a merge-safe update makes before its write always goes to the origin: whatever the caller's Cache-Control, the GET sends Cache-Control: no-cache, so any HTTP cache beneath it (an app executor's included) revalidates rather than serving a stale body the PUT would write back over a concurrent change. The caller's other headers reach both requests; the PUT is unchanged.",
+    "operation": "UpdateTodo",
+    "method": "PUT",
+    "path": "/todos/{todoId}",
+    "pathParams": {
+      "todoId": 456
+    },
+    "requestBody": {
+      "content": "New title"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Buy milk",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "content": "Buy milk",
+          "description": "<p>From the store</p>",
+          "due_on": "2024-03-01",
+          "starts_on": "2024-02-01",
+          "completed": false,
+          "comments_count": 0,
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "assignees": [
+            {
+              "id": 100,
+              "name": "Jane Doe",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "completion_subscribers": [
+            {
+              "id": 555,
+              "name": "Sub Scriber",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "description_attachments": []
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Buy milk",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "content": "Buy milk",
+          "description": "<p>From the store</p>",
+          "due_on": "2024-03-01",
+          "starts_on": "2024-02-01",
+          "completed": false,
+          "comments_count": 0,
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "assignees": [
+            {
+              "id": 100,
+              "name": "Jane Doe",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "completion_subscribers": [
+            {
+              "id": 555,
+              "name": "Sub Scriber",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 1
+      },
+      {
+        "type": "headerInjected",
+        "path": "Cache-Control",
+        "expected": "no-cache",
+        "index": 0
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Request-Tag",
+        "expected": "tag-merge",
+        "index": 0
+      },
+      {
+        "type": "headerInjected",
+        "path": "X-Request-Tag",
+        "expected": "tag-merge",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "description",
+        "expected": "<p>From the store</p>",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "request-options",
+      "todos",
+      "merge",
+      "cache"
+    ],
+    "requestOptions": {
+      "headers": {
+        "X-Request-Tag": "tag-merge",
+        "Cache-Control": "max-age=600"
+      }
+    }
   }
 ]

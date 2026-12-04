@@ -30,12 +30,45 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
     let sortedOps = service.operations.sorted { $0.operationId < $1.operationId }
     for (i, op) in sortedOps.enumerated() {
         if i > 0 { lines.append("") }
-        lines.append(contentsOf: emitMethod(op, serviceName: service.name, schemas: schemas))
+        let method = emitMethod(op, serviceName: service.name, schemas: schemas)
+        lines.append(contentsOf: method)
+        if op.bodyContentType == .octetStream {
+            lines.append("")
+            lines.append(contentsOf: requestBodyOverload(method))
+        }
     }
 
     lines.append("}")
     lines.append("")
     return lines.joined(separator: "\n")
+}
+
+/// The additive overload of a raw octet-stream upload (SPEC §13 "Bodies"):
+/// the same operation taking a `RequestBody` — a file or a stream the SDK
+/// never reads into memory, with upload progress — in place of
+/// `data: Data, contentType: String` (the body carries its content type).
+/// Derived from the emitted `Data` method, so the two cannot drift apart in
+/// path, query or metadata.
+func requestBodyOverload(_ method: [String]) -> [String] {
+    var out: [String] = []
+    var index = 0
+    while index < method.count {
+        let line = method[index]
+        if line.hasPrefix("    public func ") {
+            precondition(line.contains("data: Data, contentType: String"), "octet-stream signature changed: \(line)")
+            out.append("    /// Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.")
+            out.append(line.replacingOccurrences(of: "data: Data, contentType: String", with: "body: RequestBody"))
+        } else if line == "            body: data,", index + 1 < method.count,
+                  method[index + 1] == "            contentType: contentType," {
+            out.append("            requestBody: body,")
+            index += 1
+        } else {
+            out.append(line)
+        }
+        index += 1
+    }
+    precondition(out.contains("            requestBody: body,"), "octet-stream call shape changed")
+    return out
 }
 
 // MARK: - Options Structs

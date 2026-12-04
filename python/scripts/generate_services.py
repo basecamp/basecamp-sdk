@@ -644,8 +644,22 @@ def build_params(op: dict) -> list[dict]:
 
     # Binary upload params
     if op["has_binary_body"]:
-        add("content: bytes", "content", "Raw bytes of the file to upload.")
-        add("content_type: str", "content_type", 'MIME content type of the upload (e.g. "image/png").')
+        # SPEC section 13 "Bodies": a raw upload takes bytes (content=) or a
+        # RequestBody (body=, a file or a stream with optional progress) so a
+        # large file is never held in memory. Exactly one; checked at runtime.
+        add("content: bytes | None = None", "content", "Raw bytes of the file to upload (or pass body=).")
+        add(
+            "content_type: str | None = None",
+            "content_type",
+            'MIME content type of the upload (e.g. "image/png"); required with content=, '
+            "optional with a body that carries its own.",
+        )
+        add(
+            "body: RequestBody | None = None",
+            "body",
+            "The upload as a RequestBody (a file, or a stream factory, with optional progress), "
+            "sent without holding it in memory. Pass exactly one of content= or body=.",
+        )
     elif op.get("has_multipart_body"):
         add("content: bytes", "content", "Raw bytes of the file to upload.")
         add("filename: str", "filename", "Filename for the uploaded file.")
@@ -919,9 +933,9 @@ def generate_method_body(op: dict, service_name: str, *, is_async: bool) -> list
     elif op["has_binary_body"]:
         # Binary upload
         if op["query_params"]:
-            lines.append(f"        return {_await(is_async)}self._request_raw(OperationInfo({info_kwargs}), {path_expr}, content=content, content_type=content_type, params={build_query_params_expr(op)}{operation_kwarg(op)})")
+            lines.append(f"        return {_await(is_async)}self._request_raw(OperationInfo({info_kwargs}), {path_expr}, content=content, content_type=content_type, body=body, params={build_query_params_expr(op)}{operation_kwarg(op)})")
         else:
-            lines.append(f"        return {_await(is_async)}self._request_raw(OperationInfo({info_kwargs}), {path_expr}, content=content, content_type=content_type{operation_kwarg(op)})")
+            lines.append(f"        return {_await(is_async)}self._request_raw(OperationInfo({info_kwargs}), {path_expr}, content=content, content_type=content_type, body=body{operation_kwarg(op)})")
     elif op.get("has_multipart_body"):
         # Multipart form-data upload
         field = op["multipart_field"]
@@ -992,6 +1006,11 @@ def generate_service_file(service: dict) -> str:
         "from basecamp._pagination import ListResult",
         "from basecamp.hooks import OperationInfo",
         "from basecamp.request_options import RequestOptions",
+        *(
+            ["from basecamp.executor import RequestBody"]
+            if any(op["has_binary_body"] for op in service["operations"])
+            else []
+        ),
         "",
         "",
         f"class {sync_class}(BaseService):",

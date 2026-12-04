@@ -30,7 +30,7 @@ module Basecamp
       # @return [Hash] response data
       def create_chatbot(bucket_id:, campfire_id:, service_name:, command_url: nil, request_options: nil)
         with_operation(service: "campfires", operation: "create_chatbot", is_mutation: true, project_id: bucket_id, resource_id: campfire_id) do
-          http_post("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations.json", body: compact_params(service_name: service_name, command_url: command_url), request_options: request_options).json(operation: "CreateChatbot")
+          http_post("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations.json", body: compact_params(service_name: service_name, command_url: command_url), operation: "CreateChatbot", request_options: request_options).json(operation: "CreateChatbot")
         end
       end
 
@@ -56,7 +56,7 @@ module Basecamp
       # @return [Hash] response data
       def update_chatbot(bucket_id:, campfire_id:, chatbot_id:, service_name:, command_url: nil, request_options: nil)
         with_operation(service: "campfires", operation: "update_chatbot", is_mutation: true, project_id: bucket_id, resource_id: chatbot_id) do
-          http_put("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", body: compact_params(service_name: service_name, command_url: command_url), request_options: request_options).json(operation: "UpdateChatbot")
+          http_put("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", body: compact_params(service_name: service_name, command_url: command_url), operation: "UpdateChatbot", request_options: request_options).json(operation: "UpdateChatbot")
         end
       end
 
@@ -68,7 +68,7 @@ module Basecamp
       # @return [void]
       def delete_chatbot(bucket_id:, campfire_id:, chatbot_id:, request_options: nil)
         with_operation(service: "campfires", operation: "delete_chatbot", is_mutation: true, project_id: bucket_id, resource_id: chatbot_id) do
-          http_delete("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", request_options: request_options)
+          http_delete("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", request_options: request_options, operation: "DeleteChatbot")
           nil
         end
       end
@@ -118,7 +118,7 @@ module Basecamp
       # @return [Hash] response data
       def create_line(campfire_id:, content:, content_type: nil, request_options: nil)
         with_operation(service: "campfires", operation: "create_line", is_mutation: true, resource_id: campfire_id) do
-          http_post("/chats/#{campfire_id}/lines.json", body: compact_params(content: content, content_type: content_type), request_options: request_options).json(operation: "CreateCampfireLine")
+          http_post("/chats/#{campfire_id}/lines.json", body: compact_params(content: content, content_type: content_type), operation: "CreateCampfireLine", request_options: request_options).json(operation: "CreateCampfireLine")
         end
       end
 
@@ -141,7 +141,7 @@ module Basecamp
       # @return [void]
       def update_line(campfire_id:, line_id:, content:, request_options: nil)
         with_operation(service: "campfires", operation: "update_line", is_mutation: true, resource_id: line_id) do
-          http_put("/chats/#{campfire_id}/lines/#{line_id}", body: compact_params(content: content), request_options: request_options)
+          http_put("/chats/#{campfire_id}/lines/#{line_id}", body: compact_params(content: content), request_options: request_options, operation: "UpdateCampfireLine")
           nil
         end
       end
@@ -153,7 +153,7 @@ module Basecamp
       # @return [void]
       def delete_line(campfire_id:, line_id:, request_options: nil)
         with_operation(service: "campfires", operation: "delete_line", is_mutation: true, resource_id: line_id) do
-          http_delete("/chats/#{campfire_id}/lines/#{line_id}", request_options: request_options)
+          http_delete("/chats/#{campfire_id}/lines/#{line_id}", request_options: request_options, operation: "DeleteCampfireLine")
           nil
         end
       end
@@ -175,14 +175,16 @@ module Basecamp
 
       # Upload a file to a campfire
       # @param campfire_id [Integer] campfire id ID
-      # @param data [String] Binary file data to upload
+      # @param data [String, IO, Basecamp::RequestBody] Binary file data to upload: bytes, an IO, or a
+      #   RequestBody (a file or a stream factory, with optional length and on_progress) so a large
+      #   upload is never held in memory
       # @param content_type [String] MIME type of the file (e.g., "application/pdf", "image/png")
       # @param name [String] Filename for the uploaded file (e.g. "report.pdf").
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def create_upload(campfire_id:, data:, content_type:, name:, request_options: nil)
         with_operation(service: "campfires", operation: "create_upload", is_mutation: true, resource_id: campfire_id) do
-          http_post_raw("/chats/#{campfire_id}/uploads.json?name=#{URI.encode_www_form_component(name.to_s)}", body: data, content_type: content_type, request_options: request_options).json(operation: "CreateCampfireUpload")
+          http_post_raw("/chats/#{campfire_id}/uploads.json?name=#{URI.encode_www_form_component(name.to_s)}", body: data, content_type: content_type, operation: "CreateCampfireUpload", request_options: request_options).json(operation: "CreateCampfireUpload")
         end
       end
     end

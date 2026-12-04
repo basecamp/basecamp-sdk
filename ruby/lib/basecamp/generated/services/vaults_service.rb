@@ -24,7 +24,7 @@ module Basecamp
       # @return [Hash] response data
       def update(vault_id:, title: nil, request_options: nil)
         with_operation(service: "vaults", operation: "update", is_mutation: true, resource_id: vault_id) do
-          http_put("/vaults/#{vault_id}", body: compact_params(title: title), request_options: request_options).json(operation: "UpdateVault")
+          http_put("/vaults/#{vault_id}", body: compact_params(title: title), operation: "UpdateVault", request_options: request_options).json(operation: "UpdateVault")
         end
       end
 
@@ -48,7 +48,7 @@ module Basecamp
       # @return [Hash] response data
       def create(vault_id:, title:, request_options: nil)
         with_operation(service: "vaults", operation: "create", is_mutation: true, resource_id: vault_id) do
-          http_post("/vaults/#{vault_id}/vaults.json", body: compact_params(title: title), request_options: request_options).json(operation: "CreateVault")
+          http_post("/vaults/#{vault_id}/vaults.json", body: compact_params(title: title), operation: "CreateVault", request_options: request_options).json(operation: "CreateVault")
         end
       end
     end

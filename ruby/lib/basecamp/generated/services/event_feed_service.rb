@@ -37,7 +37,7 @@ module Basecamp
       # @return [Hash] response data
       def create_stream_ticket(request_options: nil)
         with_operation(service: "eventfeed", operation: "create_stream_ticket", is_mutation: true) do
-          http_post("/events/stream_ticket.json", request_options: request_options).json(operation: "CreateStreamTicket")
+          http_post("/events/stream_ticket.json", operation: "CreateStreamTicket", request_options: request_options).json(operation: "CreateStreamTicket")
         end
       end
 

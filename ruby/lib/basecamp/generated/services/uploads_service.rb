@@ -25,7 +25,7 @@ module Basecamp
       # @return [Hash] response data
       def update(upload_id:, description: nil, base_name: nil, request_options: nil)
         with_operation(service: "uploads", operation: "update", is_mutation: true, resource_id: upload_id) do
-          http_put("/uploads/#{upload_id}", body: compact_params(description: description, base_name: base_name), request_options: request_options).json(operation: "UpdateUpload")
+          http_put("/uploads/#{upload_id}", body: compact_params(description: description, base_name: base_name), operation: "UpdateUpload", request_options: request_options).json(operation: "UpdateUpload")
         end
       end
 
@@ -55,7 +55,7 @@ module Basecamp
       # @return [Hash] response data
       def create_version(upload_id:, attachable_sgid:, base_name: nil, description: nil, notify: nil, subscriptions: nil, request_options: nil)
         with_operation(service: "uploads", operation: "create_version", is_mutation: true, resource_id: upload_id) do
-          http_post("/uploads/#{upload_id}/versions.json", body: compact_params(attachable_sgid: attachable_sgid, base_name: base_name, description: description, notify: notify, subscriptions: subscriptions), request_options: request_options).json(operation: "CreateUploadVersion")
+          http_post("/uploads/#{upload_id}/versions.json", body: compact_params(attachable_sgid: attachable_sgid, base_name: base_name, description: description, notify: notify, subscriptions: subscriptions), operation: "CreateUploadVersion", request_options: request_options).json(operation: "CreateUploadVersion")
         end
       end
 
@@ -83,7 +83,7 @@ module Basecamp
       # @return [Hash] response data
       def create(vault_id:, attachable_sgid:, description: nil, base_name: nil, subscriptions: nil, visible_to_clients: nil, request_options: nil)
         with_operation(service: "uploads", operation: "create", is_mutation: true, resource_id: vault_id) do
-          http_post("/vaults/#{vault_id}/uploads.json", body: compact_params(attachable_sgid: attachable_sgid, description: description, base_name: base_name, subscriptions: subscriptions, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "CreateUpload")
+          http_post("/vaults/#{vault_id}/uploads.json", body: compact_params(attachable_sgid: attachable_sgid, description: description, base_name: base_name, subscriptions: subscriptions, visible_to_clients: visible_to_clients), operation: "CreateUpload", request_options: request_options).json(operation: "CreateUpload")
         end
       end
 

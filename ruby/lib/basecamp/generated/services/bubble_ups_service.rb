@@ -18,7 +18,7 @@ module Basecamp
       # @return [void]
       def create_bubble_up(recording_id:, at: nil, request_options: nil)
         with_operation(service: "bubbleups", operation: "create_bubble_up", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/bubble_up.json", body: compact_params(at: at), request_options: request_options)
+          http_post("/recordings/#{recording_id}/bubble_up.json", body: compact_params(at: at), request_options: request_options, operation: "CreateBubbleUp")
           nil
         end
       end
@@ -29,7 +29,7 @@ module Basecamp
       # @return [void]
       def delete_bubble_up(recording_id:, request_options: nil)
         with_operation(service: "bubbleups", operation: "delete_bubble_up", is_mutation: true, resource_id: recording_id) do
-          http_delete("/recordings/#{recording_id}/bubble_up.json", request_options: request_options)
+          http_delete("/recordings/#{recording_id}/bubble_up.json", request_options: request_options, operation: "DeleteBubbleUp")
           nil
         end
       end

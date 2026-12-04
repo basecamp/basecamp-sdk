@@ -24,7 +24,7 @@ module Basecamp
       # @return [Hash] response data
       def update_gauge_needle(needle_id:, gauge_needle:, request_options: nil)
         with_operation(service: "gauges", operation: "update_gauge_needle", is_mutation: true, resource_id: needle_id) do
-          http_put("/gauge_needles/#{needle_id}", body: compact_params(gauge_needle: gauge_needle), request_options: request_options).json(operation: "UpdateGaugeNeedle")
+          http_put("/gauge_needles/#{needle_id}", body: compact_params(gauge_needle: gauge_needle), operation: "UpdateGaugeNeedle", request_options: request_options).json(operation: "UpdateGaugeNeedle")
         end
       end
 
@@ -34,7 +34,7 @@ module Basecamp
       # @return [void]
       def destroy_gauge_needle(needle_id:, request_options: nil)
         with_operation(service: "gauges", operation: "destroy_gauge_needle", is_mutation: true, resource_id: needle_id) do
-          http_delete("/gauge_needles/#{needle_id}", request_options: request_options)
+          http_delete("/gauge_needles/#{needle_id}", request_options: request_options, operation: "DestroyGaugeNeedle")
           nil
         end
       end
@@ -46,7 +46,7 @@ module Basecamp
       # @return [void]
       def toggle_gauge(project_id:, gauge:, request_options: nil)
         with_operation(service: "gauges", operation: "toggle_gauge", is_mutation: true, project_id: project_id) do
-          http_put("/projects/#{project_id}/gauge.json", body: compact_params(gauge: gauge), request_options: request_options)
+          http_put("/projects/#{project_id}/gauge.json", body: compact_params(gauge: gauge), request_options: request_options, operation: "ToggleGauge")
           nil
         end
       end
@@ -77,7 +77,7 @@ module Basecamp
       # @return [Hash] response data
       def create_gauge_needle(project_id:, gauge_needle:, notify: nil, subscriptions: nil, request_options: nil)
         with_operation(service: "gauges", operation: "create_gauge_needle", is_mutation: true, project_id: project_id) do
-          http_post("/projects/#{project_id}/gauge/needles.json", body: compact_params(gauge_needle: gauge_needle, notify: notify, subscriptions: subscriptions), request_options: request_options).json(operation: "CreateGaugeNeedle")
+          http_post("/projects/#{project_id}/gauge/needles.json", body: compact_params(gauge_needle: gauge_needle, notify: notify, subscriptions: subscriptions), operation: "CreateGaugeNeedle", request_options: request_options).json(operation: "CreateGaugeNeedle")
         end
       end
 

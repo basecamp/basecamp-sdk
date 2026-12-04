@@ -1,0 +1,605 @@
+"""Executor conformance (SPEC section 13, "Request Executor").
+
+A test-framework-free suite an app runs against its own request executor,
+without this repository::
+
+    from basecamp.testing import run_executor_conformance
+
+    report = run_executor_conformance(MyExecutor())
+    assert report.passed, str(report)
+
+``run_executor_conformance_async`` is the twin for an executor given to
+``AsyncClient``. Each starts a loopback HTTP server, runs the SPEC's cases
+through the executor (and through a client built on it, for the mapping
+cases), and returns an :class:`ExecutorConformanceReport`.
+
+Sync Python has no per-call cancellation, so the sync suite reports the
+``cancellation`` case as not applicable; the async suite runs it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hashlib
+import threading
+import uuid
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from basecamp.async_client import AsyncClient
+from basecamp.client import Client
+from basecamp.config import Config
+from basecamp.errors import BasecampError
+from basecamp.executor import ExecutorCacheMiss, ExecutorRequest, ExecutorResponse, RequestBody
+from basecamp.request_options import RequestOptions
+
+PASSED = "passed"
+FAILED = "failed"
+NOT_APPLICABLE = "not_applicable"
+
+CASES = (
+    "sends-as-given",
+    "statuses-pass-through",
+    "non-idempotent-once",
+    "cache-miss",
+    "streaming-body",
+    "cancellation",
+)
+
+#: The statuses statuses-pass-through sends, and the code a client maps each to.
+STATUS_CODES = {
+    304: "api_error",
+    401: "auth_required",
+    403: "forbidden",
+    404: "not_found",
+    422: "validation",
+    429: "rate_limit",
+    500: "api_error",
+    503: "api_error",
+}
+
+_ACCOUNT = "1"
+_CACHE_PROJECT = 7
+_HOLD_PROJECT = 9
+_STREAM_LENGTH = 1 << 20
+_STREAM_CHUNK = 16 * 1024
+_ECHO_BODY = b"conformance-response-\x00\xff"
+
+
+@dataclass(frozen=True)
+class CaseResult:
+    name: str
+    status: str
+    detail: str = ""
+
+    @property
+    def passed(self) -> bool:
+        return self.status == PASSED
+
+
+@dataclass(frozen=True)
+class ExecutorConformanceReport:
+    cases: tuple[CaseResult, ...]
+
+    @property
+    def passed(self) -> bool:
+        """Every applicable case passed."""
+        return all(c.status != FAILED for c in self.cases)
+
+    @property
+    def failures(self) -> tuple[CaseResult, ...]:
+        return tuple(c for c in self.cases if c.status == FAILED)
+
+    def case(self, name: str) -> CaseResult:
+        for c in self.cases:
+            if c.name == name:
+                return c
+        raise KeyError(name)
+
+    def __str__(self) -> str:
+        lines = []
+        for c in self.cases:
+            lines.append(f"{c.status:>14}  {c.name}" + (f": {c.detail}" if c.detail else ""))
+        return "\n".join(lines)
+
+
+class _Failed(Exception):  # noqa: N818
+    pass
+
+
+def _check(condition: bool, message: str) -> None:
+    if not condition:
+        raise _Failed(message)
+
+
+# -- the loopback server ------------------------------------------------------
+
+
+@dataclass
+class _State:
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    hits: dict[str, int] = field(default_factory=dict)
+    seen: dict[str, dict[str, Any]] = field(default_factory=dict)
+    release: threading.Event = field(default_factory=threading.Event)
+    held: threading.Event = field(default_factory=threading.Event)
+
+    def hit(self, path: str) -> None:
+        with self.lock:
+            self.hits[path] = self.hits.get(path, 0) + 1
+
+    def count(self, path: str) -> int:
+        with self.lock:
+            return self.hits.get(path, 0)
+
+
+def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            pass
+
+        def _read_body(self) -> bytes:
+            if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+                parts: list[bytes] = []
+                while True:
+                    size_line = self.rfile.readline().split(b";", 1)[0].strip()
+                    size = int(size_line or b"0", 16)
+                    if size == 0:
+                        while self.rfile.readline() not in (b"\r\n", b"\n", b""):
+                            pass
+                        return b"".join(parts)
+                    parts.append(self.rfile.read(size))
+                    self.rfile.readline()
+            length = int(self.headers.get("Content-Length") or 0)
+            return self.rfile.read(length) if length else b""
+
+        def _reply(self, status: int, body: bytes = b"", headers: dict[str, str] | None = None) -> None:
+            self.send_response(status)
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
+            if status != 304:
+                self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if body and status != 304:
+                self.wfile.write(body)
+
+        def _handle(self) -> None:
+            body = self._read_body()
+            path = self.path.split("?", 1)[0]
+            state.hit(path)
+            cache_control = (self.headers.get("Cache-Control") or "").lower()
+            if "only-if-cached" in [d.split("=", 1)[0].strip() for d in cache_control.split(",")]:
+                # An origin has nothing cached: RFC 9111's answer for a miss.
+                self._reply(504, b"")
+                return
+            if path == "/sends":
+                with state.lock:
+                    state.seen["sends"] = {
+                        "method": self.command,
+                        "target": self.path,
+                        "headers": [(k, v) for k, v in self.headers.items()],
+                        "body": body,
+                    }
+                self._reply(201, _ECHO_BODY, {"Content-Type": "application/octet-stream", "X-Conformance-Echo": "echo"})
+                return
+            if path == "/stream":
+                digest = hashlib.sha256(body).hexdigest()
+                self._reply(
+                    200,
+                    f'{{"length": {len(body)}, "sha256": "{digest}"}}'.encode(),
+                    {"Content-Type": "application/json"},
+                )
+                return
+            if path.startswith("/once/"):
+                self._reply(503, b'{"error": "unavailable"}', {"Content-Type": "application/json"})
+                return
+            code = _status_for(path)
+            if code == _HOLD_PROJECT:
+                state.held.set()
+                state.release.wait(30)
+                self._reply(200, b'{"id": 9, "name": "held"}', {"Content-Type": "application/json"})
+                return
+            if code in STATUS_CODES:
+                headers = {"Content-Type": "application/json"}
+                if code == 429:
+                    headers["Retry-After"] = "1"
+                payload = b"" if code == 304 else b'{"error": "conformance status"}'
+                self._reply(code, payload, headers)
+                return
+            self._reply(404, b'{"error": "no such conformance route"}', {"Content-Type": "application/json"})
+
+        do_GET = _handle  # noqa: N815
+        do_POST = _handle  # noqa: N815
+        do_PUT = _handle  # noqa: N815
+        do_DELETE = _handle  # noqa: N815
+
+    return Handler
+
+
+def _status_for(path: str) -> int | None:
+    for prefix in ("/status/", f"/{_ACCOUNT}/projects/"):
+        if path.startswith(prefix):
+            tail = path[len(prefix) :].removesuffix(".json")
+            return int(tail) if tail.isdigit() else None
+    return None
+
+
+class _Server:
+    def __init__(self) -> None:
+        self.state = _State()
+        self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self.state))
+        self._httpd.daemon_threads = True
+        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+
+    @property
+    def base(self) -> str:
+        port = self._httpd.server_address[1]
+        return f"http://127.0.0.1:{port}"
+
+    def __enter__(self) -> _Server:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.state.release.set()
+        self._httpd.shutdown()
+        self._httpd.server_close()
+
+
+# -- the cases --------------------------------------------------------------
+
+
+def _sends_request(base: str) -> ExecutorRequest:
+    return ExecutorRequest(
+        method="POST",
+        url=f"{base}/sends?alpha=1&beta=two%20words",
+        headers={
+            "User-Agent": "basecamp-executor-conformance",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Conformance-Caller": "caller-value",
+        },
+        body=RequestBody.from_bytes(b'{"hello": "world", "n": 1}', content_type="application/json"),
+        idempotent=False,
+    )
+
+
+def _check_sends(state: _State, request: ExecutorRequest, response: ExecutorResponse) -> None:
+    seen = state.seen.get("sends")
+    if seen is None:
+        raise _Failed("the request never reached the server")
+    _check(seen["method"] == "POST", f"method {seen['method']!r} reached the server, not 'POST'")
+    _check(seen["target"] == "/sends?alpha=1&beta=two%20words", f"request target {seen['target']!r} changed")
+    received = {k.lower(): v for k, v in seen["headers"]}
+    for name, value in request.headers.items():
+        _check(received.get(name.lower()) == value, f"header {name} arrived as {received.get(name.lower())!r}")
+    _check(seen["body"] == (request.body.data if request.body else b""), "the body arrived changed")
+    _check(isinstance(response, ExecutorResponse), f"execute returned {type(response).__name__}")
+    _check(response.status == 201, f"status came back {response.status}, not 201")
+    headers = _headers(response)
+    _check(headers.get("x-conformance-echo") == "echo", "response header X-Conformance-Echo did not come back")
+    _check(bytes(response.body) == _ECHO_BODY, "response body came back changed")
+
+
+def _headers(response: ExecutorResponse) -> dict[str, str]:
+    items = response.headers.items() if hasattr(response.headers, "items") else response.headers
+    return {k.lower(): v for k, v in items}
+
+
+def _get(base: str, path: str, headers: dict[str, str] | None = None) -> ExecutorRequest:
+    return ExecutorRequest(
+        method="GET",
+        url=f"{base}{path}",
+        headers={"User-Agent": "basecamp-executor-conformance", "Accept": "application/json", **(headers or {})},
+        idempotent=True,
+    )
+
+
+def _check_status_response(code: int, response: object) -> None:
+    if not isinstance(response, ExecutorResponse):
+        raise _Failed(f"{code}: execute returned {type(response).__name__}")
+    _check(response.status == code, f"{code} came back as {response.status}")
+    if code == 429:
+        _check(_headers(response).get("retry-after") == "1", "429's Retry-After did not come back")
+
+
+def _check_mapped(code: int, error: BaseException | None) -> None:
+    expected = STATUS_CODES[code]
+    if not isinstance(error, BasecampError):
+        raise _Failed(f"{code}: the client raised {error!r}, not a BasecampError")
+    _check(error.code == expected, f"{code}: the client mapped it to {error.code!r}, not {expected!r}")
+    if code == 429:
+        _check(error.retry_after == 1, f"429: retry_after {error.retry_after!r}, not 1")
+
+
+def _stream_data() -> bytes:
+    return bytes((i * 31 + 7) % 251 for i in range(_STREAM_LENGTH))
+
+
+def _stream_body(data: bytes, progress: list[tuple[int, int | None]]) -> RequestBody:
+    def open_stream() -> Iterator[bytes]:
+        for start in range(0, len(data), _STREAM_CHUNK):
+            yield data[start : start + _STREAM_CHUNK]
+
+    return RequestBody.from_stream(
+        open_stream,
+        content_type="application/octet-stream",
+        length=len(data),
+        on_progress=lambda sent, total: progress.append((sent, total)),
+    )
+
+
+def _stream_request(base: str, body: RequestBody) -> ExecutorRequest:
+    return ExecutorRequest(
+        method="POST",
+        url=f"{base}/stream",
+        headers={
+            "User-Agent": "basecamp-executor-conformance",
+            "Accept": "application/json",
+            "Content-Type": "application/octet-stream",
+        },
+        body=body,
+        idempotent=False,
+    )
+
+
+def _check_stream(data: bytes, response: object, progress: list[tuple[int, int | None]]) -> None:
+    import json
+
+    if not isinstance(response, ExecutorResponse):
+        raise _Failed(f"execute returned {type(response).__name__}")
+    _check(response.status == 200, f"status {response.status}")
+    got = json.loads(bytes(response.body))
+    _check(got["length"] == len(data), f"{got['length']} bytes arrived, not {len(data)}")
+    _check(got["sha256"] == hashlib.sha256(data).hexdigest(), "the bytes arrived out of order or changed")
+    _check(bool(progress), "on_progress was set and never called")
+    _check(progress[-1][0] == len(data), f"the last progress report said {progress[-1][0]} bytes, not {len(data)}")
+
+
+def _config(base: str) -> Config:
+    return Config(base_url=base, max_retries=1)
+
+
+class _CountingSync:
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.calls = 0
+
+    def execute(self, request: ExecutorRequest) -> ExecutorResponse:
+        self.calls += 1
+        return self.inner.execute(request)
+
+
+class _CountingAsync:
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.calls = 0
+
+    async def execute(self, request: ExecutorRequest) -> ExecutorResponse:
+        self.calls += 1
+        return await self.inner.execute(request)
+
+
+def _run(name: str, fn: Callable[[], None]) -> CaseResult:
+    try:
+        fn()
+    except _Failed as e:
+        return CaseResult(name, FAILED, str(e))
+    except Exception as e:  # noqa: BLE001 - the report carries whatever failed
+        return CaseResult(name, FAILED, f"{type(e).__name__}: {e}")
+    return CaseResult(name, PASSED)
+
+
+def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
+    """Run the executor conformance cases against a sync executor."""
+    results: list[CaseResult] = []
+    with _Server() as server:
+        base = server.base
+        state = server.state
+
+        def account(inner: Any) -> Any:
+            return Client(executor=inner, config=_config(base)).for_account(_ACCOUNT)
+
+        def sends() -> None:
+            request = _sends_request(base)
+            _check_sends(state, request, executor.execute(request))
+
+        def statuses() -> None:
+            for code in STATUS_CODES:
+                _check_status_response(code, executor.execute(_get(base, f"/status/{code}")))
+            for code in STATUS_CODES:
+                error: BaseException | None = None
+                try:
+                    account(executor).projects.get(project_id=code)
+                except BaseException as e:  # noqa: BLE001
+                    error = e
+                _check_mapped(code, error)
+
+        def once() -> None:
+            path = f"/once/{uuid.uuid4().hex}"
+            request = ExecutorRequest(
+                method="POST",
+                url=f"{base}{path}",
+                headers={"User-Agent": "basecamp-executor-conformance", "Accept": "application/json"},
+                idempotent=False,
+            )
+            # Only the count is the case; what execute returns or raises is not.
+            with contextlib.suppress(Exception):
+                executor.execute(request)
+            _check(state.count(path) == 1, f"a non-idempotent 503 reached the server {state.count(path)} times")
+            counting = _CountingSync(executor)
+            with contextlib.suppress(BasecampError):
+                account(counting).projects.get(project_id=503)
+            _check(counting.calls == 1, f"the client called execute {counting.calls} times for one call")
+
+        def cache_miss() -> None:
+            request = _get(base, f"/cache/{uuid.uuid4().hex}", {"Cache-Control": "only-if-cached"})
+            try:
+                response = executor.execute(request)
+            except ExecutorCacheMiss:
+                pass
+            else:
+                _check(
+                    isinstance(response, ExecutorResponse) and response.status == 504,
+                    f"an only-if-cached miss came back {getattr(response, 'status', response)!r}, not 504 or CacheMiss",
+                )
+            error: BaseException | None = None
+            try:
+                account(executor).projects.get(
+                    project_id=_CACHE_PROJECT,
+                    request_options=RequestOptions(headers={"Cache-Control": "only-if-cached"}),
+                )
+            except BaseException as e:  # noqa: BLE001
+                error = e
+            _check(
+                isinstance(error, BasecampError) and error.code == "cache_miss",
+                f"the client surfaced {error!r}, not cache_miss",
+            )
+
+        def streaming() -> None:
+            data = _stream_data()
+            progress: list[tuple[int, int | None]] = []
+            _check_stream(data, executor.execute(_stream_request(base, _stream_body(data, progress))), progress)
+
+        results.append(_run("sends-as-given", sends))
+        results.append(_run("statuses-pass-through", statuses))
+        results.append(_run("non-idempotent-once", once))
+        results.append(_run("cache-miss", cache_miss))
+        results.append(_run("streaming-body", streaming))
+        results.append(
+            CaseResult(
+                "cancellation",
+                NOT_APPLICABLE,
+                "sync Python has no per-call cancellation; run_executor_conformance_async runs this case",
+            )
+        )
+    return ExecutorConformanceReport(tuple(results))
+
+
+async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceReport:
+    """Run the executor conformance cases against an async executor."""
+    results: list[CaseResult] = []
+    with _Server() as server:
+        base = server.base
+        state = server.state
+
+        def account(inner: Any) -> Any:
+            return AsyncClient(executor=inner, config=_config(base)).for_account(_ACCOUNT)
+
+        async def run(name: str, fn: Callable[[], Any]) -> CaseResult:
+            try:
+                await fn()
+            except _Failed as e:
+                return CaseResult(name, FAILED, str(e))
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                return CaseResult(name, FAILED, f"{type(e).__name__}: {e}")
+            return CaseResult(name, PASSED)
+
+        async def sends() -> None:
+            request = _sends_request(base)
+            _check_sends(state, request, await executor.execute(request))
+
+        async def statuses() -> None:
+            for code in STATUS_CODES:
+                _check_status_response(code, await executor.execute(_get(base, f"/status/{code}")))
+            for code in STATUS_CODES:
+                error: BaseException | None = None
+                try:
+                    await account(executor).projects.get(project_id=code)
+                except Exception as e:  # noqa: BLE001
+                    error = e
+                _check_mapped(code, error)
+
+        async def once() -> None:
+            path = f"/once/{uuid.uuid4().hex}"
+            request = ExecutorRequest(
+                method="POST",
+                url=f"{base}{path}",
+                headers={"User-Agent": "basecamp-executor-conformance", "Accept": "application/json"},
+                idempotent=False,
+            )
+            # Only the count is the case; what execute returns or raises is not.
+            with contextlib.suppress(Exception):
+                await executor.execute(request)
+            _check(state.count(path) == 1, f"a non-idempotent 503 reached the server {state.count(path)} times")
+            counting = _CountingAsync(executor)
+            with contextlib.suppress(BasecampError):
+                await account(counting).projects.get(project_id=503)
+            _check(counting.calls == 1, f"the client called execute {counting.calls} times for one call")
+
+        async def cache_miss() -> None:
+            request = _get(base, f"/cache/{uuid.uuid4().hex}", {"Cache-Control": "only-if-cached"})
+            try:
+                response = await executor.execute(request)
+            except ExecutorCacheMiss:
+                pass
+            else:
+                _check(
+                    isinstance(response, ExecutorResponse) and response.status == 504,
+                    f"an only-if-cached miss came back {getattr(response, 'status', response)!r}, not 504 or CacheMiss",
+                )
+            error: BaseException | None = None
+            try:
+                await account(executor).projects.get(
+                    project_id=_CACHE_PROJECT,
+                    request_options=RequestOptions(headers={"Cache-Control": "only-if-cached"}),
+                )
+            except Exception as e:  # noqa: BLE001
+                error = e
+            _check(
+                isinstance(error, BasecampError) and error.code == "cache_miss",
+                f"the client surfaced {error!r}, not cache_miss",
+            )
+
+        async def streaming() -> None:
+            data = _stream_data()
+            progress: list[tuple[int, int | None]] = []
+            response = await executor.execute(_stream_request(base, _stream_body(data, progress)))
+            _check_stream(data, response, progress)
+
+        async def cancellation() -> None:
+            task = asyncio.ensure_future(account(executor).projects.get(project_id=_HOLD_PROJECT))
+            loop = asyncio.get_running_loop()
+            held = await loop.run_in_executor(None, state.held.wait, 10)
+            _check(held, "the held request never reached the server")
+            _check(not task.done(), "the call finished while the server held its response")
+            task.cancel()
+            outcome: BaseException | None = None
+            try:
+                await task
+            except asyncio.CancelledError as e:
+                outcome = e
+            except Exception as e:  # noqa: BLE001
+                outcome = e
+            finally:
+                state.release.set()
+            _check(
+                isinstance(outcome, asyncio.CancelledError),
+                f"cancelling the call surfaced {outcome!r}, not asyncio.CancelledError",
+            )
+
+        results.append(await run("sends-as-given", sends))
+        results.append(await run("statuses-pass-through", statuses))
+        results.append(await run("non-idempotent-once", once))
+        results.append(await run("cache-miss", cache_miss))
+        results.append(await run("streaming-body", streaming))
+        results.append(await run("cancellation", cancellation))
+    return ExecutorConformanceReport(tuple(results))
+
+
+__all__ = [
+    "CASES",
+    "CaseResult",
+    "ExecutorConformanceReport",
+    "NOT_APPLICABLE",
+    "FAILED",
+    "PASSED",
+    "run_executor_conformance",
+    "run_executor_conformance_async",
+]

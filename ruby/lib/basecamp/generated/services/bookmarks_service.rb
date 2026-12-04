@@ -35,7 +35,7 @@ module Basecamp
       # @return [Hash] response data
       def create_bookmark(recording_id:, request_options: nil)
         with_operation(service: "bookmarks", operation: "create_bookmark", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/bookmark.json", request_options: request_options).json(operation: "CreateBookmark")
+          http_post("/recordings/#{recording_id}/bookmark.json", operation: "CreateBookmark", request_options: request_options).json(operation: "CreateBookmark")
         end
       end
 
@@ -45,7 +45,7 @@ module Basecamp
       # @return [void]
       def delete_bookmark(recording_id:, request_options: nil)
         with_operation(service: "bookmarks", operation: "delete_bookmark", is_mutation: true, resource_id: recording_id) do
-          http_delete("/recordings/#{recording_id}/bookmark.json", request_options: request_options)
+          http_delete("/recordings/#{recording_id}/bookmark.json", request_options: request_options, operation: "DeleteBookmark")
           nil
         end
       end

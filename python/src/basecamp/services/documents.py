@@ -27,6 +27,7 @@ from basecamp.generated.services.documents import (
     AsyncDocumentsService as _GeneratedAsyncDocumentsService,
 )
 from basecamp.generated.services.documents import DocumentsService as _GeneratedDocumentsService
+from basecamp.request_options import RequestOptions
 from basecamp.services._merge_safe import (
     require_mapping,
     required_writable_string,
@@ -110,34 +111,44 @@ class DocumentEdit(_DocumentEditBase):
     nothing is written.
     """
 
-    def __init__(self, service: DocumentsService, document_id: int) -> None:
+    def __init__(
+        self, service: DocumentsService, document_id: int, request_options: RequestOptions | None = None
+    ) -> None:
         super().__init__(document_id)
         self._service = service
+        self._request_options = request_options
 
     def __enter__(self) -> DocumentEdit:
-        self._load(self._service.get(document_id=self._document_id))
+        self._load(self._service.get(document_id=self._document_id, request_options=self._request_options))
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            self._result = self._service.replace(document_id=self._document_id, **_replace_kwargs(self._fields()))
+            self._result = self._service.replace(
+                document_id=self._document_id, request_options=self._request_options, **_replace_kwargs(self._fields())
+            )
             self._completed = True
 
 
 class AsyncDocumentEdit(_DocumentEditBase):
     """Async twin of :class:`DocumentEdit`, for ``async with``."""
 
-    def __init__(self, service: AsyncDocumentsService, document_id: int) -> None:
+    def __init__(
+        self, service: AsyncDocumentsService, document_id: int, request_options: RequestOptions | None = None
+    ) -> None:
         super().__init__(document_id)
         self._service = service
+        self._request_options = request_options
 
     async def __aenter__(self) -> AsyncDocumentEdit:
-        self._load(await self._service.get(document_id=self._document_id))
+        self._load(await self._service.get(document_id=self._document_id, request_options=self._request_options))
         return self
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            self._result = await self._service.replace(document_id=self._document_id, **_replace_kwargs(self._fields()))
+            self._result = await self._service.replace(
+                document_id=self._document_id, request_options=self._request_options, **_replace_kwargs(self._fields())
+            )
             self._completed = True
 
 
@@ -158,6 +169,7 @@ class DocumentsService(_GeneratedDocumentsService):
         document_id: int,
         title: str | None = None,
         content: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Set the given fields on a document and preserve everything else.
 
@@ -172,13 +184,13 @@ class DocumentsService(_GeneratedDocumentsService):
         deliberately.
         """
         fields = _overlay(
-            _fields_from_document(self.get(document_id=document_id)),
+            _fields_from_document(self.get(document_id=document_id, request_options=request_options)),
             title=title,
             content=content,
         )
-        return self.replace(document_id=document_id, **_replace_kwargs(fields))
+        return self.replace(document_id=document_id, request_options=request_options, **_replace_kwargs(fields))
 
-    def edit(self, *, document_id: int) -> DocumentEdit:
+    def edit(self, *, document_id: int, request_options: RequestOptions | None = None) -> DocumentEdit:
         """Open a read-modify-write edit of a document, as a context manager.
 
         Entering the ``with`` block GETs the current document and exposes its
@@ -196,7 +208,7 @@ class DocumentsService(_GeneratedDocumentsService):
         overwritten (last write wins for the whole representation; the
         window is one round-trip).
         """
-        return DocumentEdit(self, document_id)
+        return DocumentEdit(self, document_id, request_options)
 
 
 class AsyncDocumentsService(_GeneratedAsyncDocumentsService):
@@ -208,20 +220,21 @@ class AsyncDocumentsService(_GeneratedAsyncDocumentsService):
         document_id: int,
         title: str | None = None,
         content: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Async twin of :meth:`DocumentsService.update`."""
         fields = _overlay(
-            _fields_from_document(await self.get(document_id=document_id)),
+            _fields_from_document(await self.get(document_id=document_id, request_options=request_options)),
             title=title,
             content=content,
         )
-        return await self.replace(document_id=document_id, **_replace_kwargs(fields))
+        return await self.replace(document_id=document_id, request_options=request_options, **_replace_kwargs(fields))
 
-    def edit(self, *, document_id: int) -> AsyncDocumentEdit:
+    def edit(self, *, document_id: int, request_options: RequestOptions | None = None) -> AsyncDocumentEdit:
         """Async twin of :meth:`DocumentsService.edit`, for ``async with``::
 
         async with client.documents.edit(document_id=123) as d:
             d.title = f"🚨 {d.title}"
         updated = d.result
         """
-        return AsyncDocumentEdit(self, document_id)
+        return AsyncDocumentEdit(self, document_id, request_options)

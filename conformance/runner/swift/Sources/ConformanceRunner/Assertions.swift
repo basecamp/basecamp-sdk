@@ -37,6 +37,7 @@ func conformanceCode(_ error: BasecampError) -> String {
     case .usage: "usage"
     case .ambiguous: "ambiguous"
     case .limitExceeded: "limit_exceeded"
+    case .cacheMiss: "cache_miss"
     }
 }
 
@@ -149,6 +150,7 @@ private let knownSemanticErrorTypes: Set<String> = [
 private let knownErrorTypes: Set<String> = [
     "not_found", "auth_required", "forbidden", "rate_limit",
     "validation", "api_error", "usage", "network", "ambiguous", "limit_exceeded",
+    "cache_miss",
 ]
 
 /// Compares an expected fixture value against an actual JSON value,

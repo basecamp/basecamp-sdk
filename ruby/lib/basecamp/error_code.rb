@@ -13,5 +13,6 @@ module Basecamp
     AMBIGUOUS = "ambiguous"
     VALIDATION = "validation"
     LIMIT_EXCEEDED = "limit_exceeded"
+    CACHE_MISS = "cache_miss"
   end
 end

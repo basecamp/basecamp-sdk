@@ -23,7 +23,7 @@ module Basecamp
       # @return [Hash] response data
       def subscribe(recording_id:, request_options: nil)
         with_operation(service: "subscriptions", operation: "subscribe", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/subscription.json", request_options: request_options).json(operation: "Subscribe")
+          http_post("/recordings/#{recording_id}/subscription.json", operation: "Subscribe", request_options: request_options).json(operation: "Subscribe")
         end
       end
 
@@ -35,7 +35,7 @@ module Basecamp
       # @return [Hash] response data
       def update(recording_id:, subscriptions: nil, unsubscriptions: nil, request_options: nil)
         with_operation(service: "subscriptions", operation: "update", is_mutation: true, resource_id: recording_id) do
-          http_put("/recordings/#{recording_id}/subscription.json", body: compact_params(subscriptions: subscriptions, unsubscriptions: unsubscriptions), request_options: request_options).json(operation: "UpdateSubscription")
+          http_put("/recordings/#{recording_id}/subscription.json", body: compact_params(subscriptions: subscriptions, unsubscriptions: unsubscriptions), operation: "UpdateSubscription", request_options: request_options).json(operation: "UpdateSubscription")
         end
       end
 
@@ -45,7 +45,7 @@ module Basecamp
       # @return [void]
       def unsubscribe(recording_id:, request_options: nil)
         with_operation(service: "subscriptions", operation: "unsubscribe", is_mutation: true, resource_id: recording_id) do
-          http_delete("/recordings/#{recording_id}/subscription.json", request_options: request_options)
+          http_delete("/recordings/#{recording_id}/subscription.json", request_options: request_options, operation: "Unsubscribe")
           nil
         end
       end

@@ -15,7 +15,7 @@ module Basecamp
       # @return [Hash] response data
       def update(bucket_id:, wormhole_id:, destination_recording_id:, request_options: nil)
         with_operation(service: "wormholes", operation: "update", is_mutation: true, project_id: bucket_id, resource_id: wormhole_id) do
-          http_put("/buckets/#{bucket_id}/card_tables/wormholes/#{wormhole_id}", body: compact_params(destination_recording_id: destination_recording_id), request_options: request_options).json(operation: "UpdateWormhole")
+          http_put("/buckets/#{bucket_id}/card_tables/wormholes/#{wormhole_id}", body: compact_params(destination_recording_id: destination_recording_id), operation: "UpdateWormhole", request_options: request_options).json(operation: "UpdateWormhole")
         end
       end
 
@@ -26,7 +26,7 @@ module Basecamp
       # @return [void]
       def delete(bucket_id:, wormhole_id:, request_options: nil)
         with_operation(service: "wormholes", operation: "delete", is_mutation: true, project_id: bucket_id, resource_id: wormhole_id) do
-          http_delete("/buckets/#{bucket_id}/card_tables/wormholes/#{wormhole_id}", request_options: request_options)
+          http_delete("/buckets/#{bucket_id}/card_tables/wormholes/#{wormhole_id}", request_options: request_options, operation: "DeleteWormhole")
           nil
         end
       end
@@ -39,7 +39,7 @@ module Basecamp
       # @return [Hash] response data
       def create(bucket_id:, card_table_id:, destination_recording_id:, request_options: nil)
         with_operation(service: "wormholes", operation: "create", is_mutation: true, project_id: bucket_id, resource_id: card_table_id) do
-          http_post("/buckets/#{bucket_id}/card_tables/#{card_table_id}/wormholes.json", body: compact_params(destination_recording_id: destination_recording_id), request_options: request_options).json(operation: "CreateWormhole")
+          http_post("/buckets/#{bucket_id}/card_tables/#{card_table_id}/wormholes.json", body: compact_params(destination_recording_id: destination_recording_id), operation: "CreateWormhole", request_options: request_options).json(operation: "CreateWormhole")
         end
       end
     end

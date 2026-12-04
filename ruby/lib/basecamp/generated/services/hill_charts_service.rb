@@ -25,7 +25,7 @@ module Basecamp
       # @return [Hash] response data
       def update_settings(todoset_id:, tracked: nil, untracked: nil, request_options: nil)
         with_operation(service: "hillcharts", operation: "update_settings", is_mutation: true, resource_id: todoset_id) do
-          http_put("/todosets/#{todoset_id}/hills/settings.json", body: compact_params(tracked: tracked, untracked: untracked), request_options: request_options).json(operation: "UpdateHillChartSettings")
+          http_put("/todosets/#{todoset_id}/hills/settings.json", body: compact_params(tracked: tracked, untracked: untracked), operation: "UpdateHillChartSettings", request_options: request_options).json(operation: "UpdateHillChartSettings")
         end
       end
 
@@ -53,7 +53,7 @@ module Basecamp
       # @return [Hash] response data
       def create_version(todoset_id:, description: nil, dots: nil, subscriptions: nil, request_options: nil)
         with_operation(service: "hillcharts", operation: "create_version", is_mutation: true, resource_id: todoset_id) do
-          http_post("/todosets/#{todoset_id}/hills/versions.json", body: compact_params(description: description, dots: dots, subscriptions: subscriptions), request_options: request_options).json(operation: "CreateHillChartVersion")
+          http_post("/todosets/#{todoset_id}/hills/versions.json", body: compact_params(description: description, dots: dots, subscriptions: subscriptions), operation: "CreateHillChartVersion", request_options: request_options).json(operation: "CreateHillChartVersion")
         end
       end
 

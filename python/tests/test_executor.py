@@ -1,0 +1,704 @@
+"""The request executor seam (SPEC section 13, "Request Executor")."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import httpx
+import pytest
+import respx
+
+import basecamp
+from basecamp import (
+    AsyncClient,
+    AsyncDefaultExecutor,
+    CacheMissError,
+    Client,
+    Config,
+    DefaultExecutor,
+    ExecutorCacheMiss,
+    ExecutorRequest,
+    ExecutorResponse,
+    ExecutorTimeout,
+    RequestBody,
+    RequestOptions,
+)
+from basecamp.errors import ApiError, AuthError, NetworkError, RateLimitError, UsageError
+from basecamp.hooks import BasecampHooks
+from basecamp.testing import (
+    FAILED,
+    NOT_APPLICABLE,
+    PASSED,
+    run_executor_conformance,
+    run_executor_conformance_async,
+)
+
+BASE = "https://3.basecampapi.com"
+FAST = Config(base_url=BASE, max_retries=3, base_delay=0.001, max_jitter=0.0)
+
+
+class Recording:
+    """An app executor: answers from a script, records every execute."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.requests: list[ExecutorRequest] = []
+
+    def _next(self, request):
+        self.requests.append(request)
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, BaseException):
+            raise answer
+        if callable(answer):
+            return answer(request)
+        return answer
+
+    def execute(self, request):
+        return self._next(request)
+
+
+class AsyncRecording(Recording):
+    async def execute(self, request):  # type: ignore[override]
+        return self._next(request)
+
+
+def ok(body=None, status=200, headers=None, url=None):
+    data = json.dumps(body if body is not None else {"id": 1}).encode()
+    return ExecutorResponse(
+        status=status, headers={"Content-Type": "application/json", **(headers or {})}, body=data, url=url
+    )
+
+
+class CountingProvider:
+    """A refreshable token provider that must never be touched under an executor."""
+
+    def __init__(self):
+        self.reads = 0
+        self.refreshes = 0
+
+    def access_token(self):
+        self.reads += 1
+        return "token"
+
+    def refresh(self):
+        self.refreshes += 1
+        return True
+
+    @property
+    def refreshable(self):
+        return True
+
+
+def account(executor, **kwargs):
+    return Client(executor=executor, config=FAST, **kwargs).for_account("999")
+
+
+# -- one execute per call, whatever comes back ---------------------------------
+
+
+class TestOneSendPerCall:
+    def test_a_503_get_is_executed_once(self):
+        ex = Recording(ExecutorResponse(status=503))
+        with pytest.raises(ApiError) as info:
+            account(ex).projects.get(project_id=1)
+        assert info.value.http_status == 503
+        assert len(ex.requests) == 1
+
+    def test_a_401_is_answered_once_and_the_token_provider_is_never_touched(self):
+        provider = CountingProvider()
+        ex = Recording(ExecutorResponse(status=401))
+        with pytest.raises(AuthError):
+            account(ex, token_provider=provider).projects.get(project_id=1)
+        assert len(ex.requests) == 1
+        assert provider.refreshes == 0
+        assert provider.reads == 0
+        assert "authorization" not in {k.lower() for k in ex.requests[0].headers}
+
+    def test_a_thrown_network_error_is_executed_once_and_maps_to_network(self):
+        cause = ConnectionError("connection refused")
+        ex = Recording(cause)
+        with pytest.raises(NetworkError) as info:
+            account(ex).projects.get(project_id=1)
+        assert len(ex.requests) == 1
+        assert info.value.retryable is True
+        assert info.value.cause is cause
+
+    def test_a_put_503_is_executed_once(self):
+        ex = Recording(ExecutorResponse(status=503))
+        with pytest.raises(ApiError):
+            account(ex).projects.update(project_id=1, name="n")
+        assert len(ex.requests) == 1
+        assert ex.requests[0].method == "PUT"
+        assert ex.requests[0].idempotent is True
+
+    def test_a_429_is_rate_limit_with_retry_after_and_executed_once(self):
+        ex = Recording(ExecutorResponse(status=429, headers={"Retry-After": "7"}))
+        with pytest.raises(RateLimitError) as info:
+            account(ex).projects.get(project_id=1)
+        assert info.value.retry_after == 7
+        assert len(ex.requests) == 1
+
+    def test_a_walk_is_one_execute_per_page(self):
+        page2 = f"{BASE}/999/projects.json?page=2"
+        ex = Recording(
+            ok([{"id": 1}], headers={"Link": f'<{page2}>; rel="next"'}),
+            ok([{"id": 2}]),
+        )
+        result = account(ex).projects.list()
+        assert [p["id"] for p in result] == [1, 2]
+        assert [r.url for r in ex.requests] == [f"{BASE}/999/projects.json", page2]
+
+    def test_a_walk_resolves_the_next_link_against_the_executors_final_url(self):
+        ex = Recording(
+            ok([{"id": 1}], headers={"Link": '<?page=2>; rel="next"'}, url=f"{BASE}/999/moved/projects.json"),
+            ok([{"id": 2}]),
+        )
+        account(ex).projects.list()
+        assert ex.requests[1].url == f"{BASE}/999/moved/projects.json?page=2"
+
+
+class TestTypedOutcomes:
+    def test_cache_miss_maps_to_cache_miss_without_status(self):
+        ex = Recording(ExecutorCacheMiss())
+        with pytest.raises(CacheMissError) as info:
+            account(ex).projects.get(project_id=1)
+        assert (info.value.code, info.value.http_status, info.value.retryable) == ("cache_miss", None, False)
+        assert info.value.exit_code == 11
+
+    def test_timeout_maps_to_retryable_network(self):
+        ex = Recording(ExecutorTimeout())
+        with pytest.raises(NetworkError) as info:
+            account(ex).projects.get(project_id=1)
+        assert info.value.retryable is True
+        assert len(ex.requests) == 1
+
+    def test_a_504_answering_only_if_cached_is_cache_miss(self):
+        ex = Recording(ExecutorResponse(status=504))
+        with pytest.raises(CacheMissError) as info:
+            account(ex).projects.get(
+                project_id=1, request_options=RequestOptions(headers={"Cache-Control": "max-age=0, only-if-cached"})
+            )
+        assert (info.value.http_status, info.value.retryable) == (504, False)
+
+    def test_a_lowercase_only_if_cached_header_counts(self):
+        ex = Recording(ExecutorResponse(status=504))
+        with pytest.raises(CacheMissError):
+            account(ex).projects.get(
+                project_id=1, request_options=RequestOptions(headers={"cache-control": "only-if-cached"})
+            )
+
+    def test_a_504_without_only_if_cached_is_a_gateway_error(self):
+        ex = Recording(ExecutorResponse(status=504))
+        with pytest.raises(ApiError) as info:
+            account(ex).projects.get(project_id=1)
+        assert info.value.retryable is True
+
+    def test_a_basecamp_error_from_the_executor_surfaces_unchanged(self):
+        error = UsageError("refused by the app")
+        ex = Recording(error)
+        with pytest.raises(UsageError) as info:
+            account(ex).projects.get(project_id=1)
+        assert info.value is error
+
+    def test_a_returned_non_response_is_usage(self):
+        ex = Recording(lambda request: {"status": 200})
+        with pytest.raises(UsageError):
+            account(ex).projects.get(project_id=1)
+
+
+class TestTheRequest:
+    def test_a_json_write_carries_descriptive_and_caller_headers_and_bytes(self):
+        ex = Recording(ok({"id": 5}, status=201))
+        account(ex).projects.create(
+            name="Launch", request_options=RequestOptions(headers={"X-Trace": "abc"}, values={"k": 1})
+        )
+        request = ex.requests[0]
+        assert request.method == "POST"
+        assert request.url == f"{BASE}/999/projects.json"
+        assert dict(request.headers) == {
+            "User-Agent": basecamp.client.HttpClient.USER_AGENT,
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Trace": "abc",
+        }
+        assert request.body is not None and request.body.kind == "bytes"
+        assert json.loads(request.body.read()) == {"name": "Launch"}
+        assert request.idempotent is False
+        assert request.operation_id == "CreateProject"
+        assert request.operation is not None and request.operation.service == "projects"
+        assert request.request_options.values == {"k": 1}
+
+    def test_a_get_has_no_body_and_is_idempotent(self):
+        ex = Recording(ok())
+        account(ex).projects.get(project_id=1)
+        assert ex.requests[0].body is None
+        assert ex.requests[0].idempotent is True
+        assert "Content-Type" not in ex.requests[0].headers
+
+    def test_a_post_the_behavior_model_marks_idempotent_says_so(self):
+        ex = Recording(ExecutorResponse(status=204))
+        account(ex).todos.complete(todo_id=1)
+        assert (ex.requests[0].method, ex.requests[0].operation_id, ex.requests[0].idempotent) == (
+            "POST",
+            "CompleteTodo",
+            True,
+        )
+
+    def test_configure_is_refused_before_execute(self):
+        ex = Recording(ok())
+        with pytest.raises(UsageError):
+            account(ex).projects.get(project_id=1, request_options=RequestOptions(configure=lambda r: None))
+        assert ex.requests == []
+
+    def test_an_owned_header_is_still_refused(self):
+        with pytest.raises(UsageError):
+            RequestOptions(headers={"Authorization": "Bearer x"})
+
+    def test_a_streaming_upload_reaches_the_executor_as_given(self, tmp_path):
+        path = tmp_path / "a.bin"
+        path.write_bytes(b"x" * 1000)
+        ex = Recording(ok({"attachable_sgid": "s"}))
+        body = RequestBody.from_file(path, content_type="image/png")
+        account(ex).attachments.create(body=body, name="a.bin")
+        request = ex.requests[0]
+        assert request.body is body
+        assert request.headers["Content-Type"] == "image/png"
+        assert request.body.length == 1000
+        assert request.url == f"{BASE}/999/attachments.json?name=a.bin"
+
+    def test_an_upload_takes_exactly_one_of_content_and_body(self):
+        ex = Recording(ok())
+        with pytest.raises(UsageError):
+            account(ex).attachments.create(name="a")
+        with pytest.raises(UsageError):
+            account(ex).attachments.create(
+                content=b"x", content_type="a/b", body=RequestBody.from_bytes(b"x"), name="a"
+            )
+        with pytest.raises(UsageError):
+            account(ex).attachments.create(
+                body=RequestBody.from_bytes(b"x", content_type="a/b"), content_type="c/d", name="a"
+            )
+        assert ex.requests == []
+
+    def test_the_authorization_endpoint_does_not_go_through_an_executor(self):
+        ex = Recording(ok())
+        client = Client(executor=ex, config=FAST)
+        with pytest.raises(UsageError):
+            client.authorization.get()
+        assert ex.requests == []
+
+
+class TestConstruction:
+    def test_no_credential_is_needed(self):
+        Client(executor=Recording(ok()))
+
+    def test_executor_with_transport_is_usage(self):
+        with pytest.raises(UsageError):
+            Client(executor=Recording(ok()), transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+
+    def test_async_executor_with_transport_is_usage(self):
+        with pytest.raises(UsageError):
+            AsyncClient(executor=AsyncRecording(ok()), transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+
+    def test_an_async_executor_on_the_sync_client_is_usage(self):
+        with pytest.raises(UsageError):
+            Client(executor=AsyncRecording(ok()))
+
+    def test_a_sync_executor_on_the_async_client_is_usage(self):
+        with pytest.raises(UsageError):
+            AsyncClient(executor=Recording(ok()))
+
+    def test_something_without_execute_is_usage(self):
+        with pytest.raises(UsageError):
+            Client(executor=object())
+
+    def test_without_an_executor_a_credential_is_still_required(self):
+        with pytest.raises(ValueError):
+            Client()
+
+
+class Recorder(BasecampHooks):
+    def __init__(self):
+        self.events = []
+
+    def on_operation_start(self, info):
+        self.events.append(("op_start", info.operation))
+
+    def on_operation_end(self, info, result):
+        self.events.append(("op_end", info.operation, type(result.error).__name__ if result.error else None))
+
+    def on_request_start(self, info):
+        self.events.append(("req_start", info.method, info.attempt))
+
+    def on_request_end(self, info, result):
+        self.events.append(("req_end", result.status_code))
+
+    def on_retry(self, info, attempt, error, delay):
+        self.events.append(("retry",))
+
+
+class TestHooks:
+    def test_request_hooks_fire_once_around_execute_with_attempt_one(self):
+        hooks = Recorder()
+        ex = Recording(ExecutorResponse(status=503))
+        with pytest.raises(ApiError):
+            Client(executor=ex, config=FAST, hooks=hooks).for_account("999").projects.get(project_id=1)
+        assert hooks.events == [
+            ("op_start", "get"),
+            ("req_start", "GET", 1),
+            ("req_end", 503),
+            ("op_end", "get", "ApiError"),
+        ]
+
+    def test_a_raised_executor_error_ends_the_request_hook(self):
+        hooks = Recorder()
+        ex = Recording(ConnectionError("x"))
+        with pytest.raises(NetworkError):
+            Client(executor=ex, config=FAST, hooks=hooks).for_account("999").projects.get(project_id=1)
+        assert ("retry",) not in hooks.events
+        assert hooks.events[1:3] == [("req_start", "GET", 1), ("req_end", None)]
+
+
+class TestDownload:
+    @respx.mock
+    def test_hop_one_goes_through_the_executor_and_hop_two_does_not(self):
+        signed = respx.get("https://signed.storage.example/doc.pdf?sig=1").mock(
+            return_value=httpx.Response(200, content=b"PDF", headers={"Content-Type": "application/pdf"})
+        )
+        ex = Recording(
+            ExecutorResponse(status=302, headers={"Location": "https://signed.storage.example/doc.pdf?sig=1"})
+        )
+        result = account(ex).download_url(f"{BASE}/999/blobs/abc/download/doc.pdf")
+        assert result.body == b"PDF"
+        assert len(ex.requests) == 1
+        hop1 = ex.requests[0]
+        assert dict(hop1.headers) == {"User-Agent": basecamp.client.HttpClient.USER_AGENT}
+        assert hop1.operation_id == "DownloadURL"
+        assert signed.called
+        assert "authorization" not in {k.lower() for k in signed.calls[0].request.headers}
+
+    def test_an_executor_that_followed_the_redirect_returns_the_file(self):
+        ex = Recording(
+            ExecutorResponse(status=200, headers={"Content-Type": "text/plain"}, body=b"hi", url="https://s.example/x")
+        )
+        result = account(ex).download_url(f"{BASE}/999/blobs/abc/download/x.txt")
+        assert result.body == b"hi"
+        assert len(ex.requests) == 1
+
+    def test_a_hop_one_503_is_not_retried(self):
+        ex = Recording(ExecutorResponse(status=503))
+        with pytest.raises(ApiError):
+            account(ex).download_url(f"{BASE}/999/blobs/abc/download/x.txt")
+        assert len(ex.requests) == 1
+
+
+# -- the default stack: cache_miss and streaming bodies ------------------------
+
+
+class TestDefaultStackCacheMiss:
+    def _client(self, handler):
+        return Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+
+    def test_an_ungoverned_504_is_retried(self):
+        # The control: this path DOES retry a 504, so the next test's single
+        # request is the only-if-cached rule, not an absent retry.
+        calls = []
+        client = self._client(lambda r: calls.append(r) or httpx.Response(504))
+        with pytest.raises(ApiError):
+            client.http.get("/999/projects.json")
+        assert len(calls) == 3
+
+    def test_an_only_if_cached_504_is_cache_miss_and_sent_once(self):
+        calls = []
+        client = self._client(lambda r: calls.append(r) or httpx.Response(504))
+        with pytest.raises(CacheMissError) as info:
+            client.http.get(
+                "/999/projects.json", request_options=RequestOptions(headers={"Cache-Control": "only-if-cached"})
+            )
+        assert len(calls) == 1
+        assert (info.value.http_status, info.value.retryable) == (504, False)
+
+    def test_an_only_if_cached_504_on_the_download_set_is_not_retried(self):
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            return httpx.Response(504)
+
+        client = self._client(handler)
+        request = ExecutorRequest(
+            method="GET",
+            url=f"{BASE}/999/x",
+            headers={"User-Agent": "u", "Cache-Control": "only-if-cached"},
+            operation_id="DownloadURL",
+            idempotent=True,
+        )
+        response = client.http.execute(request)
+        assert response.status_code == 504
+        assert len(calls) == 1
+
+
+class TestStreamingBodies:
+    def test_a_stream_is_sent_with_its_length_and_reports_progress(self):
+        seen = {}
+
+        def handler(request):
+            seen["headers"] = request.headers
+            seen["body"] = request.read()
+            return httpx.Response(200, json={"attachable_sgid": "s"})
+
+        progress = []
+        data = bytes(range(256)) * 1000
+        body = RequestBody.from_stream(
+            lambda: (data[i : i + 4096] for i in range(0, len(data), 4096)),
+            content_type="application/octet-stream",
+            length=len(data),
+            on_progress=lambda sent, total: progress.append((sent, total)),
+        )
+        client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+        client.for_account("999").attachments.create(body=body, name="f.bin")
+        assert seen["body"] == data
+        assert seen["headers"]["content-length"] == str(len(data))
+        assert "transfer-encoding" not in seen["headers"]
+        assert seen["headers"]["content-type"] == "application/octet-stream"
+        assert progress[-1] == (len(data), len(data))
+
+    def test_the_401_replay_reopens_the_stream(self):
+        bodies = []
+        opened = []
+
+        def handler(request):
+            bodies.append(request.read())
+            return httpx.Response(401) if len(bodies) == 1 else httpx.Response(200, json={"attachable_sgid": "s"})
+
+        def factory():
+            opened.append(1)
+            return iter([b"abc", b"def"])
+
+        provider = CountingProvider()
+        client = Client(token_provider=provider, config=FAST, transport=httpx.MockTransport(handler))
+        client.for_account("999").attachments.create(
+            body=RequestBody.from_stream(factory, content_type="text/plain"), name="f"
+        )
+        assert provider.refreshes == 1
+        assert bodies == [b"abcdef", b"abcdef"]
+        assert len(opened) == 2
+
+    def test_a_file_body(self, tmp_path):
+        path = tmp_path / "f.bin"
+        path.write_bytes(b"0123456789" * 10000)
+        seen = {}
+
+        def handler(request):
+            seen["body"] = request.read()
+            seen["length"] = request.headers.get("content-length")
+            return httpx.Response(200, json={"id": 1})
+
+        client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+        client.for_account("999").campfires.create_upload(
+            campfire_id=1, body=RequestBody.from_file(path, content_type="application/zip"), name="f.bin"
+        )
+        assert seen["body"] == path.read_bytes()
+        assert seen["length"] == "100000"
+
+    def test_bytes_content_is_unchanged(self):
+        seen = {}
+
+        def handler(request):
+            seen["body"] = request.read()
+            seen["type"] = request.headers["content-type"]
+            return httpx.Response(200, json={"id": 1})
+
+        client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+        client.for_account("999").attachments.create(content=b"raw", content_type="image/png", name="a")
+        assert seen == {"body": b"raw", "type": "image/png"}
+
+    @pytest.mark.asyncio
+    async def test_async_stream_from_an_async_generator(self):
+        seen = {}
+
+        async def handler(request):
+            seen["body"] = await request.aread()
+            return httpx.Response(200, json={"id": 1})
+
+        async def chunks():
+            for part in (b"one", b"two"):
+                yield part
+
+        progress = []
+        client = AsyncClient(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+        await client.for_account("999").attachments.create(
+            body=RequestBody.from_stream(
+                chunks, content_type="text/plain", on_progress=lambda s, t: progress.append(s)
+            ),
+            name="a",
+        )
+        assert seen["body"] == b"onetwo"
+        assert progress[-1] == 6
+
+    def test_an_async_stream_on_the_sync_client_is_usage(self):
+        async def chunks():
+            yield b"x"
+
+        client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+        with pytest.raises(UsageError):
+            client.for_account("999").attachments.create(
+                body=RequestBody.from_stream(chunks, content_type="text/plain"), name="a"
+            )
+
+
+# -- the async client ----------------------------------------------------------
+
+
+class TestAsyncExecutor:
+    @pytest.mark.asyncio
+    async def test_a_503_is_executed_once(self):
+        ex = AsyncRecording(ExecutorResponse(status=503))
+        with pytest.raises(ApiError):
+            await AsyncClient(executor=ex, config=FAST).for_account("999").projects.get(project_id=1)
+        assert len(ex.requests) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_401_with_a_refreshable_provider_is_answered_once(self):
+        class AsyncProvider:
+            refreshes = 0
+            refreshable = True
+
+            async def access_token(self):
+                return "t"
+
+            async def refresh(self):
+                AsyncProvider.refreshes += 1
+                return True
+
+        ex = AsyncRecording(ExecutorResponse(status=401))
+        with pytest.raises(AuthError):
+            await (
+                AsyncClient(executor=ex, config=FAST, token_provider=AsyncProvider())
+                .for_account("999")
+                .projects.get(project_id=1)
+            )
+        assert len(ex.requests) == 1
+        assert AsyncProvider.refreshes == 0
+
+    @pytest.mark.asyncio
+    async def test_cancellation_propagates_unwrapped(self):
+        started = asyncio.Event()
+
+        class Hanging:
+            async def execute(self, request):
+                started.set()
+                await asyncio.sleep(30)
+
+        task = asyncio.ensure_future(
+            AsyncClient(executor=Hanging(), config=FAST).for_account("999").projects.get(project_id=1)
+        )
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    @pytest.mark.asyncio
+    async def test_configure_is_refused(self):
+        ex = AsyncRecording(ok())
+        with pytest.raises(UsageError):
+            await (
+                AsyncClient(executor=ex, config=FAST)
+                .for_account("999")
+                .projects.get(project_id=1, request_options=RequestOptions(configure=lambda r: None))
+            )
+        assert ex.requests == []
+
+
+# -- the executor conformance suite --------------------------------------------
+
+LOOPBACK = Config(max_retries=1, base_delay=0.001, max_jitter=0.0)
+
+
+class TestExecutorConformance:
+    def test_the_default_executor_passes(self):
+        report = run_executor_conformance(DefaultExecutor(access_token="t", config=LOOPBACK))
+        assert report.passed, str(report)
+        assert {c.name: c.status for c in report.cases} == {
+            "sends-as-given": PASSED,
+            "statuses-pass-through": PASSED,
+            "non-idempotent-once": PASSED,
+            "cache-miss": PASSED,
+            "streaming-body": PASSED,
+            "cancellation": NOT_APPLICABLE,
+        }
+
+    @pytest.mark.asyncio
+    async def test_the_async_default_executor_passes(self):
+        report = await run_executor_conformance_async(AsyncDefaultExecutor(access_token="t", config=LOOPBACK))
+        assert report.passed, str(report)
+        assert all(c.status == PASSED for c in report.cases), str(report)
+
+    def test_an_executor_that_retries_a_non_idempotent_503_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Retrying:
+            def execute(self, request):
+                response = inner.execute(request)
+                for _ in range(2):
+                    if response.status != 503:
+                        break
+                    response = inner.execute(request)
+                return response
+
+        report = run_executor_conformance(Retrying())
+        assert not report.passed
+        assert report.case("non-idempotent-once").status == FAILED
+        assert report.case("sends-as-given").status == PASSED
+
+    def test_an_executor_that_throws_on_404_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Throwing:
+            def execute(self, request):
+                response = inner.execute(request)
+                if response.status == 404:
+                    raise RuntimeError("not found")
+                return response
+
+        report = run_executor_conformance(Throwing())
+        assert report.case("statuses-pass-through").status == FAILED
+
+    def test_an_executor_that_drops_a_caller_header_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Dropping:
+            def execute(self, request):
+                headers = {k: v for k, v in request.headers.items() if not k.lower().startswith("x-")}
+                return inner.execute(ExecutorRequest(**{**request.__dict__, "headers": headers}))
+
+        report = run_executor_conformance(Dropping())
+        assert report.case("sends-as-given").status == FAILED
+
+    def test_an_executor_that_buffers_a_stream_without_progress_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class NoProgress:
+            def execute(self, request):
+                if request.body is not None and request.body.kind == "stream":
+                    data = request.body.read()
+                    request = ExecutorRequest(**{**request.__dict__, "body": RequestBody.from_bytes(data)})
+                return inner.execute(request)
+
+        report = run_executor_conformance(NoProgress())
+        assert report.case("streaming-body").status == FAILED
+
+    @pytest.mark.asyncio
+    async def test_an_async_executor_that_swallows_cancellation_fails(self):
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Swallowing:
+            async def execute(self, request):
+                try:
+                    return await inner.execute(request)
+                except asyncio.CancelledError:
+                    raise ConnectionError("cancelled") from None
+
+        report = await run_executor_conformance_async(Swallowing())
+        assert report.case("cancellation").status == FAILED

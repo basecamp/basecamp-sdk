@@ -22,7 +22,7 @@ module Basecamp
       # @return [Hash] response data
       def update_my_note(note:, request_options: nil)
         with_operation(service: "mynotes", operation: "update_my_note", is_mutation: true) do
-          http_put("/my/notes.json", body: compact_params(note: note), request_options: request_options).json(operation: "UpdateMyNote")
+          http_put("/my/notes.json", body: compact_params(note: note), operation: "UpdateMyNote", request_options: request_options).json(operation: "UpdateMyNote")
         end
       end
     end
