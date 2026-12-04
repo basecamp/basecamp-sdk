@@ -314,4 +314,22 @@ public enum PublicAPIConsumer {
         _ = account.client.observe(requestOptions: .init().with(Basecamp.CachePolicy.Key.self, .networkOnly)) { _ in 1 }
         return latest
     }
+
+    // MARK: - Server-provided links (SPEC §24)
+
+    /// A link value from a model's typed accessor and one wrapped from a
+    /// persisted string, each sent through its kind's `ByLink` sibling.
+    public static func actOnLinks(
+        account: AccountClient, notification: Basecamp.Notification, savedCompletionURL: String
+    ) async throws -> BookmarkStatus? {
+        if let unread = notification.unreadLink {
+            try await account.myNotifications.markReadableReadByLink(unread)
+        }
+        try await account.todos.completeByLink(TodoCompletionLink(savedCompletionURL))
+        let persisted: String = TodoCompletionLink(savedCompletionURL).url
+        _ = persisted
+        guard let bookmark = notification.bookmarkLink else { return nil }
+        return try await account.bookmarks.getBookmarkByLink(
+            bookmark, requestOptions: .init().with(CachePolicyKey.self, .cacheOnly))
+    }
 }

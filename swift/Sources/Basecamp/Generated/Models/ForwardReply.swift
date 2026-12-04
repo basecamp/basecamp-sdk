@@ -61,3 +61,8 @@ public struct ForwardReply: Codable, Sendable {
         self.boostsUrl = boostsUrl
     }
 }
+
+extension ForwardReply {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

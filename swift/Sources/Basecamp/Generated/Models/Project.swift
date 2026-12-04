@@ -74,3 +74,11 @@ public struct Project: Codable, Sendable {
         self.wallpaper = wallpaper
     }
 }
+
+extension Project {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+
+    /// `star_url` as a typed `StarLink` (SPEC §24).
+    public var starLink: StarLink? { starUrl.map(StarLink.init) }
+}

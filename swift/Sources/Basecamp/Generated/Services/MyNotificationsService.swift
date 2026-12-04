@@ -98,4 +98,52 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
             requestOptions: requestOptions
         )
     }
+
+    public func markReadableRead(readableSgid: String, requestOptions: RequestOptions = .init()) async throws {
+        try await requestVoid(
+            OperationInfo(service: "MyNotifications", operation: "MarkReadableRead", resourceType: "resource", isMutation: true),
+            method: "DELETE",
+            path: "/my/unreads/\(pathSegment(readableSgid))",
+            retryConfig: Metadata.retryConfig(for: "MarkReadableRead"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `MarkReadableRead` sent to a server-provided `UnreadLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func markReadableReadByLink(_ link: UnreadLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "MyNotifications", operation: "MarkReadableRead", resourceType: "resource", isMutation: true),
+            method: "DELETE",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "MarkReadableRead"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func markReadableUnread(readableSgid: String, requestOptions: RequestOptions = .init()) async throws {
+        try await requestVoid(
+            OperationInfo(service: "MyNotifications", operation: "MarkReadableUnread", resourceType: "resource", isMutation: true),
+            method: "POST",
+            path: "/my/unreads/\(pathSegment(readableSgid))",
+            retryConfig: Metadata.retryConfig(for: "MarkReadableUnread"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `MarkReadableUnread` sent to a server-provided `UnreadLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func markReadableUnreadByLink(_ link: UnreadLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "MyNotifications", operation: "MarkReadableUnread", resourceType: "resource", isMutation: true),
+            method: "POST",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "MarkReadableUnread"),
+            requestOptions: requestOptions
+        )
+    }
 }

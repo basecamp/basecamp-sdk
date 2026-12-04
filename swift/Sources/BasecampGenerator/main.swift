@@ -182,6 +182,18 @@ func run() throws {
         exit(1)
     }
 
+    // Server-provided links (SPEC §24): link values, model accessors and
+    // service siblings. Anything they cannot render — a sibling name that
+    // collides, a kind with two path suffixes, an accessor shadowing a member —
+    // is refused here, before any file is removed.
+    let linkIssues = linkProblems(operations: operations, services: Array(services.values), schemas: schemas)
+    if !linkIssues.isEmpty {
+        for problem in linkIssues {
+            printError("Error: \(problem)\n")
+        }
+        exit(1)
+    }
+
     for (_, service) in services.sorted(by: { $0.key < $1.key }) {
         rendered.append((servicesDir + "/\(service.className).swift", emitService(service, schemas: schemas)))
         print("Generated \(service.className) (\(service.operations.count) operations)")
@@ -193,6 +205,9 @@ func run() throws {
 
     rendered.append((resolvedOutput + "/Metadata.swift", emitMetadata(configs: retryConfigs)))
     print("Generated Metadata.swift")
+
+    rendered.append((resolvedOutput + "/Links.swift", emitLinksFile(operations: operations, schemas: schemas)))
+    print("Generated Links.swift")
 
     let queryStringHelper = """
     // @generated from OpenAPI spec \u{2014} do not edit directly

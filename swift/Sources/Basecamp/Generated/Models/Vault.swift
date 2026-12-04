@@ -70,3 +70,8 @@ public struct Vault: Codable, Sendable {
         self.vaultsUrl = vaultsUrl
     }
 }
+
+extension Vault {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

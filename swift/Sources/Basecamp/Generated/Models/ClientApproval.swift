@@ -79,3 +79,11 @@ public struct ClientApproval: Codable, Sendable {
         self.subscriptionUrl = subscriptionUrl
     }
 }
+
+extension ClientApproval {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+
+    /// `subscription_url` as a typed `SubscriptionLink` (SPEC §24).
+    public var subscriptionLink: SubscriptionLink? { subscriptionUrl.map(SubscriptionLink.init) }
+}

@@ -52,3 +52,8 @@ public struct ClientApprovalResponse: Codable, Sendable {
         self.visibleToClients = visibleToClients
     }
 }
+
+extension ClientApprovalResponse {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

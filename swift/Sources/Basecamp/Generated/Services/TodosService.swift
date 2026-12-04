@@ -48,6 +48,20 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// `CompleteTodo` sent to a server-provided `TodoCompletionLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func completeByLink(_ link: TodoCompletionLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "Todos", operation: "CompleteTodo", resourceType: "todo", isMutation: true),
+            method: "POST",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "CompleteTodo"),
+            requestOptions: requestOptions
+        )
+    }
+
     public func create(todolistId: Int, req: CreateTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {
         return try await request(
             OperationInfo(service: "Todos", operation: "CreateTodo", resourceType: "todo", isMutation: true, resourceId: todolistId),
@@ -155,6 +169,20 @@ public final class TodosService: BaseService, @unchecked Sendable {
             OperationInfo(service: "Todos", operation: "UncompleteTodo", resourceType: "todo", isMutation: true, resourceId: todoId),
             method: "DELETE",
             path: "/todos/\(todoId)/completion.json",
+            retryConfig: Metadata.retryConfig(for: "UncompleteTodo"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `UncompleteTodo` sent to a server-provided `TodoCompletionLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func uncompleteByLink(_ link: TodoCompletionLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "Todos", operation: "UncompleteTodo", resourceType: "todo", isMutation: true),
+            method: "DELETE",
+            path: url,
             retryConfig: Metadata.retryConfig(for: "UncompleteTodo"),
             requestOptions: requestOptions
         )

@@ -40,6 +40,10 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
             lines.append("")
             lines.append(contentsOf: emitMethod(op, serviceName: service.name, schemas: schemas, pageSibling: true))
         }
+        if op.linkAction != nil {
+            lines.append("")
+            lines.append(contentsOf: emitLinkSibling(op, serviceName: service.name, schemas: schemas))
+        }
     }
 
     lines.append("}")
@@ -587,7 +591,7 @@ func requestTypeNameForSchema(_ schemaRef: String?) -> String {
     return name
 }
 
-private func buildReturnType(_ op: ParsedOperation, serviceName: String, schemas: [String: Any]) -> String {
+func buildReturnType(_ op: ParsedOperation, serviceName: String, schemas: [String: Any]) -> String {
     if op.returnsVoid { return "Void" }
 
     // Wrapped pagination returns a result struct

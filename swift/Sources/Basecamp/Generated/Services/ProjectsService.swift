@@ -151,6 +151,30 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    public func starBucket(bucketId: Int, requestOptions: RequestOptions = .init()) async throws {
+        try await requestVoid(
+            OperationInfo(service: "Projects", operation: "StarBucket", resourceType: "resource", isMutation: true, projectId: bucketId),
+            method: "POST",
+            path: "/buckets/\(bucketId)/stars.json",
+            retryConfig: Metadata.retryConfig(for: "StarBucket"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `StarBucket` sent to a server-provided `StarLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func starBucketByLink(_ link: StarLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "Projects", operation: "StarBucket", resourceType: "resource", isMutation: true),
+            method: "POST",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "StarBucket"),
+            requestOptions: requestOptions
+        )
+    }
+
     public func trash(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "TrashProject", resourceType: "project", isMutation: true, projectId: projectId),
@@ -167,6 +191,30 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
             method: "PUT",
             path: "/projects/\(projectId)/status/active.json",
             retryConfig: Metadata.retryConfig(for: "UnarchiveProject"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func unstarBucket(bucketId: Int, requestOptions: RequestOptions = .init()) async throws {
+        try await requestVoid(
+            OperationInfo(service: "Projects", operation: "UnstarBucket", resourceType: "resource", isMutation: true, projectId: bucketId),
+            method: "DELETE",
+            path: "/buckets/\(bucketId)/stars.json",
+            retryConfig: Metadata.retryConfig(for: "UnstarBucket"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `UnstarBucket` sent to a server-provided `StarLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func unstarBucketByLink(_ link: StarLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "Projects", operation: "UnstarBucket", resourceType: "resource", isMutation: true),
+            method: "DELETE",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "UnstarBucket"),
             requestOptions: requestOptions
         )
     }
