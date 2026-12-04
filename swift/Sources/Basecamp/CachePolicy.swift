@@ -25,7 +25,9 @@ public enum CachePolicy: Sendable, Equatable {
     /// Answer from the store without sending anything; nothing stored throws
     /// `BasecampError.cacheMiss`. HTTP's `only-if-cached`.
     case cacheOnly
-    /// Send no validators and store what comes back. HTTP's `no-cache`.
+    /// Go to the origin before using anything stored (RFC 9111 §5.2.1.4):
+    /// validators may be sent and a 304 confirms what is stored; store what
+    /// comes back. HTTP's `no-cache`.
     case networkOnly
 
     /// The request-options key the SDK reads the policy from.
@@ -108,11 +110,13 @@ extension BasecampClient {
     /// under `.cacheOnly` — one `execute` per request, carrying the policy in
     /// its options and `Cache-Control: only-if-cached` — and emits only if it
     /// succeeds: the executor's `ExecutorError.cacheMiss` or a 504 means
-    /// nothing was stored. The second runs under `.default` and always emits,
+    /// nothing was stored. The second runs under `.networkOnly`, so a cache
+    /// beneath it revalidates with the origin and stores the answer, and always emits,
     /// or ends the stream with its error after the cached emission. Under the
     /// default executor there is no SDK store yet, so there is one network
     /// emission: an `only-if-cached` sent to the origin could come back fresh
-    /// and be labelled `.cache`. The options handed to `read` are
+    /// and be labelled `.cache`. That emission's request still carries
+    /// `Cache-Control: no-cache`, as any `.networkOnly` GET does. The options handed to `read` are
     /// `requestOptions` with the policy key replaced. Cancelling the iterating
     /// task, or dropping the stream, cancels the read in flight. Each pass is an
     /// ordinary call, so it fires the hooks any call does and nothing more.
@@ -135,7 +139,7 @@ extension BasecampClient {
                         }
                     }
                     try Task.checkCancellation()
-                    let fresh = try await read(requestOptions.with(CachePolicy.Key.self, .default))
+                    let fresh = try await read(requestOptions.with(CachePolicy.Key.self, .networkOnly))
                     // No SDK store answers a 304 yet, so a network emission is
                     // never `notModified` here.
                     continuation.yield(Observed(value: fresh, source: .network, notModified: false))
