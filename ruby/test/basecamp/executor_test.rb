@@ -1117,6 +1117,7 @@ class ExecutorTest < Minitest::Test
     end
 
     def call(request)
+      stream = nil
       uri = URI(request.url)
       wire = Net::HTTPGenericRequest.new(request.method, !request.body.nil?, true, uri.request_uri)
       request.headers.each { |name, value| wire[name] = value }
