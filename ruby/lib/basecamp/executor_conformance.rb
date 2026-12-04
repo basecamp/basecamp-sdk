@@ -28,7 +28,7 @@ module Basecamp
   module ExecutorConformance
     # The case names, in the order they run.
     CASES = %w[
-      sends-as-given statuses-pass-through non-idempotent-once cache-miss streaming-body cancellation
+      sends-as-given statuses-pass-through non-idempotent-once cache-miss revalidation streaming-body cancellation
     ].freeze
 
     # One case's outcome.
@@ -76,6 +76,7 @@ module Basecamp
     class CaseFailed < StandardError; end
 
     STREAM_LENGTH = 1024 * 1024
+    REVALIDATED_ID = 4242
     STATUSES = [ 304, 401, 403, 404, 422, 429, 500, 503 ].freeze
     EXPECTED_CODES = {
       304 => ErrorCode::API, 401 => ErrorCode::AUTH, 403 => ErrorCode::FORBIDDEN, 404 => ErrorCode::NOT_FOUND,
@@ -217,6 +218,23 @@ module Basecamp
         check(hits <= 1, "a cache-only client call reached the server #{hits} times; a cache miss is never retried")
       end
 
+      # The server answers the read with 200 and ETag "v1", and the same read
+      # carrying If-None-Match: "v1" with a bare 304. The client sent no
+      # validator, so both reads must come back as the body: an executor that
+      # revalidates resolves the 304 from its own store.
+      def revalidation
+        client, calls = counted_client
+        reads = Array.new(2) { capture { client.projects.get(project_id: REVALIDATED_ID) } }
+        reads.each_with_index do |read, index|
+          check(read.is_a?(Hash) && read["name"] == "Revalidated",
+            "read #{index + 1} of a revalidated resource gave #{describe(read)}, expected its body " \
+            "(an executor that sends If-None-Match must answer the 304 with its stored 200; a raw 304 is api_error)")
+        end
+        check(calls.size == 2, "two client reads made #{calls.size} executes, expected 2")
+        sent = calls.map { |request| request.header("If-None-Match") }.compact
+        check(sent.empty?, "the SDK sent If-None-Match #{sent.inspect}; it sends no validator of its own")
+      end
+
       def streaming_body
         data = (0..255).map(&:chr).join.b * (STREAM_LENGTH / 256)
         reports = []
@@ -329,6 +347,8 @@ module Basecamp
     #   standing in for a shared cache in front of the origin that holds
     #   nothing for it (RFC 9111 §5.2.1.7);
     # - /echo/... answers 201 with X-Conformance-Reply and "echo-body";
+    # - .../projects/4242(.json) answers 200 with ETag "v1", or a bare 304 when
+    #   the request carries If-None-Match: "v1";
     # - .../status/NNN answers NNN (429 with Retry-After: 1);
     # - .../count/... answers 503;
     # - /upload/... answers 200 once the whole body has arrived;
@@ -436,6 +456,8 @@ module Basecamp
           [ 504, {}, "" ]
         elsif path.start_with?("/echo/")
           [ 201, { "X-Conformance-Reply" => "reply-value", "Content-Type" => "text/plain" }, "echo-body" ]
+        elsif path.match?(%r{/projects/#{REVALIDATED_ID}(\.json)?\z})
+          revalidated(request[:headers]["if-none-match"])
         elsif (status = path[%r{/status/(\d{3})\z}, 1])
           status_response(status.to_i)
         elsif path.include?("/count/")
@@ -451,6 +473,15 @@ module Basecamp
           [ 200, { "Content-Type" => "application/json" }, "{}" ]
         else
           [ 200, { "Content-Type" => "application/json" }, "[]" ]
+        end
+      end
+
+      def revalidated(validator)
+        if validator == %("v1")
+          [ 304, { "ETag" => %("v1") }, "" ]
+        else
+          [ 200, { "Content-Type" => "application/json", "ETag" => %("v1") },
+            %({"id":#{REVALIDATED_ID},"name":"Revalidated"}) ]
         end
       end
 
