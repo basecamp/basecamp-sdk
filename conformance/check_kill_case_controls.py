@@ -132,6 +132,13 @@ def decoded_controls(controls: list[dict], operation: object) -> list[dict]:
     ]
 
 
+def same_json(a, b) -> bool:
+    """JSON equality that keeps types apart. Python's == calls True equal to 1
+    and 1 equal to 1.0, at any depth; their JSON texts differ, so compare those
+    (keys sorted, since object member order carries no meaning)."""
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
 def identical_control(kill: dict, controls: list[dict]) -> str | None:
     """The name of a decoded control whose first body EQUALS the kill's, if any.
 
@@ -148,7 +155,7 @@ def identical_control(kill: dict, controls: list[dict]) -> str | None:
     if body is None:
         return None
     for control in decoded_controls(controls, kill.get("operation")):
-        if consumed_any_body(control) == body:
+        if same_json(consumed_any_body(control), body):
             return control["name"]
     return None
 

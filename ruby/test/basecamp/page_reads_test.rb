@@ -108,7 +108,7 @@ class PageReadsTest < Minitest::Test
     {
       status: 302, body: projects(99).to_json,
       headers: json_headers("Location" => "https://other.example.com/12345/projects.json?page=2",
-        "Link" => "<#{PROJECTS_URL}?page=3>; rel=\"next\"")
+        "Link" => "<#{PROJECTS_URL}?page=3>; rel=\"next\"", "X-Request-Id" => "req-302", "Retry-After" => "7")
     }
   end
 
@@ -139,6 +139,8 @@ class PageReadsTest < Minitest::Test
     error = assert_raises(Basecamp::ApiError) { @account.projects.list_page }
 
     assert_equal 302, error.http_status
+    assert_equal "req-302", error.request_id
+    assert_equal 7, error.retry_after
   end
 
   def test_walk_sends_a_positive_page

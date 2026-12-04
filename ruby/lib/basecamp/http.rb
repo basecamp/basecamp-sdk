@@ -664,7 +664,7 @@ module Basecamp
       # Faraday raises from 400 up and follows no redirect, so a 3xx arrives
       # here. It is not a page: parsing it would hand the walk whatever items
       # and Link the redirect carried. It fails the read as the status it is.
-      raise Basecamp::ApiError.from_status(response.status, "Request failed (HTTP #{response.status})") \
+      raise status_error(response.status, response.body, response.headers || {}, refresh_on_401: false) \
         unless response.success?
       data = JSON.parse(response.body)
       Http.normalize_person_ids(data, embedded_people: response.embedded_people)
@@ -1068,10 +1068,16 @@ module Basecamp
     # owns the refresh so it can gate it on the attempt budget before spending a
     # rotation. Classifying an error should not rotate credentials as a side effect.
     def handle_error(error, refresh_on_401: true)
-      status = error.response&.dig(:status)
-      body = error.response&.dig(:body)
-      headers = error.response&.dig(:headers) || {}
+      status_error(
+        error.response&.dig(:status), error.response&.dig(:body), error.response&.dig(:headers) || {},
+        refresh_on_401: refresh_on_401
+      )
+    end
 
+    # The error a non-success status maps to (SPEC §6), with the body's message
+    # and hint, and X-Request-Id and Retry-After from the headers, at every
+    # status. Shared by Faraday's raised errors and the 3xx a page read refuses.
+    def status_error(status, body, headers, refresh_on_401: true)
       retry_after = parse_retry_after(headers["Retry-After"] || headers["retry-after"])
       request_id = headers["X-Request-Id"] || headers["x-request-id"]
       # SPEC §6 step 3: a body's error_description becomes the hint. Class

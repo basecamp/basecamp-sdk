@@ -480,6 +480,8 @@ class TestARedirectIsNotAPage:
             headers={
                 "Location": "https://other.example.com/12345/projects.json?page=2",
                 "Link": '</12345/projects.json?page=3>; rel="next"',
+                "X-Request-Id": "req-302",
+                "Retry-After": "7",
             },
         )
 
@@ -510,6 +512,8 @@ class TestARedirectIsNotAPage:
         with pytest.raises(ApiError) as raised:
             account.projects.list_page()
         assert raised.value.http_status == 302
+        assert raised.value.request_id == "req-302"
+        assert raised.value.retry_after == 7
 
     @pytest.mark.asyncio
     @respx.mock

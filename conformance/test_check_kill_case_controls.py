@@ -320,6 +320,16 @@ for label, first in [
     out, code = run([array_control(ARRAY_BODY), array_kill(first)])
     expect_fail(label, out, code, "has no object-shaped body to control against")
 
+# Equal means equal as JSON: Python's == alone calls True equal to 1 and 1
+# equal to 1.0, at any depth, and neither pair is the same body on the wire.
+for label, control_first, kill_first in [
+    ("a number swapped for a boolean", [body(id=1)], [body(id=True)]),
+    ("an integer swapped for a float", [body(id=1)], [body(id=1.0)]),
+]:
+    out, code = run([array_control(control_first), array_kill(kill_first)])
+    expect_fail(f"an array first body with {label}", out, code,
+                "has no object-shaped body to control against")
+
 # Identity borrows the control's decode only when that control is decoded.
 out, code = run([array_control(ARRAY_BODY, status=500), array_kill(ARRAY_BODY)])
 expect_fail("an identical array first body whose control is not decoded", out, code,
