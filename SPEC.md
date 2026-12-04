@@ -2177,7 +2177,7 @@ them at the transport.
 | Python | keyword-only `request_options: RequestOptions \| None = None` | `values` mapping | httpx `request.extensions["basecamp.request_options"]` in the transport given to `Client(transport=…)` / `AsyncClient(transport=…)` |
 | Swift | `requestOptions: RequestOptions = .init()` | `RequestOptionKey`, `.with(Key.self, value)` | `Transport.data(for:requestOptions:)`, defaulting to `data(for:)` |
 | Kotlin | `requestOptions: RequestOptions = RequestOptions.Default` | Ktor `AttributeKey<T>`, `RequestOptions.with(key, value)` | each value copied into `HttpRequestBuilder.attributes` (the whole set under `RequestOptions.Key`), readable from any Ktor plugin on the injected `HttpClient` |
-| Rust | trailing `RequestOptions` via the service's `with_request_options` | `http::Extensions` | the `HttpClient` trait's request-options argument |
+| Rust | none — scope: `account.with_request_options(RequestOptions::new()…)` returns an `AccountClient` whose every call, composites included, carries them | `http::Extensions` via `.value(v)`, keyed by the value's type | `HttpClient::send_with_options(request, &options)`, defaulting to `send`; a call with empty options still uses `send` |
 
 The conformance cases are `conformance/tests/request_options.json`. The mock server sees
 only the wire, and a value never reaches it, so each runner installs a **probe** at its
