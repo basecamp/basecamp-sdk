@@ -8,7 +8,7 @@ mod support;
 
 use basecamp_sdk::ErrorCode;
 use basecamp_sdk::models::{
-    CreateProjectRequestContent, UpdateCalendarRequestContent,
+    CalendarAttributes, CreateProjectRequestContent, UpdateCalendarRequestContent,
     UpdateProjectClientAccessRequestContent,
 };
 use support::account;
@@ -168,7 +168,10 @@ async fn field_keyed_422_bodies_flatten_into_the_message() {
             .await;
         let error = account(&server)
             .calendars()
-            .update_calendar(2085958497, &UpdateCalendarRequestContent::default())
+            .update_calendar(
+                2085958497,
+                &UpdateCalendarRequestContent::new(CalendarAttributes::new("blurple")),
+            )
             .await
             .unwrap_err();
         assert_eq!(error.code(), ErrorCode::Validation, "{body}");
@@ -210,10 +213,7 @@ async fn bare_400_field_maps_flatten_and_flat_bodies_stay_flat() {
             .expect(1)
             .mount(&server)
             .await;
-        let request = basecamp_sdk::models::CreateWebhookRequestContent {
-            payload_url: "nope".to_string(),
-            ..Default::default()
-        };
+        let request = basecamp_sdk::models::CreateWebhookRequestContent::new("nope", Vec::new());
         let error = account(&server)
             .webhooks()
             .create(456, &request)
@@ -273,10 +273,7 @@ async fn a_malformed_2xx_body_is_a_statusless_api_error_keeping_the_request_id()
         )
         .mount(&server)
         .await;
-    let request = CreateProjectRequestContent {
-        name: "New".to_string(),
-        ..Default::default()
-    };
+    let request = CreateProjectRequestContent::new("New");
     let error = account(&server)
         .projects()
         .create(&request)

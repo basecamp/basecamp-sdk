@@ -85,7 +85,7 @@ module Basecamp
 
       # Create a timesheet entry on a recording
       # @param recording_id [Integer] recording id ID
-      # @param date [String] date
+      # @param date [String] date (YYYY-MM-DD)
       # @param hours [String] hours
       # @param description [String, nil] description
       # @param person_id [Integer, nil] person id
@@ -121,7 +121,7 @@ module Basecamp
 
       # Update a timesheet entry
       # @param entry_id [Integer] entry id ID
-      # @param date [String, nil] date
+      # @param date [String, nil] date (YYYY-MM-DD)
       # @param hours [String, nil] hours
       # @param description [String, nil] description
       # @param person_id [Integer, nil] person id

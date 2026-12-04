@@ -623,3 +623,260 @@ fn a_clearable_required_date_is_refused() {
         "{stderr}"
     );
 }
+
+// Every enum is open and has one Rust shape; what can still go wrong is the names. Two
+// values that fold to one variant, or a value that becomes the `Unknown` catch-all, would
+// otherwise fail to compile far from the cause or shadow the open case.
+#[test]
+fn enum_values_that_collide_as_variants_are_refused() {
+    let stderr = refusal(|openapi, _| {
+        openapi["components"]["schemas"]["Kind"]["enum"] =
+            serde_json::json!(["Kanban::Card", "kanban_card"]);
+    });
+    assert!(
+        stderr.contains(
+            r#"Kind: enum values "Kanban::Card" and "kanban_card" both become KanbanCard"#
+        ),
+        "{stderr}"
+    );
+    let stderr = refusal(|openapi, _| {
+        openapi["components"]["schemas"]["Kind"]["enum"] = serde_json::json!(["basic", "unknown"]);
+    });
+    assert!(
+        stderr.contains(r#"Kind: enum value "unknown" becomes Unknown"#),
+        "{stderr}"
+    );
+    let stderr = refusal(|openapi, _| {
+        openapi["components"]["schemas"]["Kind"]["enum"] = serde_json::json!(["basic", "::"]);
+    });
+    assert!(
+        stderr.contains(r#"Kind: enum value "::" has no Rust variant name"#),
+        "{stderr}"
+    );
+}
+
+// The format is what types a date (SPEC §10, Date/Time Fields), not Go's `x-go-type`:
+// a hint that disagrees with the format loses, and a hint alone types nothing.
+#[test]
+fn the_format_types_a_date_and_x_go_type_does_not() {
+    let types = acceptance(
+        |openapi, _| {
+            let widget = &mut openapi["components"]["schemas"]["Widget"]["properties"];
+            widget["created_at"] = serde_json::json!({"type": "string", "format": "date"});
+            widget["name"] = serde_json::json!({"type": "string", "x-go-type": "time.Time"});
+        },
+        "types.rs",
+    );
+    let widget = types
+        .split("pub struct ")
+        .find(|block| block.starts_with("Widget "))
+        .expect("Widget is generated");
+    assert!(widget.contains("pub created_at: Date,"), "{widget}");
+    assert!(widget.contains("pub name: String,"), "{widget}");
+}
+
+// A date-or-instant bound is a `FlexibleTime` on a response and the caller's own string on
+// a request (SPEC §10: "Request bounds are always the string the caller wrote").
+#[test]
+fn a_date_or_instant_bound_is_flexible_on_a_response_and_a_string_on_a_request() {
+    let types = acceptance(
+        |openapi, _| {
+            openapi["components"]["schemas"]["CreateWidgetRequestContent"]["properties"]["starts_at"] =
+                serde_json::json!({"type": "string", "x-basecamp-date-or-date-time": true});
+        },
+        "types.rs",
+    );
+    let request = types
+        .split("pub struct ")
+        .find(|block| block.starts_with("CreateWidgetRequestContent "))
+        .expect("the request is generated");
+    assert!(
+        request.contains("pub starts_at: Option<String>,"),
+        "{request}"
+    );
+    let widget = types
+        .split("pub struct ")
+        .find(|block| block.starts_with("Widget "))
+        .expect("Widget is generated");
+    assert!(
+        widget.contains("pub starts_at: Option<FlexibleTime>,"),
+        "{widget}"
+    );
+}
+
+// The marker selects nothing: every enum is open (SPEC §10, Open Enums), so an enum the
+// mapper somehow left unmarked still gets the `Unknown(String)` case, never a closed type.
+#[test]
+fn an_enum_without_the_open_marker_is_still_open() {
+    let types = acceptance(
+        |openapi, _| {
+            openapi["components"]["schemas"]["Kind"]
+                .as_object_mut()
+                .unwrap()
+                .remove("x-basecamp-open-enum");
+        },
+        "types.rs",
+    );
+    let kind = types
+        .split("pub enum ")
+        .find(|block| block.starts_with("Kind "))
+        .expect("Kind is generated");
+    assert!(kind.contains("Unknown(String),"), "{kind}");
+}
+
+/// The rule the shipped types are held to, read off the generated `types.rs` and the
+/// `required` lists of `openapi.json` rather than the generator's own logic: a request struct
+/// (no `#[non_exhaustive]`) with any required member, nullable or not, derives no `Default` and
+/// has a `new` taking each one, one with no required member keeps `Default`, and every open enum defaults to its empty unknown value rather
+/// than a declared one. A defaulted required member is sent as if the caller chose it: a
+/// civil date as `1970-01-01`, an enum as its first value.
+#[test]
+fn shipped_request_structs_with_a_required_member_have_new_and_no_default() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../basecamp-sdk/src/generated/types.rs");
+    let source = fs::read_to_string(path).unwrap();
+    let lines: Vec<&str> = source.lines().collect();
+    let openapi: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../openapi.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    let (mut constructed, mut defaulted, mut enums) = (Vec::new(), Vec::new(), Vec::new());
+    for (index, line) in lines.iter().enumerate() {
+        if let Some(rest) = line.strip_prefix("pub enum ") {
+            let name = rest.trim_end_matches(" {");
+            let body: String = lines[index..]
+                .iter()
+                .take_while(|line| **line != "}")
+                .copied()
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(
+                !body.contains("#[default]"),
+                "{name} defaults to a declared value"
+            );
+            assert!(
+                source.contains(&format!(
+                    "impl Default for {name} {{\n    /// The empty, unknown value (`\"\"`), not any value the API declares.\n    fn default() -> Self {{\n        Self::Unknown(String::new())\n    }}\n}}"
+                )),
+                "{name} does not default to Unknown(\"\")"
+            );
+            enums.push(name);
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("pub struct ") else {
+            continue;
+        };
+        let name = rest.trim_end_matches(" {");
+        if lines[index - 1] == "#[non_exhaustive]" {
+            continue;
+        }
+        let derive = lines[index - 1];
+        assert!(derive.starts_with("#[derive("), "{name}: {derive}");
+        let required: Vec<&str> = openapi["components"]["schemas"][name]["required"]
+            .as_array()
+            .map(|list| list.iter().map(|wire| wire.as_str().unwrap()).collect())
+            .unwrap_or_default();
+        // A member that is not an `Option` is required on the wire: the check below cannot
+        // pass by misreading a schema name, since such a struct has a required list.
+        let declared_required = lines[index + 1..]
+            .iter()
+            .take_while(|line| **line != "}")
+            .filter_map(|line| line.trim_start().strip_prefix("pub "))
+            .any(|member| !member.split_once(": ").unwrap().1.starts_with("Option<"));
+        assert!(
+            !required.is_empty() || !declared_required,
+            "{name}: a non-Option member but no required list in openapi.json"
+        );
+        check_new(&lines, index, name, &required);
+        let required = required.len();
+        let has_new = source.contains(&format!("impl {name} {{\n"))
+            && lines
+                .iter()
+                .skip_while(|line| **line != format!("impl {name} {{"))
+                .take_while(|line| **line != "}")
+                .any(|line| line.trim_start().starts_with("pub fn new("));
+        if required > 0 {
+            assert!(
+                !derive.contains("Default"),
+                "{name} has a required member and derives Default"
+            );
+            assert!(has_new, "{name} has a required member and no `new`");
+            constructed.push(name);
+        } else {
+            assert!(
+                derive.contains("Default"),
+                "{name} is all-optional and lost Default"
+            );
+            assert!(!has_new, "{name} is all-optional and has a `new`");
+            defaulted.push(name);
+        }
+    }
+    // Each kind is present, so none of the checks above passed for want of a case.
+    assert!(
+        constructed.len() > 50,
+        "{} constructed request structs",
+        constructed.len()
+    );
+    assert!(
+        defaulted.len() > 20,
+        "{} defaulted request structs",
+        defaulted.len()
+    );
+    assert!(enums.len() >= 10, "{} enums", enums.len());
+}
+
+/// `name`'s `new` takes every member `required` names, and its doc says only what holds: a
+/// `None` sentence only where some member is optional, an `Into<String>` one only where some
+/// argument takes it.
+fn check_new(lines: &[&str], index: usize, name: &str, required: &[&str]) {
+    // `new`'s parameter list, whether rustfmt kept it on one line or broke it over several.
+    let signature = lines
+        .iter()
+        .skip_while(|line| **line != format!("impl {name} {{"))
+        .skip_while(|line| !line.trim_start().starts_with("pub fn new("))
+        .scan(false, |done, line| {
+            let emit = (!*done).then_some(*line);
+            *done = line.contains(") -> Self");
+            emit
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    for wire in required {
+        let ident = if *wire == "type" {
+            "r#type".to_string()
+        } else {
+            (*wire).to_string()
+        };
+        assert!(
+            signature.contains(&format!("{ident}: ")),
+            "{name}::new does not take required member {wire}: {signature}"
+        );
+    }
+    if !required.is_empty() {
+        // The doc says only what holds: a `None` sentence only where some member is optional,
+        // an `Into<String>` one only where some argument takes it.
+        let doc: Vec<&str> = lines
+            .iter()
+            .skip_while(|line| **line != format!("impl {name} {{"))
+            .skip(1)
+            .take_while(|line| line.trim_start().starts_with("///"))
+            .copied()
+            .collect();
+        let members = lines[index + 1..]
+            .iter()
+            .take_while(|line| **line != "}")
+            .filter(|line| line.trim_start().starts_with("pub "))
+            .count();
+        assert_eq!(
+            doc.iter()
+                .any(|line| line.contains("Every optional member")),
+            members > required.len(),
+            "{name}: {doc:?}"
+        );
+        assert_eq!(
+            doc.iter().any(|line| line.contains("Into<String>")),
+            signature.contains("impl Into<String>"),
+            "{name}: {doc:?}"
+        );
+    }
+}

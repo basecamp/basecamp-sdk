@@ -59,7 +59,10 @@ module Basecamp
       #   `team`, or `company_hq` (the account's Company HQ, at most one per
       #   account; a second answers 422). BC3's enum also has `guide`, which marks
       #   a project as a sample nobody can edit afterwards, so it isn't offered.
-      # @param admissions [String, nil] invite|employee|team
+      # @param admissions [String, nil] Who may join a project without an invitation. Values from bc3
+      #   app/models/project/admissible.rb (`enum :admissions`).
+      #   Open: Basecamp can add a value. A value this SDK does not list still decodes,
+      #   keeps its exact string, and is sent back unchanged.
       # @param timesheet_enabled [Boolean, nil] Turn on the project's timesheet. Basecamp ignores this when the caller
       #   can't use timesheets (the account lacks them, or the caller is a client).
       # @param wallpaper_mode [String, nil] How a wallpaper uploaded later is laid out. UpdateProjectWallpaper
@@ -86,7 +89,10 @@ module Basecamp
       # @param project_id [Integer] project id ID
       # @param name [String] name
       # @param description [String, nil] description
-      # @param admissions [String, nil] invite|employee|team
+      # @param admissions [String, nil] Who may join a project without an invitation. Values from bc3
+      #   app/models/project/admissible.rb (`enum :admissions`).
+      #   Open: Basecamp can add a value. A value this SDK does not list still decodes,
+      #   keeps its exact string, and is sent back unchanged.
       # @param schedule_attributes [Hash, nil] schedule attributes
       # @param wallpaper_mode [String, nil] How the project's wallpaper is laid out. Changes only the layout of a
       #   wallpaper already attached; UpdateProjectWallpaper uploads one.

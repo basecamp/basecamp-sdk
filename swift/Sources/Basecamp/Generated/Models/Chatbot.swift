@@ -2,20 +2,20 @@
 import Foundation
 
 public struct Chatbot: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Date
     public let id: Int
     public let serviceName: String
-    public let updatedAt: String
+    public let updatedAt: Date
     public var appUrl: String?
     public var commandUrl: String?
     public var linesUrl: String?
     public var url: String?
 
     public init(
-        createdAt: String,
+        createdAt: Date,
         id: Int,
         serviceName: String,
-        updatedAt: String,
+        updatedAt: Date,
         appUrl: String? = nil,
         commandUrl: String? = nil,
         linesUrl: String? = nil,
@@ -29,5 +29,40 @@ public struct Chatbot: Codable, Sendable {
         self.commandUrl = commandUrl
         self.linesUrl = linesUrl
         self.url = url
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case createdAt
+        case id
+        case serviceName
+        case updatedAt
+        case appUrl
+        case commandUrl
+        case linesUrl
+        case url
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
+        self.id = try container.decode(Int.self, forKey: .id)
+        self.serviceName = try container.decode(String.self, forKey: .serviceName)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
+        self.appUrl = try container.decodeIfPresent(String.self, forKey: .appUrl)
+        self.commandUrl = try container.decodeIfPresent(String.self, forKey: .commandUrl)
+        self.linesUrl = try container.decodeIfPresent(String.self, forKey: .linesUrl)
+        self.url = try container.decodeIfPresent(String.self, forKey: .url)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
+        try container.encode(self.id, forKey: .id)
+        try container.encode(self.serviceName, forKey: .serviceName)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
+        try container.encodeIfPresent(self.appUrl, forKey: .appUrl)
+        try container.encodeIfPresent(self.commandUrl, forKey: .commandUrl)
+        try container.encodeIfPresent(self.linesUrl, forKey: .linesUrl)
+        try container.encodeIfPresent(self.url, forKey: .url)
     }
 }

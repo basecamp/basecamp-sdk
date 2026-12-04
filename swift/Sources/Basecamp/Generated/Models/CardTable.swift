@@ -4,14 +4,14 @@ import Foundation
 public struct CardTable: Codable, Sendable {
     public let appUrl: String
     public let bucket: TodoBucket
-    public let createdAt: String
+    public let createdAt: Date
     public let creator: Person
     public let id: Int
     public let inheritsStatus: Bool
-    public let status: String
+    public let status: RecordingStatus
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Date
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
@@ -26,14 +26,14 @@ public struct CardTable: Codable, Sendable {
     public init(
         appUrl: String,
         bucket: TodoBucket,
-        createdAt: String,
+        createdAt: Date,
         creator: Person,
         id: Int,
         inheritsStatus: Bool,
-        status: String,
+        status: RecordingStatus,
         title: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Date,
         url: String,
         visibleToClients: Bool,
         bookmarkUrl: String? = nil,
@@ -94,14 +94,14 @@ public struct CardTable: Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.appUrl = try container.decode(String.self, forKey: .appUrl)
         self.bucket = try container.decode(TodoBucket.self, forKey: .bucket)
-        self.createdAt = try container.decode(String.self, forKey: .createdAt)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
         self.creator = try container.decode(Person.self, forKey: .creator)
         self.id = try container.decode(Int.self, forKey: .id)
         self.inheritsStatus = try container.decode(Bool.self, forKey: .inheritsStatus)
-        self.status = try container.decode(String.self, forKey: .status)
+        self.status = try container.decode(RecordingStatus.self, forKey: .status)
         self.title = try container.decode(String.self, forKey: .title)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
         self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: .bookmarkUrl)
@@ -118,14 +118,14 @@ public struct CardTable: Codable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(self.appUrl, forKey: .appUrl)
         try container.encode(self.bucket, forKey: .bucket)
-        try container.encode(self.createdAt, forKey: .createdAt)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
         try container.encode(self.creator, forKey: .creator)
         try container.encode(self.id, forKey: .id)
         try container.encode(self.inheritsStatus, forKey: .inheritsStatus)
         try container.encode(self.status, forKey: .status)
         try container.encode(self.title, forKey: .title)
         try container.encode(self.type, forKey: .type)
-        try container.encode(self.updatedAt, forKey: .updatedAt)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
         try container.encode(self.url, forKey: .url)
         try container.encode(self.visibleToClients, forKey: .visibleToClients)
         try container.encodeIfPresent(self.bookmarkUrl, forKey: .bookmarkUrl)

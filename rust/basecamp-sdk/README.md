@@ -319,3 +319,9 @@ The crate follows the repository's `vX.Y.Z` tags. Pre-1.0, a breaking change lan
 `0.MINOR` release and an additive one in a `0.x.PATCH`. The minimum supported Rust version
 is 1.88 and is enforced in CI; it moves only in a `0.MINOR` release, never past the
 second-newest stable.
+
+Generated enums are open and `#[non_exhaustive]`, so a value Basecamp adds is an additive
+change: until the SDK knows it, it decodes as `Unknown(String)` and re-encodes as sent, and a
+later release that names it moves it to its own variant. Match the variant with a `_` arm
+(required: the enums are `#[non_exhaustive]`), or compare `as_str()`, rather than matching a
+raw string inside `Unknown`.

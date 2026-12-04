@@ -22,21 +22,21 @@ type ClientReplyListOptions struct {
 
 // ClientReply represents a reply to a client correspondence or approval.
 type ClientReply struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	Parent           *Parent   `json:"parent,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	Content          string    `json:"content"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	Parent           *Parent         `json:"parent,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	Content          string          `json:"content"`
 	// ContentAttachments holds structured metadata for the downloadable files
 	// embedded in the rich text Content. @required — the API always sends this
 	// array (empty when the content has no inline files). No omitempty, so on

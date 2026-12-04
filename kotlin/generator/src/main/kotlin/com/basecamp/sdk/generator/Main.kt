@@ -104,6 +104,18 @@ fun main(args: Array<String>) {
     val modelCount = rendered.size
     println("Generated $modelCount models")
 
+    // Open enums (SPEC.md §10): one class per enum component, emitted
+    // whether or not a model references it (FirstWeekDay is request-only).
+    val enumEmitter = EnumEmitter(api)
+    val openEnums = api.openEnumSchemas()
+    for ((enumName, values) in openEnums) {
+        val enumFile = File(modelsDir, "$enumName.kt")
+        require(!rendered.containsKey(enumFile)) { "open enum $enumName collides with a model" }
+        rendered[enumFile] = enumEmitter.generateEnum(enumName, values)
+        println("  enum: $enumName.kt (${values.size} values)")
+    }
+    println("Generated ${openEnums.size} open enums")
+
     // Deprecated former names (e.g. CardStep -> Subtask), as typealiases of a
     // model emitted above. One this generator cannot place fails the run, as in
     // every other SDK generator, rather than vanishing from the Kotlin SDK;
@@ -144,7 +156,7 @@ fun main(args: Array<String>) {
     println("Generated ${services.size} services with $opCount operations")
 
     // 3. Body/options types
-    val typeEmitter = TypeEmitter(optionsParamOrder)
+    val typeEmitter = TypeEmitter(optionsParamOrder, openEnums.map { it.first }.toSet())
     rendered[File(servicesDir, "Types.kt")] = typeEmitter.generateTypes(services)
     println("  types: Types.kt")
 

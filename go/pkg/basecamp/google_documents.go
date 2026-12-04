@@ -11,14 +11,14 @@ import (
 // GoogleDocument represents a link to a Google Workspace document (Docs,
 // Sheets, Slides, …) living inside a vault.
 type GoogleDocument struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
 	// URL is the Google Workspace document link — not this record's API URL.
 	// Same recordable-overwrites-recording rendering as CloudFile.URL.
 	URL             string  `json:"url"`
@@ -42,7 +42,7 @@ type GoogleDocument struct {
 	// RichTextAttachment.
 	DescriptionAttachments []RichTextAttachment `json:"description_attachments"`
 	// DocumentType is one of "doc", "sheet", "slide", "other".
-	DocumentType string `json:"document_type"`
+	DocumentType GoogleDocumentType `json:"document_type"`
 }
 
 // CreateGoogleDocumentRequest is the body for creating a Google document in a
@@ -54,7 +54,7 @@ type CreateGoogleDocumentRequest struct {
 	// BC3 backs this with a Rails enum and rejects an unrecognized value up
 	// front with the field-keyed 422
 	// {"errors": {"document_type": ["is not a valid document type"]}}.
-	DocumentType string `json:"document_type"`
+	DocumentType GoogleDocumentType `json:"document_type"`
 	// Title is the document's title (optional). Omitting it reads back as
 	// "Untitled".
 	Title string `json:"title,omitempty"`
@@ -97,7 +97,7 @@ type UpdateGoogleDocumentRequest struct {
 	// URL is the Google Workspace document link (required).
 	URL string `json:"url"`
 	// DocumentType is one of "doc", "sheet", "slide", "other" (required).
-	DocumentType string `json:"document_type"`
+	DocumentType GoogleDocumentType `json:"document_type"`
 	// Title is the document's title. Omitting it clears it.
 	Title string `json:"title,omitempty"`
 	// Description is the rich-text description in HTML. Omitting it clears it.

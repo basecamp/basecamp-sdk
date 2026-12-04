@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class UpcomingScheduleEntry(
     val id: Long,
-    val status: String,
+    val status: RecordingStatus,
     @SerialName("visible_to_clients") val visibleToClients: Boolean,
     val url: String,
     @SerialName("app_url") val appUrl: String,

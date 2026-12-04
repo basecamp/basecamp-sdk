@@ -8,6 +8,7 @@
 
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./generated/schema.js";
+import type { WirePaths } from "./wire-paths.js";
 import metadata from "./generated/metadata.js";
 import { PATH_TO_OPERATION } from "./generated/path-mapping.js";
 import type { BasecampHooks, OperationInfo, RequestResult } from "./hooks.js";
@@ -131,7 +132,7 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
  * Raw client type from openapi-fetch.
  * Use this when you need direct access to GET/POST/PUT/DELETE methods.
  */
-export type RawClient = ReturnType<typeof createClient<paths>>;
+export type RawClient = ReturnType<typeof createClient<WirePaths>>;
 
 /**
  * Enhanced Basecamp client with hooks support and service accessors.
@@ -510,7 +511,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // onRequest middleware and before every onError/onResponse. Installed
   // unconditionally — with retry disabled it degenerates to a single attempt —
   // so hook emission is single-sourced regardless of config.
-  const client = createClient<paths>({
+  const client = createClient<WirePaths>({
     baseUrl,
     fetch: executor
       ? (request: Request) => executeOnce(executor, request, lifecycle, "begin")

@@ -101,10 +101,14 @@ assert_contains "$GO" "type CardStep = Subtask" "Go: CardStep alias of Subtask (
 assert_contains "$GO" "// Deprecated: renamed to Subtask, the same Kanban::Step record." "Go: CardStep alias marker (generated)"
 assert_count "$GO" "^[[:space:]]*// Deprecated: This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead$" 2 "Go: Card + Subtask completed_at markers"
 assert_count "$GO" "^[[:space:]]*// Deprecated: This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead$" 2 "Go: Card + Subtask completer markers"
-# Exactly 10: 3 params + ClientSide type + clientside property + CardStep alias
-# + completed_at and completer on Card and Subtask. A control field gaining a
-# marker would bump this count.
-assert_count "$GO" "^[[:space:]]*// Deprecated:" 10 "Go: exactly ten deprecation markers (controls clean)"
+# Go's former FirstWeekDay constant spellings (generated.Friday …), kept as
+# deprecated aliases by scripts/emit-go-legacy-enum-constants.sh from
+# go/legacy-enum-constants.tsv. Go-only: no other SDK shipped bare names.
+assert_count "$GO" "^[[:space:]]*// Deprecated: use FirstWeekDay[A-Z][a-z]*\.$" 7 "Go: seven legacy FirstWeekDay constant markers"
+# Exactly 17: 3 params + ClientSide type + clientside property + CardStep alias
+# + completed_at and completer on Card and Subtask, plus the seven legacy
+# constants above. A control field gaining a marker would bump this count.
+assert_count "$GO" "^[[:space:]]*// Deprecated:" 17 "Go: exactly seventeen deprecation markers (controls clean)"
 # The hand-written wrapper package carries its own Subtask, so its alias is
 # hand-written beside it.
 assert_contains go/pkg/basecamp/cards.go "type CardStep = Subtask" "Go wrapper: CardStep alias of Subtask"

@@ -3,23 +3,23 @@ import Foundation
 
 public struct QuestionSchedule: Codable, Sendable {
     public var days: [Int32]?
-    public var endDate: String?
+    public var endDate: CalendarDate?
     public var frequency: String?
     public var hour: Int32?
     public var minute: Int32?
     public var monthInterval: Int32?
-    public var startDate: String?
+    public var startDate: CalendarDate?
     public var weekInstance: Int32?
     public var weekInterval: Int32?
 
     public init(
         days: [Int32]? = nil,
-        endDate: String? = nil,
+        endDate: CalendarDate? = nil,
         frequency: String? = nil,
         hour: Int32? = nil,
         minute: Int32? = nil,
         monthInterval: Int32? = nil,
-        startDate: String? = nil,
+        startDate: CalendarDate? = nil,
         weekInstance: Int32? = nil,
         weekInterval: Int32? = nil
     ) {

@@ -550,7 +550,7 @@ func TestTodolistFromGenerated_PropagatesNewFields(t *testing.T) {
 func TestTimesheetEntryFromGenerated_PropagatesNewFields(t *testing.T) {
 	ge := generated.TimesheetEntry{
 		Id:               42,
-		Date:             ptr("2024-01-15"),
+		Date:             ptr(Date{Year: 2024, Month: time.January, Day: 15}),
 		Hours:            ptr("1.5"),
 		Status:           "active",
 		Title:            "TE",
@@ -567,6 +567,9 @@ func TestTimesheetEntryFromGenerated_PropagatesNewFields(t *testing.T) {
 	}
 	if !w.VisibleToClients || !w.InheritsStatus {
 		t.Errorf("Flags not propagated: %+v", w)
+	}
+	if w.Date != "2024-01-15" {
+		t.Errorf("Date = %q, want 2024-01-15", w.Date)
 	}
 }
 

@@ -105,7 +105,8 @@ module Basecamp
       # Create a new question in a questionnaire
       # @param questionnaire_id [Integer] questionnaire id ID
       # @param title [String] title
-      # @param schedule [Hash] schedule
+      # @param schedule [Hash] The schedule a question is created or updated with. BC3 reads the time of
+      #   day as a string ("5:00pm"); hour and minute appear only in responses.
       # @param visible_to_clients [Boolean, nil] visible to clients
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
@@ -128,7 +129,8 @@ module Basecamp
       # Update an existing question's title, schedule or both. A schedule replaces the whole schedule, so send every part of it: one without frequency or time_of_day is refused, and one without start_date re-anchors the recurrence on today. Pausing and resuming are PauseQuestion and ResumeQuestion.
       # @param question_id [Integer] question id ID
       # @param title [String, nil] The question text. An update carries a title, a schedule or both.
-      # @param schedule [Hash, nil] schedule
+      # @param schedule [Hash, nil] The schedule a question is created or updated with. BC3 reads the time of
+      #   day as a string ("5:00pm"); hour and minute appear only in responses.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def update_question(question_id:, title: nil, schedule: nil, request_options: nil)

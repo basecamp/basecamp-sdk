@@ -110,7 +110,10 @@ class ProjectsService(BaseService):
                 or `company_hq` (the account's Company HQ, at most one per account; a second answers
                 422). BC3's enum also has `guide`, which marks a project as a sample nobody can edit
                 afterwards, so it isn't offered.
-            admissions: invite|employee|team
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: Basecamp can add a
+                value. A value this SDK does not list still decodes, keeps its exact string, and is
+                sent back unchanged.
             timesheet_enabled: Turn on the project's timesheet. Basecamp ignores this when the
                 caller can't use timesheets (the account lacks them, or the caller is a client).
             wallpaper_mode: How a wallpaper uploaded later is laid out. UpdateProjectWallpaper
@@ -167,7 +170,10 @@ class ProjectsService(BaseService):
             project_id: The project id.
             name: The name.
             description: The description.
-            admissions: invite|employee|team
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: Basecamp can add a
+                value. A value this SDK does not list still decodes, keeps its exact string, and is
+                sent back unchanged.
             schedule_attributes: The schedule attributes.
             wallpaper_mode: How the project's wallpaper is laid out. Changes only the layout of a
                 wallpaper already attached; UpdateProjectWallpaper uploads one.
@@ -467,7 +473,10 @@ class AsyncProjectsService(AsyncBaseService):
                 or `company_hq` (the account's Company HQ, at most one per account; a second answers
                 422). BC3's enum also has `guide`, which marks a project as a sample nobody can edit
                 afterwards, so it isn't offered.
-            admissions: invite|employee|team
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: Basecamp can add a
+                value. A value this SDK does not list still decodes, keeps its exact string, and is
+                sent back unchanged.
             timesheet_enabled: Turn on the project's timesheet. Basecamp ignores this when the
                 caller can't use timesheets (the account lacks them, or the caller is a client).
             wallpaper_mode: How a wallpaper uploaded later is laid out. UpdateProjectWallpaper
@@ -524,7 +533,10 @@ class AsyncProjectsService(AsyncBaseService):
             project_id: The project id.
             name: The name.
             description: The description.
-            admissions: invite|employee|team
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: Basecamp can add a
+                value. A value this SDK does not list still decodes, keeps its exact string, and is
+                sent back unchanged.
             schedule_attributes: The schedule attributes.
             wallpaper_mode: How the project's wallpaper is laid out. Changes only the layout of a
                 wallpaper already attached; UpdateProjectWallpaper uploads one.

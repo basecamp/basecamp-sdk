@@ -364,10 +364,17 @@ def extract_method_name(operation_id: str) -> str:
     return to_snake_case(operation_id)
 
 
-def schema_to_python_type(schema: dict | None) -> str:
+def schema_to_python_type(schema: dict | None, schemas: dict | None = None) -> str:
     if not schema:
         return "str"
     if "$ref" in schema:
+        # An open enum (ProjectPurpose, GoogleDocumentType, ...) is a string on
+        # the wire: the caller passes its StrEnum member or any str, sent as-is
+        # (SPEC.md §10, Open Enums). The other refs a request body names today are
+        # objects; an array or scalar alias would need its own branch here.
+        target = resolve_schema_ref(schema, schemas or {})
+        if target is not None and target.get("type") == "string":
+            return "str"
         return "dict"
     t = schema.get("type", "")
     if t == "integer":
@@ -375,7 +382,7 @@ def schema_to_python_type(schema: dict | None) -> str:
     elif t == "boolean":
         return "bool"
     elif t == "array":
-        inner = schema_to_python_type(schema.get("items"))
+        inner = schema_to_python_type(schema.get("items"), schemas)
         return f"list[{inner}]"
     elif t == "object":
         return "dict"
@@ -425,7 +432,7 @@ def extract_body_params(
         params.append({
             "name": name,
             "python_name": safe_python_name(to_snake_case(name)),
-            "type": schema_to_python_type(prop),
+            "type": schema_to_python_type(prop, schemas),
             "required": name in required_fields,
             "description": description,
         })
@@ -454,7 +461,7 @@ def parse_operation(
             path_params.append({
                 "name": p["name"],
                 "python_name": to_snake_case(p["name"]),
-                "type": schema_to_python_type(p.get("schema")),
+                "type": schema_to_python_type(p.get("schema"), schemas),
                 "description": p.get("description"),
             })
 
@@ -471,7 +478,7 @@ def parse_operation(
             query_params.append({
                 "name": p["name"],
                 "python_name": safe_python_name(snake),
-                "type": schema_to_python_type(p.get("schema")),
+                "type": schema_to_python_type(p.get("schema"), schemas),
                 "required": p.get("required", False),
                 "deprecated": bool(p.get("deprecated") or schema.get("deprecated")),
                 "deprecation_reason": p.get("x-deprecated-reason") or schema.get("x-deprecated-reason"),

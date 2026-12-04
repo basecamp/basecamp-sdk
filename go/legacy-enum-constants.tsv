@@ -1,0 +1,18 @@
+# Enum constant spellings a released SDK shipped in package generated, before
+# oapi-codegen's always-prefix-enum-values (go/oapi-codegen.yaml) prefixed every
+# enum constant with its type name. scripts/emit-go-legacy-enum-constants.sh
+# re-emits each as a deprecated alias of its prefixed replacement, so code
+# written against those releases still compiles.
+#
+# Append only: a released name stays until a major version drops it.
+# pkg/generated/legacy_enum_constants_test.go names every entry literally, so
+# removing a line here (or the alias) fails the build of that test.
+#
+# legacy<TAB>replacement<TAB>first released in
+Friday	FirstWeekDayFriday	v0.7.0
+Monday	FirstWeekDayMonday	v0.7.0
+Saturday	FirstWeekDaySaturday	v0.7.0
+Sunday	FirstWeekDaySunday	v0.7.0
+Thursday	FirstWeekDayThursday	v0.7.0
+Tuesday	FirstWeekDayTuesday	v0.7.0
+Wednesday	FirstWeekDayWednesday	v0.7.0

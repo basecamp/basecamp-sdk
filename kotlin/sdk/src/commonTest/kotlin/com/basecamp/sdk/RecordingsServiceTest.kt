@@ -123,7 +123,7 @@ class RecordingsServiceTest {
 
         val recording = client.forAccount("12345").recordings.spotlight(456)
         assertEquals(456L, recording.id)
-        assertEquals("Message", recording.type)
+        assertEquals("Message", recording.type.value)
         client.close()
     }
 
@@ -206,7 +206,7 @@ class RecordingsServiceTest {
         )
 
         assertEquals(4L, filing.id)
-        assertEquals("pending", filing.status)
+        assertEquals("pending", filing.status.value)
         assertEquals("Move", filing.type)
         assertEquals(1069479351L, filing.sourceRecordingId)
         assertEquals("https://3.basecampapi.com/195539477/filings/4.json", filing.url)
@@ -243,7 +243,7 @@ class RecordingsServiceTest {
             1069479351, CopyRecordingBody(destinationProjectId = 2085958505, includeComments = true),
         )
 
-        assertEquals("pending", filing.status)
+        assertEquals("pending", filing.status.value)
         assertNull(filing.destinationRecording)
         client.close()
     }
@@ -298,10 +298,10 @@ class RecordingsServiceTest {
 
         val recording = client.forAccount("12345").recordings.get(456)
 
-        assertEquals("Message", recording.type)
+        assertEquals("Message", recording.type.value)
         val parent = assertNotNull(recording.parent)
         assertEquals(100L, parent.id)
-        assertEquals("Message::Board", parent.type)
+        assertEquals("Message::Board", parent.type.value)
         assertEquals(1L, recording.bucket.id)
         client.close()
     }
@@ -312,7 +312,7 @@ class RecordingsServiceTest {
 
         val recording = client.forAccount("12345").recordings.get(100)
 
-        assertEquals("Message::Board", recording.type)
+        assertEquals("Message::Board", recording.type.value)
         assertNull(recording.parent)
         client.close()
     }
@@ -337,10 +337,10 @@ class RecordingsServiceTest {
 
         val filing = client.forAccount("12345").recordings.getFiling(4)
 
-        assertEquals("completed", filing.status)
+        assertEquals("completed", filing.status.value)
         val destination = assertNotNull(filing.destinationRecording)
         assertEquals(1069480270L, destination.id)
-        assertEquals("Message", destination.type)
+        assertEquals("Message", destination.type.value)
         assertEquals("https://3.basecampapi.com/195539477/buckets/2085958505/messages/1069480270.json", destination.url)
         assertEquals("https://3.basecamp.com/195539477/buckets/2085958505/messages/1069480270", destination.appUrl)
         client.close()

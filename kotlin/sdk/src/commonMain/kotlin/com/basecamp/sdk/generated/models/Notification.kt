@@ -1,9 +1,12 @@
+@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)
+
 package com.basecamp.sdk.generated.models
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
 
 /**
  * Notification entity from the Basecamp API.
@@ -13,12 +16,12 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class Notification(
     val id: Long,
-    @SerialName("created_at") val createdAt: String,
-    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("created_at") val createdAt: Instant,
+    @SerialName("updated_at") val updatedAt: Instant,
     val section: String? = null,
     @SerialName("unread_count") val unreadCount: Int? = null,
-    @SerialName("unread_at") val unreadAt: String? = null,
-    @SerialName("read_at") val readAt: String? = null,
+    @SerialName("unread_at") val unreadAt: Instant? = null,
+    @SerialName("read_at") val readAt: Instant? = null,
     @SerialName("readable_sgid") val readableSgid: String? = null,
     @SerialName("readable_identifier") val readableIdentifier: String? = null,
     val title: String? = null,
@@ -31,7 +34,7 @@ data class Notification(
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,
     @SerialName("memory_url") val memoryUrl: String? = null,
     @SerialName("bubble_up_url") val bubbleUpUrl: String? = null,
-    @SerialName("bubble_up_at") val bubbleUpAt: String? = null,
+    @SerialName("bubble_up_at") val bubbleUpAt: Instant? = null,
     @SerialName("subscription_url") val subscriptionUrl: String? = null,
     val subscribed: Boolean? = null,
     @SerialName("previewable_attachments") val previewableAttachments: List<PreviewableAttachment>? = null,

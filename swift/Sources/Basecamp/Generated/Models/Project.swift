@@ -3,11 +3,11 @@ import Foundation
 
 public struct Project: Codable, Sendable {
     public let appUrl: String
-    public let createdAt: String
+    public let createdAt: Date
     public let id: Int
     public let name: String
-    public let status: String
-    public let updatedAt: String
+    public let status: ProjectStatus
+    public let updatedAt: Date
     public let url: String
     public var bookmarkUrl: String?
     public var bookmarked: Bool?
@@ -17,22 +17,22 @@ public struct Project: Codable, Sendable {
     public var clientside: ClientSide?
     public var description: String?
     public var dock: [DockItem]?
-    public var endDate: String?
+    public var endDate: CalendarDate?
     public var logo: ProjectLogo?
-    public var purpose: String?
+    public var purpose: ProjectPurpose?
     public var starUrl: String?
     public var starred: Bool?
-    public var startDate: String?
+    public var startDate: CalendarDate?
     public var timesheetEnabled: Bool?
     public var wallpaper: ProjectWallpaper?
 
     public init(
         appUrl: String,
-        createdAt: String,
+        createdAt: Date,
         id: Int,
         name: String,
-        status: String,
-        updatedAt: String,
+        status: ProjectStatus,
+        updatedAt: Date,
         url: String,
         bookmarkUrl: String? = nil,
         bookmarked: Bool? = nil,
@@ -41,12 +41,12 @@ public struct Project: Codable, Sendable {
         clientside: ClientSide? = nil,
         description: String? = nil,
         dock: [DockItem]? = nil,
-        endDate: String? = nil,
+        endDate: CalendarDate? = nil,
         logo: ProjectLogo? = nil,
-        purpose: String? = nil,
+        purpose: ProjectPurpose? = nil,
         starUrl: String? = nil,
         starred: Bool? = nil,
-        startDate: String? = nil,
+        startDate: CalendarDate? = nil,
         timesheetEnabled: Bool? = nil,
         wallpaper: ProjectWallpaper? = nil
     ) {
@@ -72,5 +72,82 @@ public struct Project: Codable, Sendable {
         self.startDate = startDate
         self.timesheetEnabled = timesheetEnabled
         self.wallpaper = wallpaper
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case appUrl
+        case createdAt
+        case id
+        case name
+        case status
+        case updatedAt
+        case url
+        case bookmarkUrl
+        case bookmarked
+        case clientCompany
+        case clientsEnabled
+        case clientside
+        case description
+        case dock
+        case endDate
+        case logo
+        case purpose
+        case starUrl
+        case starred
+        case startDate
+        case timesheetEnabled
+        case wallpaper
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.appUrl = try container.decode(String.self, forKey: .appUrl)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
+        self.id = try container.decode(Int.self, forKey: .id)
+        self.name = try container.decode(String.self, forKey: .name)
+        self.status = try container.decode(ProjectStatus.self, forKey: .status)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
+        self.url = try container.decode(String.self, forKey: .url)
+        self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: .bookmarkUrl)
+        self.bookmarked = try container.decodeIfPresent(Bool.self, forKey: .bookmarked)
+        self.clientCompany = try container.decodeIfPresent(ClientCompany.self, forKey: .clientCompany)
+        self.clientsEnabled = try container.decodeIfPresent(Bool.self, forKey: .clientsEnabled)
+        self.clientside = try container.decodeIfPresent(ClientSide.self, forKey: .clientside)
+        self.description = try container.decodeIfPresent(String.self, forKey: .description)
+        self.dock = try container.decodeIfPresent([DockItem].self, forKey: .dock)
+        self.endDate = try container.decodeIfPresent(CalendarDate.self, forKey: .endDate)
+        self.logo = try container.decodeIfPresent(ProjectLogo.self, forKey: .logo)
+        self.purpose = try container.decodeIfPresent(ProjectPurpose.self, forKey: .purpose)
+        self.starUrl = try container.decodeIfPresent(String.self, forKey: .starUrl)
+        self.starred = try container.decodeIfPresent(Bool.self, forKey: .starred)
+        self.startDate = try container.decodeIfPresent(CalendarDate.self, forKey: .startDate)
+        self.timesheetEnabled = try container.decodeIfPresent(Bool.self, forKey: .timesheetEnabled)
+        self.wallpaper = try container.decodeIfPresent(ProjectWallpaper.self, forKey: .wallpaper)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.appUrl, forKey: .appUrl)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
+        try container.encode(self.id, forKey: .id)
+        try container.encode(self.name, forKey: .name)
+        try container.encode(self.status, forKey: .status)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
+        try container.encode(self.url, forKey: .url)
+        try container.encodeIfPresent(self.bookmarkUrl, forKey: .bookmarkUrl)
+        try container.encodeIfPresent(self.bookmarked, forKey: .bookmarked)
+        try container.encodeIfPresent(self.clientCompany, forKey: .clientCompany)
+        try container.encodeIfPresent(self.clientsEnabled, forKey: .clientsEnabled)
+        try container.encodeIfPresent(self.clientside, forKey: .clientside)
+        try container.encodeIfPresent(self.description, forKey: .description)
+        try container.encodeIfPresent(self.dock, forKey: .dock)
+        try container.encodeIfPresent(self.endDate, forKey: .endDate)
+        try container.encodeIfPresent(self.logo, forKey: .logo)
+        try container.encodeIfPresent(self.purpose, forKey: .purpose)
+        try container.encodeIfPresent(self.starUrl, forKey: .starUrl)
+        try container.encodeIfPresent(self.starred, forKey: .starred)
+        try container.encodeIfPresent(self.startDate, forKey: .startDate)
+        try container.encodeIfPresent(self.timesheetEnabled, forKey: .timesheetEnabled)
+        try container.encodeIfPresent(self.wallpaper, forKey: .wallpaper)
     }
 }

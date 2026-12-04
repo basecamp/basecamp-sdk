@@ -9,6 +9,13 @@ generate:
   client: true
   models: true
   embedded-spec: false
+compatibility:
+  # Every enum constant is <Type><Value> (generated.FirstWeekDayFriday,
+  # generated.GoogleDocumentTypeDoc), not only the ones whose bare value would
+  # collide. Bare spellings an earlier release shipped (generated.Friday) stay
+  # as deprecated aliases: go/legacy-enum-constants.tsv lists them and
+  # scripts/emit-go-legacy-enum-constants.sh emits them.
+  always-prefix-enum-values: true
 output-options:
   # Use custom templates that read x-basecamp-* extensions
   user-templates:

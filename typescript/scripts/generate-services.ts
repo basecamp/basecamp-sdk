@@ -86,6 +86,7 @@ interface Schema {
   properties?: Record<string, Schema>;
   required?: string[];
   items?: Schema;
+  enum?: unknown[];
   "x-go-type"?: string;
   deprecated?: boolean;
   "x-deprecated-reason"?: string;
@@ -863,11 +864,16 @@ function parseOperation(
       const { properties, required } = getSchemaProperties(bodySchemaRef);
       bodyProperties = Object.entries(properties).map(([name, prop]) => {
         const enumUnion = parsePipeEnum(prop.description);
+        // A bare `$ref` member (an open enum such as ProjectPurpose) carries no
+        // description of its own; read it off the referenced schema, as the
+        // Python generator does. A sibling description still wins.
+        const description =
+          prop.description ?? (prop.$ref ? globalSchemas[resolveRef(prop.$ref)]?.description : undefined);
         return {
           name,
           type: enumUnion || schemaToTsType(prop, true), // forInterface=true to use full schema refs
           required: required.includes(name),
-          description: prop.description,
+          description,
           formatHint: getFormatHint(prop),
           schema: prop, // preserve original schema/$ref for example rendering
         };
@@ -1089,6 +1095,12 @@ function generateService(service: ServiceDefinition): string {
   );
   if (needsValidation) {
     lines.push(`import { Errors } from "../../errors.js";`);
+  }
+  const needsCalendarDate = service.operations.some((op) =>
+    op.bodyProperties.some((p) => p.formatHint === "YYYY-MM-DD")
+  );
+  if (needsCalendarDate) {
+    lines.push(`import { isCalendarDate } from "../../calendar-date.js";`);
   }
 
   lines.push(``);
@@ -1488,9 +1500,10 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
     for (const prop of op.bodyProperties) {
       const camelName = toCamelCase(prop.name);
       if (prop.formatHint === "YYYY-MM-DD") {
-        const check = prop.required ? `req.${camelName}` : `req.${camelName}`;
+        // An optional member left empty is passed through, as it always has
+        // been: "" is the documented clear on the clearable members.
         const guard = prop.required ? "" : `req.${camelName} && `;
-        validationLines.push(`    if (${guard}!/^\\d{4}-\\d{2}-\\d{2}$/.test(${check})) {`);
+        validationLines.push(`    if (${guard}!isCalendarDate(req.${camelName})) {`);
         validationLines.push(`      throw Errors.validation("${capitalize(toHumanReadable(prop.name))} must be in YYYY-MM-DD format");`);
         validationLines.push(`    }`);
       }
@@ -1967,6 +1980,8 @@ function generateExampleValue(
   // Without this, refs fall through to the '"example"' scalar and emit invalid examples
   // like `{ project: "example" }`.
   const resolved = schema?.$ref ? globalSchemas[resolveRef(schema.$ref)] : schema;
+  // An enum renders its first known value, not a placeholder outside it.
+  if (typeof resolved?.enum?.[0] === "string") return JSON.stringify(resolved.enum[0]);
   if (resolved?.type === "object" && resolved.properties) {
     const refName = schema?.$ref ? resolveRef(schema.$ref) : undefined;
     if (refName && visited.has(refName)) return "{ }"; // guard against recursive $refs

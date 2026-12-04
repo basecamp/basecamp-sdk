@@ -3,13 +3,13 @@ import Foundation
 
 public struct ProjectConstruction: Codable, Sendable {
     public let id: Int
-    public let status: String
+    public let status: ProjectConstructionStatus
     public var project: Project?
     public var url: String?
 
     public init(
         id: Int,
-        status: String,
+        status: ProjectConstructionStatus,
         project: Project? = nil,
         url: String? = nil
     ) {

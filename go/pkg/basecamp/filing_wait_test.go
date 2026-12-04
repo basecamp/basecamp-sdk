@@ -52,7 +52,7 @@ func TestRecordingsServiceMoveAndWaitCompletes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MoveAndWait failed: %v", err)
 	}
-	if filing.Status != FilingCompleted || filing.DestinationRecording == nil || filing.DestinationRecording.ID != 1069480270 {
+	if filing.Status != FilingStatusCompleted || filing.DestinationRecording == nil || filing.DestinationRecording.ID != 1069480270 {
 		t.Errorf("filing = %+v, want completed with destination 1069480270", filing)
 	}
 	if server.starts != 1 || server.polls != 3 {
@@ -67,7 +67,7 @@ func TestRecordingsServiceCopyAndWaitFailed(t *testing.T) {
 
 	filing, err := svc.CopyAndWait(context.Background(), 456, &CopyRecordingRequest{FilingDestinationID: 789}, nil)
 	failed, ok := errors.AsType[*FilingFailedError](err)
-	if !ok || failed.Filing.ID != 4 || failed.Filing.Status != FilingFailed {
+	if !ok || failed.Filing.ID != 4 || failed.Filing.Status != FilingStatusFailed {
 		t.Fatalf("expected a failed filing 4, got %v", err)
 	}
 	if filing != nil {
@@ -98,7 +98,7 @@ func TestRecordingsServiceCopyAndWaitEndsWhileProcessing(t *testing.T) {
 
 			_, err := svc.CopyAndWait(ctx, 456, &CopyRecordingRequest{FilingDestinationID: 789}, opts)
 			unsettled, ok := errors.AsType[*FilingUnsettledError](err)
-			if !ok || unsettled.Filing.ID != 4 || unsettled.Filing.Status != FilingProcessing {
+			if !ok || unsettled.Filing.ID != 4 || unsettled.Filing.Status != FilingStatusProcessing {
 				t.Fatalf("expected filing 4 still processing, got %v", err)
 			}
 			if !errors.Is(unsettled.Cause, context.DeadlineExceeded) {

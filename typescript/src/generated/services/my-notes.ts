@@ -20,7 +20,8 @@ export type MyNote = components["schemas"]["MyNote"];
  * Request parameters for updateMyNote.
  */
 export interface UpdateMyNoteMyNoteRequest {
-  /** Note */
+  /** The writable note payload — the wire body is the nested {note: {content}}
+envelope, the ProjectConstructionAttributes treatment. */
   note: components["schemas"]["MyNoteAttributes"];
 }
 

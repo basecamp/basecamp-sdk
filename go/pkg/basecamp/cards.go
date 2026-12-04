@@ -14,18 +14,18 @@ import (
 
 // CardTable represents a Basecamp card table (kanban board).
 type CardTable struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	SubscriptionURL  string    `json:"subscription_url"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	SubscriptionURL  string          `json:"subscription_url"`
 	// Position is the ordinal position on the project's dock. Nil for a card
 	// table template, which the template library orders by title instead.
 	Position *int32 `json:"position,omitempty"`
@@ -51,7 +51,7 @@ type CardTable struct {
 // CardColumn represents a column in a card table.
 type CardColumn struct {
 	ID               int64             `json:"id"`
-	Status           string            `json:"status"`
+	Status           RecordingStatus   `json:"status"`
 	VisibleToClients bool              `json:"visible_to_clients"`
 	CreatedAt        time.Time         `json:"created_at"`
 	UpdatedAt        time.Time         `json:"updated_at"`
@@ -77,33 +77,33 @@ type CardColumn struct {
 
 // CardColumnOnHold represents the on-hold section of a card column.
 type CardColumnOnHold struct {
-	ID             int64     `json:"id"`
-	Status         string    `json:"status"`
-	InheritsStatus bool      `json:"inherits_status"`
-	Title          string    `json:"title"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
-	CardsCount     int       `json:"cards_count"`
-	CardsURL       string    `json:"cards_url"`
+	ID             int64           `json:"id"`
+	Status         RecordingStatus `json:"status"`
+	InheritsStatus bool            `json:"inherits_status"`
+	Title          string          `json:"title"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+	CardsCount     int             `json:"cards_count"`
+	CardsURL       string          `json:"cards_url"`
 }
 
 // Card represents a card in a card table column.
 type Card struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	SubscriptionURL  string    `json:"subscription_url,omitempty"`
-	Position         int       `json:"position"`
-	Content          string    `json:"content,omitempty"`
-	Description      string    `json:"description,omitempty"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	SubscriptionURL  string          `json:"subscription_url,omitempty"`
+	Position         int             `json:"position"`
+	Content          string          `json:"content,omitempty"`
+	Description      string          `json:"description,omitempty"`
 	// DescriptionAttachments holds structured metadata for the downloadable files
 	// embedded in the rich text Description. @required — the API always sends this
 	// array (empty when the description has no inline files). No omitempty, so on
@@ -144,25 +144,25 @@ type Card struct {
 // subtasks too: SubtasksService and CardStepsService return the same records,
 // whose wire `type` stays "Kanban::Step" permanently.
 type Subtask struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	CompletionURL    string    `json:"completion_url,omitempty"`
-	Position         int       `json:"position"`
-	DueOn            string    `json:"due_on,omitempty"`
-	Completed        bool      `json:"completed"`
-	Parent           *Parent   `json:"parent,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	Assignees        []Person  `json:"assignees,omitzero"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	CompletionURL    string          `json:"completion_url,omitempty"`
+	Position         int             `json:"position"`
+	DueOn            string          `json:"due_on,omitempty"`
+	Completed        bool            `json:"completed"`
+	Parent           *Parent         `json:"parent,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	Assignees        []Person        `json:"assignees,omitzero"`
 
 	// Completion is nil unless the subtask is completed.
 	Completion *RecordingCompletion `json:"completion,omitempty"`

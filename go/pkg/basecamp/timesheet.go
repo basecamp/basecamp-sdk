@@ -12,25 +12,25 @@ import (
 
 // TimesheetEntry represents a single time entry in a Basecamp timesheet report.
 type TimesheetEntry struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status,omitempty"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	Title            string    `json:"title,omitempty"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type,omitempty"`
-	URL              string    `json:"url,omitempty"`
-	AppURL           string    `json:"app_url,omitempty"`
-	BookmarkURL      string    `json:"bookmark_url,omitempty"`
-	Date             string    `json:"date"`
-	Hours            string    `json:"hours"`
-	Description      string    `json:"description,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	Person           *Person   `json:"person,omitempty"`
-	Parent           *Parent   `json:"parent,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	BillableStatus   string    `json:"billable_status,omitempty"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status,omitempty"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	Title            string          `json:"title,omitempty"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type,omitempty"`
+	URL              string          `json:"url,omitempty"`
+	AppURL           string          `json:"app_url,omitempty"`
+	BookmarkURL      string          `json:"bookmark_url,omitempty"`
+	Date             string          `json:"date"`
+	Hours            string          `json:"hours"`
+	Description      string          `json:"description,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	Person           *Person         `json:"person,omitempty"`
+	Parent           *Parent         `json:"parent,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	BillableStatus   string          `json:"billable_status,omitempty"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
 }
 
 // CreateTimesheetEntryRequest specifies the parameters for creating a timesheet entry.
@@ -470,8 +470,13 @@ func (s *TimesheetService) Create(ctx context.Context, recordingID int64, req *C
 		return nil, err
 	}
 
+	date, err := requestDate("timesheet entry date", req.Date)
+	if err != nil {
+		return nil, err
+	}
+
 	body := generated.CreateTimesheetEntryJSONRequestBody{
-		Date:        req.Date,
+		Date:        date,
 		Hours:       req.Hours,
 		Description: omitzero(req.Description),
 	}
@@ -512,8 +517,8 @@ func (s *TimesheetService) Update(ctx context.Context, entryID int64, req *Updat
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
 	body := generated.UpdateTimesheetEntryJSONRequestBody{}
-	if req.Date != "" {
-		body.Date = &req.Date
+	if body.Date, err = optionalRequestDate("timesheet entry date", req.Date); err != nil {
+		return nil, err
 	}
 	if req.Hours != "" {
 		body.Hours = &req.Hours
@@ -579,7 +584,7 @@ func timesheetEntryFromGenerated(ge generated.TimesheetEntry) TimesheetEntry {
 		URL:              ge.Url,
 		AppURL:           ge.AppUrl,
 		BookmarkURL:      deref(ge.BookmarkUrl),
-		Date:             deref(ge.Date),
+		Date:             dateString(ge.Date),
 		Hours:            deref(ge.Hours),
 		Description:      deref(ge.Description),
 		CreatedAt:        ge.CreatedAt,

@@ -25,6 +25,7 @@ $version: "2"
 namespace basecamp
 
 use smithy.api#documentation
+use basecamp.traits#wireFormat
 use smithy.api#http
 use smithy.api#httpLabel
 use smithy.api#httpQuery
@@ -691,7 +692,7 @@ structure ListProjectsInput {
   accountId: AccountId
 
   @httpQuery("status")
-  status: ProjectStatus
+  status: ProjectStatusFilter
 
   /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
   @httpQuery("page")
@@ -1098,14 +1099,31 @@ string CompanyName
 long ProjectId
 string ProjectName
 string ProjectDescription
+@wireFormat("date-time")
 string ISO8601Timestamp
+
+@wireFormat("date")
 string ISO8601Date
 
-@documentation("active|archived|trashed")
-string ProjectStatus
+/// A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+/// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+/// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+/// Entries); §10, Date/Time Fields).
+@wireFormat("date-or-date-time")
+string ISO8601DateOrTimestamp
 
-@documentation("invite|employee|team")
-string AdmissionsPolicy
+@documentation("active|archived|trashed")
+string ProjectStatusFilter
+
+/// Who may join a project without an invitation. Values from bc3
+/// app/models/project/admissible.rb (`enum :admissions`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum AdmissionsPolicy {
+    INVITE = "invite"
+    EMPLOYEE = "employee"
+    TEAM = "team"
+}
 
 @documentation("fill|tile")
 string WallpaperMode
@@ -1113,8 +1131,31 @@ string WallpaperMode
 @documentation("white|red|orange|yellow|green|blue|aqua|purple|gray|pink|brown")
 string ProjectColor
 
-@documentation("topic|team|company_hq")
-string ProjectPurpose
+/// What a project is for. Values from bc3 app/models/project/purpose.rb
+/// (`enum_with_change_tracking :purpose`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum ProjectPurpose {
+    TOPIC = "topic"
+    TEAM = "team"
+    COMPANY_HQ = "company_hq"
+    GUIDE = "guide"
+}
+
+/// A project's (or template's) status: BC3's bucket status. Values from bc3
+/// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+/// filter takes a narrower set (ProjectStatusFilter).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum ProjectStatus {
+    ACTIVE = "active"
+    DRAFTED = "drafted"
+    ARCHIVED = "archived"
+    TRASHED = "trashed"
+    PLAYGROUNDED = "playgrounded"
+    DELETED = "deleted"
+    IMPORTING = "importing"
+}
 
 /// The project's wallpaper, included only in single-project responses when attached.
 /// Project lists and home responses omit it.
@@ -1157,7 +1198,7 @@ structure Project {
   @required
   name: ProjectName
   description: ProjectDescription
-  purpose: String
+  purpose: ProjectPurpose
   start_date: ISO8601Date
   end_date: ISO8601Date
   clients_enabled: Boolean
@@ -1738,7 +1779,7 @@ structure HillChartVersion {
   @required
   id: HillChartVersionId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -2108,7 +2149,7 @@ structure Todo {
   @required
   id: TodoId
   @required
-  status: TodoStatus
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -2226,7 +2267,7 @@ structure TodoParent {
   @required
   title: String
   @required
-  type: String
+  type: RecordingType
   @required
   url: String
   @required
@@ -2309,7 +2350,7 @@ structure Todoset {
   @required
   id: TodosetId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -2389,7 +2430,7 @@ structure Todolist {
   @required
   id: TodolistId
   @required
-  status: TodolistStatus
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -3927,11 +3968,11 @@ structure CreateScheduleEntryInput {
   /// date-time type and re-rendering rewrites an all-day entry's bounds into
   /// midnight timestamps, which is why every SDK models it as a string.
   @required
-  starts_at: ISO8601Timestamp
+  starts_at: ISO8601DateOrTimestamp
 
   /// The entry's end. See starts_at for the date-vs-timestamp rule.
   @required
-  ends_at: ISO8601Timestamp
+  ends_at: ISO8601DateOrTimestamp
 
   description: ScheduleEntryDescription
   participant_ids: PersonIdList
@@ -4048,11 +4089,11 @@ structure ReplaceScheduleEntryInput {
   /// full timestamp otherwise. Same rule as CreateScheduleEntry: send it
   /// verbatim, never parsed and re-rendered.
   @required
-  starts_at: ISO8601Timestamp
+  starts_at: ISO8601DateOrTimestamp
 
   /// The entry's end. See starts_at for the date-vs-timestamp rule.
   @required
-  ends_at: ISO8601Timestamp
+  ends_at: ISO8601DateOrTimestamp
 
   description: ScheduleEntryDescription
   /// Replaces the entry's participants.
@@ -4344,7 +4385,7 @@ structure Comment {
   @required
   id: CommentId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4382,7 +4423,7 @@ structure RecordingParent {
   @required
   title: String
   @required
-  type: String
+  type: RecordingType
   @required
   url: String
   @required
@@ -4411,7 +4452,7 @@ structure Message {
   @required
   id: MessageId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4453,7 +4494,7 @@ structure MessageBoard {
   @required
   id: MessageBoardId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4511,7 +4552,7 @@ structure Vault {
   @required
   id: VaultId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4557,7 +4598,7 @@ structure Document {
   @required
   id: DocumentId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4608,7 +4649,7 @@ structure Upload {
   @required
   id: UploadId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4694,7 +4735,7 @@ structure CloudFile {
   @required
   id: CloudFileId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4744,17 +4785,25 @@ long GoogleDocumentId
 string GoogleDocumentTitle
 string GoogleDocumentDescription
 
-/// One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+/// One of "doc", "sheet", "slide", "other". Values from bc3
+/// app/models/google_document.rb (`enum :document_type`). On the way in an
 /// unrecognized value is rejected up front with a field-keyed 422
 /// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 /// than reaching validation.
-string GoogleDocumentType
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum GoogleDocumentType {
+    DOC = "doc"
+    SHEET = "sheet"
+    SLIDE = "slide"
+    OTHER = "other"
+}
 
 structure GoogleDocument {
   @required
   id: GoogleDocumentId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4810,7 +4859,7 @@ structure Schedule {
   @required
   id: ScheduleId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4846,7 +4895,7 @@ structure ScheduleEntry {
   @required
   id: ScheduleEntryId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4887,15 +4936,15 @@ structure ScheduleEntry {
   /// the entry is timed, so an all-day entry reads back as `2016-06-01` and a
   /// timed one as a full timestamp. The sibling all_day field discriminates.
   ///
-  /// ISO8601Timestamp is a plain string in this model, so both shapes decode;
+  /// ISO8601DateOrTimestamp carries no date format, so both shapes decode;
   /// treat the value as opaque and round-trip it verbatim rather than parsing
   /// it into a date type and re-rendering, which would rewrite an all-day
   /// entry's bounds.
   @required
-  starts_at: ISO8601Timestamp
+  starts_at: ISO8601DateOrTimestamp
   /// Always sent. See starts_at for the date-vs-timestamp rendering.
   @required
-  ends_at: ISO8601Timestamp
+  ends_at: ISO8601DateOrTimestamp
   participants: PersonList
   /// The entry's join link, or null when it has none.
   ///
@@ -4943,7 +4992,7 @@ structure TimesheetEntry {
   @required
   id: TimesheetEntryId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5610,7 +5659,7 @@ structure Campfire {
   @required
   id: CampfireId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5647,7 +5696,7 @@ structure CampfireLine {
   @required
   id: CampfireLineId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5722,7 +5771,7 @@ structure Inbox {
   @required
   id: InboxId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5757,7 +5806,7 @@ structure Forward {
   @required
   id: ForwardId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5800,7 +5849,7 @@ structure ForwardReply {
   @required
   id: ForwardReplyId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -6565,7 +6614,7 @@ structure CardTable {
   @required
   id: CardTableId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -6629,7 +6678,7 @@ structure Wormhole {
   @required
   id: WormholeId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -6678,7 +6727,7 @@ structure CardColumn {
   @required
   id: CardColumnId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -6716,7 +6765,7 @@ structure CardColumnOnHold {
   @required
   id: RecordingId
   @required
-  status: String
+  status: RecordingStatus
   @required
   inherits_status: Boolean
   @required
@@ -6739,7 +6788,7 @@ structure Card {
   @required
   id: CardId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -6818,7 +6867,7 @@ structure Subtask {
   @required
   id: CardStepId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -7645,7 +7694,7 @@ structure ClientApproval {
   @required
   id: ClientApprovalId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -7688,7 +7737,7 @@ list ClientApprovalResponseList {
 
 structure ClientApprovalResponse {
   id: Long
-  status: String
+  status: RecordingStatus
   visible_to_clients: Boolean
   created_at: ISO8601Timestamp
   updated_at: ISO8601Timestamp
@@ -7712,7 +7761,7 @@ structure ClientCorrespondence {
   @required
   id: ClientCorrespondenceId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -7754,7 +7803,7 @@ structure ClientReply {
   @required
   id: ClientReplyId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -8340,13 +8389,13 @@ structure ListRecordingsInput {
 
   @required
   @httpQuery("type")
-  type: RecordingType
+  type: RecordingTypeFilter
 
   @httpQuery("bucket")
   bucket: String
 
   @httpQuery("status")
-  status: RecordingStatus
+  status: RecordingStatusFilter
 
   @httpQuery("sort")
   sort: RecordingSortField
@@ -8970,10 +9019,119 @@ structure UploadVersionFile {
 // ===== Recording Shapes =====
 
 @documentation("Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault")
-string RecordingType
+string RecordingTypeFilter
+
+/// A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+/// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+/// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+/// reason the set is open.
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum RecordingType {
+    ATTACHMENT = "Attachment"
+    AUTOLINKED_IMAGE = "AutolinkedImage"
+    CHAT_TRANSCRIPT = "Chat::Transcript"
+    CHAT_LINES_CODE = "Chat::Lines::Code"
+    CHAT_LINES_INTEGRATION = "Chat::Lines::Integration"
+    CHAT_LINES_MEMBERSHIP_CHANGE = "Chat::Lines::MembershipChange"
+    CHAT_LINES_PLAY = "Chat::Lines::Play"
+    CHAT_LINES_REIMAGING = "Chat::Lines::Reimaging"
+    CHAT_LINES_RENAMING = "Chat::Lines::Renaming"
+    CHAT_LINES_RICH_TEXT = "Chat::Lines::RichText"
+    CHAT_LINES_TEXT = "Chat::Lines::Text"
+    CHAT_LINES_UPLOAD = "Chat::Lines::Upload"
+    CLIENT_BOARD = "Client::Board"
+    CLIENT_INTRODUCTION = "Client::Introduction"
+    CLIENT_CORRESPONDENCE = "Client::Correspondence"
+    CLIENT_FORWARD = "Client::Forward"
+    CLIENT_REPLY = "Client::Reply"
+    CLIENT_APPROVAL = "Client::Approval"
+    CLIENT_APPROVAL_RESPONSE = "Client::Approval::Response"
+    CLOUD_FILE = "CloudFile"
+    COMMENT = "Comment"
+    DOCK = "Dock"
+    DOCUMENT = "Document"
+    DOOR = "Door"
+    EMBED = "Embed"
+    GALLERY = "Gallery"
+    GAUGE = "Gauge"
+    GAUGE_NEEDLE = "Gauge::Needle"
+    GOOGLE_DOCUMENT = "GoogleDocument"
+    HILL_DOT = "Hill::Dot"
+    HILL_VERSION = "Hill::Version"
+    INBOX = "Inbox"
+    INBOX_FORWARD = "Inbox::Forward"
+    INBOX_REPLY = "Inbox::Reply"
+    JOURNAL = "Journal"
+    JOURNAL_ENTRY = "Journal::Entry"
+    KANBAN_BOARDSET = "Kanban::Boardset"
+    KANBAN_BOARD = "Kanban::Board"
+    KANBAN_CARD = "Kanban::Card"
+    KANBAN_COLUMN = "Kanban::Column"
+    KANBAN_DONE_COLUMN = "Kanban::DoneColumn"
+    KANBAN_NOT_NOW_COLUMN = "Kanban::NotNowColumn"
+    KANBAN_ON_HOLD = "Kanban::OnHold"
+    KANBAN_STEP = "Kanban::Step"
+    KANBAN_TRIAGE = "Kanban::Triage"
+    KANBAN_WORMHOLE = "Kanban::Wormhole"
+    MESSAGE = "Message"
+    MESSAGE_BOARD = "Message::Board"
+    NOTEBOOK_NOTE = "Notebook::Note"
+    PRINTOUT = "Printout"
+    QUESTIONNAIRE = "Questionnaire"
+    QUESTION = "Question"
+    QUESTION_ANSWER = "Question::Answer"
+    RELAY = "Relay"
+    SCHEDULE = "Schedule"
+    SCHEDULE_ENTRY = "Schedule::Entry"
+    SCHEDULE_ENTRY_OCCURRENCE = "Schedule::Entry::Occurrence"
+    TIMELINE = "Timeline"
+    TIMESHEET = "Timesheet"
+    TIMESHEET_ENTRY = "Timesheet::Entry"
+    TODOSET = "Todoset"
+    TODOLIST = "Todolist"
+    TODO = "Todo"
+    UPLOAD = "Upload"
+    VAULT = "Vault"
+}
+
+/// A recording's status. Values from bc3 app/models/recording/status.rb
+/// (`enum_with_change_tracking :status`). Every recording type shares it; the
+/// list filters take a narrower set.
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum RecordingStatus {
+    ACTIVE = "active"
+    DRAFTED = "drafted"
+    ARCHIVED = "archived"
+    TRASHED = "trashed"
+    DELETED = "deleted"
+    COPYING = "copying"
+}
+
+/// Progress of a project built from a template. Values from bc3
+/// app/models/template/project_construction.rb (`enum :status`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum ProjectConstructionStatus {
+    PENDING = "pending"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+}
+
+/// Whether an embed's preview has been fetched. Values from bc3
+/// app/models/embed.rb (`enum :status`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum EmbedStatus {
+    PENDING = "pending"
+    ACTIVE = "active"
+    NOT_FOUND = "not_found"
+}
 
 @documentation("active|archived|trashed")
-string RecordingStatus
+string RecordingStatusFilter
 
 @documentation("created_at|updated_at")
 string RecordingSortField
@@ -8989,7 +9147,7 @@ structure Recording {
   @required
   id: RecordingId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -9001,7 +9159,7 @@ structure Recording {
   @required
   inherits_status: Boolean
   @required
-  type: String
+  type: RecordingType
   /// API URL of the recording. Exception: in the `type=Door` (external-link)
   /// projection, `url` is the door's **external destination address** (e.g. the
   /// Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the
@@ -9061,7 +9219,7 @@ structure Recording {
   /// Check-in grouping date (YYYY-MM-DD). Present on automatic check-in answer
   /// (`Question::Answer`) recordings — notably the `/checkins.json` aggregate
   /// feed, whose answer partial renders `group_on`.
-  group_on: String
+  group_on: ISO8601Date
 
   /// Sender of an inbox forward. Present on `Inbox::Forward` recordings — notably
   /// the `/forwards.json` aggregate feed, whose forward partial renders `from`.
@@ -9135,7 +9293,7 @@ structure Door {
   @required
   id: DoorId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -9660,7 +9818,7 @@ structure Questionnaire {
   @required
   id: QuestionnaireId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -9700,7 +9858,7 @@ structure Question {
   @required
   id: QuestionId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -9769,7 +9927,7 @@ structure QuestionAnswer {
   @required
   id: AnswerId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -11155,9 +11313,9 @@ structure TimelineEvent {
 /// Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
 /// and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed
 /// entries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as
-/// ISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass
-/// mapping them to types.FlexibleTime so date-only values decode; the other
-/// SDKs type them as plain strings.
+/// ISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both
+/// forms decode, and Go and Rust read them as FlexibleTime, the other SDKs as
+/// strings (SPEC.md §10, Date/Time Fields).
 structure TimelineEventData {
   /// Whether the entry is all-day. BC3 emits all three members unconditionally
   /// whenever the data object is present (schedule_entry_* events), so they are
@@ -11165,9 +11323,9 @@ structure TimelineEventData {
   @required
   all_day: Boolean
   @required
-  starts_at: ISO8601Timestamp
+  starts_at: ISO8601DateOrTimestamp
   @required
-  ends_at: ISO8601Timestamp
+  ends_at: ISO8601DateOrTimestamp
 }
 
 list TimelineAttachmentList {
@@ -11303,7 +11461,7 @@ structure UpcomingScheduleEntry {
   @required
   id: ScheduleEntryId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   /// The entry's own Basecamp API URL. Unlike the ScheduleEntry projection,
@@ -11340,10 +11498,10 @@ structure UpcomingScheduleEntry {
   /// Treat it as opaque and round-trip it verbatim; the all_day sibling
   /// discriminates.
   @required
-  starts_at: ISO8601Timestamp
+  starts_at: ISO8601DateOrTimestamp
   /// See starts_at for the date-vs-timestamp rendering.
   @required
-  ends_at: ISO8601Timestamp
+  ends_at: ISO8601DateOrTimestamp
   @required
   creator: UpcomingSchedulePerson
   /// Everyone attending. Present and possibly empty, never absent.
@@ -11409,7 +11567,7 @@ structure UpcomingAssignable {
   @required
   id: Long
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   /// The item's own Basecamp API URL.
@@ -11799,7 +11957,7 @@ list TemplateList {
 structure Template {
   @required
   id: TemplateId
-  status: String
+  status: ProjectStatus
   @required
   created_at: ISO8601Timestamp
   @required
@@ -11816,7 +11974,7 @@ structure ProjectConstruction {
   @required
   id: ConstructionId
   @required
-  status: String
+  status: ProjectConstructionStatus
   url: String
   project: Project
 }
@@ -11852,15 +12010,12 @@ structure TemplateLibraryCardTables {
   card_tables: RecordingList
 }
 
-@documentation("pending|processing|completed|failed")
-string TemplateLibraryCopyStatus
-
 structure TemplateLibraryCopy {
   @required
   id: TemplateLibraryCopyId
 
   @required
-  status: TemplateLibraryCopyStatus
+  status: FilingStatus
 
   @required
   source_recording_id: RecordingId
@@ -11883,8 +12038,17 @@ structure TemplateLibraryCopy {
 
 long FilingId
 
-@documentation("pending|processing|completed|failed")
-string FilingStatus
+/// Progress of an asynchronous move, copy, template-library copy or
+/// templatification: each answers with its Filing. Values from bc3
+/// app/models/filing.rb (`enum :status`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum FilingStatus {
+    PENDING = "pending"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+}
 
 @documentation("Move|Copy")
 string FilingType
@@ -11919,7 +12083,7 @@ structure FilingDestinationRecording {
 
   /// The recordable type, such as `Kanban::Card`, `Todo` or `Message`.
   @required
-  type: String
+  type: RecordingType
 
   @required
   url: String
@@ -11966,7 +12130,7 @@ structure Templatification {
   id: TemplatificationId
 
   @required
-  status: TemplateLibraryCopyStatus
+  status: FilingStatus
 
   @required
   source_recording_id: RecordingId
@@ -11996,7 +12160,7 @@ long ToolId
 structure Tool {
   @required
   id: ToolId
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -12685,7 +12849,7 @@ list GaugeNeedleList {
 structure Gauge {
   @required
   id: Long
-  status: String
+  status: RecordingStatus
   visible_to_clients: Boolean
   @required
   created_at: ISO8601Timestamp
@@ -12719,7 +12883,7 @@ structure Gauge {
 structure GaugeNeedle {
   @required
   id: GaugeNeedleId
-  status: String
+  status: RecordingStatus
   visible_to_clients: Boolean
   @required
   created_at: ISO8601Timestamp
@@ -13145,7 +13309,7 @@ list EverythingFileList {
 structure EverythingFile {
   /// Recording (Upload/Document) or attachment id.
   id: Long
-  status: String
+  status: RecordingStatus
   visible_to_clients: Boolean
   created_at: ISO8601Timestamp
   updated_at: ISO8601Timestamp
@@ -14991,7 +15155,7 @@ structure Embed {
   /// `pending` while Basecamp asks the provider about the URL, then `active`,
   /// or `not_found` when the provider has nothing to embed.
   @required
-  status: String
+  status: EmbedStatus
 
   @required
   sgid: EmbedSgid

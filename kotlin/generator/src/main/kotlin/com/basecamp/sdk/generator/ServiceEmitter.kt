@@ -10,6 +10,8 @@ private const val REQUEST_OPTIONS_PARAM = "requestOptions: RequestOptions = Requ
  */
 class ServiceEmitter(private val api: OpenApiParser) {
 
+    private val openEnumNames: Set<String> by lazy { api.openEnumSchemas().map { it.first }.toSet() }
+
     fun generateService(service: ServiceDefinition): String {
         val sb = StringBuilder()
 
@@ -580,6 +582,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
         "Boolean" -> "kotlinx.serialization.json.JsonPrimitive($accessor)"
         "Double" -> "kotlinx.serialization.json.JsonPrimitive($accessor)"
         "JsonObject" -> "$accessor"
+        // An open enum sends its raw string, known or not (SPEC.md §10).
+        in openEnumNames -> "kotlinx.serialization.json.JsonPrimitive($accessor.value)"
         else -> {
             if (type == "List<JsonObject>") {
                 "kotlinx.serialization.json.JsonArray($accessor)"

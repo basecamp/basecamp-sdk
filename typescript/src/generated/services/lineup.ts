@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import type { RequestOptions } from "../../request-options.js";
 import { Errors } from "../../errors.js";
+import { isCalendarDate } from "../../calendar-date.js";
 
 // =============================================================================
 // Types
@@ -22,7 +23,7 @@ export type LineupMarker = components["schemas"]["LineupMarker"];
 export interface CreateLineupRequest {
   /** Display name */
   name: string;
-  /** Date */
+  /** Date (YYYY-MM-DD) */
   date: string;
 }
 
@@ -32,7 +33,7 @@ export interface CreateLineupRequest {
 export interface UpdateLineupRequest {
   /** Display name */
   name?: string;
-  /** Date */
+  /** Date (YYYY-MM-DD) */
   date?: string;
 }
 
@@ -82,7 +83,7 @@ export class LineupService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.lineup.create({ name: "My example", date: "example" });
+   * const result = await client.lineup.create({ name: "My example", date: "2025-06-01" });
    * ```
    */
   async create(req: CreateLineupRequest, requestOptions?: RequestOptions): Promise<LineupMarker> {
@@ -91,6 +92,9 @@ export class LineupService extends BaseService {
     }
     if (!req.date) {
       throw Errors.validation("Date is required");
+    }
+    if (!isCalendarDate(req.date)) {
+      throw Errors.validation("Date must be in YYYY-MM-DD format");
     }
     const response = await this.request(
       {
@@ -126,6 +130,9 @@ export class LineupService extends BaseService {
    * ```
    */
   async update(markerId: number, req: UpdateLineupRequest, requestOptions?: RequestOptions): Promise<LineupMarker> {
+    if (req.date && !isCalendarDate(req.date)) {
+      throw Errors.validation("Date must be in YYYY-MM-DD format");
+    }
     const response = await this.request(
       {
         service: "Lineup",
