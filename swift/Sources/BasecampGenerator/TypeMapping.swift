@@ -106,8 +106,10 @@ func schemaIsNullable(_ schema: [String: Any]) -> Bool {
 
 /// `typedDates` decides what a `format: date-time` / `format: date` string
 /// becomes. On a schema a response can reach it is `true`: an instant is a
-/// `Timestamp` and a calendar date a `CalendarDate` (SPEC §10, Date/Time
-/// Fields), each decoding itself from the wire string. On a schema only a request
+/// Foundation `Date` and a calendar date a `CalendarDate` (SPEC §10, Date/Time
+/// Fields). `CalendarDate` decodes itself from the wire string; a `Date` member
+/// is decoded and encoded by its model's own `init(from:)`/`encode(to:)`
+/// (`emitExplicitCoding`), never by a coder's date strategy. On a schema only a request
 /// body reaches it is `false` and the member stays `String`: the caller writes
 /// the date as the wire spells it, and the `""` some write paths send to clear a
 /// date (`CardsService.update(dueOn: .clear)`, `TodoFields`) stays spellable,
@@ -180,7 +182,7 @@ func schemaToSwiftType(_ schema: [String: Any], typedDates: Bool = true) -> Stri
 func stringSwiftType(_ schema: [String: Any], typedDates: Bool) -> String {
     guard typedDates, schema["x-basecamp-date-or-date-time"] as? Bool != true else { return "String" }
     switch schema["format"] as? String {
-    case "date-time": return "Timestamp"
+    case "date-time": return "Date"
     case "date": return "CalendarDate"
     default: return "String"
     }

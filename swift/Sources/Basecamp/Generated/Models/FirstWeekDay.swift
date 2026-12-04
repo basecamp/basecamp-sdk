@@ -2,28 +2,34 @@
 import Foundation
 
 /// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not
-/// know yet. It decodes as `.unknown` with the raw string, never as an error,
-/// and encodes back unchanged. `init(rawValue:)` never fails; `allKnown` lists
-/// the values this SDK was generated with.
-public enum FirstWeekDay: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
-    /// `Sunday`
-    case sunday
-    /// `Monday`
-    case monday
-    /// `Tuesday`
-    case tuesday
-    /// `Wednesday`
-    case wednesday
-    /// `Thursday`
-    case thursday
-    /// `Friday`
-    case friday
-    /// `Saturday`
-    case saturday
-    /// A value outside the list above, kept exactly as the server sent it.
-    case unknown(String)
+/// know yet. It decodes with its raw string, never as an error, and encodes back
+/// unchanged. A `switch` over it matches the constants and needs a `default`;
+/// `allKnown` lists the values this SDK was generated with.
+public struct FirstWeekDay: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
+    /// The wire string.
+    public let rawValue: String
 
-    /// Every known case, in the order the spec lists them.
+    /// Never fails: any string is a value, known or not.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// `Sunday`
+    public static let sunday = FirstWeekDay(rawValue: "Sunday")
+    /// `Monday`
+    public static let monday = FirstWeekDay(rawValue: "Monday")
+    /// `Tuesday`
+    public static let tuesday = FirstWeekDay(rawValue: "Tuesday")
+    /// `Wednesday`
+    public static let wednesday = FirstWeekDay(rawValue: "Wednesday")
+    /// `Thursday`
+    public static let thursday = FirstWeekDay(rawValue: "Thursday")
+    /// `Friday`
+    public static let friday = FirstWeekDay(rawValue: "Friday")
+    /// `Saturday`
+    public static let saturday = FirstWeekDay(rawValue: "Saturday")
+
+    /// Every known value, in the order the spec lists them.
     public static let allKnown: [FirstWeekDay] = [
         .sunday,
         .monday,
@@ -34,41 +40,16 @@ public enum FirstWeekDay: RawRepresentable, Codable, Sendable, Hashable, CustomS
         .saturday,
     ]
 
-    /// Never fails: a known value is its case, anything else is `.unknown`.
-    public init(rawValue: String) {
+    /// True for a value in `allKnown`.
+    public var isKnown: Bool {
         switch rawValue {
-        case "Sunday": self = .sunday
-        case "Monday": self = .monday
-        case "Tuesday": self = .tuesday
-        case "Wednesday": self = .wednesday
-        case "Thursday": self = .thursday
-        case "Friday": self = .friday
-        case "Saturday": self = .saturday
-        default: self = .unknown(rawValue)
-        }
-    }
-
-    /// The wire string.
-    public var rawValue: String {
-        switch self {
-        case .sunday: return "Sunday"
-        case .monday: return "Monday"
-        case .tuesday: return "Tuesday"
-        case .wednesday: return "Wednesday"
-        case .thursday: return "Thursday"
-        case .friday: return "Friday"
-        case .saturday: return "Saturday"
-        case .unknown(let value): return value
+        case "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday": return true
+        default: return false
         }
     }
 
     /// True for a value outside `allKnown`.
-    public var isUnknown: Bool { FirstWeekDay(rawValue: rawValue).isUnknownCase }
-
-    private var isUnknownCase: Bool {
-        if case .unknown = self { return true }
-        return false
-    }
+    public var isUnknown: Bool { !isKnown }
 
     public var description: String { rawValue }
 
@@ -80,8 +61,4 @@ public enum FirstWeekDay: RawRepresentable, Codable, Sendable, Hashable, CustomS
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
-
-    public static func == (lhs: FirstWeekDay, rhs: FirstWeekDay) -> Bool { lhs.rawValue == rhs.rawValue }
-
-    public func hash(into hasher: inout Hasher) { hasher.combine(rawValue) }
 }

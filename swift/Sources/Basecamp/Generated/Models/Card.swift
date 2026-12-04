@@ -4,7 +4,7 @@ import Foundation
 public struct Card: Codable, Sendable {
     public let appUrl: String
     public let bucket: TodoBucket
-    public let createdAt: Timestamp
+    public let createdAt: Date
     public let creator: Person
     public let descriptionAttachments: [RichTextAttachment]
     public let id: Int
@@ -13,7 +13,7 @@ public struct Card: Codable, Sendable {
     public let status: RecordingStatus
     public let title: String
     public let type: String
-    public let updatedAt: Timestamp
+    public let updatedAt: Date
     public let url: String
     public let visibleToClients: Bool
     public var assignees: [Person]?
@@ -24,7 +24,7 @@ public struct Card: Codable, Sendable {
     public var commentsUrl: String?
     public var completed: Bool?
     /// Deprecated: This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead
-    public var completedAt: Timestamp?
+    public var completedAt: Date?
     /// Deprecated: This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead
     public var completer: Person?
     public var completion: RecordingCompletion?
@@ -43,7 +43,7 @@ public struct Card: Codable, Sendable {
     public init(
         appUrl: String,
         bucket: TodoBucket,
-        createdAt: Timestamp,
+        createdAt: Date,
         creator: Person,
         descriptionAttachments: [RichTextAttachment],
         id: Int,
@@ -52,7 +52,7 @@ public struct Card: Codable, Sendable {
         status: RecordingStatus,
         title: String,
         type: String,
-        updatedAt: Timestamp,
+        updatedAt: Date,
         url: String,
         visibleToClients: Bool,
         assignees: [Person]? = nil,
@@ -62,7 +62,7 @@ public struct Card: Codable, Sendable {
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
         completed: Bool? = nil,
-        completedAt: Timestamp? = nil,
+        completedAt: Date? = nil,
         completer: Person? = nil,
         completion: RecordingCompletion? = nil,
         completionSubscribers: [Person]? = nil,
@@ -156,7 +156,7 @@ public struct Card: Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.appUrl = try container.decode(String.self, forKey: .appUrl)
         self.bucket = try container.decode(TodoBucket.self, forKey: .bucket)
-        self.createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
         self.creator = try container.decode(Person.self, forKey: .creator)
         self.descriptionAttachments = try container.decode([RichTextAttachment].self, forKey: .descriptionAttachments)
         self.id = try container.decode(Int.self, forKey: .id)
@@ -165,7 +165,7 @@ public struct Card: Codable, Sendable {
         self.status = try container.decode(RecordingStatus.self, forKey: .status)
         self.title = try container.decode(String.self, forKey: .title)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
         self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
         self.assignees = try container.decodePeopleIfPresent([Person].self, forKey: .assignees)
@@ -175,7 +175,7 @@ public struct Card: Codable, Sendable {
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: .commentsCount)
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: .commentsUrl)
         self.completed = try container.decodeIfPresent(Bool.self, forKey: .completed)
-        self.completedAt = try container.decodeIfPresent(Timestamp.self, forKey: .completedAt)
+        self.completedAt = try container.decodeWireInstantIfPresent(forKey: .completedAt)
         self.completer = try container.decodeIfPresent(Person.self, forKey: .completer)
         self.completion = try container.decodeIfPresent(RecordingCompletion.self, forKey: .completion)
         self.completionSubscribers = try container.decodePeopleIfPresent([Person].self, forKey: .completionSubscribers)
@@ -195,7 +195,7 @@ public struct Card: Codable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(self.appUrl, forKey: .appUrl)
         try container.encode(self.bucket, forKey: .bucket)
-        try container.encode(self.createdAt, forKey: .createdAt)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
         try container.encode(self.creator, forKey: .creator)
         try container.encode(self.descriptionAttachments, forKey: .descriptionAttachments)
         try container.encode(self.id, forKey: .id)
@@ -204,7 +204,7 @@ public struct Card: Codable, Sendable {
         try container.encode(self.status, forKey: .status)
         try container.encode(self.title, forKey: .title)
         try container.encode(self.type, forKey: .type)
-        try container.encode(self.updatedAt, forKey: .updatedAt)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
         try container.encode(self.url, forKey: .url)
         try container.encode(self.visibleToClients, forKey: .visibleToClients)
         try container.encodeIfPresent(self.assignees, forKey: .assignees)
@@ -214,7 +214,7 @@ public struct Card: Codable, Sendable {
         try container.encodeIfPresent(self.commentsCount, forKey: .commentsCount)
         try container.encodeIfPresent(self.commentsUrl, forKey: .commentsUrl)
         try container.encodeIfPresent(self.completed, forKey: .completed)
-        try container.encodeIfPresent(self.completedAt, forKey: .completedAt)
+        try container.encodeWireInstantIfPresent(self.completedAt, forKey: .completedAt)
         try container.encodeIfPresent(self.completer, forKey: .completer)
         try container.encodeIfPresent(self.completion, forKey: .completion)
         try container.encodeIfPresent(self.completionSubscribers, forKey: .completionSubscribers)

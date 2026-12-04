@@ -212,6 +212,7 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
     if schema["additionalProperties"] != nil && schema["properties"] == nil {
         let valueSchema = schema["additionalProperties"] as? [String: Any] ?? ["type": "String"]
         let valueType = schemaToSwiftType(valueSchema, typedDates: typedDates)
+        refuseNestedInstant(valueType, at: schemaName)
         var lines: [String] = []
         lines.append("// @generated from OpenAPI spec \u{2014} do not edit directly")
         lines.append("import Foundation")
@@ -258,6 +259,15 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
     let hasPersonList = orderedProps.contains { propName in
         guard let ps = properties[propName] as? [String: Any] else { return false }
         return personListElement(ps, schemas: schemas) != nil
+    }
+    // A `Date` member is coded by the model, through the wire-instant helpers
+    // (`WireDates.swift`): synthesized Codable would hand it to the coder's
+    // date strategy, which is the consumer's to set (SPEC §10).
+    let hasInstant = orderedProps.contains { propName in
+        guard let ps = properties[propName] as? [String: Any] else { return false }
+        let type = schemaToSwiftType(ps, typedDates: typedDates)
+        refuseNestedInstant(type, at: "\(schemaName).\(propName)")
+        return type == "Date"
     }
 
     for propName in orderedProps {
@@ -331,8 +341,8 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
     // absent id or read a `null` element of a person list as the zero person.
     // Emit explicit coding only for such structs so every other model keeps its
     // synthesized (unchanged) Codable.
-    if hasRequiredNullable || isPerson || hasPersonList {
-        lines.append(contentsOf: emitRequiredNullableCoding(orderedProps: orderedProps, properties: properties, requiredFields: requiredFields, schemas: schemas, isPerson: isPerson, typedDates: typedDates))
+    if hasRequiredNullable || isPerson || hasPersonList || hasInstant {
+        lines.append(contentsOf: emitExplicitCoding(orderedProps: orderedProps, properties: properties, requiredFields: requiredFields, schemas: schemas, isPerson: isPerson, typedDates: typedDates))
     }
 
     lines.append("}")
@@ -376,6 +386,17 @@ func personListElement(_ propSchema: [String: Any], schemas: [String: Any]) -> S
     return isPersonSchema(name, schemas: schemas) ? name : nil
 }
 
+/// Stops the run on an instant anywhere but directly in a model member — an
+/// array element (`[Date]`), a map value (`[String: Date]`), a map typealias.
+/// Those are coded by the container's synthesized `Codable`, which hands a
+/// `Date` to the coder's date strategy (SPEC §10: decoding is the type's job).
+/// None exists today; one needs a wrapper or helper before it can be emitted.
+func refuseNestedInstant(_ swiftType: String, at location: String) {
+    guard swiftType != "Date", swiftType != "Date?",
+          swiftType.range(of: #"(?<![A-Za-z0-9_])Date(?![A-Za-z0-9_])"#, options: .regularExpression) != nil else { return }
+    fatalError("\(location): \(swiftType) nests a date-time where only a direct model member can code it (SPEC §10, Date/Time Fields)")
+}
+
 /// Emits the `ZeroPerson` conformance: the value a `null` list element decodes
 /// to, which is Go's zero struct — every required member at its zero value.
 private func emitZeroPerson(typeName: String, orderedProps: [String], properties: [String: Any], requiredFields: Set<String>, typedDates: Bool) -> [String] {
@@ -406,12 +427,18 @@ private func emitZeroPerson(typeName: String, orderedProps: [String], properties
 }
 
 /// Emits explicit `CodingKeys` + `init(from:)` + `encode(to:)` for a struct
-/// that has at least one required-and-nullable member. Semantics per member:
+/// that has a required-and-nullable member, is or lists a person, or has an
+/// instant (`Date`) member. Semantics per member:
 ///   - required & nullable: `decode(T?.self)` (rejects a missing key, decodes
 ///     JSON null -> nil) and `encode(value)` (nil -> explicit `"key": null`).
 ///   - required & non-null: `decode(T.self)` / `encode(value)`.
 ///   - optional: `decodeIfPresent` / `encodeIfPresent` (missing OK, nil omitted).
-private func emitRequiredNullableCoding(orderedProps: [String], properties: [String: Any], requiredFields: Set<String>, schemas: [String: Any], isPerson: Bool, typedDates: Bool) -> [String] {
+/// A `Date` member takes the same three shapes through the wire-instant
+/// helpers (`decodeWireInstant`, `decodeWireInstantOrNull`,
+/// `decodeWireInstantIfPresent`; `encodeWireInstant`,
+/// `encodeWireInstantIfPresent`), so it reads and writes an RFC 3339 string
+/// whatever date strategy the coder carries.
+private func emitExplicitCoding(orderedProps: [String], properties: [String: Any], requiredFields: Set<String>, schemas: [String: Any], isPerson: Bool, typedDates: Bool) -> [String] {
     var lines: [String] = []
 
     // Emits bare `case camel` for every field. BaseService's decoder/encoder use
@@ -462,6 +489,9 @@ private func emitRequiredNullableCoding(orderedProps: [String], properties: [Str
             // for a key that is there. A present `null` still reaches the reader
             // and fails the read, as `ParseInt("")` fails it in the reference.
             lines.append("        self.\(camelName) = try container.contains(.\(camelName)) ? container.decode(FlexibleInt.self, forKey: .\(camelName)) : FlexibleInt(0)")
+        } else if baseType == "Date" {
+            let helper = required ? (nullable ? "decodeWireInstantOrNull" : "decodeWireInstant") : "decodeWireInstantIfPresent"
+            lines.append("        self.\(camelName) = try container.\(helper)(forKey: .\(camelName))")
         } else if required && nullable {
             // `decode(T?.self)` requires the key present but accepts null.
             lines.append("        self.\(camelName) = try container.decode(\(baseType)?.self, forKey: .\(camelName))")
@@ -485,7 +515,11 @@ private func emitRequiredNullableCoding(orderedProps: [String], properties: [Str
         let camelName = toCamelCase(propName)
         let required = requiredFields.contains(propName)
         // Required (incl. required-nullable) always encodes: nil -> explicit null.
-        lines.append("        try container.\(required ? "encode" : "encodeIfPresent")(self.\(camelName), forKey: .\(camelName))")
+        if baseType == "Date" {
+            lines.append("        try container.\(required ? "encodeWireInstant" : "encodeWireInstantIfPresent")(self.\(camelName), forKey: .\(camelName))")
+        } else {
+            lines.append("        try container.\(required ? "encode" : "encodeIfPresent")(self.\(camelName), forKey: .\(camelName))")
+        }
         if baseType == "FlexibleInt" {
             lines.append("        try container.encodeIfPresent(self.systemLabel, forKey: .systemLabel)")
         }
@@ -575,10 +609,12 @@ func emitRequestModel(schemaName: String, schemas: [String: Any]) -> String {
 
 // MARK: - Open enums
 
-/// Member names an open enum declares besides its cases; a case spelled like one
-/// would not compile, or would shadow it.
+/// Member names an open enum declares besides its constants; a constant spelled
+/// like one would not compile, or would shadow it. `unknown` is not here: the
+/// struct declares no such member, so a wire value `"unknown"` would be the
+/// constant `.unknown`, whose `isUnknown` is false.
 private let openEnumReservedMembers: Set<String> = [
-    "unknown", "allKnown", "rawValue", "description", "hashValue", "init", "self", "Type", "Protocol",
+    "allKnown", "rawValue", "description", "isKnown", "isUnknown", "hashValue", "init", "self", "Type", "Protocol",
 ]
 
 /// Swift keywords a case name must be escaped with backticks to use.
@@ -634,11 +670,21 @@ func openEnumCaseIdentifiers(typeName: String, values: [String]) -> [(value: Str
     return out
 }
 
-/// Emits an open enum (SPEC §10, Open Enums): one case per known value plus
-/// `unknown(String)`. Decoding never fails on a string — a known value decodes
-/// as its case, any other keeps its raw string — and encoding writes `rawValue`,
-/// so an unknown value round-trips unchanged. Equality and hashing go through
-/// `rawValue`, so a caller-built `.unknown("active")` is `.active`.
+/// Emits an open enum (SPEC §10, Open Enums) as a value type over the raw
+/// string, like Kotlin's `@JvmInline value class`: one `static let` per known
+/// value, never a Swift `enum`. A value a later release names becomes one more
+/// constant, which breaks nobody's `switch` — an `enum` case would, since an
+/// exhaustive switch over the cases it was compiled with stops compiling. A
+/// `switch` matches the constants (`case .active:`, Equatable pattern
+/// matching) and needs a `default`.
+///
+/// Decoding never fails on a string and encoding writes `rawValue`, so an
+/// unknown value round-trips unchanged. Equality and hashing are the raw
+/// string's: a caller-built `X(rawValue: "active")` is `.active`.
+///
+/// Not `ExpressibleByStringLiteral`: a literal would be a second, unchecked way
+/// in beside `init(rawValue:)` (`status == "actve"` compiles and is always
+/// false), and conforming later is compatible where withdrawing it is not.
 func emitOpenEnum(typeName: String, values: [String], schema: [String: Any]) -> String {
     let cases = openEnumCaseIdentifiers(typeName: typeName, values: values)
     func lit(_ s: String) -> String {
@@ -649,45 +695,38 @@ func emitOpenEnum(typeName: String, values: [String], schema: [String: Any]) -> 
     l.append("import Foundation")
     l.append("")
     l.append("/// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not")
-    l.append("/// know yet. It decodes as `.unknown` with the raw string, never as an error,")
-    l.append("/// and encodes back unchanged. `init(rawValue:)` never fails; `allKnown` lists")
-    l.append("/// the values this SDK was generated with.")
-    l.append("public enum \(typeName): RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {")
+    l.append("/// know yet. It decodes with its raw string, never as an error, and encodes back")
+    l.append("/// unchanged. A `switch` over it matches the constants and needs a `default`;")
+    l.append("/// `allKnown` lists the values this SDK was generated with.")
+    l.append("public struct \(typeName): RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {")
+    l.append("    /// The wire string.")
+    l.append("    public let rawValue: String")
+    l.append("")
+    l.append("    /// Never fails: any string is a value, known or not.")
+    l.append("    public init(rawValue: String) {")
+    l.append("        self.rawValue = rawValue")
+    l.append("    }")
+    l.append("")
     for c in cases {
         l.append("    /// `\(c.value)`")
-        l.append("    case \(swiftCaseName(c.identifier))")
+        l.append("    public static let \(swiftCaseName(c.identifier)) = \(typeName)(rawValue: \(lit(c.value)))")
     }
-    l.append("    /// A value outside the list above, kept exactly as the server sent it.")
-    l.append("    case unknown(String)")
     l.append("")
-    l.append("    /// Every known case, in the order the spec lists them.")
+    l.append("    /// Every known value, in the order the spec lists them.")
     l.append("    public static let allKnown: [\(typeName)] = [")
     for c in cases { l.append("        .\(swiftCaseName(c.identifier)),") }
     l.append("    ]")
     l.append("")
-    l.append("    /// Never fails: a known value is its case, anything else is `.unknown`.")
-    l.append("    public init(rawValue: String) {")
+    l.append("    /// True for a value in `allKnown`.")
+    l.append("    public var isKnown: Bool {")
     l.append("        switch rawValue {")
-    for c in cases { l.append("        case \(lit(c.value)): self = .\(swiftCaseName(c.identifier))") }
-    l.append("        default: self = .unknown(rawValue)")
-    l.append("        }")
-    l.append("    }")
-    l.append("")
-    l.append("    /// The wire string.")
-    l.append("    public var rawValue: String {")
-    l.append("        switch self {")
-    for c in cases { l.append("        case .\(swiftCaseName(c.identifier)): return \(lit(c.value))") }
-    l.append("        case .unknown(let value): return value")
+    l.append("        case " + cases.map { lit($0.value) }.joined(separator: ", ") + ": return true")
+    l.append("        default: return false")
     l.append("        }")
     l.append("    }")
     l.append("")
     l.append("    /// True for a value outside `allKnown`.")
-    l.append("    public var isUnknown: Bool { \(typeName)(rawValue: rawValue).isUnknownCase }")
-    l.append("")
-    l.append("    private var isUnknownCase: Bool {")
-    l.append("        if case .unknown = self { return true }")
-    l.append("        return false")
-    l.append("    }")
+    l.append("    public var isUnknown: Bool { !isKnown }")
     l.append("")
     l.append("    public var description: String { rawValue }")
     l.append("")
@@ -699,10 +738,6 @@ func emitOpenEnum(typeName: String, values: [String], schema: [String: Any]) -> 
     l.append("        var container = encoder.singleValueContainer()")
     l.append("        try container.encode(rawValue)")
     l.append("    }")
-    l.append("")
-    l.append("    public static func == (lhs: \(typeName), rhs: \(typeName)) -> Bool { lhs.rawValue == rhs.rawValue }")
-    l.append("")
-    l.append("    public func hash(into hasher: inout Hasher) { hasher.combine(rawValue) }")
     l.append("}")
     l.append("")
     return l.joined(separator: "\n")

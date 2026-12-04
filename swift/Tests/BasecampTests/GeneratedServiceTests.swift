@@ -1346,7 +1346,8 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(bubbleUps[0].id, 2)
         XCTAssertEqual(bubbleUps[0].title, "We won Leto!")
         XCTAssertEqual(bubbleUps[0].type, "Message")
-        XCTAssertEqual(bubbleUps[1].bubbleUpAt?.description, "2026-08-01T00:00:00Z")
+        XCTAssertEqual(bubbleUps[1].bubbleUpAt, WireInstant.parse("2026-08-01T00:00:00Z"))
+        XCTAssertEqual(bubbleUps[1].bubbleUpAt?.timeIntervalSince1970, 1_785_542_400)
 
         let sentURL = transport.lastRequest!.request.url!.absoluteString
         XCTAssertTrue(sentURL.hasSuffix("/my/readings/bubble_ups.json"), "Got \(sentURL)")

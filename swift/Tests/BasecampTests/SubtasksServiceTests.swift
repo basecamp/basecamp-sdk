@@ -24,7 +24,7 @@ final class SubtasksServiceTests: XCTestCase {
 
         XCTAssertEqual(subtask.completed, true)
         let completion = try XCTUnwrap(subtask.completion)
-        XCTAssertEqual(completion.createdAt.description, "2026-07-03T15:42:10.000Z")
+        XCTAssertEqual(WireInstant.format(completion.createdAt), "2026-07-03T15:42:10.000Z")
         XCTAssertEqual(completion.creator.id, 1049715938)
         XCTAssertEqual(completion.creator.name, "Annie Bryan")
     }

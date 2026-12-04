@@ -7,7 +7,7 @@ public struct Todolist: Codable, Sendable {
     public let bucket: TodoBucket
     public let color: String?
     public let commentsAppUrl: String
-    public let createdAt: Timestamp
+    public let createdAt: Date
     public let creator: Person
     public let description: String
     public let descriptionAttachments: [RichTextAttachment]
@@ -18,7 +18,7 @@ public struct Todolist: Codable, Sendable {
     public let status: RecordingStatus
     public let title: String
     public let type: String
-    public let updatedAt: Timestamp
+    public let updatedAt: Date
     public let url: String
     public let visibleToClients: Bool
     public var appTodosUrl: String?
@@ -41,7 +41,7 @@ public struct Todolist: Codable, Sendable {
         bucket: TodoBucket,
         color: String?,
         commentsAppUrl: String,
-        createdAt: Timestamp,
+        createdAt: Date,
         creator: Person,
         description: String,
         descriptionAttachments: [RichTextAttachment],
@@ -52,7 +52,7 @@ public struct Todolist: Codable, Sendable {
         status: RecordingStatus,
         title: String,
         type: String,
-        updatedAt: Timestamp,
+        updatedAt: Date,
         url: String,
         visibleToClients: Bool,
         appTodosUrl: String? = nil,
@@ -145,7 +145,7 @@ public struct Todolist: Codable, Sendable {
         self.bucket = try container.decode(TodoBucket.self, forKey: .bucket)
         self.color = try container.decode(String?.self, forKey: .color)
         self.commentsAppUrl = try container.decode(String.self, forKey: .commentsAppUrl)
-        self.createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
         self.creator = try container.decode(Person.self, forKey: .creator)
         self.description = try container.decode(String.self, forKey: .description)
         self.descriptionAttachments = try container.decode([RichTextAttachment].self, forKey: .descriptionAttachments)
@@ -156,7 +156,7 @@ public struct Todolist: Codable, Sendable {
         self.status = try container.decode(RecordingStatus.self, forKey: .status)
         self.title = try container.decode(String.self, forKey: .title)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
         self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
         self.appTodosUrl = try container.decodeIfPresent(String.self, forKey: .appTodosUrl)
@@ -181,7 +181,7 @@ public struct Todolist: Codable, Sendable {
         try container.encode(self.bucket, forKey: .bucket)
         try container.encode(self.color, forKey: .color)
         try container.encode(self.commentsAppUrl, forKey: .commentsAppUrl)
-        try container.encode(self.createdAt, forKey: .createdAt)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
         try container.encode(self.creator, forKey: .creator)
         try container.encode(self.description, forKey: .description)
         try container.encode(self.descriptionAttachments, forKey: .descriptionAttachments)
@@ -192,7 +192,7 @@ public struct Todolist: Codable, Sendable {
         try container.encode(self.status, forKey: .status)
         try container.encode(self.title, forKey: .title)
         try container.encode(self.type, forKey: .type)
-        try container.encode(self.updatedAt, forKey: .updatedAt)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
         try container.encode(self.url, forKey: .url)
         try container.encode(self.visibleToClients, forKey: .visibleToClients)
         try container.encodeIfPresent(self.appTodosUrl, forKey: .appTodosUrl)

@@ -12,34 +12,40 @@ final class TypedValuesTests: XCTestCase {
     private struct EnumProbe: Sendable {
         let allKnown: [String]
         /// Decodes a JSON string through the type and re-encodes it; returns the
-        /// re-encoded raw string and whether it decoded as a known case. "Known"
-        /// is read off the case the decoder produced (`if case .unknown`), not
-        /// off `isUnknown`, which re-normalizes and would excuse a known value
-        /// that decoded into `.unknown`.
+        /// re-encoded raw string and whether the decoded value is known. "Known"
+        /// takes both of the type's own answers — `isKnown`, a literal table, and
+        /// membership in `allKnown`, the constants — so a value either one
+        /// misses reads as unknown.
         let roundTrip: @Sendable (String) throws -> (encoded: String, known: Bool)
+        /// `isKnown` and `isUnknown` for a raw value built with `init(rawValue:)`.
+        let introspect: @Sendable (String) -> (isKnown: Bool, isUnknown: Bool)
     }
 
-    private static func probe<E: Codable & RawRepresentable>(_: E.Type, allKnown: [E], isUnknown: @escaping @Sendable (E) -> Bool) -> EnumProbe
-        where E.RawValue == String {
-        EnumProbe(allKnown: allKnown.map(\.rawValue)) { raw in
+    private static func probe<E: Codable & RawRepresentable & Hashable & Sendable>(
+        _: E.Type, allKnown: [E], isKnown: @escaping @Sendable (E) -> Bool, isUnknown: @escaping @Sendable (E) -> Bool
+    ) -> EnumProbe where E.RawValue == String {
+        EnumProbe(allKnown: allKnown.map(\.rawValue), roundTrip: { raw in
             let json = try JSONEncoder().encode([raw])
             let decoded = try JSONDecoder().decode([E].self, from: json)[0]
             let reencoded = try JSONDecoder().decode([String].self, from: JSONEncoder().encode([decoded]))[0]
-            return (reencoded, !isUnknown(decoded))
-        }
+            return (reencoded, isKnown(decoded) && allKnown.contains(decoded))
+        }, introspect: { raw in
+            let value = E(rawValue: raw)!
+            return (isKnown(value), isUnknown(value))
+        })
     }
 
     private static let probes: [String: EnumProbe] = [
-        "AdmissionsPolicy": probe(AdmissionsPolicy.self, allKnown: AdmissionsPolicy.allKnown) { if case .unknown = $0 { true } else { false } },
-        "EmbedStatus": probe(EmbedStatus.self, allKnown: EmbedStatus.allKnown) { if case .unknown = $0 { true } else { false } },
-        "FilingStatus": probe(FilingStatus.self, allKnown: FilingStatus.allKnown) { if case .unknown = $0 { true } else { false } },
-        "FirstWeekDay": probe(FirstWeekDay.self, allKnown: FirstWeekDay.allKnown) { if case .unknown = $0 { true } else { false } },
-        "GoogleDocumentType": probe(GoogleDocumentType.self, allKnown: GoogleDocumentType.allKnown) { if case .unknown = $0 { true } else { false } },
-        "ProjectConstructionStatus": probe(ProjectConstructionStatus.self, allKnown: ProjectConstructionStatus.allKnown) { if case .unknown = $0 { true } else { false } },
-        "ProjectPurpose": probe(ProjectPurpose.self, allKnown: ProjectPurpose.allKnown) { if case .unknown = $0 { true } else { false } },
-        "ProjectStatus": probe(ProjectStatus.self, allKnown: ProjectStatus.allKnown) { if case .unknown = $0 { true } else { false } },
-        "RecordingStatus": probe(RecordingStatus.self, allKnown: RecordingStatus.allKnown) { if case .unknown = $0 { true } else { false } },
-        "RecordingType": probe(RecordingType.self, allKnown: RecordingType.allKnown) { if case .unknown = $0 { true } else { false } },
+        "AdmissionsPolicy": probe(AdmissionsPolicy.self, allKnown: AdmissionsPolicy.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "EmbedStatus": probe(EmbedStatus.self, allKnown: EmbedStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "FilingStatus": probe(FilingStatus.self, allKnown: FilingStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "FirstWeekDay": probe(FirstWeekDay.self, allKnown: FirstWeekDay.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "GoogleDocumentType": probe(GoogleDocumentType.self, allKnown: GoogleDocumentType.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "ProjectConstructionStatus": probe(ProjectConstructionStatus.self, allKnown: ProjectConstructionStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "ProjectPurpose": probe(ProjectPurpose.self, allKnown: ProjectPurpose.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "ProjectStatus": probe(ProjectStatus.self, allKnown: ProjectStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "RecordingStatus": probe(RecordingStatus.self, allKnown: RecordingStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "RecordingType": probe(RecordingType.self, allKnown: RecordingType.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
     ]
 
     private func openAPISchemas() throws -> [String: Any] {
@@ -70,12 +76,16 @@ final class TypedValuesTests: XCTestCase {
         XCTAssertEqual(specEnums["RecordingType"]?.count, 65)
     }
 
-    /// Every known value of every enum — all 65 recording types included —
-    /// decodes as a known case (not `.unknown`) and re-encodes byte-identically.
+    /// Every value of every enum in openapi.json — all 65 recording types
+    /// included — decodes as known (`isKnown` and in `allKnown`) and re-encodes
+    /// byte-identically. Driven by the spec's lists, not the types' own.
     func testEveryKnownValueDecodesKnownAndRoundTrips() throws {
         var checked = 0
-        for (name, probe) in Self.probes {
-            for raw in probe.allKnown {
+        for (name, value) in try openAPISchemas() {
+            guard let values = (value as? [String: Any])?["enum"] as? [String] else { continue }
+            let probe = try XCTUnwrap(Self.probes[name], name)
+            for raw in values {
+                XCTAssertTrue(probe.introspect(raw) == (true, false), "\(name).\(raw) introspects as unknown")
                 let (encoded, known) = try probe.roundTrip(raw)
                 XCTAssertTrue(known, "\(name).\(raw) decoded as unknown")
                 XCTAssertEqual(encoded, raw, "\(name).\(raw)")
@@ -92,8 +102,11 @@ final class TypedValuesTests: XCTestCase {
             XCTAssertEqual(encoded, "incinerated::Value_9", name)
         }
         let status = try JSONDecoder().decode(ProjectStatus.self, from: Data(#""incinerated""#.utf8))
-        XCTAssertEqual(status, .unknown("incinerated"))
+        XCTAssertEqual(status, ProjectStatus(rawValue: "incinerated"))
+        XCTAssertEqual(status.rawValue, "incinerated")
         XCTAssertTrue(status.isUnknown)
+        XCTAssertFalse(status.isKnown)
+        XCTAssertFalse(ProjectStatus.allKnown.contains(status))
         XCTAssertEqual(String(decoding: try JSONEncoder().encode(status), as: UTF8.self), #""incinerated""#)
     }
 
@@ -103,6 +116,10 @@ final class TypedValuesTests: XCTestCase {
         XCTAssertTrue(ProjectStatus(rawValue: " active").isUnknown)
         XCTAssertTrue(RecordingType(rawValue: "kanban::card").isUnknown)
         XCTAssertTrue(RecordingType(rawValue: "KanbanCard").isUnknown)
+        XCTAssertTrue(RecordingStatus(rawValue: "").isUnknown)
+        for (name, probe) in Self.probes {
+            XCTAssertTrue(probe.introspect("incinerated::Value_9") == (false, true), name)
+        }
     }
 
     func testKnownValuesMapToTheirNamedCases() {
@@ -114,17 +131,30 @@ final class TypedValuesTests: XCTestCase {
         XCTAssertEqual(RecordingStatus(rawValue: "copying"), .copying)
         XCTAssertEqual(RecordingType.kanbanCard.rawValue, "Kanban::Card")
         XCTAssertEqual(ProjectPurpose.companyHq.description, "company_hq")
-        if case .chatLinesText = RecordingType(rawValue: "Chat::Lines::Text") {} else {
-            XCTFail("Chat::Lines::Text must be the chatLinesText case, not unknown")
-        }
+        XCTAssertEqual(ProjectPurpose(rawValue: "company_hq").description, "company_hq")
     }
 
-    /// A caller-built `.unknown` spelling a known value is that value.
-    func testUnknownSpellingAKnownValueEqualsAndHashesAsIt() {
-        XCTAssertEqual(RecordingStatus.unknown("active"), .active)
-        XCTAssertFalse(RecordingStatus.unknown("active").isUnknown)
-        XCTAssertEqual(Set([RecordingStatus.unknown("active"), .active]).count, 1)
-        XCTAssertNotEqual(RecordingStatus.unknown("x"), RecordingStatus.unknown("y"))
+    /// A `switch` matches the constants by value, and an unknown value falls to
+    /// `default` — which every switch over an open enum must have.
+    func testSwitchMatchesConstantsAndFallsToDefault() {
+        func name(_ type: RecordingType) -> String {
+            switch type {
+            case .chatLinesText: return "chat"
+            case .kanbanCard: return "card"
+            default: return "other:" + type.rawValue
+            }
+        }
+        XCTAssertEqual(name(RecordingType(rawValue: "Chat::Lines::Text")), "chat")
+        XCTAssertEqual(name(.kanbanCard), "card")
+        XCTAssertEqual(name(RecordingType(rawValue: "Kanban::Lane")), "other:Kanban::Lane")
+    }
+
+    /// A caller-built value spelling a known value is that value.
+    func testRawValueSpellingAKnownValueEqualsAndHashesAsIt() {
+        XCTAssertEqual(RecordingStatus(rawValue: "active"), .active)
+        XCTAssertFalse(RecordingStatus(rawValue: "active").isUnknown)
+        XCTAssertEqual(Set([RecordingStatus(rawValue: "active"), .active]).count, 1)
+        XCTAssertNotEqual(RecordingStatus(rawValue: "x"), RecordingStatus(rawValue: "y"))
     }
 
     /// Request bodies send the raw string, including a value the SDK lacks.
@@ -134,7 +164,7 @@ final class TypedValuesTests: XCTestCase {
         XCTAssertEqual(known?["purpose"] as? String, "company_hq")
         XCTAssertEqual(known?["admissions"] as? String, "employee")
         let unknown = try JSONSerialization.jsonObject(with: BaseService.encoder.encode(
-            CreateProjectRequest(name: "P", purpose: .unknown("handbook")))) as? [String: Any]
+            CreateProjectRequest(name: "P", purpose: ProjectPurpose(rawValue: "handbook")))) as? [String: Any]
         XCTAssertEqual(unknown?["purpose"] as? String, "handbook")
     }
 
@@ -160,12 +190,14 @@ final class TypedValuesTests: XCTestCase {
         }
     }
 
-    // MARK: - Timestamp
+    // MARK: - Instants
 
     /// 2022-10-28T08:23:58.169Z as seconds since 1970.
     private let leto: Double = 1_666_945_438.169
 
-    func testTimestampDecodesWithAndWithoutFractionAndWithZOrOffset() throws {
+    private struct Stamped: Codable { let at: Date }
+
+    func testInstantDecodesWithAndWithoutFractionAndWithZOrOffset() throws {
         let cases: [(String, Double)] = [
             ("2022-10-28T08:23:58.169Z", leto),
             ("2022-10-28T13:53:58.169+05:30", leto),
@@ -179,31 +211,119 @@ final class TypedValuesTests: XCTestCase {
             ("2024-02-29T00:00:00Z", 1_709_164_800),
         ]
         for (wire, seconds) in cases {
-            let ts = try XCTUnwrap(Timestamp(wire), wire)
-            XCTAssertEqual(ts.date.timeIntervalSince1970, seconds, accuracy: 0.0005, wire)
-            XCTAssertEqual(ts.description, wire)
-            let decoded = try JSONDecoder().decode([Timestamp].self, from: Data("[\"\(wire)\"]".utf8))[0]
-            XCTAssertEqual(decoded, ts)
-            XCTAssertEqual(String(decoding: try JSONEncoder().encode([decoded]), as: UTF8.self), "[\"\(wire)\"]")
+            let date = try XCTUnwrap(WireInstant.parse(wire), wire)
+            XCTAssertEqual(date.timeIntervalSince1970, seconds, accuracy: 0.0005, wire)
+            XCTAssertEqual(WireInstant.format(date), WireInstant.format(Date(timeIntervalSince1970: seconds)), wire)
         }
-        XCTAssertEqual(Timestamp("2022-10-28T13:53:58.169+05:30"), Timestamp("2022-10-28T08:23:58.169Z"))
-        XCTAssertLessThan(Timestamp("2022-10-28T08:23:58Z")!, Timestamp("2022-10-28T08:23:58.169Z")!)
+        XCTAssertEqual(WireInstant.format(WireInstant.parse("2022-10-28T13:53:58.169+05:30")!), "2022-10-28T08:23:58.169Z")
+        XCTAssertEqual(WireInstant.format(WireInstant.parse("2022-10-28T08:23:58Z")!), "2022-10-28T08:23:58.000Z")
     }
 
-    func testTimestampRejectsWhatIsNotRFC3339() {
+    func testInstantRejectsWhatIsNotRFC3339() {
         for bad in ["", "2022-10-28", "2022-10-28T08:23:58", "2022-10-28T08:23:58.Z", "2022-10-28 08:23:58Z",
                     "2022-10-28T24:00:00Z", "2022-02-30T08:23:58Z", "2022-10-28T08:23:58+0530",
                     "2022-10-28T08:23:58Zjunk", "1666945438"] {
-            XCTAssertNil(Timestamp(bad), bad)
+            XCTAssertNil(WireInstant.parse(bad), bad)
         }
-        XCTAssertThrowsError(try JSONDecoder().decode([Timestamp].self, from: Data(#"["2022-10-28"]"#.utf8)))
     }
 
-    func testTimestampFromDateSpellsUTCMilliseconds() {
-        let ts = Timestamp(Date(timeIntervalSince1970: leto))
-        XCTAssertEqual(ts.description, "2022-10-28T08:23:58.169Z")
-        XCTAssertEqual(Timestamp(ts.description), ts)
-        XCTAssertEqual(Timestamp(Date(timeIntervalSince1970: -0.5)).description, "1969-12-31T23:59:59.500Z")
+    /// Every millisecond of a second, at epochs from year 0001 to 9999, parses
+    /// and formats back to the identical string: a `Date` carries BC3's
+    /// millisecond precision without loss.
+    func testEveryMillisecondRoundTripsExactlyThroughDate() throws {
+        let seconds = ["0001-01-01T00:00:00", "1969-12-31T23:59:59", "1970-01-01T00:00:00", "2001-01-01T00:00:00",
+                       "2022-10-28T08:23:58", "2038-01-19T03:14:07", "9999-12-31T23:59:59"]
+        var checked = 0
+        for second in seconds {
+            for ms in 0..<1000 {
+                let wire = second + "." + String(format: "%03d", ms) + "Z"
+                let date = try XCTUnwrap(WireInstant.parse(wire), wire)
+                XCTAssertEqual(WireInstant.format(date), wire)
+                // And through a model's coding, under a hostile coder strategy.
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .secondsSince1970
+                let model = try decoder.decode(WireInstantProbe.self, from: Data(#"{"at":"\#(wire)"}"#.utf8))
+                XCTAssertEqual(model.at, date, wire)
+                checked += 1
+            }
+        }
+        XCTAssertEqual(checked, 7000)
+        XCTAssertEqual(WireInstant.format(Date(timeIntervalSince1970: leto)), "2022-10-28T08:23:58.169Z")
+        XCTAssertEqual(WireInstant.format(Date(timeIntervalSince1970: -0.5)), "1969-12-31T23:59:59.500Z")
+        XCTAssertEqual(WireInstant.format(Date(timeIntervalSince1970: -0.001)), "1969-12-31T23:59:59.999Z")
+        // Sub-millisecond is rounded to the nearest millisecond, carrying into the second.
+        XCTAssertEqual(WireInstant.format(Date(timeIntervalSince1970: 0.9996)), "1970-01-01T00:00:01.000Z")
+        XCTAssertEqual(WireInstant.format(WireInstant.parse("2022-10-28T08:23:58.169499Z")!), "2022-10-28T08:23:58.169Z")
+    }
+
+    /// An instant with no RFC 3339 spelling fails the encode; it never traps.
+    func testUnspellableInstantThrowsOnEncode() {
+        XCTAssertNil(WireInstant.format(Date(timeIntervalSince1970: .nan)))
+        XCTAssertNil(WireInstant.format(.distantFuture.addingTimeInterval(1e12)))
+        XCTAssertNil(WireInstant.format(Date(timeIntervalSince1970: -62_167_219_200.001)))
+        XCTAssertEqual(WireInstant.format(Date(timeIntervalSince1970: -62_167_219_200)), "0000-01-01T00:00:00.000Z")
+        XCTAssertEqual(WireInstant.format(Date(timeIntervalSince1970: 253_402_300_799.999)), "9999-12-31T23:59:59.999Z")
+        XCTAssertNil(WireInstant.format(Date(timeIntervalSince1970: 253_402_300_800)))
+        for bad in [Date(timeIntervalSince1970: .infinity), Date(timeIntervalSince1970: 1e15)] {
+            XCTAssertThrowsError(try JSONEncoder().encode(WireInstantProbe(at: bad))) { error in
+                guard case EncodingError.invalidValue = error else { return XCTFail("\(error)") }
+            }
+        }
+    }
+
+    /// The three member shapes the generator emits: required, required and
+    /// nullable (key must be present), optional.
+    func testInstantMemberShapes() throws {
+        let decoder = JSONDecoder()
+        XCTAssertThrowsError(try decoder.decode(WireInstantProbe.self, from: Data(#"{}"#.utf8)))
+        XCTAssertThrowsError(try decoder.decode(WireInstantProbe.self, from: Data(#"{"at":null}"#.utf8)))
+        XCTAssertThrowsError(try decoder.decode(WireInstantProbe.self, from: Data(#"{"at":"2022-10-28"}"#.utf8)))
+        XCTAssertThrowsError(try decoder.decode(WireInstantProbe.self, from: Data(#"{"at":1666945438}"#.utf8)))
+
+        let nullable = try decoder.decode(WireInstantProbe.Nullable.self, from: Data(#"{"at":null}"#.utf8))
+        XCTAssertNil(nullable.at)
+        XCTAssertThrowsError(try decoder.decode(WireInstantProbe.Nullable.self, from: Data(#"{}"#.utf8)))
+        XCTAssertEqual(String(decoding: try JSONEncoder().encode(nullable), as: UTF8.self), #"{"at":null}"#)
+
+        let absent = try decoder.decode(WireInstantProbe.IfPresent.self, from: Data(#"{}"#.utf8))
+        XCTAssertNil(absent.at)
+        XCTAssertNil(try decoder.decode(WireInstantProbe.IfPresent.self, from: Data(#"{"at":null}"#.utf8)).at)
+        XCTAssertEqual(String(decoding: try JSONEncoder().encode(absent), as: UTF8.self), #"{}"#)
+        let present = try decoder.decode(WireInstantProbe.IfPresent.self, from: Data(#"{"at":"2022-10-28T13:53:58.169+05:30"}"#.utf8))
+        XCTAssertEqual(String(decoding: try JSONEncoder().encode(present), as: UTF8.self), #"{"at":"2022-10-28T08:23:58.169Z"}"#)
+    }
+
+    /// Every generated model with a `Date` member codes it itself: it has an
+    /// explicit `init(from:)`, and never hands a `Date` to the coder
+    /// (`decode(Date`, `encode(self.x` of a `Date`). A model left on
+    /// synthesized Codable would read its instants through the consumer's
+    /// `dateDecodingStrategy`.
+    func testEveryGeneratedModelWithAnInstantCodesItItself() throws {
+        let models = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Basecamp/Generated/Models")
+        let files = try FileManager.default.contentsOfDirectory(atPath: models.path).filter { $0.hasSuffix(".swift") }
+        var withInstants = 0
+        for name in files {
+            let source = try String(contentsOf: models.appendingPathComponent(name), encoding: .utf8)
+            let dateMembers = source.split(separator: "\n").compactMap { line -> String? in
+                let parts = line.trimmingCharacters(in: .whitespaces).split(separator: " ")
+                guard parts.count == 4, parts[0] == "public", parts[1] == "let" || parts[1] == "var",
+                      parts[3] == "Date" || parts[3] == "Date?" else { return nil }
+                return String(parts[2].dropLast())
+            }
+            XCTAssertFalse(source.contains("[Date") || source.contains(": Date]"), "\(name) nests a Date")
+            guard !dateMembers.isEmpty else { continue }
+            withInstants += 1
+            XCTAssertTrue(source.contains("public init(from decoder: any Decoder)"), name)
+            XCTAssertFalse(source.contains("(Date.self") || source.contains("(Date?.self"), name)
+            for member in dateMembers {
+                XCTAssertTrue(source.contains("self.\(member) = try container.decodeWireInstant"), "\(name).\(member) decode")
+                XCTAssertTrue(source.contains("try container.encodeWireInstant(self.\(member),")
+                              || source.contains("try container.encodeWireInstantIfPresent(self.\(member),"), "\(name).\(member) encode")
+            }
+        }
+        XCTAssertGreaterThan(withInstants, 50)
     }
 
     // MARK: - CalendarDate
@@ -230,7 +350,7 @@ final class TypedValuesTests: XCTestCase {
     /// A date-only value has no zone: the day an instant falls on depends on the
     /// zone asked, and the day itself never moves.
     func testCalendarDateDoesNotShiftAcrossTimeZones() throws {
-        let instant = try XCTUnwrap(Timestamp("2024-02-29T23:30:00Z")).date
+        let instant = try XCTUnwrap(WireInstant.parse("2024-02-29T23:30:00Z"))
         XCTAssertEqual(CalendarDate(instant, in: TimeZone(identifier: "UTC")!).description, "2024-02-29")
         XCTAssertEqual(CalendarDate(instant, in: TimeZone(identifier: "Asia/Tokyo")!).description, "2024-03-01")
         XCTAssertEqual(CalendarDate(instant, in: TimeZone(identifier: "America/Los_Angeles")!).description, "2024-02-29")
@@ -261,9 +381,11 @@ final class TypedValuesTests: XCTestCase {
         let mine = try consumer.decode(Project.self, from: projectJSON)
         let sdks = try BaseService.decoder.decode(Project.self, from: projectJSON)
 
-        XCTAssertEqual(mine.status, .unknown("incinerated"))
+        XCTAssertEqual(mine.status, ProjectStatus(rawValue: "incinerated"))
+        XCTAssertTrue(mine.status.isUnknown)
         XCTAssertEqual(mine.purpose, .companyHq)
-        XCTAssertEqual(mine.createdAt.date.timeIntervalSince1970, leto, accuracy: 0.0005)
+        XCTAssertEqual(mine.createdAt.timeIntervalSince1970, leto, accuracy: 0.0005)
+        XCTAssertEqual(mine.updatedAt.timeIntervalSince1970, 1_669_139_787)
         XCTAssertEqual(mine.startDate, CalendarDate(year: 2024, month: 2, day: 29))
         XCTAssertEqual(mine.createdAt, sdks.createdAt)
         XCTAssertEqual(mine.endDate, sdks.endDate)
@@ -274,8 +396,12 @@ final class TypedValuesTests: XCTestCase {
         let out = try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(mine)) as? [String: Any])
         XCTAssertEqual(out["status"] as? String, "incinerated")
         XCTAssertEqual(out["purpose"] as? String, "company_hq")
-        XCTAssertEqual(out["created_at"] as? String, "2022-10-28T13:53:58.169+05:30")
-        XCTAssertEqual(out["updated_at"] as? String, "2022-11-22T17:56:27Z")
+        // The instants, in the SDK's one spelling: UTC with milliseconds.
+        XCTAssertEqual(out["created_at"] as? String, "2022-10-28T08:23:58.169Z")
+        XCTAssertEqual(out["updated_at"] as? String, "2022-11-22T17:56:27.000Z")
+        // And a consumer's encoder with the default (.deferredToDate) strategy too.
+        let plain = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(mine)) as? [String: Any])
+        XCTAssertEqual(plain["createdAt"] as? String, "2022-10-28T08:23:58.169Z")
         XCTAssertEqual(out["start_date"] as? String, "2024-02-29")
         XCTAssertEqual(out["end_date"] as? String, "2024-12-31")
     }
@@ -288,5 +414,43 @@ final class TypedValuesTests: XCTestCase {
         XCTAssertEqual(body?["due_on"] as? String, "2024-02-29")
         let bound: String = ReplaceScheduleEntryRequest(endsAt: "2016-06-01", startsAt: "2016-06-01", summary: "s").startsAt
         XCTAssertEqual(bound, "2016-06-01")
+    }
+}
+
+/// A model shaped the way the generator emits one with an instant member.
+private struct WireInstantProbe: Codable {
+    let at: Date
+    enum CodingKeys: String, CodingKey { case at }
+    init(at: Date) { self.at = at }
+    init(from decoder: any Decoder) throws {
+        at = try decoder.container(keyedBy: CodingKeys.self).decodeWireInstant(forKey: .at)
+    }
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeWireInstant(at, forKey: .at)
+    }
+
+    struct Nullable: Codable {
+        let at: Date?
+        enum CodingKeys: String, CodingKey { case at }
+        init(from decoder: any Decoder) throws {
+            at = try decoder.container(keyedBy: CodingKeys.self).decodeWireInstantOrNull(forKey: .at)
+        }
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeWireInstant(at, forKey: .at)
+        }
+    }
+
+    struct IfPresent: Codable {
+        let at: Date?
+        enum CodingKeys: String, CodingKey { case at }
+        init(from decoder: any Decoder) throws {
+            at = try decoder.container(keyedBy: CodingKeys.self).decodeWireInstantIfPresent(forKey: .at)
+        }
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeWireInstantIfPresent(at, forKey: .at)
+        }
     }
 }

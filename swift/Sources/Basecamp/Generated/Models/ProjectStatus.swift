@@ -2,28 +2,34 @@
 import Foundation
 
 /// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not
-/// know yet. It decodes as `.unknown` with the raw string, never as an error,
-/// and encodes back unchanged. `init(rawValue:)` never fails; `allKnown` lists
-/// the values this SDK was generated with.
-public enum ProjectStatus: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
-    /// `active`
-    case active
-    /// `drafted`
-    case drafted
-    /// `archived`
-    case archived
-    /// `trashed`
-    case trashed
-    /// `playgrounded`
-    case playgrounded
-    /// `deleted`
-    case deleted
-    /// `importing`
-    case importing
-    /// A value outside the list above, kept exactly as the server sent it.
-    case unknown(String)
+/// know yet. It decodes with its raw string, never as an error, and encodes back
+/// unchanged. A `switch` over it matches the constants and needs a `default`;
+/// `allKnown` lists the values this SDK was generated with.
+public struct ProjectStatus: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
+    /// The wire string.
+    public let rawValue: String
 
-    /// Every known case, in the order the spec lists them.
+    /// Never fails: any string is a value, known or not.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// `active`
+    public static let active = ProjectStatus(rawValue: "active")
+    /// `drafted`
+    public static let drafted = ProjectStatus(rawValue: "drafted")
+    /// `archived`
+    public static let archived = ProjectStatus(rawValue: "archived")
+    /// `trashed`
+    public static let trashed = ProjectStatus(rawValue: "trashed")
+    /// `playgrounded`
+    public static let playgrounded = ProjectStatus(rawValue: "playgrounded")
+    /// `deleted`
+    public static let deleted = ProjectStatus(rawValue: "deleted")
+    /// `importing`
+    public static let importing = ProjectStatus(rawValue: "importing")
+
+    /// Every known value, in the order the spec lists them.
     public static let allKnown: [ProjectStatus] = [
         .active,
         .drafted,
@@ -34,41 +40,16 @@ public enum ProjectStatus: RawRepresentable, Codable, Sendable, Hashable, Custom
         .importing,
     ]
 
-    /// Never fails: a known value is its case, anything else is `.unknown`.
-    public init(rawValue: String) {
+    /// True for a value in `allKnown`.
+    public var isKnown: Bool {
         switch rawValue {
-        case "active": self = .active
-        case "drafted": self = .drafted
-        case "archived": self = .archived
-        case "trashed": self = .trashed
-        case "playgrounded": self = .playgrounded
-        case "deleted": self = .deleted
-        case "importing": self = .importing
-        default: self = .unknown(rawValue)
-        }
-    }
-
-    /// The wire string.
-    public var rawValue: String {
-        switch self {
-        case .active: return "active"
-        case .drafted: return "drafted"
-        case .archived: return "archived"
-        case .trashed: return "trashed"
-        case .playgrounded: return "playgrounded"
-        case .deleted: return "deleted"
-        case .importing: return "importing"
-        case .unknown(let value): return value
+        case "active", "drafted", "archived", "trashed", "playgrounded", "deleted", "importing": return true
+        default: return false
         }
     }
 
     /// True for a value outside `allKnown`.
-    public var isUnknown: Bool { ProjectStatus(rawValue: rawValue).isUnknownCase }
-
-    private var isUnknownCase: Bool {
-        if case .unknown = self { return true }
-        return false
-    }
+    public var isUnknown: Bool { !isKnown }
 
     public var description: String { rawValue }
 
@@ -80,8 +61,4 @@ public enum ProjectStatus: RawRepresentable, Codable, Sendable, Hashable, Custom
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
-
-    public static func == (lhs: ProjectStatus, rhs: ProjectStatus) -> Bool { lhs.rawValue == rhs.rawValue }
-
-    public func hash(into hasher: inout Hasher) { hasher.combine(rawValue) }
 }

@@ -5,7 +5,7 @@ public struct ClientCorrespondence: Codable, Sendable {
     public let appUrl: String
     public let bucket: RecordingBucket
     public let contentAttachments: [RichTextAttachment]
-    public let createdAt: Timestamp
+    public let createdAt: Date
     public let creator: Person
     public let id: Int
     public let inheritsStatus: Bool
@@ -14,7 +14,7 @@ public struct ClientCorrespondence: Codable, Sendable {
     public let subject: String
     public let title: String
     public let type: String
-    public let updatedAt: Timestamp
+    public let updatedAt: Date
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
@@ -27,7 +27,7 @@ public struct ClientCorrespondence: Codable, Sendable {
         appUrl: String,
         bucket: RecordingBucket,
         contentAttachments: [RichTextAttachment],
-        createdAt: Timestamp,
+        createdAt: Date,
         creator: Person,
         id: Int,
         inheritsStatus: Bool,
@@ -36,7 +36,7 @@ public struct ClientCorrespondence: Codable, Sendable {
         subject: String,
         title: String,
         type: String,
-        updatedAt: Timestamp,
+        updatedAt: Date,
         url: String,
         visibleToClients: Bool,
         bookmarkUrl: String? = nil,
@@ -65,5 +65,76 @@ public struct ClientCorrespondence: Codable, Sendable {
         self.repliesCount = repliesCount
         self.repliesUrl = repliesUrl
         self.subscriptionUrl = subscriptionUrl
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case appUrl
+        case bucket
+        case contentAttachments
+        case createdAt
+        case creator
+        case id
+        case inheritsStatus
+        case parent
+        case status
+        case subject
+        case title
+        case type
+        case updatedAt
+        case url
+        case visibleToClients
+        case bookmarkUrl
+        case content
+        case repliesCount
+        case repliesUrl
+        case subscriptionUrl
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.appUrl = try container.decode(String.self, forKey: .appUrl)
+        self.bucket = try container.decode(RecordingBucket.self, forKey: .bucket)
+        self.contentAttachments = try container.decode([RichTextAttachment].self, forKey: .contentAttachments)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
+        self.creator = try container.decode(Person.self, forKey: .creator)
+        self.id = try container.decode(Int.self, forKey: .id)
+        self.inheritsStatus = try container.decode(Bool.self, forKey: .inheritsStatus)
+        self.parent = try container.decode(RecordingParent.self, forKey: .parent)
+        self.status = try container.decode(RecordingStatus.self, forKey: .status)
+        self.subject = try container.decode(String.self, forKey: .subject)
+        self.title = try container.decode(String.self, forKey: .title)
+        self.type = try container.decode(String.self, forKey: .type)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
+        self.url = try container.decode(String.self, forKey: .url)
+        self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
+        self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: .bookmarkUrl)
+        self.content = try container.decodeIfPresent(String.self, forKey: .content)
+        self.repliesCount = try container.decodeIfPresent(Int32.self, forKey: .repliesCount)
+        self.repliesUrl = try container.decodeIfPresent(String.self, forKey: .repliesUrl)
+        self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: .subscriptionUrl)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.appUrl, forKey: .appUrl)
+        try container.encode(self.bucket, forKey: .bucket)
+        try container.encode(self.contentAttachments, forKey: .contentAttachments)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
+        try container.encode(self.creator, forKey: .creator)
+        try container.encode(self.id, forKey: .id)
+        try container.encode(self.inheritsStatus, forKey: .inheritsStatus)
+        try container.encode(self.parent, forKey: .parent)
+        try container.encode(self.status, forKey: .status)
+        try container.encode(self.subject, forKey: .subject)
+        try container.encode(self.title, forKey: .title)
+        try container.encode(self.type, forKey: .type)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
+        try container.encode(self.url, forKey: .url)
+        try container.encode(self.visibleToClients, forKey: .visibleToClients)
+        try container.encodeIfPresent(self.bookmarkUrl, forKey: .bookmarkUrl)
+        try container.encodeIfPresent(self.content, forKey: .content)
+        try container.encodeIfPresent(self.repliesCount, forKey: .repliesCount)
+        try container.encodeIfPresent(self.repliesUrl, forKey: .repliesUrl)
+        try container.encodeIfPresent(self.subscriptionUrl, forKey: .subscriptionUrl)
     }
 }

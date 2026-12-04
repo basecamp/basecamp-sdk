@@ -2,53 +2,42 @@
 import Foundation
 
 /// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not
-/// know yet. It decodes as `.unknown` with the raw string, never as an error,
-/// and encodes back unchanged. `init(rawValue:)` never fails; `allKnown` lists
-/// the values this SDK was generated with.
-public enum EmbedStatus: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
-    /// `pending`
-    case pending
-    /// `active`
-    case active
-    /// `not_found`
-    case notFound
-    /// A value outside the list above, kept exactly as the server sent it.
-    case unknown(String)
+/// know yet. It decodes with its raw string, never as an error, and encodes back
+/// unchanged. A `switch` over it matches the constants and needs a `default`;
+/// `allKnown` lists the values this SDK was generated with.
+public struct EmbedStatus: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
+    /// The wire string.
+    public let rawValue: String
 
-    /// Every known case, in the order the spec lists them.
+    /// Never fails: any string is a value, known or not.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// `pending`
+    public static let pending = EmbedStatus(rawValue: "pending")
+    /// `active`
+    public static let active = EmbedStatus(rawValue: "active")
+    /// `not_found`
+    public static let notFound = EmbedStatus(rawValue: "not_found")
+
+    /// Every known value, in the order the spec lists them.
     public static let allKnown: [EmbedStatus] = [
         .pending,
         .active,
         .notFound,
     ]
 
-    /// Never fails: a known value is its case, anything else is `.unknown`.
-    public init(rawValue: String) {
+    /// True for a value in `allKnown`.
+    public var isKnown: Bool {
         switch rawValue {
-        case "pending": self = .pending
-        case "active": self = .active
-        case "not_found": self = .notFound
-        default: self = .unknown(rawValue)
-        }
-    }
-
-    /// The wire string.
-    public var rawValue: String {
-        switch self {
-        case .pending: return "pending"
-        case .active: return "active"
-        case .notFound: return "not_found"
-        case .unknown(let value): return value
+        case "pending", "active", "not_found": return true
+        default: return false
         }
     }
 
     /// True for a value outside `allKnown`.
-    public var isUnknown: Bool { EmbedStatus(rawValue: rawValue).isUnknownCase }
-
-    private var isUnknownCase: Bool {
-        if case .unknown = self { return true }
-        return false
-    }
+    public var isUnknown: Bool { !isKnown }
 
     public var description: String { rawValue }
 
@@ -60,8 +49,4 @@ public enum EmbedStatus: RawRepresentable, Codable, Sendable, Hashable, CustomSt
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
-
-    public static func == (lhs: EmbedStatus, rhs: EmbedStatus) -> Bool { lhs.rawValue == rhs.rawValue }
-
-    public func hash(into hasher: inout Hasher) { hasher.combine(rawValue) }
 }

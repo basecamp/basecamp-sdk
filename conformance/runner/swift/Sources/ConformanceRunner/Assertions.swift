@@ -158,6 +158,12 @@ private func compareJSON(_ label: String, _ expected: JSON?, _ actual: JSON) -> 
     if let expInt = expected.intValue, let actInt = actual.intValue {
         return expInt == actInt ? nil : "Expected \(label) = \(expInt), got \(actInt)"
     }
+    // Two RFC 3339 date-times compare as instants (ConformanceSupport/Instants.swift),
+    // as in the Go, Rust and TypeScript runners: the SDK writes every instant in
+    // UTC with milliseconds, whatever offset the fixture spelled it in.
+    if case .string(let e) = expected, case .string(let a) = actual, let same = sameRFC3339Instant(e, a) {
+        return same ? nil : "Expected \(label) = \(expected.display) (as an instant), got \(actual.display)"
+    }
     return expected == actual ? nil : "Expected \(label) = \(expected.display), got \(actual.display)"
 }
 

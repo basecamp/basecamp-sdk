@@ -86,58 +86,83 @@ public struct CalendarDate: Sendable, Hashable, Comparable, Codable, CustomStrin
     }
 }
 
-/// An instant as the API sends it: an RFC 3339 date-time, the OpenAPI
-/// `format: date-time` (SPEC §10, Date/Time Fields). BC3 usually sends
-/// milliseconds and `Z` (`2022-10-28T08:23:58.169Z`); a numeric offset
-/// (`+05:30`) and a missing or longer fraction decode too.
-///
-/// `date` is the instant. `description` is the string it was read from, kept
-/// verbatim so an encode writes back exactly what the server sent; a value built
-/// from a `Date` spells itself in UTC with milliseconds. Equality, hashing and
-/// ordering compare the instant, so `…08:23:58.169+05:30` equals
-/// `…02:53:58.169Z`.
-///
-/// Decoding is the type's own job, as with `CalendarDate`: it never consults a
-/// decoder's `dateDecodingStrategy`, and Foundation's `ISO8601DateFormatter`
-/// (which accepts a fraction or its absence, never both) is not involved.
-public struct Timestamp: Sendable, Hashable, Comparable, Codable, CustomStringConvertible, LosslessStringConvertible {
-    /// The instant.
-    public let date: Date
-    /// The RFC 3339 spelling: as read, or canonical UTC when built from a `Date`.
-    public let description: String
+// MARK: - Instants
 
+/// An instant (`format: date-time`, SPEC §10, Date/Time Fields) is a Foundation
+/// `Date` in every generated model. BC3 sends RFC 3339 with milliseconds and
+/// `Z` (`2022-10-28T08:23:58.169Z`); a numeric offset (`+05:30`) and a missing
+/// or longer fraction decode too. A `Date` holds a millisecond exactly enough to
+/// write it back, so nothing a model keeps needs the wire string.
+///
+/// The models decode and encode their instants through these helpers, in their
+/// own `init(from:)` and `encode(to:)`: a decoder's `dateDecodingStrategy` and
+/// an encoder's `dateEncodingStrategy` are never consulted, so a consumer that
+/// re-decodes cached models with its own `JSONDecoder` reads the same instants.
+/// Foundation's `ISO8601DateFormatter` (which accepts a fraction or its
+/// absence, never both) is not involved.
+enum WireInstant {
     /// Parses an RFC 3339 date-time; nil when it is not one.
-    public init?(_ description: String) {
-        guard let date = WireDateMath.parseDateTime(description) else { return nil }
-        self.date = date
-        self.description = description
+    static func parse(_ string: String) -> Date? { WireDateMath.parseDateTime(string) }
+
+    /// `YYYY-MM-DDTHH:MM:SS.sssZ`: the instant in UTC, rounded to the
+    /// millisecond. Nil for an instant that has no such spelling: not finite, or
+    /// outside years 0000...9999.
+    static func format(_ date: Date) -> String? {
+        let millis = (date.timeIntervalSince1970 * 1000).rounded()
+        guard millis.isFinite, millis >= minMillis, millis <= maxMillis else { return nil }
+        return WireDateMath.formatUTC(millis: Int(millis))
     }
 
-    /// The instant `date`, to the millisecond, spelled
-    /// `YYYY-MM-DDTHH:MM:SS.sssZ`.
-    public init(_ date: Date) {
-        let millis = Int((date.timeIntervalSince1970 * 1000).rounded())
-        self.date = Date(timeIntervalSince1970: Double(millis) / 1000)
-        self.description = WireDateMath.formatUTC(millis: millis)
+    /// 0000-01-01T00:00:00.000Z and 9999-12-31T23:59:59.999Z, in milliseconds since 1970.
+    static let minMillis = Double(WireDateMath.days(year: 0, month: 1, day: 1)) * 86_400_000
+    static let maxMillis = Double(WireDateMath.days(year: 10_000, month: 1, day: 1)) * 86_400_000 - 1
+}
+
+extension KeyedDecodingContainer {
+    /// A required, non-null instant.
+    func decodeWireInstant(forKey key: Key) throws -> Date {
+        try instant(from: decode(String.self, forKey: key), forKey: key)
     }
 
-    public static func == (lhs: Timestamp, rhs: Timestamp) -> Bool { lhs.date == rhs.date }
-    public func hash(into hasher: inout Hasher) { hasher.combine(date) }
-    public static func < (lhs: Timestamp, rhs: Timestamp) -> Bool { lhs.date < rhs.date }
+    /// A required, nullable instant: the key must be present; `null` is nil.
+    func decodeWireInstantOrNull(forKey key: Key) throws -> Date? {
+        try decode(String?.self, forKey: key).map { try instant(from: $0, forKey: key) }
+    }
 
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let string = try container.decode(String.self)
-        guard let value = Timestamp(string) else {
+    /// An optional instant: absent or `null` is nil.
+    func decodeWireInstantIfPresent(forKey key: Key) throws -> Date? {
+        try decodeIfPresent(String.self, forKey: key).map { try instant(from: $0, forKey: key) }
+    }
+
+    private func instant(from string: String, forKey key: Key) throws -> Date {
+        guard let date = WireInstant.parse(string) else {
             throw DecodingError.dataCorruptedError(
-                in: container, debugDescription: "Expected an RFC 3339 date-time, got \"\(string)\"")
+                forKey: key, in: self, debugDescription: "Expected an RFC 3339 date-time, got \"\(string)\"")
         }
-        self = value
+        return date
+    }
+}
+
+extension KeyedEncodingContainer {
+    /// Writes the instant as `YYYY-MM-DDTHH:MM:SS.sssZ`, or `null` for nil.
+    mutating func encodeWireInstant(_ date: Date?, forKey key: Key) throws {
+        guard let date else { return try encodeNil(forKey: key) }
+        try encode(Self.wireString(date, forKey: key, codingPath: codingPath), forKey: key)
     }
 
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(description)
+    /// Writes the instant as `encodeWireInstant` does; omits the key for nil.
+    mutating func encodeWireInstantIfPresent(_ date: Date?, forKey key: Key) throws {
+        guard let date else { return }
+        try encode(Self.wireString(date, forKey: key, codingPath: codingPath), forKey: key)
+    }
+
+    private static func wireString(_ date: Date, forKey key: Key, codingPath: [any CodingKey]) throws -> String {
+        guard let string = WireInstant.format(date) else {
+            throw EncodingError.invalidValue(date, EncodingError.Context(
+                codingPath: codingPath + [key],
+                debugDescription: "\(date.timeIntervalSince1970)s since 1970 has no RFC 3339 spelling (years 0000-9999)"))
+        }
+        return string
     }
 }
 

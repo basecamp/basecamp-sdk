@@ -4,7 +4,7 @@ import Foundation
 public struct FolderWithProjects: Codable, Sendable {
     public let bucketIds: [Int]
     public let color: String?
-    public let createdAt: Timestamp
+    public let createdAt: Date
     public let gaugesUrl: String?
     public let id: Int
     public let imageUrl: String?
@@ -13,13 +13,13 @@ public struct FolderWithProjects: Codable, Sendable {
     public let projects: [Project]
     public let starUrl: String
     public let type: String
-    public let updatedAt: Timestamp
+    public let updatedAt: Date
     public let url: String
 
     public init(
         bucketIds: [Int],
         color: String?,
-        createdAt: Timestamp,
+        createdAt: Date,
         gaugesUrl: String?,
         id: Int,
         imageUrl: String?,
@@ -28,7 +28,7 @@ public struct FolderWithProjects: Codable, Sendable {
         projects: [Project],
         starUrl: String,
         type: String,
-        updatedAt: Timestamp,
+        updatedAt: Date,
         url: String
     ) {
         self.bucketIds = bucketIds
@@ -66,7 +66,7 @@ public struct FolderWithProjects: Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.bucketIds = try container.decode([Int].self, forKey: .bucketIds)
         self.color = try container.decode(String?.self, forKey: .color)
-        self.createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
         self.gaugesUrl = try container.decode(String?.self, forKey: .gaugesUrl)
         self.id = try container.decode(Int.self, forKey: .id)
         self.imageUrl = try container.decode(String?.self, forKey: .imageUrl)
@@ -75,7 +75,7 @@ public struct FolderWithProjects: Codable, Sendable {
         self.projects = try container.decode([Project].self, forKey: .projects)
         self.starUrl = try container.decode(String.self, forKey: .starUrl)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
     }
 
@@ -83,7 +83,7 @@ public struct FolderWithProjects: Codable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(self.bucketIds, forKey: .bucketIds)
         try container.encode(self.color, forKey: .color)
-        try container.encode(self.createdAt, forKey: .createdAt)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
         try container.encode(self.gaugesUrl, forKey: .gaugesUrl)
         try container.encode(self.id, forKey: .id)
         try container.encode(self.imageUrl, forKey: .imageUrl)
@@ -92,7 +92,7 @@ public struct FolderWithProjects: Codable, Sendable {
         try container.encode(self.projects, forKey: .projects)
         try container.encode(self.starUrl, forKey: .starUrl)
         try container.encode(self.type, forKey: .type)
-        try container.encode(self.updatedAt, forKey: .updatedAt)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
         try container.encode(self.url, forKey: .url)
     }
 }

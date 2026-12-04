@@ -2,22 +2,28 @@
 import Foundation
 
 /// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not
-/// know yet. It decodes as `.unknown` with the raw string, never as an error,
-/// and encodes back unchanged. `init(rawValue:)` never fails; `allKnown` lists
-/// the values this SDK was generated with.
-public enum GoogleDocumentType: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
-    /// `doc`
-    case doc
-    /// `sheet`
-    case sheet
-    /// `slide`
-    case slide
-    /// `other`
-    case other
-    /// A value outside the list above, kept exactly as the server sent it.
-    case unknown(String)
+/// know yet. It decodes with its raw string, never as an error, and encodes back
+/// unchanged. A `switch` over it matches the constants and needs a `default`;
+/// `allKnown` lists the values this SDK was generated with.
+public struct GoogleDocumentType: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
+    /// The wire string.
+    public let rawValue: String
 
-    /// Every known case, in the order the spec lists them.
+    /// Never fails: any string is a value, known or not.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// `doc`
+    public static let doc = GoogleDocumentType(rawValue: "doc")
+    /// `sheet`
+    public static let sheet = GoogleDocumentType(rawValue: "sheet")
+    /// `slide`
+    public static let slide = GoogleDocumentType(rawValue: "slide")
+    /// `other`
+    public static let other = GoogleDocumentType(rawValue: "other")
+
+    /// Every known value, in the order the spec lists them.
     public static let allKnown: [GoogleDocumentType] = [
         .doc,
         .sheet,
@@ -25,35 +31,16 @@ public enum GoogleDocumentType: RawRepresentable, Codable, Sendable, Hashable, C
         .other,
     ]
 
-    /// Never fails: a known value is its case, anything else is `.unknown`.
-    public init(rawValue: String) {
+    /// True for a value in `allKnown`.
+    public var isKnown: Bool {
         switch rawValue {
-        case "doc": self = .doc
-        case "sheet": self = .sheet
-        case "slide": self = .slide
-        case "other": self = .other
-        default: self = .unknown(rawValue)
-        }
-    }
-
-    /// The wire string.
-    public var rawValue: String {
-        switch self {
-        case .doc: return "doc"
-        case .sheet: return "sheet"
-        case .slide: return "slide"
-        case .other: return "other"
-        case .unknown(let value): return value
+        case "doc", "sheet", "slide", "other": return true
+        default: return false
         }
     }
 
     /// True for a value outside `allKnown`.
-    public var isUnknown: Bool { GoogleDocumentType(rawValue: rawValue).isUnknownCase }
-
-    private var isUnknownCase: Bool {
-        if case .unknown = self { return true }
-        return false
-    }
+    public var isUnknown: Bool { !isKnown }
 
     public var description: String { rawValue }
 
@@ -65,8 +52,4 @@ public enum GoogleDocumentType: RawRepresentable, Codable, Sendable, Hashable, C
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
-
-    public static func == (lhs: GoogleDocumentType, rhs: GoogleDocumentType) -> Bool { lhs.rawValue == rhs.rawValue }
-
-    public func hash(into hasher: inout Hasher) { hasher.combine(rawValue) }
 }

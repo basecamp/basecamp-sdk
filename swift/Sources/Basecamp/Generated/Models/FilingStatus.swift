@@ -2,22 +2,28 @@
 import Foundation
 
 /// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not
-/// know yet. It decodes as `.unknown` with the raw string, never as an error,
-/// and encodes back unchanged. `init(rawValue:)` never fails; `allKnown` lists
-/// the values this SDK was generated with.
-public enum FilingStatus: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
-    /// `pending`
-    case pending
-    /// `processing`
-    case processing
-    /// `completed`
-    case completed
-    /// `failed`
-    case failed
-    /// A value outside the list above, kept exactly as the server sent it.
-    case unknown(String)
+/// know yet. It decodes with its raw string, never as an error, and encodes back
+/// unchanged. A `switch` over it matches the constants and needs a `default`;
+/// `allKnown` lists the values this SDK was generated with.
+public struct FilingStatus: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
+    /// The wire string.
+    public let rawValue: String
 
-    /// Every known case, in the order the spec lists them.
+    /// Never fails: any string is a value, known or not.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// `pending`
+    public static let pending = FilingStatus(rawValue: "pending")
+    /// `processing`
+    public static let processing = FilingStatus(rawValue: "processing")
+    /// `completed`
+    public static let completed = FilingStatus(rawValue: "completed")
+    /// `failed`
+    public static let failed = FilingStatus(rawValue: "failed")
+
+    /// Every known value, in the order the spec lists them.
     public static let allKnown: [FilingStatus] = [
         .pending,
         .processing,
@@ -25,35 +31,16 @@ public enum FilingStatus: RawRepresentable, Codable, Sendable, Hashable, CustomS
         .failed,
     ]
 
-    /// Never fails: a known value is its case, anything else is `.unknown`.
-    public init(rawValue: String) {
+    /// True for a value in `allKnown`.
+    public var isKnown: Bool {
         switch rawValue {
-        case "pending": self = .pending
-        case "processing": self = .processing
-        case "completed": self = .completed
-        case "failed": self = .failed
-        default: self = .unknown(rawValue)
-        }
-    }
-
-    /// The wire string.
-    public var rawValue: String {
-        switch self {
-        case .pending: return "pending"
-        case .processing: return "processing"
-        case .completed: return "completed"
-        case .failed: return "failed"
-        case .unknown(let value): return value
+        case "pending", "processing", "completed", "failed": return true
+        default: return false
         }
     }
 
     /// True for a value outside `allKnown`.
-    public var isUnknown: Bool { FilingStatus(rawValue: rawValue).isUnknownCase }
-
-    private var isUnknownCase: Bool {
-        if case .unknown = self { return true }
-        return false
-    }
+    public var isUnknown: Bool { !isKnown }
 
     public var description: String { rawValue }
 
@@ -65,8 +52,4 @@ public enum FilingStatus: RawRepresentable, Codable, Sendable, Hashable, CustomS
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
-
-    public static func == (lhs: FilingStatus, rhs: FilingStatus) -> Bool { lhs.rawValue == rhs.rawValue }
-
-    public func hash(into hasher: inout Hasher) { hasher.combine(rawValue) }
 }

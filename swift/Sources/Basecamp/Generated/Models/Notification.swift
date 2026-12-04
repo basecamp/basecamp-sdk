@@ -2,12 +2,12 @@
 import Foundation
 
 public struct Notification: Codable, Sendable {
-    public let createdAt: Timestamp
+    public let createdAt: Date
     public let id: Int
-    public let updatedAt: Timestamp
+    public let updatedAt: Date
     public var appUrl: String?
     public var bookmarkUrl: String?
-    public var bubbleUpAt: Timestamp?
+    public var bubbleUpAt: Date?
     public var bubbleUpUrl: String?
     public var bucketName: String?
     public var contentExcerpt: String?
@@ -17,7 +17,7 @@ public struct Notification: Codable, Sendable {
     public var named: Bool?
     public var participants: [Person]?
     public var previewableAttachments: [PreviewableAttachment]?
-    public var readAt: Timestamp?
+    public var readAt: Date?
     public var readableIdentifier: String?
     public var readableSgid: String?
     public var section: String?
@@ -25,17 +25,17 @@ public struct Notification: Codable, Sendable {
     public var subscriptionUrl: String?
     public var title: String?
     public var type: String?
-    public var unreadAt: Timestamp?
+    public var unreadAt: Date?
     public var unreadCount: Int32?
     public var unreadUrl: String?
 
     public init(
-        createdAt: Timestamp,
+        createdAt: Date,
         id: Int,
-        updatedAt: Timestamp,
+        updatedAt: Date,
         appUrl: String? = nil,
         bookmarkUrl: String? = nil,
-        bubbleUpAt: Timestamp? = nil,
+        bubbleUpAt: Date? = nil,
         bubbleUpUrl: String? = nil,
         bucketName: String? = nil,
         contentExcerpt: String? = nil,
@@ -45,7 +45,7 @@ public struct Notification: Codable, Sendable {
         named: Bool? = nil,
         participants: [Person]? = nil,
         previewableAttachments: [PreviewableAttachment]? = nil,
-        readAt: Timestamp? = nil,
+        readAt: Date? = nil,
         readableIdentifier: String? = nil,
         readableSgid: String? = nil,
         section: String? = nil,
@@ -53,7 +53,7 @@ public struct Notification: Codable, Sendable {
         subscriptionUrl: String? = nil,
         title: String? = nil,
         type: String? = nil,
-        unreadAt: Timestamp? = nil,
+        unreadAt: Date? = nil,
         unreadCount: Int32? = nil,
         unreadUrl: String? = nil
     ) {
@@ -116,12 +116,12 @@ public struct Notification: Codable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
         self.id = try container.decode(Int.self, forKey: .id)
-        self.updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
         self.appUrl = try container.decodeIfPresent(String.self, forKey: .appUrl)
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: .bookmarkUrl)
-        self.bubbleUpAt = try container.decodeIfPresent(Timestamp.self, forKey: .bubbleUpAt)
+        self.bubbleUpAt = try container.decodeWireInstantIfPresent(forKey: .bubbleUpAt)
         self.bubbleUpUrl = try container.decodeIfPresent(String.self, forKey: .bubbleUpUrl)
         self.bucketName = try container.decodeIfPresent(String.self, forKey: .bucketName)
         self.contentExcerpt = try container.decodeIfPresent(String.self, forKey: .contentExcerpt)
@@ -131,7 +131,7 @@ public struct Notification: Codable, Sendable {
         self.named = try container.decodeIfPresent(Bool.self, forKey: .named)
         self.participants = try container.decodePeopleIfPresent([Person].self, forKey: .participants)
         self.previewableAttachments = try container.decodeIfPresent([PreviewableAttachment].self, forKey: .previewableAttachments)
-        self.readAt = try container.decodeIfPresent(Timestamp.self, forKey: .readAt)
+        self.readAt = try container.decodeWireInstantIfPresent(forKey: .readAt)
         self.readableIdentifier = try container.decodeIfPresent(String.self, forKey: .readableIdentifier)
         self.readableSgid = try container.decodeIfPresent(String.self, forKey: .readableSgid)
         self.section = try container.decodeIfPresent(String.self, forKey: .section)
@@ -139,19 +139,19 @@ public struct Notification: Codable, Sendable {
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: .subscriptionUrl)
         self.title = try container.decodeIfPresent(String.self, forKey: .title)
         self.type = try container.decodeIfPresent(String.self, forKey: .type)
-        self.unreadAt = try container.decodeIfPresent(Timestamp.self, forKey: .unreadAt)
+        self.unreadAt = try container.decodeWireInstantIfPresent(forKey: .unreadAt)
         self.unreadCount = try container.decodeIfPresent(Int32.self, forKey: .unreadCount)
         self.unreadUrl = try container.decodeIfPresent(String.self, forKey: .unreadUrl)
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.createdAt, forKey: .createdAt)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
         try container.encode(self.id, forKey: .id)
-        try container.encode(self.updatedAt, forKey: .updatedAt)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
         try container.encodeIfPresent(self.appUrl, forKey: .appUrl)
         try container.encodeIfPresent(self.bookmarkUrl, forKey: .bookmarkUrl)
-        try container.encodeIfPresent(self.bubbleUpAt, forKey: .bubbleUpAt)
+        try container.encodeWireInstantIfPresent(self.bubbleUpAt, forKey: .bubbleUpAt)
         try container.encodeIfPresent(self.bubbleUpUrl, forKey: .bubbleUpUrl)
         try container.encodeIfPresent(self.bucketName, forKey: .bucketName)
         try container.encodeIfPresent(self.contentExcerpt, forKey: .contentExcerpt)
@@ -161,7 +161,7 @@ public struct Notification: Codable, Sendable {
         try container.encodeIfPresent(self.named, forKey: .named)
         try container.encodeIfPresent(self.participants, forKey: .participants)
         try container.encodeIfPresent(self.previewableAttachments, forKey: .previewableAttachments)
-        try container.encodeIfPresent(self.readAt, forKey: .readAt)
+        try container.encodeWireInstantIfPresent(self.readAt, forKey: .readAt)
         try container.encodeIfPresent(self.readableIdentifier, forKey: .readableIdentifier)
         try container.encodeIfPresent(self.readableSgid, forKey: .readableSgid)
         try container.encodeIfPresent(self.section, forKey: .section)
@@ -169,7 +169,7 @@ public struct Notification: Codable, Sendable {
         try container.encodeIfPresent(self.subscriptionUrl, forKey: .subscriptionUrl)
         try container.encodeIfPresent(self.title, forKey: .title)
         try container.encodeIfPresent(self.type, forKey: .type)
-        try container.encodeIfPresent(self.unreadAt, forKey: .unreadAt)
+        try container.encodeWireInstantIfPresent(self.unreadAt, forKey: .unreadAt)
         try container.encodeIfPresent(self.unreadCount, forKey: .unreadCount)
         try container.encodeIfPresent(self.unreadUrl, forKey: .unreadUrl)
     }
