@@ -1,0 +1,662 @@
+[
+  {
+    "name": "Link: GetBookmarkByLink sends GET to the link verbatim and decodes the status",
+    "description": "A bookmark_url is executed as given: the opaque sgid path, account segment and .json extension all reach the wire unchanged, through one request (SPEC §24).",
+    "operation": "GetBookmarkByLink",
+    "method": "GET",
+    "link": "{origin}/999/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json",
+    "tags": [
+      "links"
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "bookmarked": true
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json"
+      },
+      {
+        "type": "responseBody",
+        "path": "bookmarked",
+        "expected": true
+      }
+    ]
+  },
+  {
+    "name": "Link: BookmarkReadableByLink PUTs to the link and answers 204",
+    "operation": "BookmarkReadableByLink",
+    "method": "PUT",
+    "link": "{origin}/999/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json",
+    "tags": [
+      "links"
+    ],
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json"
+      }
+    ]
+  },
+  {
+    "name": "Link: CreateBubbleUpByLink POSTs the operation's body to a reading's link",
+    "description": "The link sibling takes the operation's body members (here `at`) exactly as the id-addressed method does.",
+    "operation": "CreateBubbleUpByLink",
+    "method": "POST",
+    "link": "{origin}/999/my/readings/77/bubble_up.json",
+    "requestBody": {
+      "at": "tomorrow"
+    },
+    "tags": [
+      "links"
+    ],
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "POST"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/my/readings/77/bubble_up.json"
+      },
+      {
+        "type": "requestBody",
+        "expected": {
+          "at": "tomorrow"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Link: MarkReadableReadByLink DELETEs an unread link and accepts an empty 200",
+    "operation": "MarkReadableReadByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/unreads/BAh7BkkiCGdpZAY6BkVU--9f8e.json",
+    "tags": [
+      "links"
+    ],
+    "mockResponses": [
+      {
+        "status": 200
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "DELETE"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/my/unreads/BAh7BkkiCGdpZAY6BkVU--9f8e.json"
+      }
+    ]
+  },
+  {
+    "name": "Link: an sgid carrying an encoded slash is sent as one segment, unchanged",
+    "description": "A readable's sgid is standard Base64; Rails writes its `/` as `%2F` inside the segment. Inside the segment `*` matches, the link is accepted and its path reaches the wire byte for byte, the escape not decoded (SPEC §24 Link Validation step 6).",
+    "operation": "MarkReadableReadByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/unreads/BAh7BkkiCGdpZAY6BkVU%2Fx%2Bq--9f8e.json",
+    "tags": [
+      "links"
+    ],
+    "mockResponses": [
+      {
+        "status": 200
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "DELETE"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/my/unreads/BAh7BkkiCGdpZAY6BkVU%2Fx%2Bq--9f8e.json"
+      }
+    ]
+  },
+  {
+    "name": "Link: UnsubscribeByLink accepts a link without .json and sends it as given",
+    "description": "GetMessage writes subscription_url without the .json extension; the path suffix matches with or without it and nothing is appended.",
+    "operation": "UnsubscribeByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/buckets/5/recordings/42/subscription",
+    "tags": [
+      "links"
+    ],
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "DELETE"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/buckets/5/recordings/42/subscription"
+      }
+    ]
+  },
+  {
+    "name": "Link: a link off the API origin is refused before sending",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "https://evil.example.com/999/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json",
+    "tags": [
+      "links",
+      "security",
+      "cross-origin"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a link for another account is refused before sending",
+    "description": "A multi-identity app handing account A's link to a client for account B must not write into A with B's credential (SPEC §24 Link Validation step 6).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "{origin}/1234/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a link of another kind is refused before sending",
+    "description": "A bookmark link handed to an unread action cannot carry DELETE to the bookmark route. Typed SDKs reject this at compile time; the path-suffix check is the runtime guard every SDK shares (SPEC §24 Link Validation step 5).",
+    "operation": "MarkReadableReadByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a relative link is refused before sending",
+    "operation": "GetBookmarkByLink",
+    "method": "GET",
+    "link": "/999/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json",
+    "tags": [
+      "links"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: an error response maps like the operation's",
+    "operation": "CompleteTodoByLink",
+    "method": "POST",
+    "link": "{origin}/999/todos/456/completion.json",
+    "tags": [
+      "links"
+    ],
+    "mockResponses": [
+      {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": "Not found"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorCode",
+        "expected": "not_found"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/todos/456/completion.json"
+      }
+    ]
+  },
+  {
+    "name": "Link: a link with a dot segment is refused before sending",
+    "description": "The account segment says 999, but a server normalising `..` would act on account 1234 (SPEC §24 Link Validation step 4).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/bookmarks/../../../1234/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a percent-encoded dot segment is refused before sending",
+    "description": "A server that decodes before routing would read `%2E%2E` as `..` (SPEC §24 Link Validation step 4).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/bookmarks/%2E%2E/%2e%2E/1234/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: an encoded backslash is refused before sending",
+    "description": "Some servers read `%5C` as a separator (SPEC §24 Link Validation step 4).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/bookmarks/BAh7BkkiCGdpZAY6BkVU%5C..%5C--0a1b2c.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: an encoded slash outside the wildcard segment is refused before sending",
+    "description": "`%2F` is allowed only inside the segment `*` matches, where a Base64 sgid sits (SPEC §24 Link Validation step 6).",
+    "operation": "UnsubscribeByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/buckets/5%2F..%2F6/recordings/42/subscription",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a link carrying a query is refused before sending",
+    "description": "No link bc3 writes carries a query; refusing one keeps the request target exactly the link's path (SPEC §24 Link Validation step 1).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json?x=1",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a wildcard segment that is only the extension is refused",
+    "description": "`*` matches one real segment; `.json` alone is not one (SPEC §24 Link Validation step 6).",
+    "operation": "CompleteTodoByLink",
+    "method": "POST",
+    "link": "{origin}/999/todos/.json/completion.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a backslash before the path is refused before sending",
+    "description": "A URL parser reads `\\` as `/`, so the account segment checked would not be the one sent (SPEC §24 Link Validation step 1).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "{origin}\\1234/999/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: leading whitespace is refused before sending",
+    "description": "Parsers trim it or refuse it; a link bc3 writes never has it (SPEC §24 Link Validation step 1).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": " {origin}/999/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a space in the path is refused before sending",
+    "description": "A parser that encodes it would send a path other than the one written (SPEC §24 Link Validation step 1).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/bookmarks/a b.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a tab in the path is refused before sending",
+    "description": "WHATWG parsers drop a tab, so the path checked and the path sent would differ (SPEC §24 Link Validation step 1).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/book\tmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a non-ASCII character is refused before sending",
+    "description": "A link bc3 writes is ASCII; a parser would encode it (SPEC §24 Link Validation step 1).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/bookmarks/café.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a malformed percent escape is refused before sending",
+    "description": "Parsers disagree on `%` not followed by two hex digits (SPEC §24 Link Validation step 1).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/bookmarks/a%zzb.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: an extension doubled as the whole sgid is refused",
+    "description": "With its one `.json` removed the segment is `.json`, which `*` does not match (SPEC §24 Link Validation step 6).",
+    "operation": "GetBookmarkByLink",
+    "method": "GET",
+    "link": "{origin}/999/my/bookmarks/.json.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: an encoded slash in a mid-suffix wildcard is refused",
+    "description": "`%2F` is allowed only in a `*` that ends the suffix, where an sgid sits; a to-do id never has one (SPEC §24 Link Validation step 6).",
+    "operation": "CompleteTodoByLink",
+    "method": "POST",
+    "link": "{origin}/999/todos/1%2F2/completion.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: dot parts between encoded slashes in an sgid are refused",
+    "description": "A hop that decodes `%2F` would walk out of the account; Base64 has no `.` (SPEC §24 Link Validation step 6).",
+    "operation": "DeleteBookmarkByLink",
+    "method": "DELETE",
+    "link": "{origin}/999/my/bookmarks/..%2F..%2F1234%2Fx.json",
+    "tags": [
+      "links",
+      "security"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  }
+]
