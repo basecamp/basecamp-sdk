@@ -1166,6 +1166,9 @@ func (c *Client) backoffDelay(attempt int) time.Duration {
 
 // jitter is a random delay below MaxJitter, added to every computed backoff.
 func (c *Client) jitter() time.Duration {
+	if c.httpOpts.MaxJitter <= 0 {
+		return 0
+	}
 	return time.Duration(rand.Int63n(int64(c.httpOpts.MaxJitter))) // #nosec G404 -- jitter doesn't need cryptographic randomness
 }
 

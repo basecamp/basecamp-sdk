@@ -84,24 +84,6 @@ func responseRequestURL(resp *http.Response) string {
 	return resp.Request.URL.String()
 }
 
-// originalRequestURL returns the URL the first request of a response's
-// redirect chain was sent to: net/http records each hop's predecessor in
-// Request.Response, so walking that back reaches the request the caller
-// built. "" when the response carries no request.
-func originalRequestURL(resp *http.Response) string {
-	if resp == nil || resp.Request == nil {
-		return ""
-	}
-	req := resp.Request
-	for req.Response != nil && req.Response.Request != nil {
-		req = req.Response.Request
-	}
-	if req.URL == nil {
-		return ""
-	}
-	return req.URL.String()
-}
-
 // positivePage is the page parameter a first request sends: the page when it
 // is positive, nil (no pin) for 0 and negative values.
 func positivePage(page int32) *int32 {
@@ -278,7 +260,9 @@ func readPage[T any](
 	if httpResp != nil {
 		header = httpResp.Header
 	}
-	return newPage(originalRequestURL(httpResp), responseRequestURL(httpResp), header, items)
+	// The next link must be on the API origin, as a walk's must: a final URL
+	// an executor reports is not the request the SDK sent.
+	return newPage(c.cfg.BaseURL, responseRequestURL(httpResp), header, items)
 }
 
 // convertAll converts a generated list body (a JSON200 pointer, nil when the

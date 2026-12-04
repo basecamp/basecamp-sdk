@@ -551,7 +551,7 @@ func (s *TimelineService) PersonProgressPage(ctx context.Context, personID int64
 			return nil, err
 		}
 		body = resp.JSON200
-		requestURL, responseURL, header = originalRequestURL(resp.HTTPResponse), responseRequestURL(resp.HTTPResponse), resp.HTTPResponse.Header
+		requestURL, responseURL, header = s.client.parent.cfg.BaseURL, responseRequestURL(resp.HTTPResponse), resp.HTTPResponse.Header
 	}
 
 	person, events := personProgressFromGenerated(body)
