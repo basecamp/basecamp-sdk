@@ -120,3 +120,8 @@ public struct Schedule: Codable, Sendable {
         try container.encodeIfPresent(self.position, forKey: .position)
     }
 }
+
+extension Schedule {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

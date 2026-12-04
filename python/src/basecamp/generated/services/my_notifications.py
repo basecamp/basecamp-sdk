@@ -9,6 +9,7 @@ from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
+from basecamp.generated.types import UnreadLink
 
 
 class MyNotificationsService(BaseService):
@@ -115,6 +116,88 @@ class MyNotificationsService(BaseService):
             request_options=request_options,
         )
 
+    def mark_readable_unread(self, *, readable_sgid: str, request_options: RequestOptions | None = None) -> None:
+        """Mark one readable unread for the current user, by its `readable_sgid`.
+        Answers 200 with an empty body. A readable already unread is left as is.
+
+        This is the route an `unread_url` names; prefer the link method on the
+        notification's typed unread link.
+
+        Args:
+            readable_sgid: The readable's signed global id (`readable_sgid`).
+        """
+        self._request_void(
+            OperationInfo(service="mynotifications", operation="mark_readable_unread", is_mutation=True),
+            "POST",
+            f"/my/unreads/{self._path_segment(readable_sgid)}",
+            operation="MarkReadableUnread",
+            request_options=request_options,
+        )
+
+    def mark_readable_unread_by_link(self, link: UnreadLink, *, request_options: RequestOptions | None = None) -> None:
+        """Mark one readable unread for the current user, by its `readable_sgid`.
+        Answers 200 with an empty body. A readable already unread is left as is.
+
+        Sent to a server-provided Unread link rather than built from ids: the same
+        request ``mark_readable_unread`` makes, to the link's URL verbatim (SPEC section
+        24). The link must be an absolute URL on the configured origin (a link Basecamp
+        wrote on its app host is moved onto it), in this client's account, ending in
+        ``my/unreads/*``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Unread link, as received or rebuilt with ``UnreadLink(url)``.
+        """
+        url = self._link_url(link, kind="Unread", path_suffix="my/unreads/*")
+        self._request_void(
+            OperationInfo(service="mynotifications", operation="mark_readable_unread", is_mutation=True),
+            "POST",
+            url,
+            operation="MarkReadableUnread",
+            request_options=request_options,
+        )
+
+    def mark_readable_read(self, *, readable_sgid: str, request_options: RequestOptions | None = None) -> None:
+        """Mark one readable read for the current user, by its `readable_sgid`.
+        Answers 200 with an empty body. A readable already read is left as is.
+
+        This is the route an `unread_url` names; prefer the link method on the
+        notification's typed unread link. MarkAsRead marks a batch.
+
+        Args:
+            readable_sgid: The readable's signed global id (`readable_sgid`).
+        """
+        self._request_void(
+            OperationInfo(service="mynotifications", operation="mark_readable_read", is_mutation=True),
+            "DELETE",
+            f"/my/unreads/{self._path_segment(readable_sgid)}",
+            operation="MarkReadableRead",
+            request_options=request_options,
+        )
+
+    def mark_readable_read_by_link(self, link: UnreadLink, *, request_options: RequestOptions | None = None) -> None:
+        """Mark one readable read for the current user, by its `readable_sgid`.
+        Answers 200 with an empty body. A readable already read is left as is.
+
+        Sent to a server-provided Unread link rather than built from ids: the same
+        request ``mark_readable_read`` makes, to the link's URL verbatim (SPEC section
+        24). The link must be an absolute URL on the configured origin (a link Basecamp
+        wrote on its app host is moved onto it), in this client's account, ending in
+        ``my/unreads/*``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Unread link, as received or rebuilt with ``UnreadLink(url)``.
+        """
+        url = self._link_url(link, kind="Unread", path_suffix="my/unreads/*")
+        self._request_void(
+            OperationInfo(service="mynotifications", operation="mark_readable_read", is_mutation=True),
+            "DELETE",
+            url,
+            operation="MarkReadableRead",
+            request_options=request_options,
+        )
+
 
 class AsyncMyNotificationsService(AsyncBaseService):
     async def get_my_notifications(
@@ -217,5 +300,91 @@ class AsyncMyNotificationsService(AsyncBaseService):
             "/my/unreads.json",
             json_body=self._compact(readables=readables),
             operation="MarkAsRead",
+            request_options=request_options,
+        )
+
+    async def mark_readable_unread(self, *, readable_sgid: str, request_options: RequestOptions | None = None) -> None:
+        """Mark one readable unread for the current user, by its `readable_sgid`.
+        Answers 200 with an empty body. A readable already unread is left as is.
+
+        This is the route an `unread_url` names; prefer the link method on the
+        notification's typed unread link.
+
+        Args:
+            readable_sgid: The readable's signed global id (`readable_sgid`).
+        """
+        await self._request_void(
+            OperationInfo(service="mynotifications", operation="mark_readable_unread", is_mutation=True),
+            "POST",
+            f"/my/unreads/{self._path_segment(readable_sgid)}",
+            operation="MarkReadableUnread",
+            request_options=request_options,
+        )
+
+    async def mark_readable_unread_by_link(
+        self, link: UnreadLink, *, request_options: RequestOptions | None = None
+    ) -> None:
+        """Mark one readable unread for the current user, by its `readable_sgid`.
+        Answers 200 with an empty body. A readable already unread is left as is.
+
+        Sent to a server-provided Unread link rather than built from ids: the same
+        request ``mark_readable_unread`` makes, to the link's URL verbatim (SPEC section
+        24). The link must be an absolute URL on the configured origin (a link Basecamp
+        wrote on its app host is moved onto it), in this client's account, ending in
+        ``my/unreads/*``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Unread link, as received or rebuilt with ``UnreadLink(url)``.
+        """
+        url = self._link_url(link, kind="Unread", path_suffix="my/unreads/*")
+        await self._request_void(
+            OperationInfo(service="mynotifications", operation="mark_readable_unread", is_mutation=True),
+            "POST",
+            url,
+            operation="MarkReadableUnread",
+            request_options=request_options,
+        )
+
+    async def mark_readable_read(self, *, readable_sgid: str, request_options: RequestOptions | None = None) -> None:
+        """Mark one readable read for the current user, by its `readable_sgid`.
+        Answers 200 with an empty body. A readable already read is left as is.
+
+        This is the route an `unread_url` names; prefer the link method on the
+        notification's typed unread link. MarkAsRead marks a batch.
+
+        Args:
+            readable_sgid: The readable's signed global id (`readable_sgid`).
+        """
+        await self._request_void(
+            OperationInfo(service="mynotifications", operation="mark_readable_read", is_mutation=True),
+            "DELETE",
+            f"/my/unreads/{self._path_segment(readable_sgid)}",
+            operation="MarkReadableRead",
+            request_options=request_options,
+        )
+
+    async def mark_readable_read_by_link(
+        self, link: UnreadLink, *, request_options: RequestOptions | None = None
+    ) -> None:
+        """Mark one readable read for the current user, by its `readable_sgid`.
+        Answers 200 with an empty body. A readable already read is left as is.
+
+        Sent to a server-provided Unread link rather than built from ids: the same
+        request ``mark_readable_read`` makes, to the link's URL verbatim (SPEC section
+        24). The link must be an absolute URL on the configured origin (a link Basecamp
+        wrote on its app host is moved onto it), in this client's account, ending in
+        ``my/unreads/*``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Unread link, as received or rebuilt with ``UnreadLink(url)``.
+        """
+        url = self._link_url(link, kind="Unread", path_suffix="my/unreads/*")
+        await self._request_void(
+            OperationInfo(service="mynotifications", operation="mark_readable_read", is_mutation=True),
+            "DELETE",
+            url,
+            operation="MarkReadableRead",
             request_options=request_options,
         )

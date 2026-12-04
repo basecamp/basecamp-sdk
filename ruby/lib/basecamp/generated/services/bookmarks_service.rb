@@ -37,6 +37,34 @@ module Basecamp
         end
       end
 
+      # Bookmark a readable (a recording or a project) for the current user, by
+      # @param readable_sgid [String] The readable's signed global id (`readable_sgid`).
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      def bookmark_readable(readable_sgid:, request_options: nil)
+        with_operation(service: "bookmarks", operation: "bookmark_readable", is_mutation: true) do
+          http_put("/my/bookmarks/#{path_segment(readable_sgid)}", request_options: request_options, operation: "BookmarkReadable")
+          nil
+        end
+      end
+
+      # Bookmark a readable (a recording or a project) for the current user, by
+      #
+      # Sent to a server-provided Bookmark link rather than built from ids: the
+      # same request, hooks and response as {#bookmark_readable} (SPEC.md section 24).
+      # @param link [Basecamp::Links::BookmarkLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a Bookmark link for this client's
+      #   origin and account; nothing is sent
+      def bookmark_readable_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::BookmarkLink)
+        with_operation(service: "bookmarks", operation: "bookmark_readable", is_mutation: true) do
+          http_put(url, request_options: request_options, operation: "BookmarkReadable")
+          nil
+        end
+      end
+
       # Report whether the current user has bookmarked the recording.
       # @param recording_id [Integer] recording id ID
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
@@ -44,6 +72,22 @@ module Basecamp
       def get_bookmark(recording_id:, request_options: nil)
         with_operation(service: "bookmarks", operation: "get_bookmark", is_mutation: false, resource_id: recording_id) do
           http_get("/recordings/#{recording_id}/bookmark.json", operation: "GetBookmark", request_options: request_options).json(operation: "GetBookmark")
+        end
+      end
+
+      # Report whether the current user has bookmarked the recording.
+      #
+      # Sent to a server-provided Bookmark link rather than built from ids: the
+      # same request, hooks and response as {#get_bookmark} (SPEC.md section 24).
+      # @param link [Basecamp::Links::BookmarkLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      # @raise [Basecamp::UsageError] when the link is not a Bookmark link for this client's
+      #   origin and account; nothing is sent
+      def get_bookmark_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::BookmarkLink)
+        with_operation(service: "bookmarks", operation: "get_bookmark", is_mutation: false) do
+          http_get(url, operation: "GetBookmark", request_options: request_options).json(operation: "GetBookmark")
         end
       end
 
@@ -64,6 +108,23 @@ module Basecamp
       def delete_bookmark(recording_id:, request_options: nil)
         with_operation(service: "bookmarks", operation: "delete_bookmark", is_mutation: true, resource_id: recording_id) do
           http_delete("/recordings/#{recording_id}/bookmark.json", request_options: request_options, operation: "DeleteBookmark")
+          nil
+        end
+      end
+
+      # Remove the current user's bookmark from a recording (returns 204 No Content).
+      #
+      # Sent to a server-provided Bookmark link rather than built from ids: the
+      # same request, hooks and response as {#delete_bookmark} (SPEC.md section 24).
+      # @param link [Basecamp::Links::BookmarkLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a Bookmark link for this client's
+      #   origin and account; nothing is sent
+      def delete_bookmark_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::BookmarkLink)
+        with_operation(service: "bookmarks", operation: "delete_bookmark", is_mutation: true) do
+          http_delete(url, request_options: request_options, operation: "DeleteBookmark")
           nil
         end
       end

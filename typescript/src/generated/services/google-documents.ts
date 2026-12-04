@@ -100,7 +100,7 @@ export class GoogleDocumentsService extends BaseService {
     if (!req.documentType) {
       throw Errors.validation("Document type is required");
     }
-    const response = await this.request(
+    const response = await this.request<GoogleDocument>(
       {
         service: "GoogleDocuments",
         operation: "CreateGoogleDocument",
@@ -142,7 +142,7 @@ export class GoogleDocumentsService extends BaseService {
    * ```
    */
   async googleDocument(googleDocumentId: number, requestOptions?: RequestOptions): Promise<GoogleDocument> {
-    const response = await this.request(
+    const response = await this.request<GoogleDocument>(
       {
         service: "GoogleDocuments",
         operation: "GetGoogleDocument",
@@ -182,7 +182,7 @@ export class GoogleDocumentsService extends BaseService {
     if (!req.documentType) {
       throw Errors.validation("Document type is required");
     }
-    const response = await this.request(
+    const response = await this.request<GoogleDocument>(
       {
         service: "GoogleDocuments",
         operation: "UpdateGoogleDocument",

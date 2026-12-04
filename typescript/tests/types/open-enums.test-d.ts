@@ -6,7 +6,7 @@
  * and tsc would report the unused directive.
  */
 import type { components, paths } from "../../src/generated/schema.js";
-import type { RawClient } from "../../src/client.js";
+import type { RawClient, UnbrandedLinks } from "../../src/client.js";
 import {
   ProjectStatus,
   RecordingType,
@@ -44,8 +44,10 @@ export async function rawClientReads(): Promise<string[]> {
   const { data } = await raw.GET("/projects/{projectId}", { params: { path: { projectId: 1 } } });
   const status: string = data!.status;
   const purpose: string | undefined = data!.purpose;
-  // The raw result still satisfies the service layer's model, open union and all.
-  const model: Project = data!;
+  // The raw result still satisfies the service layer's model, open union and
+  // all, once its link members are read as the plain strings the raw client
+  // gives them (client.ts, UnbrandedLinks; SPEC section 24 "Link Values").
+  const model: UnbrandedLinks<Project> = data!;
   await raw.POST("/projects.json", { body: { name: "n", purpose: "future_purpose" } });
   return [status, purpose ?? "", model.status];
 }

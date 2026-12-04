@@ -48,7 +48,7 @@ export class EmbedsService extends BaseService {
     if (!req.url) {
       throw Errors.validation("Url is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CreateEmbedResponseContent"]>(
       {
         service: "Embeds",
         operation: "CreateEmbed",
@@ -80,7 +80,7 @@ export class EmbedsService extends BaseService {
    * ```
    */
   async get(sgid: string, requestOptions?: RequestOptions): Promise<components["schemas"]["GetEmbedResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetEmbedResponseContent"]>(
       {
         service: "Embeds",
         operation: "GetEmbed",

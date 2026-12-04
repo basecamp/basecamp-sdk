@@ -72,6 +72,49 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Bookmark a readable (a recording or a project) for the current user, by
+     * @param readableSgid The readable's signed global id (`readable_sgid`).
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun bookmarkReadable(readableSgid: String, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val info = OperationInfo(
+            service = "Bookmarks",
+            operation = "BookmarkReadable",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpPut("/my/bookmarks/${pathSegment(readableSgid)}", operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Bookmark a readable (a recording or a project) for the current user, by
+     *
+     * Sent to a server-provided [BookmarkLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Bookmark link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun bookmarkReadableByLink(link: BookmarkLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val target = linkTarget(link.url, "Bookmark", "my/bookmarks/*")
+        val info = OperationInfo(
+            service = "Bookmarks",
+            operation = "BookmarkReadable",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpPut(target, operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
      * Report whether the current user has bookmarked the recording.
      * @param recordingId The recording ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -87,6 +130,32 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
         )
         return request(info, requestOptions, {
             httpGet("/recordings/${recordingId}/bookmark.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<BookmarkStatus>(body)
+        }
+    }
+
+    /**
+     * Report whether the current user has bookmarked the recording.
+     *
+     * Sent to a server-provided [BookmarkLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Bookmark link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun getBookmarkByLink(link: BookmarkLink, requestOptions: RequestOptions = RequestOptions.Default): BookmarkStatus {
+        val target = linkTarget(link.url, "Bookmark", "my/bookmarks/*")
+        val info = OperationInfo(
+            service = "Bookmarks",
+            operation = "GetBookmark",
+            resourceType = "bookmark",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        return request(info, requestOptions, {
+            httpGet(target, operationName = info.operation)
         }) { body ->
             json.decodeFromString<BookmarkStatus>(body)
         }
@@ -129,6 +198,30 @@ class BookmarksService(client: AccountClient) : BaseService(client) {
         )
         request(info, requestOptions, {
             httpDelete("/recordings/${recordingId}/bookmark.json", operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Remove the current user's bookmark from a recording.
+     *
+     * Sent to a server-provided [BookmarkLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Bookmark link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun deleteBookmarkByLink(link: BookmarkLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val target = linkTarget(link.url, "Bookmark", "my/bookmarks/*")
+        val info = OperationInfo(
+            service = "Bookmarks",
+            operation = "DeleteBookmark",
+            resourceType = "bookmark",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpDelete(target, operationName = info.operation)
         }) { Unit }
     }
 }

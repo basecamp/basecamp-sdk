@@ -114,3 +114,8 @@ public struct Questionnaire: Codable, Sendable {
         try container.encodeIfPresent(self.questionsUrl, forKey: .questionsUrl)
     }
 }
+
+extension Questionnaire {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

@@ -636,3 +636,58 @@ describe("ProjectsService", () => {
     });
   });
 });
+
+describe("ProjectsService stars", () => {
+  const fresh = () => createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+
+  describe("starBucket", () => {
+    it("sends POST /buckets/5/stars.json", async () => {
+      let hit = "";
+      server.use(
+        http.post(`${BASE_URL}/buckets/5/stars.json`, ({ request }) => {
+          hit = `${request.method} ${new URL(request.url).pathname}`;
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+
+      await expect(fresh().projects.starBucket(5)).resolves.toBeUndefined();
+      expect(hit).toBe(`POST /12345/buckets/5/stars.json`);
+    });
+
+    it("surfaces 404 as BasecampError", async () => {
+      server.use(
+        http.post(`${BASE_URL}/buckets/5/stars.json`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
+      );
+
+      const error = await fresh().projects.starBucket(5).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("not_found");
+    });
+  });
+
+  describe("unstarBucket", () => {
+    it("sends DELETE /buckets/5/stars.json", async () => {
+      let hit = "";
+      server.use(
+        http.delete(`${BASE_URL}/buckets/5/stars.json`, ({ request }) => {
+          hit = `${request.method} ${new URL(request.url).pathname}`;
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+
+      await expect(fresh().projects.unstarBucket(5)).resolves.toBeUndefined();
+      expect(hit).toBe(`DELETE /12345/buckets/5/stars.json`);
+    });
+
+    it("surfaces 404 as BasecampError", async () => {
+      server.use(
+        http.delete(`${BASE_URL}/buckets/5/stars.json`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
+      );
+
+      const error = await fresh().projects.unstarBucket(5).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("not_found");
+    });
+  });
+
+});

@@ -251,9 +251,10 @@ export function requestCallInit(
 }
 
 /**
- * The operation each executor-bound Request belongs to. Bound only on a
- * client built with an executor (whose ExecutorRequest carries it); a client
- * on the default stack binds nothing.
+ * The operation each executor-bound Request belongs to. Bound on a client
+ * built with an executor (whose ExecutorRequest carries it); on the default
+ * stack only a link sibling's request (SPEC section 24) binds one, for the
+ * retry loop, whose path lookup cannot map a link's route.
  */
 const operations = new WeakMap<Request, OperationInfo>();
 

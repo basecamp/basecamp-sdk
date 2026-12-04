@@ -33,6 +33,20 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// `CompleteSubtask` sent to a server-provided `SubtaskCompletionLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func completeByLink(_ link: SubtaskCompletionLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "Subtasks", operation: "CompleteSubtask", resourceType: "subtask", isMutation: true),
+            method: "POST",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "CompleteSubtask"),
+            requestOptions: requestOptions
+        )
+    }
+
     public func create(recordingId: Int, req: CreateSubtaskRequest, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "CreateSubtask", resourceType: "subtask", isMutation: true, resourceId: recordingId),
@@ -116,6 +130,20 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
             OperationInfo(service: "Subtasks", operation: "UncompleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "DELETE",
             path: "/subtasks/\(subtaskId)/completion.json",
+            retryConfig: Metadata.retryConfig(for: "UncompleteSubtask"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `UncompleteSubtask` sent to a server-provided `SubtaskCompletionLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func uncompleteByLink(_ link: SubtaskCompletionLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "Subtasks", operation: "UncompleteSubtask", resourceType: "subtask", isMutation: true),
+            method: "DELETE",
+            path: url,
             retryConfig: Metadata.retryConfig(for: "UncompleteSubtask"),
             requestOptions: requestOptions
         )

@@ -108,3 +108,8 @@ public struct ClientApprovalResponse: Codable, Sendable {
         try container.encodeIfPresent(self.visibleToClients, forKey: .visibleToClients)
     }
 }
+
+extension ClientApprovalResponse {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

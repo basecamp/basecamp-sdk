@@ -22,6 +22,10 @@ struct ParsedOperation {
     let resourceType: String
     let hasPagination: Bool
     let paginationKey: String?
+    /// x-basecamp-link-action (SPEC §24): the operation also gets a link
+    /// sibling. Defaulted so a memberwise construction that predates links
+    /// still compiles.
+    var linkAction: LinkAction? = nil
 }
 
 struct PathParam {
@@ -259,7 +263,8 @@ func parseOperation(
         isMutation: isMutation,
         resourceType: resourceType,
         hasPagination: hasPagination,
-        paginationKey: paginationKey
+        paginationKey: paginationKey,
+        linkAction: parseLinkAction(operation, operationId: operationId)
     )
 }
 

@@ -71,7 +71,7 @@ export class ToolsService extends BaseService {
     if (!req.toolType) {
       throw Errors.validation("Tool type is required");
     }
-    const response = await this.request(
+    const response = await this.request<Tool>(
       {
         service: "Tools",
         operation: "CreateTool",
@@ -109,7 +109,7 @@ export class ToolsService extends BaseService {
    * ```
    */
   async get(toolId: number, requestOptions?: RequestOptions): Promise<Tool> {
-    const response = await this.request(
+    const response = await this.request<Tool>(
       {
         service: "Tools",
         operation: "GetTool",
@@ -146,7 +146,7 @@ export class ToolsService extends BaseService {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
-    const response = await this.request(
+    const response = await this.request<Tool>(
       {
         service: "Tools",
         operation: "UpdateTool",

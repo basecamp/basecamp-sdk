@@ -552,3 +552,49 @@ class TestProjectLogo:
         account = AsyncClient(access_token="test-token").for_account("12345")
         assert await account.projects.remove_project_logo(project_id=42) is None
         assert route.call_count == 1
+
+
+class TestStarBucket:
+    @respx.mock
+    def test_star_bucket_posts_to_the_buckets_stars(self):
+        route = respx.post(f"{BASE}/buckets/42/stars.json").mock(return_value=httpx.Response(204))
+
+        _, account = make_account()
+        assert account.projects.star_bucket(bucket_id=42) is None
+        assert route.call_count == 1
+
+    @respx.mock
+    def test_star_bucket_forbidden_when_the_account_cannot_pin(self):
+        respx.post(f"{BASE}/buckets/42/stars.json").mock(return_value=httpx.Response(403, json={"error": "Forbidden"}))
+
+        _, account = make_account()
+        with pytest.raises(ForbiddenError):
+            account.projects.star_bucket(bucket_id=42)
+
+    @respx.mock
+    def test_unstar_bucket_deletes_the_buckets_stars(self):
+        route = respx.delete(f"{BASE}/buckets/42/stars.json").mock(return_value=httpx.Response(204))
+
+        _, account = make_account()
+        assert account.projects.unstar_bucket(bucket_id=42) is None
+        assert route.call_count == 1
+
+    @respx.mock
+    def test_unstar_bucket_not_found(self):
+        respx.delete(f"{BASE}/buckets/42/stars.json").mock(return_value=httpx.Response(404))
+
+        _, account = make_account()
+        with pytest.raises(NotFoundError):
+            account.projects.unstar_bucket(bucket_id=42)
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_star_and_unstar(self):
+        star = respx.post(f"{BASE}/buckets/42/stars.json").mock(return_value=httpx.Response(204))
+        unstar = respx.delete(f"{BASE}/buckets/42/stars.json").mock(return_value=httpx.Response(204))
+
+        account = AsyncClient(access_token="test-token").for_account("12345")
+        await account.projects.star_bucket(bucket_id=42)
+        await account.projects.unstar_bucket(bucket_id=42)
+
+        assert star.call_count == 1 and unstar.call_count == 1

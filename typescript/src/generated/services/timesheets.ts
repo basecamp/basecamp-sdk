@@ -123,7 +123,7 @@ export class TimesheetsService extends BaseService {
    * ```
    */
   async forProject(projectId: number, options?: ForProjectTimesheetOptions, requestOptions?: RequestOptions): Promise<ListResult<TimesheetEntry>> {
-    return this.requestPaginated(
+    return this.requestPaginated<TimesheetEntry>(
       {
         service: "Timesheets",
         operation: "GetProjectTimesheet",
@@ -168,7 +168,7 @@ export class TimesheetsService extends BaseService {
    * ```
    */
   async forProjectPage(projectId: number, options?: ForProjectPageTimesheetOptions): Promise<Page<TimesheetEntry>> {
-    return this.requestPage(
+    return this.requestPage<TimesheetEntry>(
       {
         service: "Timesheets",
         operation: "GetProjectTimesheet",
@@ -201,7 +201,7 @@ export class TimesheetsService extends BaseService {
    * ```
    */
   async forRecording(recordingId: number, options?: ForRecordingTimesheetOptions, requestOptions?: RequestOptions): Promise<ListResult<TimesheetEntry>> {
-    return this.requestPaginated(
+    return this.requestPaginated<TimesheetEntry>(
       {
         service: "Timesheets",
         operation: "GetRecordingTimesheet",
@@ -246,7 +246,7 @@ export class TimesheetsService extends BaseService {
    * ```
    */
   async forRecordingPage(recordingId: number, options?: ForRecordingPageTimesheetOptions): Promise<Page<TimesheetEntry>> {
-    return this.requestPage(
+    return this.requestPage<TimesheetEntry>(
       {
         service: "Timesheets",
         operation: "GetRecordingTimesheet",
@@ -289,7 +289,7 @@ export class TimesheetsService extends BaseService {
     if (!isCalendarDate(req.date)) {
       throw Errors.validation("Date must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<TimesheetEntry>(
       {
         service: "Timesheets",
         operation: "CreateTimesheetEntry",
@@ -327,7 +327,7 @@ export class TimesheetsService extends BaseService {
    * ```
    */
   async report(options?: ReportTimesheetOptions, requestOptions?: RequestOptions): Promise<TimesheetEntry[]> {
-    const response = await this.request(
+    const response = await this.request<TimesheetEntry[]>(
       {
         service: "Timesheets",
         operation: "GetTimesheetReport",
@@ -359,7 +359,7 @@ export class TimesheetsService extends BaseService {
    * ```
    */
   async get(entryId: number, requestOptions?: RequestOptions): Promise<TimesheetEntry> {
-    const response = await this.request(
+    const response = await this.request<TimesheetEntry>(
       {
         service: "Timesheets",
         operation: "GetTimesheetEntry",
@@ -396,7 +396,7 @@ export class TimesheetsService extends BaseService {
     if (req.date && !isCalendarDate(req.date)) {
       throw Errors.validation("Date must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<TimesheetEntry>(
       {
         service: "Timesheets",
         operation: "UpdateTimesheetEntry",

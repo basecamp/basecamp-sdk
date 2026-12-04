@@ -7,6 +7,62 @@ module Basecamp
     # @generated from OpenAPI spec
     class ProjectsService < BaseService
 
+      # Star a bucket (a project or a folder) on the current user's home page.
+      # @param bucket_id [Integer] bucket id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      def star_bucket(bucket_id:, request_options: nil)
+        with_operation(service: "projects", operation: "star_bucket", is_mutation: true, project_id: bucket_id) do
+          http_post("/buckets/#{bucket_id}/stars.json", request_options: request_options, operation: "StarBucket")
+          nil
+        end
+      end
+
+      # Star a bucket (a project or a folder) on the current user's home page.
+      #
+      # Sent to a server-provided Star link rather than built from ids: the
+      # same request, hooks and response as {#star_bucket} (SPEC.md section 24).
+      # @param link [Basecamp::Links::StarLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a Star link for this client's
+      #   origin and account; nothing is sent
+      def star_bucket_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::StarLink)
+        with_operation(service: "projects", operation: "star_bucket", is_mutation: true) do
+          http_post(url, request_options: request_options, operation: "StarBucket")
+          nil
+        end
+      end
+
+      # Remove the current user's star from a bucket (a project or a folder).
+      # @param bucket_id [Integer] bucket id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      def unstar_bucket(bucket_id:, request_options: nil)
+        with_operation(service: "projects", operation: "unstar_bucket", is_mutation: true, project_id: bucket_id) do
+          http_delete("/buckets/#{bucket_id}/stars.json", request_options: request_options, operation: "UnstarBucket")
+          nil
+        end
+      end
+
+      # Remove the current user's star from a bucket (a project or a folder).
+      #
+      # Sent to a server-provided Star link rather than built from ids: the
+      # same request, hooks and response as {#unstar_bucket} (SPEC.md section 24).
+      # @param link [Basecamp::Links::StarLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a Star link for this client's
+      #   origin and account; nothing is sent
+      def unstar_bucket_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::StarLink)
+        with_operation(service: "projects", operation: "unstar_bucket", is_mutation: true) do
+          http_delete(url, request_options: request_options, operation: "UnstarBucket")
+          nil
+        end
+      end
+
       # List the projects the current user has most recently visited, most recent visit first.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Array<Hash>] response data

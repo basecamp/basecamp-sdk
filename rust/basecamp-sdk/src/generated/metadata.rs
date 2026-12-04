@@ -11,6 +11,9 @@ pub static ARCHIVE_PROJECT: OperationMetadata = OperationMetadata { operation: "
 /// `ArchiveRecording`.
 #[rustfmt::skip]
 pub static ARCHIVE_RECORDING: OperationMetadata = OperationMetadata { operation: "ArchiveRecording", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `BookmarkReadable`.
+#[rustfmt::skip]
+pub static BOOKMARK_READABLE: OperationMetadata = OperationMetadata { operation: "BookmarkReadable", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `CompleteSubtask`.
 #[rustfmt::skip]
 pub static COMPLETE_SUBTASK: OperationMetadata = OperationMetadata { operation: "CompleteSubtask", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -662,6 +665,12 @@ pub static LIST_WEBHOOKS: OperationMetadata = OperationMetadata { operation: "Li
 /// `MarkAsRead`.
 #[rustfmt::skip]
 pub static MARK_AS_READ: OperationMetadata = OperationMetadata { operation: "MarkAsRead", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `MarkReadableRead`.
+#[rustfmt::skip]
+pub static MARK_READABLE_READ: OperationMetadata = OperationMetadata { operation: "MarkReadableRead", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `MarkReadableUnread`.
+#[rustfmt::skip]
+pub static MARK_READABLE_UNREAD: OperationMetadata = OperationMetadata { operation: "MarkReadableUnread", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `MoveCard`.
 #[rustfmt::skip]
 pub static MOVE_CARD: OperationMetadata = OperationMetadata { operation: "MoveCard", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -749,6 +758,9 @@ pub static SET_CLIENT_VISIBILITY: OperationMetadata = OperationMetadata { operat
 /// `SpotlightRecording`.
 #[rustfmt::skip]
 pub static SPOTLIGHT_RECORDING: OperationMetadata = OperationMetadata { operation: "SpotlightRecording", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `StarBucket`.
+#[rustfmt::skip]
+pub static STAR_BUCKET: OperationMetadata = OperationMetadata { operation: "StarBucket", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `Subscribe`.
 #[rustfmt::skip]
 pub static SUBSCRIBE: OperationMetadata = OperationMetadata { operation: "Subscribe", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -782,6 +794,9 @@ pub static UNPIN_MESSAGE: OperationMetadata = OperationMetadata { operation: "Un
 /// `UnspotlightRecording`.
 #[rustfmt::skip]
 pub static UNSPOTLIGHT_RECORDING: OperationMetadata = OperationMetadata { operation: "UnspotlightRecording", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `UnstarBucket`.
+#[rustfmt::skip]
+pub static UNSTAR_BUCKET: OperationMetadata = OperationMetadata { operation: "UnstarBucket", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `Unsubscribe`.
 #[rustfmt::skip]
 pub static UNSUBSCRIBE: OperationMetadata = OperationMetadata { operation: "Unsubscribe", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -919,6 +934,7 @@ pub static UPDATE_WORMHOLE: OperationMetadata = OperationMetadata { operation: "
 pub static OPERATIONS: &[&OperationMetadata] = &[
     &ARCHIVE_PROJECT,
     &ARCHIVE_RECORDING,
+    &BOOKMARK_READABLE,
     &COMPLETE_SUBTASK,
     &COMPLETE_TODO,
     &COPY_RECORDING,
@@ -1136,6 +1152,8 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &LIST_VAULTS,
     &LIST_WEBHOOKS,
     &MARK_AS_READ,
+    &MARK_READABLE_READ,
+    &MARK_READABLE_UNREAD,
     &MOVE_CARD,
     &MOVE_CARD_COLUMN,
     &MOVE_RECORDING,
@@ -1165,6 +1183,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &SET_CARD_STEP_COMPLETION,
     &SET_CLIENT_VISIBILITY,
     &SPOTLIGHT_RECORDING,
+    &STAR_BUCKET,
     &SUBSCRIBE,
     &SUBSCRIBE_TO_CARD_COLUMN,
     &TOGGLE_GAUGE,
@@ -1176,6 +1195,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &UNCOMPLETE_TODO,
     &UNPIN_MESSAGE,
     &UNSPOTLIGHT_RECORDING,
+    &UNSTAR_BUCKET,
     &UNSUBSCRIBE,
     &UNSUBSCRIBE_FROM_CARD_COLUMN,
     &UPDATE_ACCOUNT_LOGO,

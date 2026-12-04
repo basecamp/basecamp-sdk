@@ -11,6 +11,9 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use basecamp_sdk::links::{
+    BookmarkLink, BubbleUpLink, SubscriptionLink, TodoCompletionLink, UnreadLink,
+};
 use basecamp_sdk::models::*;
 use basecamp_sdk::pagination::PageItems;
 use basecamp_sdk::services::cards::UpdateCardRequest;
@@ -242,6 +245,20 @@ async fn list_with<P: PageItems + DeserializeOwned>(
         meta: list_meta(&result),
         value: summarize(&result.items)?,
     })
+}
+
+/// A link case's `link`, its leading `{origin}` replaced by the client's API origin. A case
+/// without one is a harness failure, never an SDK error.
+fn link(account: &AccountClient, case: &TestCase) -> Result<String, Error> {
+    let link = case
+        .link
+        .as_deref()
+        .ok_or_else(|| harness(format!("{} names no link", case.operation)))?;
+    // Anywhere in the link: a case may put text before it (a leading space).
+    Ok(link.replace(
+        "{origin}",
+        &account.base_url().origin().ascii_serialization(),
+    ))
 }
 
 fn harness(message: impl std::fmt::Display) -> Error {
@@ -1028,6 +1045,54 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
 
         // --- bookmarks / bubble ups / spotlights ---------------------------------------
         "GetBookmark" => unit(account.bookmarks().get_bookmark(id("recordingId")).await),
+        // SPEC §24 link siblings: the case's `link`, as the kind's typed value.
+        "GetBookmarkByLink" => json(
+            account
+                .bookmarks()
+                .get_bookmark_by_link(&BookmarkLink::new(link(account, case)?))
+                .await?,
+        ),
+        "BookmarkReadableByLink" => unit(
+            account
+                .bookmarks()
+                .bookmark_readable_by_link(&BookmarkLink::new(link(account, case)?))
+                .await,
+        ),
+        "DeleteBookmarkByLink" => unit(
+            account
+                .bookmarks()
+                .delete_bookmark_by_link(&BookmarkLink::new(link(account, case)?))
+                .await,
+        ),
+        "CreateBubbleUpByLink" => {
+            let request = CreateBubbleUpRequestContent {
+                at: optional_string_param(body, "at"),
+            };
+            unit(
+                account
+                    .bubble_ups()
+                    .create_bubble_up_by_link(&BubbleUpLink::new(link(account, case)?), &request)
+                    .await,
+            )
+        }
+        "MarkReadableReadByLink" => unit(
+            account
+                .my_notifications()
+                .mark_readable_read_by_link(&UnreadLink::new(link(account, case)?))
+                .await,
+        ),
+        "UnsubscribeByLink" => unit(
+            account
+                .subscriptions()
+                .unsubscribe_by_link(&SubscriptionLink::new(link(account, case)?))
+                .await,
+        ),
+        "CompleteTodoByLink" => unit(
+            account
+                .todos()
+                .complete_by_link(&TodoCompletionLink::new(link(account, case)?))
+                .await,
+        ),
         "CreateBookmark" => unit(account.bookmarks().create_bookmark(id("recordingId")).await),
         "DeleteBookmark" => unit(account.bookmarks().delete_bookmark(id("recordingId")).await),
         "CreateBubbleUp" => {

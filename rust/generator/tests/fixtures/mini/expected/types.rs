@@ -123,6 +123,16 @@ pub struct Widget {
     #[deprecated(note = "gone")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legacy: Option<Legacy>,
+    /// `self_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub self_url: Option<String>,
+}
+
+impl Widget {
+    /// `self_url` as a [`WidgetLink`](crate::links::WidgetLink) (SPEC §24).
+    pub fn widget_link(&self) -> Option<crate::links::WidgetLink> {
+        self.self_url.as_deref().map(crate::links::WidgetLink::new)
+    }
 }
 
 /// The `Owner` shape of the Basecamp API.
@@ -130,12 +140,25 @@ pub struct Widget {
 pub struct Owner {
     /// `id`.
     pub id: i64,
+    /// `widget_url`.
+    pub widget_url: String,
 }
 
 impl Owner {
     /// Builds the request from its required members, in declaration order.
-    pub fn new(id: i64) -> Self {
-        Self { id }
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(id: i64, widget_url: impl Into<String>) -> Self {
+        Self {
+            id,
+            widget_url: widget_url.into(),
+        }
+    }
+}
+
+impl Owner {
+    /// `widget_url` as a [`WidgetLink`](crate::links::WidgetLink) (SPEC §24).
+    pub fn widget_link(&self) -> crate::links::WidgetLink {
+        crate::links::WidgetLink::new(self.widget_url.clone())
     }
 }
 

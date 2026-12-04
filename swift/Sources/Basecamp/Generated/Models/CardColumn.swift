@@ -150,3 +150,8 @@ public struct CardColumn: Codable, Sendable {
         try container.encodeIfPresent(self.subscribers, forKey: .subscribers)
     }
 }
+
+extension CardColumn {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

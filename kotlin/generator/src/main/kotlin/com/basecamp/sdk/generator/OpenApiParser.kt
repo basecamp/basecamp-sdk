@@ -18,6 +18,9 @@ class OpenApiParser(private val root: JsonObject) {
 
     fun getSchema(name: String): JsonObject? = schemas[name]?.jsonObject
 
+    /** Every component schema name, in spec order. */
+    val schemaNames: Set<String> get() = schemas.keys
+
     /**
      * A component that is nothing but a deprecated `$ref` (a rename kept for
      * compatibility, e.g. CardStep -> Subtask). `deprecated` must be the JSON

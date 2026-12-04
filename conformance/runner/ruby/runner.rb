@@ -18,6 +18,21 @@ require "time"
 WebMock.enable!
 WebMock.disable_net_connect!
 
+# The request target as Net::HTTP was asked to write it. WebMock's request
+# signature runs the URI through Addressable normalisation, which decodes an
+# escape a path may legally carry bare (%2B becomes "+"), so a requestPath
+# assertion read from it could not tell a link sent verbatim from one the SDK
+# had decoded. This sits in front of WebMock's own Net::HTTP#request, so it
+# sees exactly what the SDK handed the transport, and the stub's to_return
+# block (which runs inside that call, on the same thread) picks it up.
+module RawRequestTarget
+  def request(req, *args, &block)
+    Thread.current[:conformance_raw_request_path] = req.path
+    super
+  end
+end
+Net::HTTP.prepend(RawRequestTarget)
+
 # The case census (#602): every non-live fixture case must be accounted for by
 # the run.
 #
@@ -428,9 +443,10 @@ class TestTracker
     @mutex = Mutex.new
   end
 
-  def record_request(monotonic_time:, method:, uri:, headers: {}, body: nil)
+  def record_request(monotonic_time:, method:, uri:, raw_path: nil, headers: {}, body: nil)
     @mutex.synchronize do
-      @requests << { monotonic_time: monotonic_time, method: method, uri: uri.to_s, headers: headers, body: body }
+      @requests << { monotonic_time: monotonic_time, method: method, uri: uri.to_s, raw_path: raw_path,
+                     headers: headers, body: body }
     end
   end
 
@@ -516,7 +532,7 @@ class OperationMapper
   end
 
   def call(operation, path_params: {}, query_params: {}, body: nil, path: "", max_items: nil, page: nil,
-    continuation: nil, follow_next: 0, request_options: nil)
+    continuation: nil, follow_next: 0, request_options: nil, link: nil)
     if request_options && !ConformanceProbe::OPERATIONS.include?(operation)
       raise "the Ruby runner does not forward requestOptions for #{operation}"
     end
@@ -713,6 +729,23 @@ class OperationMapper
       @account.people.enable_project_clients(project_id: path_params["projectId"])
     when "DisableProjectClients"
       @account.people.disable_project_clients(project_id: path_params["projectId"])
+    # SPEC §24 link siblings: the case's link, as the operation's typed link
+    # value, constructed from the string as a caller holding a persisted link
+    # would. A refused link must raise before any request.
+    when "GetBookmarkByLink"
+      @account.bookmarks.get_bookmark_by_link(link: Basecamp::Links::BookmarkLink.new(link))
+    when "BookmarkReadableByLink"
+      @account.bookmarks.bookmark_readable_by_link(link: Basecamp::Links::BookmarkLink.new(link))
+    when "DeleteBookmarkByLink"
+      @account.bookmarks.delete_bookmark_by_link(link: Basecamp::Links::BookmarkLink.new(link))
+    when "CreateBubbleUpByLink"
+      @account.bubble_ups.create_bubble_up_by_link(link: Basecamp::Links::BubbleUpLink.new(link), at: body && body["at"])
+    when "MarkReadableReadByLink"
+      @account.my_notifications.mark_readable_read_by_link(link: Basecamp::Links::UnreadLink.new(link))
+    when "UnsubscribeByLink"
+      @account.subscriptions.unsubscribe_by_link(link: Basecamp::Links::SubscriptionLink.new(link))
+    when "CompleteTodoByLink"
+      @account.todos.complete_by_link(link: Basecamp::Links::TodoCompletionLink.new(link))
     when "GetBookmark"
       @account.bookmarks.get_bookmark(recording_id: path_params["recordingId"])
     when "CreateBookmark"
@@ -1589,7 +1622,8 @@ class TestRunner
         page: (@test["configOverrides"] || {})["page"],
         continuation: @test["continuation"],
         follow_next: @test["followNext"] || 0,
-        request_options: ConformanceProbe.request_options(@test["requestOptions"])
+        request_options: ConformanceProbe.request_options(@test["requestOptions"]),
+        link: case_link
       )
       # Consume-then-assert: pagination metadata (truncated in particular) is
       # final only after the lazy enumeration completes, and consumption is
@@ -1659,6 +1693,7 @@ class TestRunner
         monotonic_time: Process.clock_gettime(Process::CLOCK_MONOTONIC),
         method: request.method,
         uri: request.uri,
+        raw_path: Thread.current[:conformance_raw_request_path]&.split("?", 2)&.first,
         headers: request.headers,
         body: parse_json_body(request.body)
       )
@@ -1693,6 +1728,13 @@ class TestRunner
     (@test["mockResponses"] || []).any? do |r|
       r.dig("headers", "Link")&.include?('rel="next"')
     end
+  end
+
+  # The case's link (SPEC §24 link siblings), {origin} replaced by the mock
+  # server's origin wherever it appears (a case may put a space before it);
+  # nil for every other case.
+  def case_link
+    @test["link"]&.gsub("{origin}") { api_origin }
   end
 
   # The active API origin: configOverrides.baseUrl when present, else the
@@ -1904,7 +1946,8 @@ class TestRunner
         if request.nil?
           failures << "Expected request path #{expected.inspect} on request index #{idx}, but only #{@tracker.request_count} requests were recorded"
         else
-          actual_path = URI.parse(request[:uri]).path
+          # The path as sent (see RawRequestTarget), not WebMock's normalised one.
+          actual_path = request[:raw_path] || URI.parse(request[:uri]).path
           unless actual_path == expected
             failures << "Expected request path #{expected.inspect} on request index #{idx}, got #{actual_path.inspect}"
           end

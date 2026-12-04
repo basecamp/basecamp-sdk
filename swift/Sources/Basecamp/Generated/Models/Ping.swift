@@ -102,3 +102,8 @@ public struct Ping: Codable, Sendable {
         try container.encodeIfPresent(self.imageUrl, forKey: .imageUrl)
     }
 }
+
+extension Ping {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink { BookmarkLink(bookmarkUrl) }
+}

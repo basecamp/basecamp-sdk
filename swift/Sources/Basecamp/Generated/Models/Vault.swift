@@ -144,3 +144,8 @@ public struct Vault: Codable, Sendable {
         try container.encodeIfPresent(self.vaultsUrl, forKey: .vaultsUrl)
     }
 }
+
+extension Vault {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

@@ -225,3 +225,33 @@ func bookmarkFromGenerated(gb generated.Bookmark) Bookmark {
 		Recording: recordingFromGenerated(gb.Recording),
 	}
 }
+
+// BookmarkReadable bookmarks a readable (a recording or a project) for the current user by its
+// readable_sgid, the id a bookmark_url carries. Idempotent: bookmarking an
+// already-bookmarked readable succeeds (204 either way). Use BookmarkReadableByLink
+// to act on a bookmark_url directly.
+func (s *BookmarksService) BookmarkReadable(ctx context.Context, readableSGID string) (err error) {
+	op := OperationInfo{
+		Service: "Bookmarks", Operation: "BookmarkReadable",
+		ResourceType: "bookmark", IsMutation: true,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if readableSGID == "" {
+		err = ErrUsage("readable sgid is required")
+		return err
+	}
+
+	resp, err := s.client.parent.gen.BookmarkReadableWithResponse(ctx, s.client.accountID, readableSGID)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
+}

@@ -88,7 +88,7 @@ export class TodolistsService extends BaseService {
    * ```
    */
   async get(id: number, requestOptions?: RequestOptions): Promise<Todolist> {
-    const response = await this.request(
+    const response = await this.request<Todolist>(
       {
         service: "Todolists",
         operation: "GetTodolistOrGroup",
@@ -125,7 +125,7 @@ export class TodolistsService extends BaseService {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<Todolist>(
       {
         service: "Todolists",
         operation: "UpdateTodolistOrGroup",
@@ -201,7 +201,7 @@ export class TodolistsService extends BaseService {
    * ```
    */
   async list(todosetId: number, options?: ListTodolistOptions, requestOptions?: RequestOptions): Promise<ListResult<Todolist>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Todolist>(
       {
         service: "Todolists",
         operation: "ListTodolists",
@@ -246,7 +246,7 @@ export class TodolistsService extends BaseService {
    * ```
    */
   async listPage(todosetId: number, options?: ListPageTodolistOptions): Promise<Page<Todolist>> {
-    return this.requestPage(
+    return this.requestPage<Todolist>(
       {
         service: "Todolists",
         operation: "ListTodolists",
@@ -283,7 +283,7 @@ export class TodolistsService extends BaseService {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<Todolist>(
       {
         service: "Todolists",
         operation: "CreateTodolist",

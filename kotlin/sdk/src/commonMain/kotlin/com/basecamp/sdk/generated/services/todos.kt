@@ -209,6 +209,30 @@ open class TodosService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Mark a todo as complete
+     *
+     * Sent to a server-provided [TodoCompletionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The TodoCompletion link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun completeByLink(link: TodoCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val target = linkTarget(link.url, "TodoCompletion", "todos/*/completion")
+        val info = OperationInfo(
+            service = "Todos",
+            operation = "CompleteTodo",
+            resourceType = "todo",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpPost(target, operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
      * Mark a todo as incomplete
      * @param todoId The todo ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -224,6 +248,30 @@ open class TodosService(client: AccountClient) : BaseService(client) {
         )
         request(info, requestOptions, {
             httpDelete("/todos/${todoId}/completion.json", operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Mark a todo as incomplete
+     *
+     * Sent to a server-provided [TodoCompletionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The TodoCompletion link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun uncompleteByLink(link: TodoCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val target = linkTarget(link.url, "TodoCompletion", "todos/*/completion")
+        val info = OperationInfo(
+            service = "Todos",
+            operation = "UncompleteTodo",
+            resourceType = "todo",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpDelete(target, operationName = info.operation)
         }) { Unit }
     }
 

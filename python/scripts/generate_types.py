@@ -61,6 +61,72 @@ def quote_schema_refs(py_type: str, schema_names: set[str]) -> str:
     return re.sub(r"[A-Za-z_][A-Za-z0-9_]*", repl, py_type)
 
 
+# Server-provided links (SPEC section 24). A string member carrying
+# `x-basecamp-link: {kind}` is annotated with that kind's NewType; an operation
+# carrying `x-basecamp-link-action: {kind, pathSuffix}` acts on links of it.
+LINK_EXTENSION = "x-basecamp-link"
+LINK_ACTION_EXTENSION = "x-basecamp-link-action"
+
+_LINK_KIND = re.compile(r"^[A-Z][A-Za-z0-9]*$")
+
+
+def link_type_name(kind: str) -> str:
+    """The NewType a kind is spelled as: `Bookmark` -> `BookmarkLink`."""
+    return f"{kind}Link"
+
+
+def _link_kind_of(schema: dict) -> str | None:
+    ext = schema.get(LINK_EXTENSION)
+    return ext.get("kind") if isinstance(ext, dict) else None
+
+
+def link_kinds(spec: dict) -> list[str]:
+    """Every link kind the spec names, sorted: carried by a member or acted on by an operation.
+
+    Exits, before anything is written, on a kind it cannot emit: a malformed
+    name, a NewType name that would shadow a schema or one of the module's
+    imports, or a kind a member carries that no operation acts on (its typed
+    value would have nowhere to go).
+    """
+    schemas = spec.get("components", {}).get("schemas", {})
+    carried: dict[str, list[str]] = {}
+    for name in sorted(schemas):
+        for prop, prop_schema in sorted((schemas[name].get("properties") or {}).items()):
+            if LINK_EXTENSION not in prop_schema:
+                continue
+            kind = _link_kind_of(prop_schema)
+            if not isinstance(kind, str):
+                raise SystemExit(f"Error: {name}.{prop}: {LINK_EXTENSION} has no kind")
+            types = prop_schema.get("type")
+            if types != "string" and not (isinstance(types, list) and "string" in types):
+                raise SystemExit(f"Error: {name}.{prop}: {LINK_EXTENSION} on a non-string member")
+            carried.setdefault(kind, []).append(f"{name}.{prop}")
+
+    acted: set[str] = set()
+    for path_item in spec.get("paths", {}).values():
+        for op in path_item.values():
+            if isinstance(op, dict) and isinstance(op.get(LINK_ACTION_EXTENSION), dict):
+                kind = op[LINK_ACTION_EXTENSION].get("kind")
+                if not isinstance(kind, str):
+                    raise SystemExit(f"Error: {op.get('operationId')}: {LINK_ACTION_EXTENSION} has no kind")
+                acted.add(kind)
+
+    for kind in sorted(set(carried) - acted):
+        raise SystemExit(
+            f"Error: link kind {kind} is carried by {', '.join(carried[kind])} but no operation acts on it"
+        )
+    kinds = sorted(set(carried) | acted)
+    for kind in kinds:
+        type_name = link_type_name(kind)
+        if not _LINK_KIND.match(kind):
+            raise SystemExit(f"Error: link kind {kind!r} is not a PascalCase identifier")
+        if type_name in schemas:
+            raise SystemExit(f"Error: link type {type_name} collides with the schema of the same name")
+        if type_name in TYPING_IMPORTS or type_name == "LINK_TYPES":
+            raise SystemExit(f"Error: link type {type_name} collides with a name the generated module defines")
+    return kinds
+
+
 def schema_to_type(schema: dict, schemas: dict, *, optional: bool = False) -> str:
     # OpenAPI 3.1 nullable union: `type: ["string", "null"]`. Resolve the
     # non-null base type (which may itself be a FlexInt dimension) and union it
@@ -118,6 +184,8 @@ def schema_to_type(schema: dict, schemas: dict, *, optional: bool = False) -> st
         t = "float"
     elif schema.get("type") == "boolean":
         t = "bool"
+    elif schema.get("type") == "string" and _link_kind_of(schema):
+        t = link_type_name(_link_kind_of(schema))  # type: ignore[arg-type]
     elif schema.get("type") == "string":
         t = "str"
     elif schema.get("type") == "object":
@@ -139,7 +207,7 @@ def schema_to_type(schema: dict, schemas: dict, *, optional: bool = False) -> st
 
 # The names the generated module imports from typing. A deprecated alias may not
 # rebind one of them.
-TYPING_IMPORTS = ("Any", "NotRequired", "Optional", "TypeAlias", "TypedDict")
+TYPING_IMPORTS = ("Any", "NewType", "NotRequired", "Optional", "TypeAlias", "TypedDict")
 
 # Dates stay the JSON string a read returns (SPEC.md §10, Date/Time Fields);
 # these aliases of str carry the wire format into the TypedDict annotations.
@@ -266,6 +334,7 @@ def main() -> None:
     aliases = deprecated_aliases(schemas)
     enums = open_enums(schemas)
     enum_names = {name for name, _ in enums}
+    kinds = link_kinds(spec)
 
     lines: list[str] = [
         "# @generated from OpenAPI spec — do not edit manually",
@@ -295,6 +364,22 @@ def main() -> None:
         lines.append("")
         for value in schema["enum"]:
             lines.append(f"    {enum_member_name(value)} = {json.dumps(value)}")
+
+    # Link values come first: a functional TypedDict (e.g. Forward, for its
+    # `from` key) evaluates its annotations eagerly, and Forward carries links.
+    lines.append("")
+    lines.append("# Server-provided links (SPEC section 24): one type per kind, the URL string")
+    lines.append("# exactly as received. Construct one from a persisted string with")
+    lines.append('# `BookmarkLink("https://...")`.')
+    for kind in kinds:
+        type_name = link_type_name(kind)
+        lines.append(f'{type_name} = NewType("{type_name}", str)')
+    lines.append("")
+    lines.append("# Every link type by its kind, as the spec names it.")
+    lines.append("LINK_TYPES: dict[str, Any] = {")
+    for kind in kinds:
+        lines.append(f'    "{kind}": {link_type_name(kind)},')
+    lines.append("}")
 
     # Emit type aliases for map schemas (object with additionalProperties, no properties)
     for sname in sorted(schemas):

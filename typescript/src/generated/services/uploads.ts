@@ -116,7 +116,7 @@ export class UploadsService extends BaseService {
    * ```
    */
   async get(uploadId: number, requestOptions?: RequestOptions): Promise<Upload> {
-    const response = await this.request(
+    const response = await this.request<Upload>(
       {
         service: "Uploads",
         operation: "GetUpload",
@@ -150,7 +150,7 @@ export class UploadsService extends BaseService {
    * ```
    */
   async update(uploadId: number, req: UpdateUploadRequest, requestOptions?: RequestOptions): Promise<Upload> {
-    const response = await this.request(
+    const response = await this.request<Upload>(
       {
         service: "Uploads",
         operation: "UpdateUpload",
@@ -187,7 +187,7 @@ export class UploadsService extends BaseService {
    * ```
    */
   async listVersions(uploadId: number, options?: ListVersionsUploadOptions, requestOptions?: RequestOptions): Promise<ListResult<UploadVersion>> {
-    return this.requestPaginated(
+    return this.requestPaginated<UploadVersion>(
       {
         service: "Uploads",
         operation: "ListUploadVersions",
@@ -231,7 +231,7 @@ export class UploadsService extends BaseService {
    * ```
    */
   async listVersionsPage(uploadId: number, options?: ListVersionsPageUploadOptions): Promise<Page<UploadVersion>> {
-    return this.requestPage(
+    return this.requestPage<UploadVersion>(
       {
         service: "Uploads",
         operation: "ListUploadVersions",
@@ -267,7 +267,7 @@ export class UploadsService extends BaseService {
     if (!req.attachableSgid) {
       throw Errors.validation("Attachable sgid is required");
     }
-    const response = await this.request(
+    const response = await this.request<Upload>(
       {
         service: "Uploads",
         operation: "CreateUploadVersion",
@@ -310,7 +310,7 @@ export class UploadsService extends BaseService {
    * ```
    */
   async list(vaultId: number, options?: ListUploadOptions, requestOptions?: RequestOptions): Promise<ListResult<Upload>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Upload>(
       {
         service: "Uploads",
         operation: "ListUploads",
@@ -355,7 +355,7 @@ export class UploadsService extends BaseService {
    * ```
    */
   async listPage(vaultId: number, options?: ListPageUploadOptions): Promise<Page<Upload>> {
-    return this.requestPage(
+    return this.requestPage<Upload>(
       {
         service: "Uploads",
         operation: "ListUploads",
@@ -392,7 +392,7 @@ export class UploadsService extends BaseService {
     if (!req.attachableSgid) {
       throw Errors.validation("Attachable sgid is required");
     }
-    const response = await this.request(
+    const response = await this.request<Upload>(
       {
         service: "Uploads",
         operation: "CreateUpload",

@@ -37,7 +37,7 @@ export class TodosetsService extends BaseService {
    * ```
    */
   async get(todosetId: number, requestOptions?: RequestOptions): Promise<Todoset> {
-    const response = await this.request(
+    const response = await this.request<Todoset>(
       {
         service: "Todosets",
         operation: "GetTodoset",

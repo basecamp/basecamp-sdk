@@ -11,6 +11,7 @@ import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import type { StarLink } from "../links.js";
 
 // =============================================================================
 // Types
@@ -123,6 +124,122 @@ export interface UpdateProjectWallpaperProjectOptions {
 export class ProjectsService extends BaseService {
 
   /**
+   * Star a bucket (a project or a folder) on the current user's home page.
+   * @param bucketId - The bucket ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * await client.projects.starBucket(123);
+   * ```
+   */
+  async starBucket(bucketId: number, requestOptions?: RequestOptions): Promise<void> {
+    await this.request(
+      {
+        service: "Projects",
+        operation: "StarBucket",
+        resourceType: "resource",
+        isMutation: true,
+        projectId: bucketId,
+      },
+      (init) =>
+        this.client.POST("/buckets/{bucketId}/stars.json", {
+          ...init,
+          params: {
+            path: { bucketId },
+          },
+        })
+      , requestOptions
+    );
+  }
+
+  /**
+   * Star a bucket (a project or a folder) on the current user's home page.
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Star link.
+   * @param link - A StarLink read from a model, or rebuilt with `starLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Star link of this client's origin and account
+   */
+  async starBucketByLink(link: StarLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "Star", "stars");
+    const info = {
+      service: "Projects",
+      operation: "StarBucket",
+      resourceType: "resource",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("POST", info, url, init),
+      requestOptions,
+    );
+  }
+
+  /**
+   * Remove the current user's star from a bucket (a project or a folder).
+   * @param bucketId - The bucket ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * await client.projects.unstarBucket(123);
+   * ```
+   */
+  async unstarBucket(bucketId: number, requestOptions?: RequestOptions): Promise<void> {
+    await this.request(
+      {
+        service: "Projects",
+        operation: "UnstarBucket",
+        resourceType: "resource",
+        isMutation: true,
+        projectId: bucketId,
+      },
+      (init) =>
+        this.client.DELETE("/buckets/{bucketId}/stars.json", {
+          ...init,
+          params: {
+            path: { bucketId },
+          },
+        })
+      , requestOptions
+    );
+  }
+
+  /**
+   * Remove the current user's star from a bucket (a project or a folder).
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Star link.
+   * @param link - A StarLink read from a model, or rebuilt with `starLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Star link of this client's origin and account
+   */
+  async unstarBucketByLink(link: StarLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "Star", "stars");
+    const info = {
+      service: "Projects",
+      operation: "UnstarBucket",
+      resourceType: "resource",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("DELETE", info, url, init),
+      requestOptions,
+    );
+  }
+
+  /**
    * List the projects the current user has most recently visited, most recent visit first.
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Array of Project
@@ -133,7 +250,7 @@ export class ProjectsService extends BaseService {
    * ```
    */
   async listRecentProjects(requestOptions?: RequestOptions): Promise<Project[]> {
-    const response = await this.request(
+    const response = await this.request<Project[]>(
       {
         service: "Projects",
         operation: "ListRecentProjects",
@@ -164,7 +281,7 @@ export class ProjectsService extends BaseService {
    * ```
    */
   async list(options?: ListProjectOptions, requestOptions?: RequestOptions): Promise<ListResult<Project>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Project>(
       {
         service: "Projects",
         operation: "ListProjects",
@@ -206,7 +323,7 @@ export class ProjectsService extends BaseService {
    * ```
    */
   async listPage(options?: ListPageProjectOptions): Promise<Page<Project>> {
-    return this.requestPage(
+    return this.requestPage<Project>(
       {
         service: "Projects",
         operation: "ListProjects",
@@ -240,7 +357,7 @@ export class ProjectsService extends BaseService {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<Project>(
       {
         service: "Projects",
         operation: "CreateProject",
@@ -278,7 +395,7 @@ export class ProjectsService extends BaseService {
    * ```
    */
   async get(projectId: number, requestOptions?: RequestOptions): Promise<Project> {
-    const response = await this.request(
+    const response = await this.request<Project>(
       {
         service: "Projects",
         operation: "GetProject",
@@ -315,7 +432,7 @@ export class ProjectsService extends BaseService {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<Project>(
       {
         service: "Projects",
         operation: "UpdateProject",

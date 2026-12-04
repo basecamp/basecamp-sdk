@@ -9,9 +9,90 @@ from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
+from basecamp.generated.types import StarLink
 
 
 class ProjectsService(BaseService):
+    def star_bucket(self, *, bucket_id: int, request_options: RequestOptions | None = None) -> None:
+        """Star a bucket (a project or a folder) on the current user's home page.
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        This is the route a `star_url` names; prefer the link method on the
+        model's typed star link.
+
+        Args:
+            bucket_id: The bucket id.
+        """
+        self._request_void(
+            OperationInfo(service="projects", operation="star_bucket", is_mutation=True, project_id=bucket_id),
+            "POST",
+            f"/buckets/{bucket_id}/stars.json",
+            operation="StarBucket",
+            request_options=request_options,
+        )
+
+    def star_bucket_by_link(self, link: StarLink, *, request_options: RequestOptions | None = None) -> None:
+        """Star a bucket (a project or a folder) on the current user's home page.
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        Sent to a server-provided Star link rather than built from ids: the same request
+        ``star_bucket`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in ``stars``;
+        anything else raises ``UsageError`` before any request or hook.
+
+        Args:
+            link: The Star link, as received or rebuilt with ``StarLink(url)``.
+        """
+        url = self._link_url(link, kind="Star", path_suffix="stars")
+        self._request_void(
+            OperationInfo(service="projects", operation="star_bucket", is_mutation=True),
+            "POST",
+            url,
+            operation="StarBucket",
+            request_options=request_options,
+        )
+
+    def unstar_bucket(self, *, bucket_id: int, request_options: RequestOptions | None = None) -> None:
+        """Remove the current user's star from a bucket (a project or a folder).
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        This is the route a `star_url` names; prefer the link method on the
+        model's typed star link.
+
+        Args:
+            bucket_id: The bucket id.
+        """
+        self._request_void(
+            OperationInfo(service="projects", operation="unstar_bucket", is_mutation=True, project_id=bucket_id),
+            "DELETE",
+            f"/buckets/{bucket_id}/stars.json",
+            operation="UnstarBucket",
+            request_options=request_options,
+        )
+
+    def unstar_bucket_by_link(self, link: StarLink, *, request_options: RequestOptions | None = None) -> None:
+        """Remove the current user's star from a bucket (a project or a folder).
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        Sent to a server-provided Star link rather than built from ids: the same request
+        ``unstar_bucket`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in ``stars``;
+        anything else raises ``UsageError`` before any request or hook.
+
+        Args:
+            link: The Star link, as received or rebuilt with ``StarLink(url)``.
+        """
+        url = self._link_url(link, kind="Star", path_suffix="stars")
+        self._request_void(
+            OperationInfo(service="projects", operation="unstar_bucket", is_mutation=True),
+            "DELETE",
+            url,
+            operation="UnstarBucket",
+            request_options=request_options,
+        )
+
     def list_recent_projects(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List the projects the current user has most recently visited, most recent visit first.
         Reads the per-user visit log — capped at the 50 most recent visits, keeping
@@ -375,6 +456,86 @@ class ProjectsService(BaseService):
 
 
 class AsyncProjectsService(AsyncBaseService):
+    async def star_bucket(self, *, bucket_id: int, request_options: RequestOptions | None = None) -> None:
+        """Star a bucket (a project or a folder) on the current user's home page.
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        This is the route a `star_url` names; prefer the link method on the
+        model's typed star link.
+
+        Args:
+            bucket_id: The bucket id.
+        """
+        await self._request_void(
+            OperationInfo(service="projects", operation="star_bucket", is_mutation=True, project_id=bucket_id),
+            "POST",
+            f"/buckets/{bucket_id}/stars.json",
+            operation="StarBucket",
+            request_options=request_options,
+        )
+
+    async def star_bucket_by_link(self, link: StarLink, *, request_options: RequestOptions | None = None) -> None:
+        """Star a bucket (a project or a folder) on the current user's home page.
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        Sent to a server-provided Star link rather than built from ids: the same request
+        ``star_bucket`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in ``stars``;
+        anything else raises ``UsageError`` before any request or hook.
+
+        Args:
+            link: The Star link, as received or rebuilt with ``StarLink(url)``.
+        """
+        url = self._link_url(link, kind="Star", path_suffix="stars")
+        await self._request_void(
+            OperationInfo(service="projects", operation="star_bucket", is_mutation=True),
+            "POST",
+            url,
+            operation="StarBucket",
+            request_options=request_options,
+        )
+
+    async def unstar_bucket(self, *, bucket_id: int, request_options: RequestOptions | None = None) -> None:
+        """Remove the current user's star from a bucket (a project or a folder).
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        This is the route a `star_url` names; prefer the link method on the
+        model's typed star link.
+
+        Args:
+            bucket_id: The bucket id.
+        """
+        await self._request_void(
+            OperationInfo(service="projects", operation="unstar_bucket", is_mutation=True, project_id=bucket_id),
+            "DELETE",
+            f"/buckets/{bucket_id}/stars.json",
+            operation="UnstarBucket",
+            request_options=request_options,
+        )
+
+    async def unstar_bucket_by_link(self, link: StarLink, *, request_options: RequestOptions | None = None) -> None:
+        """Remove the current user's star from a bucket (a project or a folder).
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        Sent to a server-provided Star link rather than built from ids: the same request
+        ``unstar_bucket`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in ``stars``;
+        anything else raises ``UsageError`` before any request or hook.
+
+        Args:
+            link: The Star link, as received or rebuilt with ``StarLink(url)``.
+        """
+        url = self._link_url(link, kind="Star", path_suffix="stars")
+        await self._request_void(
+            OperationInfo(service="projects", operation="unstar_bucket", is_mutation=True),
+            "DELETE",
+            url,
+            operation="UnstarBucket",
+            request_options=request_options,
+        )
+
     async def list_recent_projects(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List the projects the current user has most recently visited, most recent visit first.
         Reads the per-user visit log — capped at the 50 most recent visits, keeping

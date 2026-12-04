@@ -72,7 +72,7 @@ export class VaultsService extends BaseService {
    * ```
    */
   async get(vaultId: number, requestOptions?: RequestOptions): Promise<Vault> {
-    const response = await this.request(
+    const response = await this.request<Vault>(
       {
         service: "Vaults",
         operation: "GetVault",
@@ -106,7 +106,7 @@ export class VaultsService extends BaseService {
    * ```
    */
   async update(vaultId: number, req: UpdateVaultRequest, requestOptions?: RequestOptions): Promise<Vault> {
-    const response = await this.request(
+    const response = await this.request<Vault>(
       {
         service: "Vaults",
         operation: "UpdateVault",
@@ -145,7 +145,7 @@ export class VaultsService extends BaseService {
    * ```
    */
   async list(vaultId: number, options?: ListVaultOptions, requestOptions?: RequestOptions): Promise<ListResult<Vault>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Vault>(
       {
         service: "Vaults",
         operation: "ListVaults",
@@ -190,7 +190,7 @@ export class VaultsService extends BaseService {
    * ```
    */
   async listPage(vaultId: number, options?: ListPageVaultOptions): Promise<Page<Vault>> {
-    return this.requestPage(
+    return this.requestPage<Vault>(
       {
         service: "Vaults",
         operation: "ListVaults",
@@ -227,7 +227,7 @@ export class VaultsService extends BaseService {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
-    const response = await this.request(
+    const response = await this.request<Vault>(
       {
         service: "Vaults",
         operation: "CreateVault",

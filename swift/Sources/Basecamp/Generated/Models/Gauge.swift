@@ -132,3 +132,8 @@ public struct Gauge: Codable, Sendable {
         try container.encodeIfPresent(self.visibleToClients, forKey: .visibleToClients)
     }
 }
+
+extension Gauge {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

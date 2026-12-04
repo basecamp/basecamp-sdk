@@ -37,17 +37,39 @@ import type createClient from "openapi-fetch";
 import type { Middleware } from "openapi-fetch";
 import {
   applyRequestOptions,
+  bindOperation,
   requestCallInit,
   validateRequestOptions,
   type RequestCallInit,
   type RequestOptions,
 } from "../request-options.js";
+import { linkContextOf, validateLink } from "../links.js";
+import type { LinkKind } from "../generated/links.js";
 
 /**
  * Raw client type from openapi-fetch, over WirePaths (see wire-paths.ts for why
  * open enums are plain strings at this layer).
  */
 export type RawClient = ReturnType<typeof createClient<WirePaths>>;
+
+/**
+ * openapi-fetch's view of a response model: its `Readable<T>`
+ * (openapi-typescript-helpers), which strips `$Write` members, restated for a
+ * schema generated without read/write markers, so it is structurally the same
+ * type and needs no import from a transitive dependency.
+ *
+ * For a marker-free model it is the model itself, except at a branded link
+ * member (SPEC section 24): a `string & { brand }` is an object to the
+ * mapping, which turns it into a plain object type that is no longer a
+ * string. Generated methods therefore name their declared model and accept
+ * this view of it (the second overloads of {@link BaseService.request} and
+ * {@link BaseService.requestPaginated}); the JSON at runtime is the same.
+ */
+export type ResponseView<T> = T extends (infer E)[]
+  ? ResponseView<E>[]
+  : T extends object
+    ? { [K in keyof T as K]: ResponseView<T[K]> }
+    : T;
 
 /**
  * Response type from openapi-fetch methods.
@@ -907,6 +929,57 @@ export abstract class BaseService {
   }
 
   /**
+   * Checks a server-provided link for a link sibling (SPEC section 24 "Link
+   * Validation") against the configured base URL and account of the client
+   * this service belongs to, and returns the URL to send to. Throws a usage
+   * error before anything is sent; called before {@link request}, so no
+   * operation hook fires for a refused link.
+   */
+  protected resolveLink(link: string, kind: LinkKind, pathSuffix: string): URL {
+    return validateLink(link, kind, pathSuffix, linkContextOf(this.client));
+  }
+
+  /**
+   * The openapi-fetch call of a link sibling: the operation's method sent to a
+   * validated link, from inside the closure the sibling hands to
+   * {@link request}, so it is that entry point's request in every respect
+   * (hooks, per-call options, the executor or the default stack's auth, cache
+   * and retry). openapi-fetch appends the path to the per-request `baseUrl`
+   * verbatim when no params are given, so origin + path is exactly the link,
+   * nothing added.
+   *
+   * It keeps the init's middleware (the per-call options binder) and adds one
+   * binding the operation to the request: the default stack's retry loop finds
+   * an id-addressed request's policy from its path, which for a link is the
+   * server's route, not the operation's template. Under an app executor the
+   * same binding is already made, and the executor receives the operation.
+   */
+  protected sendLink<T>(
+    method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH",
+    info: OperationInfo,
+    target: URL,
+    init: RequestCallInit | undefined,
+    body?: unknown,
+  ): Promise<FetchResponse<T>> {
+    const send = this.client[method] as unknown as (
+      path: string,
+      init: RequestCallInit & { baseUrl: string; body?: unknown },
+    ) => Promise<FetchResponse<T>>;
+    const naming: Middleware = {
+      onRequest({ request }) {
+        bindOperation(request, info);
+        return undefined;
+      },
+    };
+    return send(`${target.pathname}${target.search}`, {
+      ...init,
+      middleware: [...(init?.middleware ?? []), naming],
+      baseUrl: target.origin,
+      ...(body === undefined ? {} : { body }),
+    });
+  }
+
+  /**
    * Executes an API request with error handling and hooks integration.
    *
    * @param info - Operation metadata for hooks
@@ -916,6 +989,22 @@ export abstract class BaseService {
    * @returns The response data
    * @throws BasecampError on API errors
    */
+  protected async request<T>(
+    info: OperationInfo,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<T>>,
+    requestOptions?: RequestOptions,
+  ): Promise<T>;
+  /**
+   * The same request, typed as the operation's declared model: generated
+   * methods name `T`, and openapi-fetch's view of it must match exactly (see
+   * {@link ResponseView}), so a declared type the response contradicts still
+   * fails to compile while link members keep their brand.
+   */
+  protected async request<T>(
+    info: OperationInfo,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<ResponseView<T>>>,
+    requestOptions?: RequestOptions,
+  ): Promise<T>;
   protected async request<T>(
     info: OperationInfo,
     fn: (init?: RequestCallInit) => Promise<FetchResponse<T>>,
@@ -983,6 +1072,19 @@ export abstract class BaseService {
    * @returns A ListResult containing all items across pages
    * @throws BasecampError on API errors or cross-origin Link headers
    */
+  protected async requestPaginated<T>(
+    info: OperationInfo,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<T[]>>,
+    paginationOpts?: PaginationOptions,
+    requestOptions?: RequestOptions,
+  ): Promise<ListResult<T>>;
+  /** {@link requestPaginated} typed as the declared element model; see {@link ResponseView}. */
+  protected async requestPaginated<T>(
+    info: OperationInfo,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<ResponseView<T>[]>>,
+    paginationOpts?: PaginationOptions,
+    requestOptions?: RequestOptions,
+  ): Promise<ListResult<T>>;
   protected async requestPaginated<T>(
     info: OperationInfo,
     fn: (init?: RequestCallInit) => Promise<FetchResponse<T[]>>,
@@ -1182,6 +1284,19 @@ export abstract class BaseService {
    * policy and error mapping apply, and the hooks see `info`, which names the
    * walking operation.
    */
+  protected async requestPage<T>(
+    info: OperationInfo,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<T[]>>,
+    continuation: string | undefined,
+    route: PageRoute,
+  ): Promise<Page<T>>;
+  /** {@link requestPage} typed as the declared element model; see {@link ResponseView}. */
+  protected async requestPage<T>(
+    info: OperationInfo,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<ResponseView<T>[]>>,
+    continuation: string | undefined,
+    route: PageRoute,
+  ): Promise<Page<T>>;
   protected async requestPage<T>(
     info: OperationInfo,
     fn: (init?: RequestCallInit) => Promise<FetchResponse<T[]>>,

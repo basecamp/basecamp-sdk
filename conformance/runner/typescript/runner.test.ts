@@ -16,6 +16,11 @@ import {
   BasecampError,
   PeopleConfirmationRequiredError,
   RecordingSummaryError,
+  bookmarkLink,
+  bubbleUpLink,
+  subscriptionLink,
+  todoCompletionLink,
+  unreadLink,
 } from "@37signals/basecamp";
 import type {
   BasecampClient,
@@ -71,6 +76,11 @@ interface TestCase {
   pathParams?: Record<string, number | string>;
   queryParams?: Record<string, unknown>;
   requestBody?: Record<string, unknown>;
+  /**
+   * Link siblings only (SPEC section 24): the link passed to the sibling, every
+   * `{origin}` replaced with the mock server's origin.
+   */
+  link?: string;
   mockResponses: MockResponse[];
   assertions: Assertion[];
   tags?: string[];
@@ -853,6 +863,19 @@ async function executeOperation(
 ): Promise<{ error?: BasecampError | Error; httpStatus?: number; meta?: Record<string, unknown>; result?: unknown }> {
   const params = tc.pathParams ?? {};
   const body = tc.requestBody ?? {};
+  // A link sibling's link, every {origin} replaced by the active API origin
+  // (the same origin installMockHandlers serves) wherever it sits: a case that
+  // puts whitespace before it must still test the whitespace, not a link left
+  // holding the placeholder. Resolved only when a case carries one:
+  // schema.json requires it on, and only on, a ByLink operation.
+  const link = (): string => {
+    if (tc.link === undefined) {
+      throw new Error(`[${tc.name}] ${tc.operation} needs a link`);
+    }
+    const baseUrl = tc.configOverrides?.baseUrl ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`;
+    const origin = new URL(baseUrl).origin;
+    return tc.link.replaceAll("{origin}", () => origin);
+  };
 
   try {
     switch (tc.operation) {
@@ -1778,6 +1801,37 @@ async function executeOperation(
         );
         return { result: comment };
       }
+
+      // Link siblings (SPEC section 24): the typed link value is constructed
+      // from the case's string; validation is the SDK's, not the runner's.
+      case "GetBookmarkByLink":
+        return { result: await client.bookmarks.getBookmarkByLink(bookmarkLink(link())) };
+
+      case "BookmarkReadableByLink":
+        await client.bookmarks.bookmarkReadableByLink(bookmarkLink(link()));
+        break;
+
+      case "DeleteBookmarkByLink":
+        await client.bookmarks.deleteBookmarkByLink(bookmarkLink(link()));
+        break;
+
+      case "CreateBubbleUpByLink":
+        await client.bubbleUps.createBubbleUpByLink(bubbleUpLink(link()), {
+          ...(body.at !== undefined ? { at: String(body.at) } : {}),
+        });
+        break;
+
+      case "MarkReadableReadByLink":
+        await client.myNotifications.markReadableReadByLink(unreadLink(link()));
+        break;
+
+      case "UnsubscribeByLink":
+        await client.subscriptions.unsubscribeByLink(subscriptionLink(link()));
+        break;
+
+      case "CompleteTodoByLink":
+        await client.todos.completeByLink(todoCompletionLink(link()));
+        break;
 
       default:
       throw new Error(`Unknown operation: ${tc.operation}`);

@@ -811,6 +811,54 @@ default:
 }
 ```
 
+## Server-provided links
+
+Basecamp hands out URLs for acting on a resource — a recording's
+`bookmark_url`, a notification's `unread_url`, a to-do's `completion_url` —
+and some (`bookmark_url`, `unread_url`) carry an opaque signed id you have no
+other way to address. Each kind of link has its own type (`BookmarkLink`,
+`UnreadLink`, `BubbleUpLink`, `StarLink`, `SubscriptionLink`,
+`TodoCompletionLink`, `SubtaskCompletionLink`). Models keep their string
+fields and gain a typed accessor beside each one, and every service method that
+can act on a link has a `ByLink` sibling:
+
+```go
+notifications, err := account.MyNotifications().Get(ctx, 0)
+if err != nil {
+    return err
+}
+for _, n := range notifications.Unreads {
+    // Mark it read through its unread_url.
+    if err := account.MyNotifications().MarkReadableReadByLink(ctx, n.UnreadLink()); err != nil {
+        return err
+    }
+    // Bookmark the readable through its bookmark_url.
+    if err := account.Bookmarks().BookmarkReadableByLink(ctx, n.BookmarkLink()); err != nil {
+        return err
+    }
+}
+
+// A link stored as a string converts back explicitly.
+err = account.Todos().CompleteByLink(ctx, basecamp.TodoCompletionLink(saved))
+```
+
+The link's path is sent as written, to the configured base URL's origin,
+through the same authentication, hooks, retry policy and error mapping as the
+id-addressed method (`MarkReadableReadByLink` reports
+`MyNotifications.MarkReadableRead` to your hooks). Before anything is sent,
+the link must be an absolute URL with no userinfo, query or fragment, on the
+configured base URL's origin (a link Basecamp wrote on the app host,
+`https://3.basecamp.com`, goes to the API host), for this client's account,
+and shaped like its kind; otherwise the call returns a `usage` error that
+never repeats the link, and nothing is sent. Passing one kind of link where
+another is expected does not compile. See SPEC.md §24.
+
+A `ByLink` call is the generated operation's own call with the link as its
+target, so per-call request options (`WithRequestOptions` and any context
+values) and an app executor (`WithExecutor`) apply to it exactly as to the
+id-addressed method: the `ExecutorRequest` carries the operation's ID,
+idempotency and retry policy, and its URL is the link's path as written.
+
 ## Working with Webhooks
 
 ```go

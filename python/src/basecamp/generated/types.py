@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, NotRequired, Optional, TypeAlias, TypedDict
+from typing import Any, NewType, NotRequired, Optional, TypeAlias, TypedDict
 
 
 DateTimeString: TypeAlias = str
@@ -208,6 +208,28 @@ class RecordingType(StrEnum):
     VAULT = "Vault"
 
 
+# Server-provided links (SPEC section 24): one type per kind, the URL string
+# exactly as received. Construct one from a persisted string with
+# `BookmarkLink("https://...")`.
+BookmarkLink = NewType("BookmarkLink", str)
+BubbleUpLink = NewType("BubbleUpLink", str)
+StarLink = NewType("StarLink", str)
+SubscriptionLink = NewType("SubscriptionLink", str)
+SubtaskCompletionLink = NewType("SubtaskCompletionLink", str)
+TodoCompletionLink = NewType("TodoCompletionLink", str)
+UnreadLink = NewType("UnreadLink", str)
+
+# Every link type by its kind, as the spec names it.
+LINK_TYPES: dict[str, Any] = {
+    "Bookmark": BookmarkLink,
+    "BubbleUp": BubbleUpLink,
+    "Star": StarLink,
+    "Subscription": SubscriptionLink,
+    "SubtaskCompletion": SubtaskCompletionLink,
+    "TodoCompletion": TodoCompletionLink,
+    "Unread": UnreadLink,
+}
+
 FieldErrorMap = dict[str, list[str]]
 
 WebhookHeadersMap = dict[str, str]
@@ -310,7 +332,7 @@ class CalendarAttributes(TypedDict):
 
 class Campfire(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
     created_at: DateTimeString
     creator: Person
@@ -320,7 +342,7 @@ class Campfire(TypedDict):
     lines_url: NotRequired[str]
     position: NotRequired[int]
     status: RecordingStatus | str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     topic: NotRequired[str]
     type: str
@@ -332,7 +354,7 @@ class Campfire(TypedDict):
 class CampfireLine(TypedDict):
     app_url: str
     attachments: NotRequired[list[CampfireLineAttachment]]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -362,7 +384,7 @@ class CampfireLineAttachment(TypedDict):
 class Card(TypedDict):
     app_url: str
     assignees: NotRequired[list[Person]]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -388,7 +410,7 @@ class Card(TypedDict):
     position: NotRequired[int]
     status: RecordingStatus | str
     steps: NotRequired[list[Subtask]]
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     subtasks_completed_count: NotRequired[int]
     subtasks_count: NotRequired[int]
     subtasks_url: NotRequired[str]
@@ -401,7 +423,7 @@ class Card(TypedDict):
 
 class CardColumn(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
     cards_count: NotRequired[int]
     cards_url: NotRequired[str]
@@ -437,7 +459,7 @@ class CardColumnOnHold(TypedDict):
 
 class CardTable(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
     created_at: DateTimeString
     creator: Person
@@ -449,7 +471,7 @@ class CardTable(TypedDict):
     public_link_url: NotRequired[str]
     status: RecordingStatus | str
     subscribers: NotRequired[list[Person]]
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -473,7 +495,7 @@ class ClientApproval(TypedDict):
     app_url: str
     approval_status: NotRequired[str]
     approver: NotRequired[Person]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: RecordingBucket
     content: NotRequired[str]
     content_attachments: list[RichTextAttachment]
@@ -488,7 +510,7 @@ class ClientApproval(TypedDict):
     responses: NotRequired[list[ClientApprovalResponse]]
     status: RecordingStatus | str
     subject: NotRequired[str]
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -499,7 +521,7 @@ class ClientApproval(TypedDict):
 class ClientApprovalResponse(TypedDict):
     app_url: NotRequired[str]
     approved: NotRequired[bool]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: NotRequired[RecordingBucket]
     content: NotRequired[str]
     created_at: NotRequired[DateTimeString]
@@ -521,7 +543,7 @@ class ClientCompany(TypedDict):
 
 class ClientCorrespondence(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: RecordingBucket
     content: NotRequired[str]
     content_attachments: list[RichTextAttachment]
@@ -534,7 +556,7 @@ class ClientCorrespondence(TypedDict):
     replies_url: NotRequired[str]
     status: RecordingStatus | str
     subject: str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -553,7 +575,7 @@ class ClientInvitationErrors(TypedDict):
 
 class ClientReply(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: RecordingBucket
     content: str
     content_attachments: list[RichTextAttachment]
@@ -579,7 +601,7 @@ class ClientSide(TypedDict):
 
 class CloudFile(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -595,7 +617,7 @@ class CloudFile(TypedDict):
     position: NotRequired[int]
     service: CloudFileService
     status: RecordingStatus | str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -613,7 +635,7 @@ class CloudFileService(TypedDict):
 
 class Comment(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -946,7 +968,7 @@ class DockItem(TypedDict):
 
 class Document(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -961,7 +983,7 @@ class Document(TypedDict):
     parent: RecordingParent
     position: NotRequired[int]
     status: RecordingStatus | str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -971,7 +993,7 @@ class Document(TypedDict):
 
 class Door(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: RecordingBucket
     created_at: DateTimeString
     creator: Person
@@ -981,7 +1003,7 @@ class Door(TypedDict):
     position: NotRequired[int]
     service: DoorService
     status: RecordingStatus | str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -1058,7 +1080,7 @@ class EverythingFile(TypedDict):
     app_download_url: NotRequired[str]
     app_url: NotRequired[str]
     attachable_sgid: NotRequired[str]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: NotRequired[RecordingBucket]
@@ -1080,7 +1102,7 @@ class EverythingFile(TypedDict):
     parent: NotRequired[RecordingParent]
     position: NotRequired[int]
     status: NotRequired[RecordingStatus | str]
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: NotRequired[str]
     type: NotRequired[str]
     updated_at: NotRequired[DateTimeString]
@@ -1148,7 +1170,7 @@ class Folder(TypedDict):
     image_url: str | None
     is_emoji_only_name: bool
     name: str
-    star_url: str
+    star_url: StarLink
     type: str
     updated_at: DateTimeString
     url: str
@@ -1164,7 +1186,7 @@ class FolderWithProjects(TypedDict):
     is_emoji_only_name: bool
     name: str
     projects: list[Project]
-    star_url: str
+    star_url: StarLink
     type: str
     updated_at: DateTimeString
     url: str
@@ -1179,7 +1201,7 @@ Forward = TypedDict(
     "Forward",
     {
         "app_url": str,
-        "bookmark_url": NotRequired[str],
+        "bookmark_url": NotRequired[BookmarkLink],
         "bucket": "TodoBucket",
         "content": NotRequired[str],
         "content_attachments": list["RichTextAttachment"],
@@ -1193,7 +1215,7 @@ Forward = TypedDict(
         "replies_url": NotRequired[str],
         "status": RecordingStatus | str,
         "subject": str,
-        "subscription_url": NotRequired[str],
+        "subscription_url": NotRequired[SubscriptionLink],
         "title": str,
         "type": str,
         "updated_at": DateTimeString,
@@ -1205,7 +1227,7 @@ Forward = TypedDict(
 
 class ForwardReply(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -1226,7 +1248,7 @@ class ForwardReply(TypedDict):
 
 class Gauge(TypedDict):
     app_url: NotRequired[str]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: NotRequired[RecordingBucket]
     created_at: DateTimeString
     creator: NotRequired[Person]
@@ -1248,7 +1270,7 @@ class Gauge(TypedDict):
 
 class GaugeNeedle(TypedDict):
     app_url: NotRequired[str]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: NotRequired[RecordingBucket]
@@ -1265,7 +1287,7 @@ class GaugeNeedle(TypedDict):
     parent: NotRequired[RecordingParent]
     position: NotRequired[int]
     status: NotRequired[RecordingStatus | str]
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: NotRequired[str]
     type: NotRequired[str]
     updated_at: DateTimeString
@@ -1328,7 +1350,7 @@ class GetUpcomingScheduleResponseContent(TypedDict):
 
 class GoogleDocument(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -1344,7 +1366,7 @@ class GoogleDocument(TypedDict):
     parent: RecordingParent
     position: NotRequired[int]
     status: RecordingStatus | str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -1378,7 +1400,7 @@ class HillChartDotPosition(TypedDict):
 
 class HillChartVersion(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -1393,7 +1415,7 @@ class HillChartVersion(TypedDict):
     inherits_status: bool
     parent: RecordingParent
     status: RecordingStatus | str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -1412,7 +1434,7 @@ class HillChartVersionDot(TypedDict):
 
 class Inbox(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
     created_at: DateTimeString
     creator: Person
@@ -1460,7 +1482,7 @@ class MarkAsReadRequestContent(TypedDict):
 
 class Message(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -1476,7 +1498,7 @@ class Message(TypedDict):
     parent: RecordingParent
     status: RecordingStatus | str
     subject: str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -1487,7 +1509,7 @@ class Message(TypedDict):
 class MessageBoard(TypedDict):
     app_messages_url: NotRequired[str]
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
     created_at: DateTimeString
     creator: Person
@@ -1591,9 +1613,9 @@ class NotFoundErrorResponseContent(TypedDict):
 
 class Notification(TypedDict):
     app_url: NotRequired[str]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bubble_up_at: NotRequired[DateTimeString]
-    bubble_up_url: NotRequired[str]
+    bubble_up_url: NotRequired[BubbleUpLink]
     bucket_name: NotRequired[str]
     content_excerpt: NotRequired[str]
     created_at: DateTimeString
@@ -1609,12 +1631,12 @@ class Notification(TypedDict):
     readable_sgid: NotRequired[str]
     section: NotRequired[str]
     subscribed: NotRequired[bool]
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: NotRequired[str]
     type: NotRequired[str]
     unread_at: NotRequired[DateTimeString]
     unread_count: NotRequired[int]
-    unread_url: NotRequired[str]
+    unread_url: NotRequired[UnreadLink]
     updated_at: DateTimeString
 
 
@@ -1682,7 +1704,7 @@ class PersonCompany(TypedDict):
 class Ping(TypedDict):
     app_url: str
     avatar_url: str
-    bookmark_url: str
+    bookmark_url: BookmarkLink
     created_at: DateTimeString
     edit_title_url: NotRequired[str]
     id: int
@@ -1744,7 +1766,7 @@ class PrioritizeAssignmentRequestContent(TypedDict):
 
 class Project(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bookmarked: NotRequired[bool]
     client_company: NotRequired[ClientCompany]
     clients_enabled: NotRequired[bool]
@@ -1758,7 +1780,7 @@ class Project(TypedDict):
     logo: NotRequired[ProjectLogo]
     name: str
     purpose: NotRequired[ProjectPurpose | str]
-    star_url: NotRequired[str]
+    star_url: NotRequired[StarLink]
     starred: NotRequired[bool]
     start_date: NotRequired[DateString]
     status: ProjectStatus | str
@@ -1810,7 +1832,7 @@ class Question(TypedDict):
     answers_count: NotRequired[int]
     answers_url: NotRequired[str]
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: RecordingBucket
     created_at: DateTimeString
     creator: Person
@@ -1820,7 +1842,7 @@ class Question(TypedDict):
     paused: NotRequired[bool]
     schedule: NotRequired[QuestionSchedule]
     status: RecordingStatus | str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -1830,7 +1852,7 @@ class Question(TypedDict):
 
 class QuestionAnswer(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: RecordingBucket
@@ -1845,7 +1867,7 @@ class QuestionAnswer(TypedDict):
     inherits_status: bool
     parent: RecordingParent
     status: RecordingStatus | str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -1892,7 +1914,7 @@ class QuestionScheduleInput(TypedDict):
 
 class Questionnaire(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: RecordingBucket
     created_at: DateTimeString
     creator: Person
@@ -1919,10 +1941,10 @@ Recording = TypedDict(
     "Recording",
     {
         "app_url": str,
-        "bookmark_url": NotRequired[str],
+        "bookmark_url": NotRequired[BookmarkLink],
         "boosts_count": NotRequired[int],
         "boosts_url": NotRequired[str],
-        "bubble_up_url": NotRequired[str],
+        "bubble_up_url": NotRequired[BubbleUpLink],
         "bucket": "RecordingBucket",
         "category": NotRequired["RecordingCategory"],
         "comments_count": NotRequired[int],
@@ -1944,7 +1966,7 @@ Recording = TypedDict(
         "service": NotRequired["DoorService"],
         "status": RecordingStatus | str,
         "subject": NotRequired[str],
-        "subscription_url": NotRequired[str],
+        "subscription_url": NotRequired[SubscriptionLink],
         "subtasks_completed_count": NotRequired[int],
         "subtasks_count": NotRequired[int],
         "subtasks_url": NotRequired[str],
@@ -2061,7 +2083,7 @@ class RichTextAttachment(TypedDict):
 
 class Schedule(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
     created_at: DateTimeString
     creator: Person
@@ -2087,7 +2109,7 @@ class ScheduleAttributes(TypedDict):
 class ScheduleEntry(TypedDict):
     all_day: bool
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -2106,7 +2128,7 @@ class ScheduleEntry(TypedDict):
     participants: NotRequired[list[Person]]
     starts_at: DateOrDateTimeString
     status: RecordingStatus | str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     summary: str
     title: str
     type: str
@@ -2129,10 +2151,10 @@ class SearchResult(TypedDict):
     app_download_url: NotRequired[str]
     app_url: NotRequired[str]
     attachments: NotRequired[list[SearchResultAttachment]]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
-    bubble_up_url: NotRequired[str]
+    bubble_up_url: NotRequired[BubbleUpLink]
     bucket: NotRequired[RecordingBucket]
     byte_size: NotRequired[int]
     cards_count: NotRequired[int]
@@ -2166,7 +2188,7 @@ class SearchResult(TypedDict):
     status: NotRequired[str]
     subject: NotRequired[str]
     subscribers: NotRequired[list[Person]]
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     thumbnail_url: NotRequired[str]
     title: NotRequired[str]
     type: NotRequired[str]
@@ -2218,13 +2240,13 @@ class Subscription(TypedDict):
     count: int
     subscribed: bool
     subscribers: NotRequired[list[Person]]
-    url: str
+    url: SubscriptionLink
 
 
 class Subtask(TypedDict):
     app_url: str
     assignees: NotRequired[list[Person]]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
     completed: NotRequired[bool]
     # deprecated (source-only): This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead
@@ -2232,7 +2254,7 @@ class Subtask(TypedDict):
     # deprecated (source-only): This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead
     completer: NotRequired[Person]
     completion: NotRequired[RecordingCompletion]
-    completion_url: NotRequired[str]
+    completion_url: NotRequired[SubtaskCompletionLink]
     created_at: DateTimeString
     creator: Person
     due_on: NotRequired[DateString]
@@ -2301,7 +2323,7 @@ class TimelineAttachment(TypedDict):
     app_download_url: NotRequired[str]
     app_url: NotRequired[str]
     attachable_sgid: NotRequired[str]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: NotRequired[TodoBucket]
@@ -2327,7 +2349,7 @@ class TimelineAttachment(TypedDict):
     sgid: NotRequired[str]
     status: NotRequired[str]
     status_url: NotRequired[str]
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     thumbnail_url: NotRequired[str]
     title: NotRequired[str]
     type: NotRequired[str]
@@ -2363,7 +2385,7 @@ class TimelineEventData(TypedDict):
 
 class TimesheetEntry(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
     created_at: DateTimeString
     creator: Person
@@ -2385,7 +2407,7 @@ class TimesheetEntry(TypedDict):
 class Todo(TypedDict):
     app_url: str
     assignees: NotRequired[list[Person]]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -2394,7 +2416,7 @@ class Todo(TypedDict):
     completed: NotRequired[bool]
     completion: NotRequired[RecordingCompletion]
     completion_subscribers: NotRequired[list[Person]]
-    completion_url: NotRequired[str]
+    completion_url: NotRequired[TodoCompletionLink]
     content: str
     created_at: DateTimeString
     creator: Person
@@ -2408,7 +2430,7 @@ class Todo(TypedDict):
     starts_on: NotRequired[Optional[DateString]]
     status: RecordingStatus | str
     steps: NotRequired[list[Subtask]]
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     subtasks_completed_count: NotRequired[int]
     subtasks_count: NotRequired[int]
     subtasks_url: NotRequired[str]
@@ -2436,10 +2458,10 @@ class TodoParent(TypedDict):
 class Todolist(TypedDict):
     app_todos_url: NotRequired[str]
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
-    bubble_up_url: str
+    bubble_up_url: BubbleUpLink
     bucket: TodoBucket
     color: str | None
     comments_app_url: str
@@ -2459,7 +2481,7 @@ class Todolist(TypedDict):
     parent: TodoParent
     position: NotRequired[int]
     status: RecordingStatus | str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     todos_url: NotRequired[str]
     type: str
@@ -2472,7 +2494,7 @@ class Todoset(TypedDict):
     app_todolists_url: NotRequired[str]
     app_todos_url: NotRequired[str]
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
     completed: NotRequired[bool]
     completed_loose_todos_count: NotRequired[int]
@@ -2501,7 +2523,7 @@ class ToggleGaugeRequestContent(TypedDict):
 
 class Tool(TypedDict):
     app_url: NotRequired[str]
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: NotRequired[RecordingBucket]
     created_at: DateTimeString
     creator: Person
@@ -2512,7 +2534,7 @@ class Tool(TypedDict):
     parent: NotRequired[RecordingParent]
     position: NotRequired[int]
     status: NotRequired[RecordingStatus | str]
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -2801,7 +2823,7 @@ class UpdateWormholeRequestContent(TypedDict):
 
 class Upload(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -2821,7 +2843,7 @@ class Upload(TypedDict):
     parent: RecordingParent
     position: NotRequired[int]
     status: RecordingStatus | str
-    subscription_url: NotRequired[str]
+    subscription_url: NotRequired[SubscriptionLink]
     title: str
     type: str
     updated_at: DateTimeString
@@ -2858,7 +2880,7 @@ class ValidationErrorResponseContent(TypedDict):
 
 class Vault(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
     created_at: DateTimeString
     creator: Person
@@ -2939,7 +2961,7 @@ class WebhookLimitErrorResponseContent(TypedDict):
 
 class Wormhole(TypedDict):
     app_url: str
-    bookmark_url: NotRequired[str]
+    bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
     color: str | None
     created_at: DateTimeString

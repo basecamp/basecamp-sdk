@@ -104,6 +104,17 @@ extension Optional where Wrapped == [String: JSON] {
     }
 }
 
+extension TestCase {
+    /// The case's `link`, its leading `{origin}` replaced by the origin of the
+    /// client's configured base URL. Missing is a malformed fixture, not an
+    /// empty link: an empty one would be refused and read as a passing refusal.
+    func linkParam(_ account: AccountClient) throws -> String {
+        guard let link else { throw RunnerError.badParameter("missing \"link\"") }
+        // Anywhere in the link, so a case can put characters before the origin.
+        return link.replacingOccurrences(of: "{origin}", with: account.client.config.baseURL)
+    }
+}
+
 /// Re-serializes a decoded SDK model through the SDK's own encoder (snake_case
 /// keys) so responseBody assertions see wire-shaped field names.
 private func resultJSON<T: Encodable>(_ value: T) throws -> JSON? {
@@ -1158,6 +1169,38 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         try await account.bubbleUps.createBubbleUp(
             recordingId: pathParams.longParam("recordingId"),
             req: CreateBubbleUpRequest(at: rb.optString("at")))
+        return DispatchResult()
+
+    // SPEC §24 link siblings: the typed link value is built from the case's
+    // `link` string, exactly as a caller wraps one it persisted.
+    case "GetBookmarkByLink":
+        let status = try await account.bookmarks.getBookmarkByLink(BookmarkLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
+        return DispatchResult(resultJSON: try resultJSON(status))
+
+    case "BookmarkReadableByLink":
+        try await account.bookmarks.bookmarkReadableByLink(BookmarkLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
+    case "DeleteBookmarkByLink":
+        try await account.bookmarks.deleteBookmarkByLink(BookmarkLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
+    case "CreateBubbleUpByLink":
+        try await account.bubbleUps.createBubbleUpByLink(
+            BubbleUpLink(tc.linkParam(account)), req: CreateBubbleUpRequest(at: rb.optString("at")),
+            requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
+    case "MarkReadableReadByLink":
+        try await account.myNotifications.markReadableReadByLink(UnreadLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
+    case "UnsubscribeByLink":
+        try await account.subscriptions.unsubscribeByLink(SubscriptionLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
+    case "CompleteTodoByLink":
+        try await account.todos.completeByLink(TodoCompletionLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
 
     case "DeleteBubbleUp":

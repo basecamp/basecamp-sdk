@@ -2251,3 +2251,205 @@ error_case!(
     wormholes_delete_maps_a_rejection,
     |account: basecamp_sdk::AccountClient| async move { account.wormholes().delete(100, 101).await }
 );
+
+// The five id-addressed operations SPEC §24 added: one happy path and one error case each.
+
+#[tokio::test]
+async fn bookmarks_bookmark_readable_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/999/my/bookmarks/BAh7--0a1b"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .bookmarks()
+        .bookmark_readable("BAh7--0a1b")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn bookmarks_bookmark_readable_maps_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/999/my/bookmarks/BAh7--0a1b"))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .bookmarks()
+        .bookmark_readable("BAh7--0a1b")
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn my_notifications_mark_readable_unread_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .my_notifications()
+        .mark_readable_unread("BAh7--9f8e")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn my_notifications_mark_readable_unread_maps_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .my_notifications()
+        .mark_readable_unread("BAh7--9f8e")
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn my_notifications_mark_readable_read_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .my_notifications()
+        .mark_readable_read("BAh7--9f8e")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn my_notifications_mark_readable_read_maps_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .my_notifications()
+        .mark_readable_read("BAh7--9f8e")
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn projects_star_bucket_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/buckets/5/stars.json"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server).projects().star_bucket(5).await.unwrap();
+}
+
+#[tokio::test]
+async fn projects_star_bucket_maps_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/buckets/5/stars.json"))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .projects()
+        .star_bucket(5)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn projects_unstar_bucket_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/buckets/5/stars.json"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server).projects().unstar_bucket(5).await.unwrap();
+}
+
+#[tokio::test]
+async fn projects_unstar_bucket_maps_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/buckets/5/stars.json"))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .projects()
+        .unstar_bucket(5)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+/// SPEC §24: a Base64 sgid's `/` arrives as `%2F` inside one segment, and reqwest must put it on
+/// the wire as written, neither decoded to `/` nor re-encoded to `%252F`. Read off the request
+/// line the mock server received over TCP.
+#[tokio::test]
+async fn an_encoded_slash_in_a_link_reaches_the_wire_unchanged() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let link = basecamp_sdk::links::UnreadLink::new(format!(
+        "{}/999/my/unreads/BAh7BkkiCGdpZAY6BkVU%2Fx%2Bq--9f8e.json",
+        server.uri()
+    ));
+    account(&server)
+        .my_notifications()
+        .mark_readable_read_by_link(&link)
+        .await
+        .unwrap();
+    let received = server.received_requests().await.unwrap();
+    assert_eq!(received.len(), 1);
+    assert_eq!(
+        received[0].url.path(),
+        "/999/my/unreads/BAh7BkkiCGdpZAY6BkVU%2Fx%2Bq--9f8e.json"
+    );
+}

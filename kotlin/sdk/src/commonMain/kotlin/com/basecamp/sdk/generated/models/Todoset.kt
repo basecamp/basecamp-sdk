@@ -39,4 +39,7 @@ data class Todoset(
     @SerialName("completed_loose_todos_count") val completedLooseTodosCount: Int? = null,
     @SerialName("todos_url") val todosUrl: String? = null,
     @SerialName("app_todos_url") val appTodosUrl: String? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+}

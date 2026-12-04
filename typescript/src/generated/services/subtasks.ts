@@ -12,6 +12,7 @@ import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 import { isCalendarDate } from "../../calendar-date.js";
+import type { SubtaskCompletionLink } from "../links.js";
 
 // =============================================================================
 // Types
@@ -94,7 +95,7 @@ export class SubtasksService extends BaseService {
    * ```
    */
   async list(recordingId: number, options?: ListSubtaskOptions, requestOptions?: RequestOptions): Promise<ListResult<Subtask>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Subtask>(
       {
         service: "Subtasks",
         operation: "ListSubtasks",
@@ -139,7 +140,7 @@ export class SubtasksService extends BaseService {
    * ```
    */
   async listPage(recordingId: number, options?: ListPageSubtaskOptions): Promise<Page<Subtask>> {
-    return this.requestPage(
+    return this.requestPage<Subtask>(
       {
         service: "Subtasks",
         operation: "ListSubtasks",
@@ -179,7 +180,7 @@ export class SubtasksService extends BaseService {
     if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Subtask>(
       {
         service: "Subtasks",
         operation: "CreateSubtask",
@@ -217,7 +218,7 @@ export class SubtasksService extends BaseService {
    * ```
    */
   async get(subtaskId: number, requestOptions?: RequestOptions): Promise<Subtask> {
-    const response = await this.request(
+    const response = await this.request<Subtask>(
       {
         service: "Subtasks",
         operation: "GetSubtask",
@@ -254,7 +255,7 @@ export class SubtasksService extends BaseService {
     if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Subtask>(
       {
         service: "Subtasks",
         operation: "UpdateSubtask",
@@ -344,6 +345,32 @@ export class SubtasksService extends BaseService {
   }
 
   /**
+   * Mark a subtask as completed
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a SubtaskCompletion link.
+   * @param link - A SubtaskCompletionLink read from a model, or rebuilt with `subtaskCompletionLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a SubtaskCompletion link of this client's origin and account
+   */
+  async completeByLink(link: SubtaskCompletionLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "SubtaskCompletion", "subtasks/*/completion");
+    const info = {
+      service: "Subtasks",
+      operation: "CompleteSubtask",
+      resourceType: "subtask",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("POST", info, url, init),
+      requestOptions,
+    );
+  }
+
+  /**
    * Mark a subtask as not completed
    * @param subtaskId - The subtask ID
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -372,6 +399,32 @@ export class SubtasksService extends BaseService {
           },
         })
       , requestOptions
+    );
+  }
+
+  /**
+   * Mark a subtask as not completed
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a SubtaskCompletion link.
+   * @param link - A SubtaskCompletionLink read from a model, or rebuilt with `subtaskCompletionLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a SubtaskCompletion link of this client's origin and account
+   */
+  async uncompleteByLink(link: SubtaskCompletionLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "SubtaskCompletion", "subtasks/*/completion");
+    const info = {
+      service: "Subtasks",
+      operation: "UncompleteSubtask",
+      resourceType: "subtask",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("DELETE", info, url, init),
+      requestOptions,
     );
   }
 

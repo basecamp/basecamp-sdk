@@ -162,3 +162,8 @@ public struct Todoset: Codable, Sendable {
         try container.encodeIfPresent(self.todosUrl, forKey: .todosUrl)
     }
 }
+
+extension Todoset {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

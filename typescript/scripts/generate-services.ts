@@ -50,6 +50,10 @@ interface Operation {
   "x-basecamp-multipart"?: {
     field: string;
   };
+  "x-basecamp-link-action"?: {
+    kind: string;
+    pathSuffix: string;
+  };
 }
 
 interface Parameter {
@@ -112,6 +116,8 @@ interface ParsedOperation {
   hasPagination: boolean;
   paginationKey?: string;
   multipartField?: string;
+  /** SPEC section 24: the link kind this operation acts on, and its path suffix. */
+  linkAction?: { kind: string; pathSuffix: string };
   serviceName: string;
 }
 
@@ -951,6 +957,7 @@ function parseOperation(
   const paginationKey =
     paginationStyle === "link" && typeof paginationTrait?.key === "string" ? paginationTrait.key : undefined;
   const multipartField = operation["x-basecamp-multipart"]?.field;
+  const linkAction = parseLinkAction(operationId, operation);
 
   return {
     operationId,
@@ -972,8 +979,25 @@ function parseOperation(
     hasPagination,
     paginationKey,
     multipartField,
+    linkAction,
     serviceName: "", // filled in by groupOperations
   };
+}
+
+/**
+ * Reads `x-basecamp-link-action` (SPEC section 24). Presence is tested
+ * explicitly, as for pagination: a present-but-malformed trait stops the run
+ * rather than reading as "no link sibling".
+ */
+function parseLinkAction(operationId: string, operation: Operation): { kind: string; pathSuffix: string } | undefined {
+  const value: unknown = operation["x-basecamp-link-action"];
+  if (value === undefined || value === null) return undefined;
+  const trait = typeof value === "object" ? (value as { kind?: unknown; pathSuffix?: unknown }) : {};
+  if (typeof trait.kind !== "string" || !/^[A-Z][A-Za-z0-9]*$/.test(trait.kind) ||
+      typeof trait.pathSuffix !== "string" || trait.pathSuffix === "") {
+    throw new Error(`${operationId}: malformed x-basecamp-link-action ${JSON.stringify(value)}`);
+  }
+  return { kind: trait.kind, pathSuffix: trait.pathSuffix };
 }
 
 const EMITTABLE_VERBS = generatedVerbs();
@@ -1103,6 +1127,13 @@ function generateService(service: ServiceDefinition): string {
     lines.push(`import { isCalendarDate } from "../../calendar-date.js";`);
   }
 
+  // Link value types for the link siblings (SPEC section 24).
+  const linkKinds = [...new Set(service.operations.flatMap((op) => (op.linkAction ? [op.linkAction.kind] : [])))]
+    .sort(byCodeUnit);
+  if (linkKinds.length > 0) {
+    lines.push(`import type { ${linkKinds.map((k) => `${k}Link`).join(", ")} } from "../links.js";`);
+  }
+
   lines.push(``);
 
   // Type exports
@@ -1135,12 +1166,18 @@ function generateService(service: ServiceDefinition): string {
   lines.push(` */`);
   lines.push(`export class ${service.className} extends BaseService {`);
 
+  const siblingNames = linkSiblingNames(service);
   for (const op of service.operations) {
     lines.push(``);
     lines.push(...generateMethod(op, serviceName));
     if (hasPageSibling(op)) {
       lines.push(``);
       lines.push(...generatePageSiblingMethod(op, serviceName));
+    }
+    const sibling = siblingNames.get(op.operationId);
+    if (sibling) {
+      lines.push(``);
+      lines.push(...generateLinkSibling(op, serviceName, sibling));
     }
   }
 
@@ -1481,39 +1518,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   lines.push(`  async ${op.methodName}(${paramString}): Promise<${returnType}> {`);
 
   // Client-side validation for required body fields (defense-in-depth for JS consumers)
-  if (hasRequest && op.bodyProperties.length > 0) {
-    const validationLines: string[] = [];
-
-    for (const prop of op.bodyProperties) {
-      if (!prop.required) continue;
-      // Skip booleans and numbers — falsy checks don't work (false, 0 are valid values)
-      const baseType = prop.type.replace(/\s*\|.*/g, "").replace(/"/g, "").trim();
-      if (baseType === "boolean" || baseType === "number") continue;
-      const camelName = toCamelCase(prop.name);
-      const snakeName = prop.name;
-      validationLines.push(`    if (!req.${camelName}) {`);
-      validationLines.push(`      throw Errors.validation("${capitalize(toHumanReadable(snakeName))} is required");`);
-      validationLines.push(`    }`);
-    }
-
-    // Date format validation for properties with YYYY-MM-DD format hint
-    for (const prop of op.bodyProperties) {
-      const camelName = toCamelCase(prop.name);
-      if (prop.formatHint === "YYYY-MM-DD") {
-        // An optional member left empty is passed through, as it always has
-        // been: "" is the documented clear on the clearable members.
-        const guard = prop.required ? "" : `req.${camelName} && `;
-        validationLines.push(`    if (${guard}!isCalendarDate(req.${camelName})) {`);
-        validationLines.push(`      throw Errors.validation("${capitalize(toHumanReadable(prop.name))} must be in YYYY-MM-DD format");`);
-        validationLines.push(`    }`);
-      }
-    }
-
-    if (validationLines.length > 0) {
-      lines.push(...validationLines);
-    }
-
-  }
+  lines.push(...buildBodyValidationLines(op, hasRequest));
 
   // Method body — use requestPaginated for paginated array responses
   const isPaginated = op.hasPagination && op.returnsArray;
@@ -1554,14 +1559,21 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   }
 
   const wrappedReturnType = isWrappedPaginated ? buildReturnType(op, serviceName) : null;
+  // Value-returning calls name the declared model as the type argument: the
+  // response is checked against openapi-fetch's view of it, and the method
+  // returns the model itself, branded link members included (see
+  // ResponseView in services/base.ts).
+  const declaredType = returnType === "unknown" || returnType === "unknown[]" ? "" : `<${returnType}>`;
+  const elementType = buildPaginationElementType(op);
+  const declaredElement = elementType === "unknown" ? "" : `<${elementType}>`;
   if (op.returnsVoid) {
     lines.push(`    await this.request(`);
   } else if (isPaginated) {
-    lines.push(`    return this.requestPaginated(`);
+    lines.push(`    return this.requestPaginated${declaredElement}(`);
   } else if (isWrappedPaginated) {
-    lines.push(`    return this.requestPaginatedWrapped<"${op.paginationKey}", ${buildPaginationElementType(op)}>(`);
+    lines.push(`    return this.requestPaginatedWrapped<"${op.paginationKey}", ${elementType}>(`);
   } else {
-    lines.push(`    const response = await this.request(`);
+    lines.push(`    const response = await this.request${declaredType}(`);
   }
 
   lines.push(...emitOperationCall(op, serviceName));
@@ -1774,7 +1786,7 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
   }
   lines.push(isWrapped
     ? `    return this.requestPageWrapped<"${op.paginationKey}", ${elementType}>(`
-    : `    return this.requestPage(`);
+    : `    return this.requestPage${elementType === "unknown" ? "" : `<${elementType}>`}(`);
   lines.push(...emitOperationCall(op, serviceName));
   // The route of the first request, which a continuation's path must match
   // (SPEC section 8, step 2c): the same template and path parameters fn sends.
@@ -1784,6 +1796,134 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
     ? `      , "${op.paginationKey}", options?.continuation, ${route}`
     : `      , options?.continuation, ${route}`);
   lines.push(isWrapped ? `    ) as unknown as ${returnType};` : `    );`);
+  lines.push(`  }`);
+  return lines;
+}
+
+/**
+ * Client-side validation of required body fields (defense-in-depth for JS
+ * consumers), shared by an operation's id-addressed method and its link
+ * sibling so both refuse the same bodies.
+ */
+function buildBodyValidationLines(op: ParsedOperation, hasRequest: boolean): string[] {
+  const validationLines: string[] = [];
+  if (!hasRequest || op.bodyProperties.length === 0) return validationLines;
+
+  for (const prop of op.bodyProperties) {
+    if (!prop.required) continue;
+    // Skip booleans and numbers — falsy checks don't work (false, 0 are valid values)
+    const baseType = prop.type.replace(/\s*\|.*/g, "").replace(/"/g, "").trim();
+    if (baseType === "boolean" || baseType === "number") continue;
+    const camelName = toCamelCase(prop.name);
+    const snakeName = prop.name;
+    validationLines.push(`    if (!req.${camelName}) {`);
+    validationLines.push(`      throw Errors.validation("${capitalize(toHumanReadable(snakeName))} is required");`);
+    validationLines.push(`    }`);
+  }
+
+  // Date format validation for properties with YYYY-MM-DD format hint
+  for (const prop of op.bodyProperties) {
+    const camelName = toCamelCase(prop.name);
+    if (prop.formatHint === "YYYY-MM-DD") {
+      // An optional member left empty is passed through, as it always has
+      // been: "" is the documented clear on the clearable members.
+      const guard = prop.required ? "" : `req.${camelName} && `;
+      validationLines.push(`    if (${guard}!isCalendarDate(req.${camelName})) {`);
+      validationLines.push(`      throw Errors.validation("${capitalize(toHumanReadable(prop.name))} must be in YYYY-MM-DD format");`);
+      validationLines.push(`    }`);
+    }
+  }
+
+  return validationLines;
+}
+
+/**
+ * The link sibling name of every link-action operation of a service (SPEC
+ * section 24 "Link Siblings"): the id-addressed method's name with `ByLink`
+ * appended. Refuses a sibling whose name collides with any method of the
+ * service, or with another sibling, rather than emitting a class where one
+ * definition silently replaces the other.
+ */
+export function linkSiblingNames(service: ServiceDefinition): Map<string, string> {
+  const names = new Map<string, string>();
+  const taken = new Set(service.operations.map((op) => op.methodName));
+  for (const op of service.operations) {
+    if (!op.linkAction) continue;
+    const sibling = `${op.methodName}ByLink`;
+    if (taken.has(sibling)) {
+      throw new Error(
+        `${op.operationId}: link sibling ${service.className}.${sibling} collides with another method of the service`,
+      );
+    }
+    taken.add(sibling);
+    names.set(op.operationId, sibling);
+  }
+  return names;
+}
+
+/**
+ * Emits an operation's link sibling (SPEC section 24): the kind's link value in
+ * place of every path parameter (the account included), the body exactly as
+ * the id-addressed method takes it, the same return type. It validates the
+ * link and the body before anything is sent or any hook fires, then sends the
+ * operation's method to the validated URL through BaseService.request, the
+ * entry point the id method uses: the same hooks, OperationInfo, per-call
+ * request options, error mapping and decoding, and the client's ordinary
+ * request path (an app executor, or the default stack with its retry policy
+ * keyed by the operation id).
+ */
+function generateLinkSibling(op: ParsedOperation, serviceName: string, siblingName: string): string[] {
+  const link = op.linkAction!;
+  if (op.queryParams.length > 0) {
+    throw new Error(`${op.operationId}: a link action takes no query parameters (the link owns its query)`);
+  }
+  if (op.hasPagination || (op.bodyContentType !== undefined && op.bodyContentType !== "json")) {
+    throw new Error(`${op.operationId}: link siblings support single-request JSON operations only`);
+  }
+
+  const resourceName = singularize(serviceName);
+  const { hasRequest, requestInterfaceName } = buildMethodSignature(op, resourceName);
+  const returnType = buildReturnType(op, serviceName);
+  const linkType = `${link.kind}Link`;
+  const params = [`link: ${linkType}`];
+  if (hasRequest) params.push(`req: ${requestInterfaceName}`);
+  params.push(`requestOptions?: RequestOptions`);
+
+  const lines: string[] = [];
+  lines.push(`  /**`);
+  lines.push(`   * ${enrichDescription(op.description.split("\n")[0])}`);
+  lines.push(`   *`);
+  lines.push(`   * Acts through a server-provided link instead of ids (SPEC section 24): the`);
+  lines.push(`   * request goes to the link as given, after it is checked against this`);
+  lines.push(`   * client's origin and account and the path of a ${link.kind} link.`);
+  lines.push(`   * @param link - A ${linkType} read from a model, or rebuilt with \`${link.kind.charAt(0).toLowerCase()}${link.kind.slice(1)}Link(url)\``);
+  if (hasRequest) {
+    lines.push(`   * @param req - The request body, exactly as {@link ${op.methodName}} takes it`);
+  }
+  lines.push(`   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)`);
+  lines.push(op.returnsVoid ? `   * @returns void` : `   * @returns What {@link ${op.methodName}} returns`);
+  lines.push(`   * @throws {BasecampError} With code "usage", before any request, if the link is not a ${link.kind} link of this client's origin and account`);
+  lines.push(`   */`);
+  lines.push(`  async ${siblingName}(${params.join(", ")}): Promise<${returnType}> {`);
+  lines.push(`    const url = this.resolveLink(link, "${link.kind}", "${link.pathSuffix}");`);
+  lines.push(...buildBodyValidationLines(op, hasRequest));
+
+  const bodyArg = op.bodySchemaRef && op.bodyContentType === "json" ? `, ${buildBodyMapping(op).replace(/\n {10}/g, "\n        ")}` : "";
+  const call = `this.sendLink<${returnType}>("${op.httpMethod}", info, url, init${bodyArg})`;
+  lines.push(`    const info = {`);
+  lines.push(`      service: "${serviceName}",`);
+  lines.push(`      operation: "${op.operationId}",`);
+  lines.push(`      resourceType: "${op.resourceType}",`);
+  lines.push(`      isMutation: ${op.isMutation},`);
+  lines.push(`    };`);
+  lines.push(op.returnsVoid ? `    await this.request<void>(` : `    const response = await this.request<${returnType}>(`);
+  lines.push(`      info,`);
+  lines.push(`      (init) => ${call},`);
+  lines.push(`      requestOptions,`);
+  lines.push(`    );`);
+  if (!op.returnsVoid) {
+    lines.push(op.returnsArray ? `    return response ?? [];` : `    return response;`);
+  }
   lines.push(`  }`);
   return lines;
 }

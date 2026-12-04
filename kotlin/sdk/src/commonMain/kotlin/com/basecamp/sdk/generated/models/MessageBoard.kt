@@ -32,4 +32,7 @@ data class MessageBoard(
     @SerialName("messages_count") val messagesCount: Int? = null,
     @SerialName("messages_url") val messagesUrl: String? = null,
     @SerialName("app_messages_url") val appMessagesUrl: String? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+}

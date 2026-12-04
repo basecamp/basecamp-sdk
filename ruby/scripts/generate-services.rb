@@ -602,7 +602,10 @@ class ServiceGenerator
       cursor_pagination: pagination_style == 'cursor',
       # Link-style only: the key drives envelope unwrapping, and a cursor
       # operation must be typed as its envelope rather than the item under it.
-      pagination_key: (pagination_style == 'link' ? operation.dig('x-basecamp-pagination', 'key') : nil)
+      pagination_key: (pagination_style == 'link' ? operation.dig('x-basecamp-pagination', 'key') : nil),
+      # SPEC §24: the link kind this operation acts on, if any. Its link
+      # sibling is emitted next to it (generate_link_sibling).
+      link_kind: operation.dig('x-basecamp-link-action', 'kind')
     }
   end
 
@@ -773,13 +776,20 @@ class ServiceGenerator
 
     check_page_sibling_names!(service)
 
+    check_link_sibling_names!(service)
+
     service[:operations].each do |op|
       lines << ''
       lines.concat(generate_method(op, service_name: service[:name]))
-      next unless page_sibling?(op)
+      if page_sibling?(op)
+        lines << ''
+        lines.concat(generate_page_method(op, service_name: service[:name]))
+      end
 
-      lines << ''
-      lines.concat(generate_page_method(op, service_name: service[:name]))
+      if op[:link_kind]
+        lines << ''
+        lines.concat(generate_link_sibling(op, service_name: service[:name]))
+      end
     end
 
     (HAND_WRITTEN_METHODS[service[:name]] || []).each do |method_code|
@@ -795,6 +805,95 @@ class ServiceGenerator
     lines << ''
 
     lines.join("\n")
+  end
+
+  # SPEC §24 "Link Siblings": the name of an operation's link sibling.
+  def link_sibling_name(op)
+    "#{op[:method_name]}_by_link"
+  end
+
+  # Refuses, before anything is emitted, a link sibling this generator cannot
+  # render faithfully: one whose name another method of the service already
+  # has (an operation's, a sibling's, or a hand-written one), one whose body
+  # would shadow the \`link:\` keyword, and one whose operation takes input a
+  # link cannot carry (a query, which the link owns, or an upload body).
+  def check_link_sibling_names!(service)
+    hand_written = (HAND_WRITTEN_METHODS[service[:name]] || []).flat_map { |code| code.scan(/^\s*def\s+([a-z_][a-zA-Z0-9_]*[?!]?)/).flatten }
+    taken = service[:operations].map { |op| op[:method_name] } + hand_written
+
+    service[:operations].select { |op| op[:link_kind] }.each_with_object(Set.new) do |op, siblings|
+      name = link_sibling_name(op)
+      if taken.include?(name) || siblings.include?(name)
+        raise "#{op[:operation_id]}: link sibling #{name.inspect} collides with another method of #{service[:class_name]}"
+      end
+      if op[:query_params].any? || op[:has_binary_body] || op[:has_multipart_body]
+        raise "#{op[:operation_id]}: a link sibling takes the link and JSON body members only; " \
+              'this operation also takes query parameters or an upload body'
+      end
+      shadowed = op[:body_params].map { |b| to_snake_case(b[:name]) } & %w[link url]
+      if shadowed.any?
+        raise "#{op[:operation_id]}: a body member named #{shadowed.first.inspect} would shadow the link sibling's " \
+              "#{shadowed.first == 'link' ? 'link: keyword' : 'validated url'}"
+      end
+      if !op[:cursor_pagination] && (op[:returns_array] || op[:has_pagination])
+        raise "#{op[:operation_id]}: a link sibling sends one request; this operation walks pages"
+      end
+      if op[:http_method] == 'DELETE' && op[:has_body]
+        raise "#{op[:operation_id]}: Http#delete sends no body, so a DELETE link sibling cannot carry one"
+      end
+
+      siblings << name
+    end
+  end
+
+  # SPEC §24: the link sibling of an operation with x-basecamp-link-action.
+  # It takes the kind's link in place of every path parameter (the account id
+  # included) plus the operation's body members and the per-call request
+  # options every generated operation takes (SPEC §13), validates the link
+  # before any request and before the operation hooks, then sends the
+  # operation's method to the validated URL verbatim. The request itself is
+  # emitted by the same body emitters the id-addressed method uses, with the
+  # URL in place of the path, so it reaches the executor (default or app)
+  # through the same http_* call, under the same hook names and operation id.
+  def generate_link_sibling(op, service_name:)
+    link_class = "Basecamp::Links::#{op[:link_kind]}Link"
+    lines = []
+
+    lines << "      # #{op[:description]}"
+    lines << '      #'
+    lines << "      # Sent to a server-provided #{op[:link_kind]} link rather than built from ids: the"
+    lines << "      # same request, hooks and response as {##{op[:method_name]}} (SPEC.md section 24)."
+    lines << "      # @param link [#{link_class}, String] the link, as Basecamp sent it"
+    op[:body_params].each do |b|
+      type = b[:type] || 'Object'
+      type = "#{type}, nil" unless b[:required]
+      desc = yard_param_description(b[:description] || to_snake_case(b[:name]).gsub('_', ' '))
+      format_hint = b[:format_hint] ? " (#{b[:format_hint]})" : ''
+      lines << "      # @param #{to_snake_case(b[:name])} [#{type}] #{desc}#{format_hint}"
+    end
+    lines << '      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport'
+    lines << if op[:returns_void]
+      '      # @return [void]'
+    elsif op[:returns_bare_array]
+      '      # @return [Array<Hash>] response data'
+    else
+      '      # @return [Hash] response data'
+    end
+    lines << "      # @raise [Basecamp::UsageError] when the link is not a #{op[:link_kind]} link for this client's"
+    lines << '      #   origin and account; nothing is sent'
+
+    required = op[:body_params].select { |b| b[:required] }.map { |b| "#{to_snake_case(b[:name])}:" }
+    optional = op[:body_params].reject { |b| b[:required] }.map { |b| "#{to_snake_case(b[:name])}: nil" }
+    params = [ 'link:' ] + required + optional + [ 'request_options: nil' ]
+    lines << "      def #{link_sibling_name(op)}(#{params.join(', ')})"
+    lines << "        url = link_url(link, #{link_class})"
+    lines << "        with_operation(service: \"#{service_name.downcase}\", operation: \"#{op[:method_name]}\", " \
+             "is_mutation: #{op[:is_mutation]}) do"
+    body_lines = op[:returns_void] ? generate_void_method_body(op, 'url') : generate_get_method_body(op, 'url')
+    body_lines.each { |l| lines << "  #{l}" }
+    lines << '        end'
+    lines << '      end'
+    lines
   end
 
   def generate_method(op, service_name:)

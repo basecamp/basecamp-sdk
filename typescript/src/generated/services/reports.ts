@@ -88,7 +88,7 @@ export class ReportsService extends BaseService {
    * ```
    */
   async progress(options?: ProgressReportOptions, requestOptions?: RequestOptions): Promise<ListResult<TimelineEvent>> {
-    return this.requestPaginated(
+    return this.requestPaginated<TimelineEvent>(
       {
         service: "Reports",
         operation: "GetProgressReport",
@@ -130,7 +130,7 @@ export class ReportsService extends BaseService {
    * ```
    */
   async progressPage(options?: ProgressPageReportOptions): Promise<Page<TimelineEvent>> {
-    return this.requestPage(
+    return this.requestPage<TimelineEvent>(
       {
         service: "Reports",
         operation: "GetProgressReport",
@@ -161,7 +161,7 @@ export class ReportsService extends BaseService {
    * ```
    */
   async upcoming(windowStartsOn: string, windowEndsOn: string, requestOptions?: RequestOptions): Promise<components["schemas"]["GetUpcomingScheduleResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetUpcomingScheduleResponseContent"]>(
       {
         service: "Reports",
         operation: "GetUpcomingSchedule",
@@ -193,7 +193,7 @@ export class ReportsService extends BaseService {
    * ```
    */
   async assigned(personId: number, options?: AssignedReportOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["GetAssignedTodosResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetAssignedTodosResponseContent"]>(
       {
         service: "Reports",
         operation: "GetAssignedTodos",
@@ -226,7 +226,7 @@ export class ReportsService extends BaseService {
    * ```
    */
   async overdue(options?: OverdueReportOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["GetOverdueTodosResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetOverdueTodosResponseContent"]>(
       {
         service: "Reports",
         operation: "GetOverdueTodos",

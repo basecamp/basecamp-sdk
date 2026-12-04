@@ -156,3 +156,11 @@ public struct CloudFile: Codable, Sendable {
         try container.encodeIfPresent(self.subscriptionUrl, forKey: .subscriptionUrl)
     }
 }
+
+extension CloudFile {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+
+    /// `subscription_url` as a typed `SubscriptionLink` (SPEC §24).
+    public var subscriptionLink: SubscriptionLink? { subscriptionUrl.map(SubscriptionLink.init) }
+}

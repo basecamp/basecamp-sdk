@@ -9,6 +9,7 @@ from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
+from basecamp.generated.types import BookmarkLink
 
 
 class BookmarksService(BaseService):
@@ -64,6 +65,51 @@ class BookmarksService(BaseService):
             operation="ListMyBookmarks",
         )
 
+    def bookmark_readable(self, *, readable_sgid: str, request_options: RequestOptions | None = None) -> None:
+        """Bookmark a readable (a recording or a project) for the current user, by
+        its `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an
+        already-bookmarked readable is set-membership and still returns 204.
+
+        This is the route a `bookmark_url` names; prefer the link method on the
+        model's typed bookmark link. Unlike CreateBookmark it answers no body and
+        accepts any readable visible to the current user, not only a bookmarkable
+        recording.
+
+        Args:
+            readable_sgid: The readable's signed global id (`readable_sgid`).
+        """
+        self._request_void(
+            OperationInfo(service="bookmarks", operation="bookmark_readable", is_mutation=True),
+            "PUT",
+            f"/my/bookmarks/{self._path_segment(readable_sgid)}",
+            operation="BookmarkReadable",
+            request_options=request_options,
+        )
+
+    def bookmark_readable_by_link(self, link: BookmarkLink, *, request_options: RequestOptions | None = None) -> None:
+        """Bookmark a readable (a recording or a project) for the current user, by
+        its `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an
+        already-bookmarked readable is set-membership and still returns 204.
+
+        Sent to a server-provided Bookmark link rather than built from ids: the same
+        request ``bookmark_readable`` makes, to the link's URL verbatim (SPEC section
+        24). The link must be an absolute URL on the configured origin (a link Basecamp
+        wrote on its app host is moved onto it), in this client's account, ending in
+        ``my/bookmarks/*``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Bookmark link, as received or rebuilt with ``BookmarkLink(url)``.
+        """
+        url = self._link_url(link, kind="Bookmark", path_suffix="my/bookmarks/*")
+        self._request_void(
+            OperationInfo(service="bookmarks", operation="bookmark_readable", is_mutation=True),
+            "PUT",
+            url,
+            operation="BookmarkReadable",
+            request_options=request_options,
+        )
+
     def get_bookmark(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Report whether the current user has bookmarked the recording.
 
@@ -74,6 +120,30 @@ class BookmarksService(BaseService):
             OperationInfo(service="bookmarks", operation="get_bookmark", is_mutation=False, resource_id=recording_id),
             "GET",
             f"/recordings/{recording_id}/bookmark.json",
+            operation="GetBookmark",
+            request_options=request_options,
+        )
+
+    def get_bookmark_by_link(
+        self, link: BookmarkLink, *, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Report whether the current user has bookmarked the recording.
+
+        Sent to a server-provided Bookmark link rather than built from ids: the same
+        request ``get_bookmark`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``my/bookmarks/*``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Bookmark link, as received or rebuilt with ``BookmarkLink(url)``.
+        """
+        url = self._link_url(link, kind="Bookmark", path_suffix="my/bookmarks/*")
+        return self._request(
+            OperationInfo(service="bookmarks", operation="get_bookmark", is_mutation=False),
+            "GET",
+            url,
             operation="GetBookmark",
             request_options=request_options,
         )
@@ -104,6 +174,29 @@ class BookmarksService(BaseService):
             OperationInfo(service="bookmarks", operation="delete_bookmark", is_mutation=True, resource_id=recording_id),
             "DELETE",
             f"/recordings/{recording_id}/bookmark.json",
+            operation="DeleteBookmark",
+            request_options=request_options,
+        )
+
+    def delete_bookmark_by_link(self, link: BookmarkLink, *, request_options: RequestOptions | None = None) -> None:
+        """Remove the current user's bookmark from a recording (returns 204 No Content).
+        Idempotent: deleting an absent bookmark also returns 204.
+
+        Sent to a server-provided Bookmark link rather than built from ids: the same
+        request ``delete_bookmark`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``my/bookmarks/*``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Bookmark link, as received or rebuilt with ``BookmarkLink(url)``.
+        """
+        url = self._link_url(link, kind="Bookmark", path_suffix="my/bookmarks/*")
+        self._request_void(
+            OperationInfo(service="bookmarks", operation="delete_bookmark", is_mutation=True),
+            "DELETE",
+            url,
             operation="DeleteBookmark",
             request_options=request_options,
         )
@@ -162,6 +255,53 @@ class AsyncBookmarksService(AsyncBaseService):
             operation="ListMyBookmarks",
         )
 
+    async def bookmark_readable(self, *, readable_sgid: str, request_options: RequestOptions | None = None) -> None:
+        """Bookmark a readable (a recording or a project) for the current user, by
+        its `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an
+        already-bookmarked readable is set-membership and still returns 204.
+
+        This is the route a `bookmark_url` names; prefer the link method on the
+        model's typed bookmark link. Unlike CreateBookmark it answers no body and
+        accepts any readable visible to the current user, not only a bookmarkable
+        recording.
+
+        Args:
+            readable_sgid: The readable's signed global id (`readable_sgid`).
+        """
+        await self._request_void(
+            OperationInfo(service="bookmarks", operation="bookmark_readable", is_mutation=True),
+            "PUT",
+            f"/my/bookmarks/{self._path_segment(readable_sgid)}",
+            operation="BookmarkReadable",
+            request_options=request_options,
+        )
+
+    async def bookmark_readable_by_link(
+        self, link: BookmarkLink, *, request_options: RequestOptions | None = None
+    ) -> None:
+        """Bookmark a readable (a recording or a project) for the current user, by
+        its `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an
+        already-bookmarked readable is set-membership and still returns 204.
+
+        Sent to a server-provided Bookmark link rather than built from ids: the same
+        request ``bookmark_readable`` makes, to the link's URL verbatim (SPEC section
+        24). The link must be an absolute URL on the configured origin (a link Basecamp
+        wrote on its app host is moved onto it), in this client's account, ending in
+        ``my/bookmarks/*``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Bookmark link, as received or rebuilt with ``BookmarkLink(url)``.
+        """
+        url = self._link_url(link, kind="Bookmark", path_suffix="my/bookmarks/*")
+        await self._request_void(
+            OperationInfo(service="bookmarks", operation="bookmark_readable", is_mutation=True),
+            "PUT",
+            url,
+            operation="BookmarkReadable",
+            request_options=request_options,
+        )
+
     async def get_bookmark(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Report whether the current user has bookmarked the recording.
 
@@ -172,6 +312,30 @@ class AsyncBookmarksService(AsyncBaseService):
             OperationInfo(service="bookmarks", operation="get_bookmark", is_mutation=False, resource_id=recording_id),
             "GET",
             f"/recordings/{recording_id}/bookmark.json",
+            operation="GetBookmark",
+            request_options=request_options,
+        )
+
+    async def get_bookmark_by_link(
+        self, link: BookmarkLink, *, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Report whether the current user has bookmarked the recording.
+
+        Sent to a server-provided Bookmark link rather than built from ids: the same
+        request ``get_bookmark`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``my/bookmarks/*``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Bookmark link, as received or rebuilt with ``BookmarkLink(url)``.
+        """
+        url = self._link_url(link, kind="Bookmark", path_suffix="my/bookmarks/*")
+        return await self._request(
+            OperationInfo(service="bookmarks", operation="get_bookmark", is_mutation=False),
+            "GET",
+            url,
             operation="GetBookmark",
             request_options=request_options,
         )
@@ -204,6 +368,31 @@ class AsyncBookmarksService(AsyncBaseService):
             OperationInfo(service="bookmarks", operation="delete_bookmark", is_mutation=True, resource_id=recording_id),
             "DELETE",
             f"/recordings/{recording_id}/bookmark.json",
+            operation="DeleteBookmark",
+            request_options=request_options,
+        )
+
+    async def delete_bookmark_by_link(
+        self, link: BookmarkLink, *, request_options: RequestOptions | None = None
+    ) -> None:
+        """Remove the current user's bookmark from a recording (returns 204 No Content).
+        Idempotent: deleting an absent bookmark also returns 204.
+
+        Sent to a server-provided Bookmark link rather than built from ids: the same
+        request ``delete_bookmark`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``my/bookmarks/*``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Bookmark link, as received or rebuilt with ``BookmarkLink(url)``.
+        """
+        url = self._link_url(link, kind="Bookmark", path_suffix="my/bookmarks/*")
+        await self._request_void(
+            OperationInfo(service="bookmarks", operation="delete_bookmark", is_mutation=True),
+            "DELETE",
+            url,
             operation="DeleteBookmark",
             request_options=request_options,
         )

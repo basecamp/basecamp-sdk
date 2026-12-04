@@ -78,7 +78,7 @@ export class WebhooksService extends BaseService {
    * ```
    */
   async list(bucketId: number, options?: ListWebhookOptions, requestOptions?: RequestOptions): Promise<ListResult<Webhook>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Webhook>(
       {
         service: "Webhooks",
         operation: "ListWebhooks",
@@ -122,7 +122,7 @@ export class WebhooksService extends BaseService {
    * ```
    */
   async listPage(bucketId: number, options?: ListPageWebhookOptions): Promise<Page<Webhook>> {
-    return this.requestPage(
+    return this.requestPage<Webhook>(
       {
         service: "Webhooks",
         operation: "ListWebhooks",
@@ -161,7 +161,7 @@ export class WebhooksService extends BaseService {
     if (!req.types) {
       throw Errors.validation("Types is required");
     }
-    const response = await this.request(
+    const response = await this.request<Webhook>(
       {
         service: "Webhooks",
         operation: "CreateWebhook",
@@ -199,7 +199,7 @@ export class WebhooksService extends BaseService {
    * ```
    */
   async get(webhookId: number, requestOptions?: RequestOptions): Promise<Webhook> {
-    const response = await this.request(
+    const response = await this.request<Webhook>(
       {
         service: "Webhooks",
         operation: "GetWebhook",
@@ -233,7 +233,7 @@ export class WebhooksService extends BaseService {
    * ```
    */
   async update(webhookId: number, req: UpdateWebhookRequest, requestOptions?: RequestOptions): Promise<Webhook> {
-    const response = await this.request(
+    const response = await this.request<Webhook>(
       {
         service: "Webhooks",
         operation: "UpdateWebhook",

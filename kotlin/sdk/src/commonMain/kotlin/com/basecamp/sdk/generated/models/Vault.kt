@@ -36,4 +36,7 @@ data class Vault(
     @SerialName("uploads_url") val uploadsUrl: String? = null,
     @SerialName("vaults_count") val vaultsCount: Int? = null,
     @SerialName("vaults_url") val vaultsUrl: String? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+}

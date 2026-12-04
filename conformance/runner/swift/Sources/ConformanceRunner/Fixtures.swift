@@ -150,6 +150,9 @@ struct TestCase: Decodable {
     let pathParams: [String: JSON]?
     let queryParams: [String: JSON]?
     let requestBody: [String: JSON]?
+    /// The server-provided link a SPEC §24 link-sibling case acts on. A
+    /// leading `{origin}` stands for the mock server's origin.
+    let link: String?
     private let mockResponses: [MockResponse]?
     private let assertions: [Assertion]?
     private let tags: [String]?

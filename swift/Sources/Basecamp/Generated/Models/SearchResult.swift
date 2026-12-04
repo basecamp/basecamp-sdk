@@ -306,3 +306,14 @@ public struct SearchResult: Codable, Sendable {
         try container.encodeIfPresent(self.width, forKey: .width)
     }
 }
+
+extension SearchResult {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+
+    /// `bubble_up_url` as a typed `BubbleUpLink` (SPEC §24).
+    public var bubbleUpLink: BubbleUpLink? { bubbleUpUrl.map(BubbleUpLink.init) }
+
+    /// `subscription_url` as a typed `SubscriptionLink` (SPEC §24).
+    public var subscriptionLink: SubscriptionLink? { subscriptionUrl.map(SubscriptionLink.init) }
+}

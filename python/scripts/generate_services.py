@@ -540,8 +540,11 @@ def parse_operation(
     # key. Withheld at the source rather than gated at each consumer.
     pagination_key = (pagination or {}).get("key") if pagination_style == "link" else None
 
+    link_action = parse_link_action(operation_id, operation, query_params, has_pagination, has_binary_body, has_multipart_body)
+
     return {
         "operation_id": operation_id,
+        "link_action": link_action,
         "description": operation.get("description") or "",
         "method_name": method_name,
         "http_method": http_method,
@@ -559,6 +562,133 @@ def parse_operation(
         "has_pagination": has_pagination,
         "pagination_key": pagination_key,
     }
+
+
+LINK_ACTION_EXTENSION = "x-basecamp-link-action"
+
+
+def parse_link_action(
+    operation_id: str,
+    operation: dict,
+    query_params: list[dict],
+    has_pagination: bool,
+    has_binary_body: bool,
+    has_multipart_body: bool,
+) -> dict | None:
+    """The operation's `x-basecamp-link-action` (SPEC section 24), checked, or None.
+
+    A link sibling sends the operation to the link's URL verbatim: the link owns
+    its query, and one request is the whole call. So an action on an operation
+    with query parameters, auto-pagination or an upload body is refused here
+    rather than generated as a sibling that would drop part of the contract.
+    """
+    action = operation.get(LINK_ACTION_EXTENSION)
+    if action is None:
+        return None
+    kind = action.get("kind") if isinstance(action, dict) else None
+    suffix = action.get("pathSuffix") if isinstance(action, dict) else None
+    if not isinstance(kind, str) or not re.fullmatch(r"[A-Z][A-Za-z0-9]*", kind):
+        raise ValueError(f"{operation_id}: {LINK_ACTION_EXTENSION} kind {kind!r} is not a PascalCase identifier")
+    if not isinstance(suffix, str) or not re.fullmatch(r"[A-Za-z0-9_*]+(/[A-Za-z0-9_*]+)*", suffix):
+        raise ValueError(f"{operation_id}: {LINK_ACTION_EXTENSION} pathSuffix {suffix!r} is not a segment path")
+    problems = []
+    if query_params:
+        problems.append("query parameters (a link carries no query)")
+    if has_pagination:
+        problems.append("auto-pagination")
+    if has_binary_body or has_multipart_body:
+        problems.append("an upload body")
+    if problems:
+        raise ValueError(f"{operation_id}: a link action cannot carry {', '.join(problems)}")
+    return {"kind": kind, "path_suffix": suffix}
+
+
+def link_sibling_name(op: dict) -> str:
+    """`get_bookmark` -> `get_bookmark_by_link` (SPEC section 24, Link Siblings)."""
+    return f"{op['method_name']}_by_link"
+
+
+def link_type_name(kind: str) -> str:
+    """The generated NewType for a kind (`basecamp.generated.types`); kept in step with generate_types.py."""
+    return f"{kind}Link"
+
+
+def check_link_sibling_names(service: dict) -> None:
+    """Refuse a link sibling whose name another method of the service already has.
+
+    Two `def`s of one name in a class are not an error in Python: the later one
+    silently replaces the earlier. So the clash is caught here, by name, whichever
+    of the two is declared first.
+    """
+    names = [op["method_name"] for op in service["operations"]]
+    for op in service["operations"]:
+        if op.get("link_action"):
+            sibling = link_sibling_name(op)
+            if sibling in names:
+                raise ValueError(
+                    f"link sibling {sibling!r} of {op['operation_id']} collides with another method of "
+                    f"{service['name']}Service"
+                )
+            names.append(sibling)
+
+
+def link_sibling_params(op: dict) -> list[dict]:
+    """The sibling's parameters after `link`: the id method's, path parameters dropped."""
+    return build_params({**op, "path_params": []})
+
+
+def link_sibling_docstring(op: dict, params: list[dict]) -> list[str]:
+    kind = op["link_action"]["kind"]
+    description = escape_docstring_text(op["description"]).strip()
+    summary = _split_paragraphs(description)[0] if description else f"{op['operation_id']} operation."
+    if summary[-1] not in ".!?":
+        summary += "."
+    link_paragraph = (
+        f"Sent to a server-provided {kind} link rather than built from ids: the same request "
+        f"``{op['method_name']}`` makes, to the link's URL verbatim (SPEC section 24). The link "
+        f"must be an absolute URL on the configured origin (a link Basecamp wrote on its app "
+        f"host is moved onto it), in this client's account, ending in "
+        f"``{op['link_action']['path_suffix']}``; anything else raises ``UsageError`` before "
+        f"any request or hook."
+    )
+    text = f"{summary}\n\n" + textwrap.fill(link_paragraph, width=80, break_long_words=False, break_on_hyphens=False)
+    link_param = {
+        "python_name": "link",
+        "description": f"The {kind} link, as received or rebuilt with ``{link_type_name(kind)}(url)``.",
+    }
+    return method_docstring({**op, "description": text, "has_pagination": False, "query_params": []}, [link_param, *params])
+
+
+def generate_link_sibling(op: dict, service_name: str, *, is_async: bool) -> list[str]:
+    """The link sibling of an operation with `x-basecamp-link-action` (SPEC section 24).
+
+    Validates the link, then runs the id method's own body with the link's URL as
+    its path: the same `_request`/`_request_void` call, so the same
+    `client.http` (default stack or app executor, SPEC section 13), hooks,
+    per-call `request_options`, retry (keyed by the operation id), error mapping
+    and decoding. A refused link raises before that call, so it reaches no
+    executor. The OperationInfo names the id method's operation; it carries no
+    project or resource id because the link has none to give.
+    """
+    action = op["link_action"]
+    params = link_sibling_params(op)
+    sig_fragments = [p["sig"] for p in params] + [REQUEST_OPTIONS_PARAM]
+    sig = ", ".join(["self", f"link: {link_type_name(action['kind'])}", "*", *sig_fragments])
+    prefix = "async def" if is_async else "def"
+    lines = [f"    {prefix} {link_sibling_name(op)}({sig}) -> {return_type(op)}:"]
+    lines.extend(link_sibling_docstring(op, params))
+    lines.append(
+        f'        url = self._link_url(link, kind="{action["kind"]}", path_suffix="{action["path_suffix"]}")'
+    )
+    lines.extend(generate_method_body({**op, "path_params": []}, service_name, is_async=is_async, path_expr="url"))
+    return lines
+
+
+def link_type_imports(service: dict) -> list[str]:
+    kinds = sorted({op["link_action"]["kind"] for op in service["operations"] if op.get("link_action")})
+    if not kinds:
+        return []
+    return [f"from basecamp.generated.types import {', '.join(link_type_name(k) for k in kinds)}"]
 
 
 def group_operations(spec: dict) -> dict[str, dict]:
@@ -1026,11 +1156,16 @@ def return_type(op: dict) -> str:
     return "dict[str, Any]"
 
 
-def generate_method_body(op: dict, service_name: str, *, is_async: bool) -> list[str]:
-    """Generate the method body lines (no signature, no def)."""
+def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_expr: str | None = None) -> list[str]:
+    """Generate the method body lines (no signature, no def).
+
+    `path_expr` replaces the path built from the operation's route: a link
+    sibling passes the validated link's URL.
+    """
     lines: list[str] = []
     info_kwargs = build_info_kwargs(op, service_name)
-    path_expr = build_path_expr(op)
+    if path_expr is None:
+        path_expr = build_path_expr(op)
 
     if is_wrapped_paginated(op):
         key = op["pagination_key"]
@@ -1131,6 +1266,7 @@ def generate_service_file(service: dict) -> str:
     check_page_sibling_collisions(service)
     sync_class = f"{name}Service"
     async_class = f"Async{name}Service"
+    check_link_sibling_names(service)
 
     lines = [
         SERVICE_MODULE_MARKER,
@@ -1149,6 +1285,7 @@ def generate_service_file(service: dict) -> str:
             if any(op["has_binary_body"] for op in service["operations"])
             else []
         ),
+        *link_type_imports(service),
         "",
         "",
         f"class {sync_class}(BaseService):",
@@ -1166,6 +1303,9 @@ def generate_service_file(service: dict) -> str:
         lines.extend(body)
         if op["has_pagination"]:
             lines.extend(_page_sibling_lines(op, name, is_async=False))
+        if op.get("link_action"):
+            lines.append("")
+            lines.extend(generate_link_sibling(op, name, is_async=False))
 
     lines.append("")
     lines.append("")
@@ -1183,6 +1323,9 @@ def generate_service_file(service: dict) -> str:
         lines.extend(body)
         if op["has_pagination"]:
             lines.extend(_page_sibling_lines(op, name, is_async=True))
+        if op.get("link_action"):
+            lines.append("")
+            lines.extend(generate_link_sibling(op, name, is_async=True))
 
     lines.append("")
     return "\n".join(lines)

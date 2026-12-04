@@ -40,4 +40,10 @@ data class Project(
     val logo: ProjectLogo? = null,
     @Deprecated("This shape is deprecated since 2024-01: Use Client Visibility feature instead")
     val clientside: ClientSide? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+
+    /** [starUrl] as a typed [StarLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val starLink: StarLink? get() = starUrl?.let { StarLink(it) }
+}

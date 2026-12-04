@@ -103,7 +103,7 @@ export class CardsService extends BaseService {
    * ```
    */
   async get(cardId: number, requestOptions?: RequestOptions): Promise<Card> {
-    const response = await this.request(
+    const response = await this.request<Card>(
       {
         service: "Cards",
         operation: "GetCard",
@@ -140,7 +140,7 @@ export class CardsService extends BaseService {
     if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Card>(
       {
         service: "Cards",
         operation: "UpdateCard",
@@ -220,7 +220,7 @@ export class CardsService extends BaseService {
    * ```
    */
   async list(columnId: number, options?: ListCardOptions, requestOptions?: RequestOptions): Promise<ListResult<Card>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Card>(
       {
         service: "Cards",
         operation: "ListCards",
@@ -265,7 +265,7 @@ export class CardsService extends BaseService {
    * ```
    */
   async listPage(columnId: number, options?: ListPageCardOptions): Promise<Page<Card>> {
-    return this.requestPage(
+    return this.requestPage<Card>(
       {
         service: "Cards",
         operation: "ListCards",
@@ -305,7 +305,7 @@ export class CardsService extends BaseService {
     if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Card>(
       {
         service: "Cards",
         operation: "CreateCard",

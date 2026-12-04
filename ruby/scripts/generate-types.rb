@@ -273,6 +273,69 @@ def deprecated_aliases(schemas)
   end
 end
 
+# The server-provided link kinds (SPEC.md section 24) as [kind, path_suffix],
+# sorted by kind: every kind a schema member carries (x-basecamp-link) or an
+# operation acts on (x-basecamp-link-action). Aborts on what it cannot emit: a
+# kind no operation acts on (its link value would have no method to take it),
+# a kind whose operations disagree on the path suffix, and a kind that is not
+# a Ruby constant name.
+def link_kinds(openapi)
+  suffixes = Hash.new { |h, k| h[k] = [] }
+  openapi.fetch('paths', {}).each_value do |path_item|
+    next unless path_item.is_a?(Hash)
+
+    path_item.each do |field, operation|
+      action = operation.is_a?(Hash) && !field.start_with?('x-') && operation['x-basecamp-link-action']
+      suffixes[action['kind']] << action['pathSuffix'] if action
+    end
+  end
+
+  members = (openapi.dig('components', 'schemas') || {}).flat_map do |schema_name, schema|
+    (schema['properties'] || {}).filter_map do |member, prop|
+      kind = prop.is_a?(Hash) && prop.dig('x-basecamp-link', 'kind')
+      [ kind, "#{schema_name}.#{member}" ] if kind
+    end
+  end
+
+  members.each do |kind, site|
+    abort "Error: #{site} is a #{kind} link, but no operation acts on #{kind} links (x-basecamp-link-action)" \
+      unless suffixes.key?(kind)
+  end
+
+  suffixes.keys.sort.map do |kind|
+    distinct = suffixes[kind].uniq
+    abort "Error: link kind #{kind.inspect} is not a Ruby constant name" unless kind.is_a?(String) && kind.match?(/\A[A-Z][A-Za-z0-9]*\z/)
+    abort "Error: #{kind} link operations declare different path suffixes: #{distinct.inspect}" unless distinct.length == 1
+
+    [ kind, distinct.first ]
+  end
+end
+
+# Basecamp::Links: one LinkValue subclass per link kind, and BY_KIND.
+def generate_links(kinds)
+  lines = []
+  lines << ''
+  lines << 'module Basecamp'
+  lines << '  # Server-provided link values, one class per link kind (SPEC.md section 24).'
+  lines << '  # Generated from the link kinds in openapi.json; see Basecamp::LinkValue.'
+  lines << '  module Links'
+  kinds.each do |kind, suffix|
+    lines << "    # #{kind} link: its path ends with #{suffix}."
+    lines << "    class #{kind}Link < Basecamp::LinkValue"
+    lines << "      KIND = #{kind.dump}"
+    lines << "      PATH_SUFFIX = #{suffix.dump}"
+    lines << '    end'
+    lines << ''
+  end
+  lines << '    # Every link class, keyed by kind.'
+  lines << '    BY_KIND = {'
+  kinds.each { |kind, _| lines << "      #{kind.dump} => #{kind}Link," }
+  lines << '    }.freeze'
+  lines << '  end'
+  lines << 'end'
+  lines.join("\n")
+end
+
 # Main execution
 if __FILE__ == $PROGRAM_NAME
   openapi_path = ARGV[0] || File.expand_path('../../openapi.json', __dir__)
@@ -283,12 +346,14 @@ if __FILE__ == $PROGRAM_NAME
   end
 
   # UTF-8 regardless of process locale — see generate-metadata.rb
-  schemas = JSON.parse(File.read(openapi_path, encoding: 'UTF-8'))['components']['schemas'] || {}
+  openapi = JSON.parse(File.read(openapi_path, encoding: 'UTF-8'))
+  schemas = openapi['components']['schemas'] || {}
   sorted = schemas.keys.sort
   # Validated before the first line is printed, so a refusal leaves no partial
   # types.rb on stdout.
   aliases = deprecated_aliases(schemas)
   enums = open_enums(schemas)
+  links = link_kinds(openapi)
 
   puts header
   puts generate_helpers
@@ -433,4 +498,5 @@ if __FILE__ == $PROGRAM_NAME
 
   puts '  end'
   puts 'end'
+  puts generate_links(links)
 end

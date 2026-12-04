@@ -27,7 +27,7 @@ Paths are from the repository root, since that is where you will be working.
 | **Python** | httpx via `HttpClient` | `python/src/basecamp/generated/services/*.py` |
 | **Rust** | reqwest via `HttpClient` trait | `rust/basecamp-sdk/src/generated/services/*.rs` |
 
-All `303` operations across the ~50-service per-SDK layer are generated. Hand-written code is limited to infrastructure: <!-- @operation-count -->
+All `308` operations across the ~50-service per-SDK layer are generated. Hand-written code is limited to infrastructure: <!-- @operation-count -->
 
 | Purpose | Location |
 |---------|----------|
@@ -44,6 +44,7 @@ All `303` operations across the ~50-service per-SDK layer are generated. Hand-wr
 | Filing waits (move or copy once, then poll GetFiling until it settles; Go first, SPEC.md Appendix F "Filing Waits") | `go/pkg/basecamp/filing_wait.go` |
 | Wire date types (self-decoding instant and calendar date; SPEC.md §10 Date/Time Fields) | `swift/Sources/Basecamp/WireDates.swift`, `go/pkg/types/date.go`, `go/pkg/types/flexible_time.go`, `rust/basecamp-sdk/src/types.rs` |
 | Open-enum typing for the raw client (SPEC.md §10 Open Enums) | `typescript/scripts/patch-open-enums.ts`, `typescript/src/wire-paths.ts` |
+| Server-provided links (SPEC.md §24): the link validator and the link-sibling request path behind the generated `…ByLink` methods and link values | `go/pkg/basecamp/links.go`, `go/pkg/basecamp/link_accessors.go`, `typescript/src/links.ts`, `ruby/lib/basecamp/link_validation.rb`, `ruby/lib/basecamp/link_value.rb`, `python/src/basecamp/_links.py`, `kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/LinkValidation.kt`, `swift/Sources/Basecamp/ServerLinks.swift`, `rust/basecamp-sdk/src/links.rs` |
 | Merge-safe response guards shared by those composites (#576) | `typescript/src/services/merge-safe.ts`, `ruby/lib/basecamp/services/merge_safe.rb`, `python/src/basecamp/services/_merge_safe.py`, `rust/basecamp-sdk/src/services/merge_safe.rs` |
 
 Hand-written service files in `typescript/src/services/` and `ruby/lib/basecamp/services/` beyond the table above are NOT loaded at runtime. They exist only as reference implementations.
@@ -98,7 +99,7 @@ Pull the andon cord when you see:
 
 All new API coverage starts in `spec/basecamp.smithy`. Before writing SDK code, add operations and shapes to the spec.
 
-`spec/basecamp.smithy` holds `303` worked operations. <!-- @operation-count --> Copy the nearest one rather than
+`spec/basecamp.smithy` holds `308` worked operations. <!-- @operation-count --> Copy the nearest one rather than
 working from a skeleton here: it shows the live conventions for naming, `@http` URIs,
 pagination traits and shape reuse, and it cannot drift from itself.
 

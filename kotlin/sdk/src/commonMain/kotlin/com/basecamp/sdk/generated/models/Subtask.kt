@@ -40,4 +40,10 @@ data class Subtask(
     val completer: Person? = null,
     val assignees: List<Person>? = null,
     @SerialName("completion_url") val completionUrl: String? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+
+    /** [completionUrl] as a typed [SubtaskCompletionLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val subtaskCompletionLink: SubtaskCompletionLink? get() = completionUrl?.let { SubtaskCompletionLink(it) }
+}

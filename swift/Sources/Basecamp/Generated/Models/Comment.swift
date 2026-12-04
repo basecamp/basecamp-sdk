@@ -126,3 +126,8 @@ public struct Comment: Codable, Sendable {
         try container.encodeIfPresent(self.boostsUrl, forKey: .boostsUrl)
     }
 }
+
+extension Comment {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

@@ -90,7 +90,7 @@ describe("page sibling generation", () => {
     expect(text).toContain(
       "async listPage(projectId: number, options?: ListPageWidgetOptions): Promise<Page<Todo>> {",
     );
-    expect(text).toContain("return this.requestPage(");
+    expect(text).toContain("return this.requestPage<Todo>(");
     expect(text).toContain("operation: \"ListWidgets\",");
     expect(text).toContain(", options?.continuation");
     // The walk's options are never handed to the page runner, so a JS caller's

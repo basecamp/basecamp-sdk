@@ -143,7 +143,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async listPingable(options?: ListPingablePeopleOptions, requestOptions?: RequestOptions): Promise<ListResult<Person>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Person>(
       {
         service: "People",
         operation: "ListPingablePeople",
@@ -182,7 +182,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async listPingablePage(options?: ListPingablePagePeopleOptions): Promise<Page<Person>> {
-    return this.requestPage(
+    return this.requestPage<Person>(
       {
         service: "People",
         operation: "ListPingablePeople",
@@ -269,7 +269,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async myPreferences(requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyPreferencesResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetMyPreferencesResponseContent"]>(
       {
         service: "People",
         operation: "GetMyPreferences",
@@ -301,7 +301,7 @@ export class PeopleService extends BaseService {
     if (!req.person) {
       throw Errors.validation("Person is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["UpdateMyPreferencesResponseContent"]>(
       {
         service: "People",
         operation: "UpdateMyPreferences",
@@ -331,7 +331,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async me(requestOptions?: RequestOptions): Promise<Person> {
-    const response = await this.request(
+    const response = await this.request<Person>(
       {
         service: "People",
         operation: "GetMyProfile",
@@ -400,7 +400,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async list(options?: ListPeopleOptions, requestOptions?: RequestOptions): Promise<ListResult<Person>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Person>(
       {
         service: "People",
         operation: "ListPeople",
@@ -442,7 +442,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async listPage(options?: ListPagePeopleOptions): Promise<Page<Person>> {
-    return this.requestPage(
+    return this.requestPage<Person>(
       {
         service: "People",
         operation: "ListPeople",
@@ -473,7 +473,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async get(personId: number, requestOptions?: RequestOptions): Promise<Person> {
-    const response = await this.request(
+    const response = await this.request<Person>(
       {
         service: "People",
         operation: "GetPerson",
@@ -505,7 +505,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async outOfOffice(personId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetOutOfOfficeResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetOutOfOfficeResponseContent"]>(
       {
         service: "People",
         operation: "GetOutOfOffice",
@@ -542,7 +542,7 @@ export class PeopleService extends BaseService {
     if (!req.outOfOffice) {
       throw Errors.validation("Out of office is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["EnableOutOfOfficeResponseContent"]>(
       {
         service: "People",
         operation: "EnableOutOfOffice",
@@ -610,7 +610,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async enableProjectClients(projectId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["EnableProjectClientsResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["EnableProjectClientsResponseContent"]>(
       {
         service: "People",
         operation: "EnableProjectClients",
@@ -643,7 +643,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async disableProjectClients(projectId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["DisableProjectClientsResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["DisableProjectClientsResponseContent"]>(
       {
         service: "People",
         operation: "DisableProjectClients",
@@ -679,7 +679,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async listForProject(projectId: number, options?: ListForProjectPeopleOptions, requestOptions?: RequestOptions): Promise<ListResult<Person>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Person>(
       {
         service: "People",
         operation: "ListProjectPeople",
@@ -724,7 +724,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async listForProjectPage(projectId: number, options?: ListForProjectPagePeopleOptions): Promise<Page<Person>> {
-    return this.requestPage(
+    return this.requestPage<Person>(
       {
         service: "People",
         operation: "ListProjectPeople",
@@ -758,7 +758,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async updateProjectClientAccess(projectId: number, req: UpdateProjectClientAccessPeopleRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateProjectClientAccessResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["UpdateProjectClientAccessResponseContent"]>(
       {
         service: "People",
         operation: "UpdateProjectClientAccess",
@@ -797,7 +797,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async updateProjectAccess(projectId: number, req: UpdateProjectAccessPeopleRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateProjectAccessResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["UpdateProjectAccessResponseContent"]>(
       {
         service: "People",
         operation: "UpdateProjectAccess",
@@ -833,7 +833,7 @@ export class PeopleService extends BaseService {
    * ```
    */
   async listAssignable(requestOptions?: RequestOptions): Promise<Person[]> {
-    const response = await this.request(
+    const response = await this.request<Person[]>(
       {
         service: "People",
         operation: "ListAssignablePeople",

@@ -13,6 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::links::WidgetLink;
 use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListWidgets`.
@@ -120,11 +121,40 @@ impl<'a> WidgetsService<'a> {
         self.client.send(operation).await
     }
 
+    /// [`Self::replace_widget`] sent to a server-provided [`WidgetLink`] (SPEC §24): `PUT` to the link
+    /// verbatim, nothing added, under `ReplaceWidget`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `widgets/*` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn replace_widget_by_link(
+        &self,
+        link: &WidgetLink,
+        body: &CreateWidgetRequestContent,
+    ) -> Result<CreateWidgetResponseContent, Error> {
+        let mut operation = self.client.link_operation(&routes::REPLACE_WIDGET, link)?;
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
     /// `DELETE /buckets/{bucketId}/widgets/{widgetId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn trash_widget(&self, bucket_id: i64, widget_id: i64) -> Result<(), Error> {
         let operation = self
             .client
             .operation(&routes::TRASH_WIDGET, &[&bucket_id, &widget_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::trash_widget`] sent to a server-provided [`WidgetLink`] (SPEC §24): `DELETE` to the link
+    /// verbatim, nothing added, under `TrashWidget`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `widgets/*` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn trash_widget_by_link(&self, link: &WidgetLink) -> Result<(), Error> {
+        let operation = self.client.link_operation(&routes::TRASH_WIDGET, link)?;
         self.client.send_unit(operation).await
     }
 
