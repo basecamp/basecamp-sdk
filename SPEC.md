@@ -2347,8 +2347,8 @@ from the operation, body compaction §18, the three descriptive headers), valida
 applies the caller's headers (Per-Call Request Options above: refusals are still `usage`
 before `execute`), maps the response (§6, §11), decodes it, follows a walk's next links
 (§8: a relative next link resolves against `url` when the executor sets it, and every next
-link must be on the API origin, as under the default stack. A page an executor redirected to
-another origin ends the walk at that page; the SDK never follows a link onto another origin) and fires the hooks (§12): `onOperationStart`/`onOperationEnd` around the call, and
+link must be on the API origin, refused as §8 refuses a cross-origin link under the default
+stack, including one on the origin an executor redirected the page to) and fires the hooks (§12): `onOperationStart`/`onOperationEnd` around the call, and
 `onRequestStart`/`onRequestEnd` once around each `execute`, with attempt 1.
 `onRetry` never fires under an app executor. The request hooks count `execute` calls, not
 wire requests: a cache-only read the executor answers, or misses, from its own store is
