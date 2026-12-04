@@ -329,6 +329,9 @@ class BasecampClient internal constructor(
      */
     internal val downloadClient: HttpClient by downloadClientDelegate
 
+    /** Whether [downloadClient] has been built: under an app executor, only by a download's hop 2. */
+    internal val downloadClientBuilt: Boolean get() = downloadClientDelegate.isInitialized()
+
     /**
      * Reads with the cached value first, then the fresh one (SPEC.md §13
      * "Reactive Reads"): a cold [Flow] that, when the client has an app

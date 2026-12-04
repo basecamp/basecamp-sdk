@@ -417,16 +417,35 @@ internal class BasecampHttpClient(
                 set(name, value)
             }
         }.build()
+        val idempotent = method in IDEMPOTENT_METHODS || opConfig?.idempotent == true
         return ExecutorRequest(
             operation = info,
             method = method,
             url = url,
             headers = headers,
             body = body,
-            idempotent = method in IDEMPOTENT_METHODS || opConfig?.idempotent == true,
+            idempotent = idempotent,
             requestOptions = requestOptions,
+            retryPolicy = retryPolicyFor(opConfig?.retry, idempotent),
         )
     }
+
+    /**
+     * The operation's own §7 policy, as the default stack would apply it for
+     * this client: the same per-operation values, the same cap from
+     * [BasecampConfig.maxRetries], and one attempt when the request is not
+     * retry-eligible or retry is off.
+     */
+    private fun retryPolicyFor(opRetry: Metadata.RetryConfig?, idempotent: Boolean): RetryPolicy = RetryPolicy(
+        maxAttempts = if (idempotent && config.enableRetry) {
+            computeMaxAttempts(config.maxRetries, opRetry?.maxRetries)
+        } else {
+            1
+        },
+        retryOn = opRetry?.retryOn ?: RETRYABLE_STATUS_CODES,
+        baseDelayMs = opRetry?.baseDelayMs ?: config.baseRetryDelay.inWholeMilliseconds,
+        backoff = RetryPolicy.Backoff.from(opRetry?.backoff),
+    )
 
     /**
      * Hands [request] to the app's [executor] exactly once, whatever comes

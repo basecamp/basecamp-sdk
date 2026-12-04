@@ -53,7 +53,8 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * The cases:
  * - **sends-as-given**: the method, URL (query included), headers and body
- *   reach the server as the request names them.
+ *   reach the server as the request names them, User-Agent, Accept and
+ *   Content-Type each exactly once.
  * - **statuses-pass-through**: 304, 401, 403, 404, 422, 429 (with
  *   Retry-After), 500 and 503 come back as responses, with their status,
  *   headers and body, never as thrown errors.
@@ -207,6 +208,7 @@ object ExecutorConformance {
                 HttpMethod.Post,
                 "/sends?a=1&b=two%20words",
                 Headers.build {
+                    append("User-Agent", "basecamp-sdk-executor-conformance")
                     append("Accept", "application/json")
                     append("Content-Type", "application/json")
                     append("X-Conformance", "as-given")
@@ -220,8 +222,18 @@ object ExecutorConformance {
         expect(seen.query == "a=1&b=two%20words") { "query: expected a=1&b=two%20words, got ${seen.query}" }
         expect(seen.header("X-Conformance") == "as-given") { "X-Conformance: got ${seen.header("X-Conformance")}" }
         expect(seen.header("Accept") == "application/json") { "Accept: got ${seen.header("Accept")}" }
-        expect(seen.header("Content-Type")?.startsWith("application/json") == true) {
+        expect(seen.header("Content-Type")?.substringBefore(';')?.trim() == "application/json") {
             "Content-Type: got ${seen.header("Content-Type")}"
+        }
+        expect(seen.header("User-Agent") == "basecamp-sdk-executor-conformance") {
+            "User-Agent: got ${seen.header("User-Agent")}; the request's headers are the complete set, set not appended"
+        }
+        // Once each: a second value fails whether it arrives on its own line
+        // or joined onto the first (most client stacks join repeated values
+        // with a comma, which the value checks above catch).
+        for (name in listOf("User-Agent", "Accept", "Content-Type")) {
+            val count = seen.count(name)
+            expect(count == 1) { "$name arrived $count times; the request's headers are the complete set, set not appended" }
         }
         expect(seen.body.contentEquals(payload)) { "body: expected ${payload.size} bytes as given, got ${seen.body.size}" }
         expect(server.count("/sends") == 1) { "sent ${server.count("/sends")} times" }
@@ -387,6 +399,9 @@ object ExecutorConformance {
         val headers: Map<String, List<String>>,
         val body: ByteArray,
     ) {
+        fun count(name: String): Int =
+            headers.entries.filter { it.key.equals(name, ignoreCase = true) }.sumOf { it.value.size }
+
         fun header(name: String): String? =
             headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
     }

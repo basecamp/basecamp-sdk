@@ -1554,7 +1554,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                 notify = rb?.get("notify")?.jsonPrimitive?.booleanOrNull,
                 dueOn = rb?.get("due_on")?.jsonPrimitive?.contentOrNull,
                 startsOn = rb?.get("starts_on")?.jsonPrimitive?.contentOrNull,
-            ))
+            ), requestOptionsOf(tc))
             DispatchResult()
         }
 

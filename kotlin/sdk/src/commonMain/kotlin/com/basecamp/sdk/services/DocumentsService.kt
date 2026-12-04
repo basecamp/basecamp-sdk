@@ -60,7 +60,7 @@ class DocumentsService(client: AccountClient) :
         body: UpdateDocumentBody,
         requestOptions: RequestOptions = RequestOptions.Default,
     ): Document {
-        val fields = fieldsFromDocument(fetchDocument(documentId, requestOptions))
+        val fields = fieldsFromDocument(fetchDocument(documentId, requestOptions.forMergeRead()))
         body.title?.let { fields.title = it }
         body.content?.let { fields.content = it }
         return putFields(documentId, fields, requestOptions)
@@ -91,7 +91,7 @@ class DocumentsService(client: AccountClient) :
      * PUT. Options come before the block so the trailing-lambda form stays.
      */
     suspend fun edit(documentId: Long, requestOptions: RequestOptions, block: DocumentFields.() -> Unit): Document {
-        val fields = fieldsFromDocument(fetchDocument(documentId, requestOptions))
+        val fields = fieldsFromDocument(fetchDocument(documentId, requestOptions.forMergeRead()))
         fields.block()
         return putFields(documentId, fields, requestOptions)
     }

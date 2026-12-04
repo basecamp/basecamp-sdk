@@ -718,7 +718,12 @@ val client = BasecampClient {
 The executor receives an `ExecutorRequest`: the operation (`request.operation`), method, absolute URL,
 headers (`User-Agent`, `Accept`, `Content-Type`, `Cache-Control` for a cache policy, and the caller's
 own headers — never `Authorization`), the body as a `RequestBody`, whether the request is idempotent,
-and the call's `RequestOptions`. It returns an `ExecutorResponse` (status, headers, body bytes, and the
+the operation's own retry policy (`request.retryPolicy`: `maxAttempts` — 1 when the request is not
+retry-eligible — `retryOn`, `baseDelayMs`, `backoff`; what the default stack would do, for an executor that
+wants to honour it), and the call's `RequestOptions`. `request.headers` is the complete set: **set** each
+one on the outgoing request, replacing what your stack would add under the same name — an interceptor
+that appends its own `User-Agent` or `Accept` doubles the header — and add your own, such as
+`Authorization`. It returns an `ExecutorResponse` (status, headers, body bytes, and the
 final URL if it followed a redirect). Under an executor the SDK:
 
 - adds no authentication — the executor authenticates, so no token is needed in the builder;
@@ -740,6 +745,10 @@ What the executor throws decides the error:
 Signal a forced-cache miss with `ExecutorException.CacheMiss`, not an `IOException`, so the app can
 catch `BasecampException.CacheMiss` as a type. Classify other failures by `cause`, not by message.
 The download helpers drop the cause, since a download URL can carry a signed credential.
+
+A client with an executor builds no network engine of its own: requests go through your executor, so
+an app that brings one needs no Ktor engine on the classpath for API calls. The one exception is a
+download's second hop (the signed file URL), which the SDK fetches itself on a client built on first use.
 
 `DefaultExecutor { … }` is the SDK's own stack behind the same interface, configured with the same
 builder. Wrap it to log, or to route some operations to your own stack and the rest to the SDK's.
@@ -828,6 +837,15 @@ val executor = RequestExecutor { request ->
     ExecutorResponse(response.status.value, response.headers, response.readRawBytes(), response.request.url.toString())
 }
 ```
+
+### Merge-safe writes always revalidate their read
+
+The merge-safe composites (`todos.update`/`edit`, `todolists`, `documents`, `schedules.updateEntry`/`editEntry`)
+read the record before writing it back. That read carries your options but always goes to the origin:
+its cache policy is `NetworkOnly` and it sends `Cache-Control: no-cache`, replacing any `Cache-Control`
+you set, so an app cache can never hand it a stale body to write back over a concurrent change. Honour
+`no-cache` in your executor's cache (OkHttp's and Ktor's `HttpCache` do). The write itself carries your
+options unchanged.
 
 ### Cache-then-network reads
 

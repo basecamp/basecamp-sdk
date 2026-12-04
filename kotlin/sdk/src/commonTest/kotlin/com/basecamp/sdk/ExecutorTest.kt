@@ -187,6 +187,15 @@ class ExecutorTest {
         assertEquals(0, retries)
     }
 
+    @Test
+    fun anAppExecutorClientBuildsNoNetworkEngine() = runTest {
+        val ex = Recording { _, _ -> status(200, "[$project]") }
+        val c = client(ex)
+        c.forAccount("12345").projects.list()
+        assertTrue(c.httpClient.httpClient.engine is com.basecamp.sdk.http.MaterializerEngine)
+        assertFalse(c.downloadClientBuilt)
+    }
+
     // -- Refusals --
 
     @Test
@@ -286,7 +295,11 @@ class ExecutorTest {
 
         assertEquals(listOf(HttpMethod.Get, HttpMethod.Put), ex.requests.map { it.method })
         assertEquals(listOf("GetTodo", "ReplaceTodo"), ex.requests.map { it.operation.operation })
-        assertTrue(ex.requests.all { it.headers["X-Request-Tag"] == "t" && it.requestOptions === options })
+        assertTrue(ex.requests.all { it.headers["X-Request-Tag"] == "t" })
+        // The merge read revalidates (SPEC §18 rule 7); the write carries the caller's options as given.
+        assertEquals(CachePolicy.NetworkOnly, ex.requests[0].requestOptions[CachePolicy.Key])
+        assertEquals("no-cache", ex.requests[0].headers[HttpHeaders.CacheControl])
+        assertSame(options, ex.requests[1].requestOptions)
     }
 
     @Test
@@ -296,7 +309,58 @@ class ExecutorTest {
         client(ex).forAccount("12345").todos.edit(100, options) { content = "z" }
 
         assertEquals(listOf(HttpMethod.Get, HttpMethod.Put), ex.requests.map { it.method })
-        assertTrue(ex.requests.all { it.headers["X-Request-Tag"] == "t" && it.requestOptions === options })
+        assertTrue(ex.requests.all { it.headers["X-Request-Tag"] == "t" })
+        assertEquals("no-cache", ex.requests[0].headers[HttpHeaders.CacheControl])
+        assertSame(options, ex.requests[1].requestOptions)
+    }
+
+    @Test
+    fun aMergeReadReachesTheOriginThroughAnAppCacheWhateverTheCallersPolicy() = runTest {
+        // An app cache that serves a GET from its store unless the request says no-cache.
+        val stale = todo.replace("""{"id":100,""", """{"id":100,"description":"<p>stale</p>",""")
+        val fresh = todo.replace("""{"id":100,""", """{"id":100,"description":"<p>fresh</p>",""")
+        var originGets = 0
+        val ex = Recording { r, _ ->
+            when {
+                r.method == HttpMethod.Get && r.headers[HttpHeaders.CacheControl] != "no-cache" -> status(200, stale)
+                r.method == HttpMethod.Get -> { originGets++; status(200, fresh) }
+                else -> status(200, fresh)
+            }
+        }
+        val options = RequestOptions.Default
+            .with(CachePolicy.Key, CachePolicy.CacheOnly)
+            .withHeader("Cache-Control", "max-age=600")
+        client(ex).forAccount("12345").todos.update(100, UpdateTodoBody(content = "y"), options)
+
+        assertEquals(1, originGets)
+        val put = ex.requests[1]
+        val sent = (put.body!!.source as RequestBody.Source.Bytes).bytes.decodeToString()
+        assertTrue(sent.contains("<p>fresh</p>"), sent)
+        assertFalse(sent.contains("stale"), sent)
+        // The write is unchanged: the caller's own options.
+        assertSame(options, put.requestOptions)
+    }
+
+    @Test
+    fun theOperationsRetryPolicyReachesTheExecutor() = runTest {
+        val ex = Recording { _, _ -> status(200, "[$project]") }
+        val account = client(ex).forAccount("12345")
+        account.projects.list()
+        val get = ex.requests.single().retryPolicy
+        assertEquals(3, get.maxAttempts)
+        assertEquals(setOf(429, 503), get.retryOn)
+        assertEquals(1000L, get.baseDelayMs)
+        assertEquals(RetryPolicy.Backoff.Exponential, get.backoff)
+
+        ex.requests.clear()
+        val sgid = """{"attachable_sgid":"s"}"""
+        val ex2 = Recording { _, _ -> status(200, sgid) }
+        client(ex2).forAccount("12345").attachments.create("x".encodeToByteArray(), "text/plain", "a.txt")
+        val upload = ex2.requests.single().retryPolicy
+        // CreateAttachment is not idempotent: one attempt, with its own declared values.
+        assertEquals(1, upload.maxAttempts)
+        assertEquals(2000L, upload.baseDelayMs)
+        assertEquals(setOf(429, 503), upload.retryOn)
     }
 
     // -- Walks: every page goes through the executor with the options --

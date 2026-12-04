@@ -216,7 +216,7 @@ class SchedulesService(client: AccountClient) :
         notify: Boolean? = null,
         requestOptions: RequestOptions = RequestOptions.Default,
     ): ScheduleEntry {
-        val fields = fieldsFromEntry(fetchEntry(entryId, requestOptions))
+        val fields = fieldsFromEntry(fetchEntry(entryId, requestOptions.forMergeRead()))
         if (summary != null) fields.summary = summary
         if (startsAt != null) fields.startsAt = startsAt
         if (endsAt != null) fields.endsAt = endsAt
@@ -270,7 +270,7 @@ class SchedulesService(client: AccountClient) :
         requestOptions: RequestOptions,
         block: ScheduleEntryFields.() -> Unit,
     ): ScheduleEntry {
-        val fields = fieldsFromEntry(fetchEntry(entryId, requestOptions))
+        val fields = fieldsFromEntry(fetchEntry(entryId, requestOptions.forMergeRead()))
         fields.block()
         return putEntryFields(entryId, fields, requestOptions)
     }

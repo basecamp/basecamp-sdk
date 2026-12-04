@@ -70,6 +70,26 @@ class ExecutorConformanceTest {
     }
 
     @Test
+    fun anExecutorThatAppendsASecondUserAgentIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                val doubled = Headers.build {
+                    appendAll(request.headers)
+                    append("User-Agent", "my-app/1.0")
+                }
+                inner.execute(
+                    ExecutorRequest(
+                        request.operation, request.method, request.url, doubled,
+                        request.body, request.idempotent, request.requestOptions, request.retryPolicy,
+                    ),
+                )
+            }
+        }
+        assertEquals(setOf("sends-as-given"), failed(report), report.toString())
+    }
+
+    @Test
     fun anExecutorThatThrowsOnAnErrorStatusIsCaught() {
         val report = run { baseUrl ->
             val inner = default(baseUrl)

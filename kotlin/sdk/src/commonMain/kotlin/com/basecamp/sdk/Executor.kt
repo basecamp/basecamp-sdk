@@ -35,6 +35,11 @@ fun interface RequestExecutor {
  * [headers] carries User-Agent, Accept, Content-Type (when there is a body),
  * the `Cache-Control` the call's [CachePolicy] implies, and the caller's
  * validated headers. Never Authorization: the executor authenticates.
+ *
+ * [headers] is the complete set: set each one on the outgoing request,
+ * replacing any value your own stack would add under the same name (an
+ * interceptor that appends a User-Agent or Accept doubles the header). Add
+ * headers of your own, such as Authorization, freely.
  */
 class ExecutorRequest(
     /** What the call is (SPEC §12). */
@@ -50,9 +55,49 @@ class ExecutorRequest(
     val idempotent: Boolean,
     /** The call's options, values untouched. Read [CachePolicy.Key] here for the call's cache policy. */
     val requestOptions: RequestOptions,
+    /**
+     * The operation's own retry policy (SPEC §7), read-only: what the default
+     * stack would do. The SDK never retries under an app executor; an executor
+     * that wants the SDK's behaviour honours this rather than guessing.
+     */
+    val retryPolicy: RetryPolicy = RetryPolicy.NONE,
 ) {
     /** Names the method and the URL's origin and path only: a query can carry a signature. */
     override fun toString(): String = "ExecutorRequest(${operation.operation}, ${method.value} ${displayUrl(url)})"
+}
+
+/**
+ * An operation's retry policy (SPEC.md §7), as [ExecutorRequest.retryPolicy]
+ * carries it. A Retry-After on a retried status replaces the computed delay.
+ */
+class RetryPolicy(
+    /** Total attempts, the first included: 1 when the request is not retry-eligible. */
+    val maxAttempts: Int,
+    /** The statuses the default stack retries. */
+    val retryOn: Set<Int>,
+    /** The base of the backoff. */
+    val baseDelayMs: Long,
+    val backoff: Backoff,
+) {
+    enum class Backoff {
+        Exponential, Linear, Constant;
+
+        internal companion object {
+            fun from(name: String?): Backoff = when (name?.lowercase()) {
+                "linear" -> Linear
+                "constant" -> Constant
+                else -> Exponential
+            }
+        }
+    }
+
+    override fun toString(): String =
+        "RetryPolicy(maxAttempts=$maxAttempts, retryOn=$retryOn, baseDelayMs=$baseDelayMs, backoff=$backoff)"
+
+    companion object {
+        /** One attempt, nothing retried. */
+        val NONE: RetryPolicy = RetryPolicy(1, emptySet(), 0, Backoff.Exponential)
+    }
 }
 
 /**
