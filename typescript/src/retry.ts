@@ -28,6 +28,20 @@ export const DEFAULT_RETRY_CONFIG: RetryConfig = {
   retryOn: [429, 503],
 };
 
+/**
+ * A download's hop 1 (SPEC §14): network errors plus {429, 502, 503, 504},
+ * never 500, with exponential backoff. DownloadURL is deliberately absent
+ * from behavior-model.json, so this is its policy wherever one is asked for:
+ * the default stack's download loop, and the `retryPolicy` an executor is
+ * handed for hop 1 (which the default executor obeys when wrapped).
+ */
+export const DOWNLOAD_RETRY_CONFIG: RetryConfig = {
+  maxAttempts: 3,
+  baseDelayMs: 1000,
+  backoff: "exponential",
+  retryOn: [429, 502, 503, 504],
+};
+
 /** No-retry config for non-idempotent POST operations */
 export const NO_RETRY_CONFIG: RetryConfig = {
   maxAttempts: 1,

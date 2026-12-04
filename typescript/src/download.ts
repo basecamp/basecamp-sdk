@@ -4,6 +4,7 @@ import { BasecampError, Errors, errorFromResponse, noteCacheDirective } from "./
 import { safeInvoke } from "./hooks.js";
 import { applyRequestOptions, bindOperation, bindRequestOptions, validateRequestOptions, type RequestOptions } from "./request-options.js";
 import {
+  DOWNLOAD_RETRY_CONFIG,
   TerminalRetryError,
   executeWithRetry,
   type RetryConfig,
@@ -18,9 +19,9 @@ import {
  * the retry primitive directly rather than looked up by operation. There is
  * no public knob for the attempt count.
  */
-const DOWNLOAD_MAX_ATTEMPTS = 3;
-const DOWNLOAD_RETRY_ON = [429, 502, 503, 504];
-const DOWNLOAD_RETRY_BASE_DELAY_MS = 1000;
+const DOWNLOAD_MAX_ATTEMPTS = DOWNLOAD_RETRY_CONFIG.maxAttempts;
+const DOWNLOAD_RETRY_ON = DOWNLOAD_RETRY_CONFIG.retryOn;
+const DOWNLOAD_RETRY_BASE_DELAY_MS = DOWNLOAD_RETRY_CONFIG.baseDelayMs;
 
 /** The redirects hop 1 dispatches on (SPEC §14 step 3d) and hop 2 refuses. */
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
