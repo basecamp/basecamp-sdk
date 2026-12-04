@@ -68,7 +68,7 @@ class RedirectTest < Minitest::Test
     WebMock.disable!
     @foreign = Origin.new { "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}" }
     location = "#{@foreign.url}/elsewhere"
-    @api = Origin.new { "HTTP/1.1 302 Found\r\nLocation: #{location}\r\nContent-Length: 0\r\n\r\n" }
+    @api = Origin.new { "HTTP/1.1 302 Found\r\nLocation: #{location}?signature=s3cr3t\r\nContent-Length: 0\r\n\r\n" }
   end
 
   def teardown
@@ -101,17 +101,22 @@ class RedirectTest < Minitest::Test
     assert_empty foreign_seen, "the default stack does not follow a cross-origin redirect of an API request"
     assert_instance_of Basecamp::ApiError, outcome, "the 3xx surfaces as its SPEC §6 error, not a decode failure"
     assert_equal 302, outcome.http_status
+    assert_includes outcome.message, @foreign.url, "the message names the Location's origin"
+    assert_not_includes outcome.message, "/elsewhere", "the message never carries the Location's path"
+    assert_not_includes outcome.message, "s3cr3t", "the message never carries the Location's query"
   end
 
   def test_a_redirect_of_an_api_get_under_an_app_executor_is_its_mapped_error
     config = Basecamp::Config.new(base_url: @api.url, max_retries: 1, timeout: 5)
     executor = lambda do |_request|
-      Basecamp::ExecutorResponse.new(status: 302, headers: { "Location" => "#{@foreign.url}/elsewhere" }, body: "")
+      Basecamp::ExecutorResponse.new(status: 302, headers: { "location" => "#{@foreign.url}/elsewhere?signature=s3cr3t" },
+        body: "")
     end
     client = Basecamp::Client.new(config: config, executor: executor)
 
     error = assert_raises(Basecamp::ApiError) { client.for_account("1").projects.get(project_id: 1) }
     assert_equal 302, error.http_status
+    assert_equal "Redirect (HTTP 302) to #{@foreign.url} not followed", error.message
   end
 
   def test_the_default_executor_hands_a_redirect_back_as_the_response
@@ -122,7 +127,28 @@ class RedirectTest < Minitest::Test
       operation_id: "GetProject", idempotent: true, headers: { "Accept" => "application/json" }))
 
     assert_equal 302, response.status
-    assert_equal "#{@foreign.url}/elsewhere", response.headers["Location"]
+    assert_equal "#{@foreign.url}/elsewhere?signature=s3cr3t", response.headers["Location"]
     assert_empty @foreign.seen
+  end
+
+  def test_a_304_on_an_api_get_is_api_error_on_both_paths
+    not_modified = Origin.new { "HTTP/1.1 304 Not Modified\r\nETag: \"x\"\r\n\r\n" }
+    config = Basecamp::Config.new(base_url: not_modified.url, max_retries: 1, timeout: 5)
+    default = Basecamp::Client.new(config: config, auth_strategy: CookieAndBearer.new)
+    app = Basecamp::Client.new(config: config, executor: ->(_request) { Basecamp::ExecutorResponse.new(status: 304, headers: {}, body: "") })
+
+    [ default, app ].each do |client|
+      error = assert_raises(Basecamp::ApiError) { client.for_account("1").projects.get(project_id: 1) }
+      assert_equal 304, error.http_status
+    end
+  ensure
+    not_modified&.stop
+  end
+
+  def test_location_origin_names_only_the_origin
+    assert_equal "https://evil.example", Basecamp::Http.location_origin("https://user:pw@EVIL.example/p?q=1#f", nil)
+    assert_equal "http://127.0.0.1:9", Basecamp::Http.location_origin("/relative?sig=1", "http://127.0.0.1:9/a")
+    assert_nil Basecamp::Http.location_origin(nil, "https://3.basecampapi.com/")
+    assert_nil Basecamp::Http.location_origin("http://[bad", nil)
   end
 end

@@ -78,7 +78,7 @@ module Basecamp
     STREAM_LENGTH = 1024 * 1024
     STATUSES = [ 304, 401, 403, 404, 422, 429, 500, 503 ].freeze
     EXPECTED_CODES = {
-      401 => ErrorCode::AUTH, 403 => ErrorCode::FORBIDDEN, 404 => ErrorCode::NOT_FOUND,
+      304 => ErrorCode::API, 401 => ErrorCode::AUTH, 403 => ErrorCode::FORBIDDEN, 404 => ErrorCode::NOT_FOUND,
       422 => ErrorCode::VALIDATION, 429 => ErrorCode::RATE_LIMIT, 500 => ErrorCode::API, 503 => ErrorCode::API
     }.freeze
 
@@ -176,14 +176,11 @@ module Basecamp
           calls.clear
           error = capture { client.get("/status/#{status}") }
           check(calls.size == 1, "a client call answered #{status} made #{calls.size} executes, expected 1")
-          if status == 304
-            check(!error.is_a?(Exception), "a client call answered 304 raised #{error.class}")
-          else
-            expected = EXPECTED_CODES.fetch(status)
-            check(error.is_a?(Basecamp::Error) && error.code == expected,
-              "a client call answered #{status} gave #{describe(error)}, expected #{expected}")
-            check(error.retry_after == 1, "a client call answered 429 lost its Retry-After") if status == 429
-          end
+          # A 304 is api_error: the client sent no validator of its own.
+          expected = EXPECTED_CODES.fetch(status)
+          check(error.is_a?(Basecamp::Error) && error.code == expected,
+            "a client call answered #{status} gave #{describe(error)}, expected #{expected}")
+          check(error.retry_after == 1, "a client call answered 429 lost its Retry-After") if status == 429
         end
       end
 
