@@ -310,18 +310,61 @@ final class ExecutorTests: XCTestCase {
     // MARK: - Default path: only-if-cached and the cache policy header
 
     func testOnTheDefaultPathA504AnsweringOnlyIfCachedIsNotRetried() async throws {
+        // A retry set that includes 504, so only the only-if-cached guard can
+        // stop the retry; the control below shows the same set does retry.
+        let retries504 = RetryConfig(maxAttempts: 3, baseDelayMs: 0, backoff: .constant, retryOn: [504])
+        let url = "https://3.basecampapi.com/\(accountId)/projects.json"
         let transport = MockTransport(statusCode: 504)
         let client = makeTestClient(transport: transport, enableRetry: true)
+
+        // performRequest hands the 504 back; the service layer maps it to
+        // cacheMiss (the test below). What is under test here is the retry.
+        let (_, response) = try await client.httpClient.performRequest(
+            method: "GET", url: url, retryConfig: retries504, idempotent: true,
+            requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+        XCTAssertEqual(response.statusCode, 504)
+        XCTAssertEqual(transport.requests.count, 1, "the only-if-cached 504 is not retried")
+        XCTAssertEqual(transport.requests.first?.request.value(forHTTPHeaderField: "Cache-Control"), "only-if-cached")
+
+        let control = MockTransport(statusCode: 504)
+        _ = try? await makeTestClient(transport: control, enableRetry: true).httpClient.performRequest(
+            method: "GET", url: url, retryConfig: retries504, idempotent: true)
+        XCTAssertEqual(control.requests.count, 3, "without only-if-cached the same retry set retries the 504")
+    }
+
+    func testOnTheDefaultPathAFollowUpPagesCannotLoadFromNetworkIsACacheMiss() async throws {
+        let transport = MockTransport { request in
+            guard request.url?.query?.contains("page=2") == true else {
+                return (Data("[]".utf8), makeHTTPResponse(
+                    url: request.url!.absoluteString,
+                    headers: ["Link": "<https://3.basecampapi.com/999999999/projects.json?page=2>; rel=\"next\""]))
+            }
+            throw URLError(.cannotLoadFromNetwork)
+        }
+        let client = makeTestClient(transport: transport)
 
         do {
             _ = try await client.forAccount(accountId).projects.list(
                 requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
             XCTFail("expected cacheMiss")
         } catch let error as BasecampError {
-            guard case .cacheMiss(_, 504) = error else { return XCTFail("expected cacheMiss(504), got \(error)") }
+            guard case .cacheMiss = error else { return XCTFail("expected cacheMiss, got \(error)") }
         }
-        XCTAssertEqual(transport.requests.count, 1)
-        XCTAssertEqual(transport.requests.first?.request.value(forHTTPHeaderField: "Cache-Control"), "only-if-cached")
+        XCTAssertEqual(transport.requests.count, 2)
+    }
+
+    func testAnExecutorsCannotLoadFromNetworkIsACacheMissOnlyForAnOnlyIfCachedRequest() {
+        let refusal = URLError(.cannotLoadFromNetwork)
+        guard case .cacheMiss? = HTTPClient.mapExecutorError(refusal, isDownload: false, onlyIfCached: true) as? BasecampError
+        else { return XCTFail("only-if-cached: expected cacheMiss") }
+        guard case .network? = HTTPClient.mapExecutorError(refusal, isDownload: false) as? BasecampError
+        else { return XCTFail("a network read: expected network") }
+    }
+
+    func testAnExecutorsBasecampErrorPassesThroughOnADownload() {
+        let usage = BasecampError.usage(message: "refused", hint: nil)
+        guard case .usage? = HTTPClient.mapExecutorError(usage, isDownload: true) as? BasecampError
+        else { return XCTFail("a download's non-network BasecampError is final") }
     }
 
     func testOnTheDefaultPathURLSessionsCannotLoadFromNetworkIsACacheMiss() async throws {
@@ -574,6 +617,14 @@ final class ExecutorTests: XCTestCase {
         XCTAssertEqual(sent.requestOptions?[CachePolicy.Key.self], .default)
     }
 
+    func testAnExecutorThatNeverSendsCannotPassCancellation() async throws {
+        let report = await ExecutorConformance.run(WaitsForCancellationLocally())
+        XCTAssertEqual(report["cancellation"]?.passed, false, report.description)
+        XCTAssertTrue(
+            report["cancellation"]?.failures.contains { $0.contains("never reached the server") } ?? false,
+            report.description)
+    }
+
     func testAnExecutorThatDropsHeadersAndMasksStatusesFailsTheSuite() async throws {
         let report = await ExecutorConformance.run(Sloppy(DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")))
         XCTAssertFalse(report.passed)
@@ -722,6 +773,19 @@ private final class ETagExecutor: RequestExecutor, @unchecked Sendable {
             lock.withLock { stored[request.url] = (etag, result) }
         }
         return result
+    }
+}
+
+/// Sends nothing: waits locally until cancelled, then throws cancellation.
+private struct WaitsForCancellationLocally: RequestExecutor {
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        // Only the cancellation case's requests wait; every other case gets a
+        // bare 200 at once, so the suite fails those fast.
+        let path = request.url.path
+        if path == "/hold" {
+            try await Task.sleep(nanoseconds: 30_000_000_000)
+        }
+        return ExecutorResponse(status: 200)
     }
 }
 

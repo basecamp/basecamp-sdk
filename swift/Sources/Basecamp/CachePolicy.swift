@@ -79,7 +79,10 @@ extension RequestOptions {
     /// caller `Cache-Control`, so every cache beneath it (an app executor's,
     /// a URLCache) revalidates. A merge read served stale writes stale fields
     /// back over a concurrent change.
-    var forMergeRead: RequestOptions {
+    /// Validates first (SPEC §13): a refused caller header, `Cache-Control`
+    /// included, is a usage error before the read, not stripped into passing.
+    func forMergeRead() throws -> RequestOptions {
+        try validate()
         var options = with(CachePolicy.Key.self, .networkOnly)
         for name in options.headers.keys where name.caseInsensitiveCompare("Cache-Control") == .orderedSame {
             options.headers.removeValue(forKey: name)
@@ -113,7 +116,9 @@ extension BasecampClient {
     /// nothing was stored. The second runs under `.networkOnly`, so a cache
     /// beneath it revalidates with the origin and stores the answer, and always emits,
     /// or ends the stream with its error after the cached emission. Under the
-    /// default executor there is no SDK store yet, so there is one network
+    /// default executor with the ETag cache on (`enableCache`), that cache is
+    /// the store: the first pass is answered from it without a send, or is a
+    /// miss. With neither there is no store, so there is one network
     /// emission: an `only-if-cached` sent to the origin could come back fresh
     /// and be labelled `.cache`. That emission's request still carries
     /// `Cache-Control: no-cache`, as any `.networkOnly` GET does. The options handed to `read` are
@@ -124,7 +129,7 @@ extension BasecampClient {
         requestOptions: RequestOptions = .init(),
         _ read: @escaping @Sendable (RequestOptions) async throws -> T
     ) -> AsyncThrowingStream<Observed<T>, any Error> {
-        let hasCache = httpClient.appExecutor != nil
+        let hasCache = httpClient.appExecutor != nil || httpClient.hasStore
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -140,8 +145,8 @@ extension BasecampClient {
                     }
                     try Task.checkCancellation()
                     let fresh = try await read(requestOptions.with(CachePolicy.Key.self, .networkOnly))
-                    // No SDK store answers a 304 yet, so a network emission is
-                    // never `notModified` here.
+                    // A 304 the ETag cache answers comes back as its stored
+                    // 200, so a network emission is never `notModified` here.
                     continuation.yield(Observed(value: fresh, source: .network, notModified: false))
                     continuation.finish()
                 } catch {

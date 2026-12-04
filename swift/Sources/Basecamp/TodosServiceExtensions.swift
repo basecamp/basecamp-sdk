@@ -81,7 +81,7 @@ extension TodosService {
     ///
     /// Not atomic — see the extension docs for the GET→PUT race.
     public func update(todoId: Int, req: UpdateTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {
-        var fields = TodoFields(from: try await get(todoId: todoId, requestOptions: requestOptions.forMergeRead))
+        var fields = TodoFields(from: try await get(todoId: todoId, requestOptions: try requestOptions.forMergeRead()))
         if let content = req.content { fields.content = content }
         if let description = req.description { fields.description = description }
         if let assigneeIds = req.assigneeIds { fields.assigneeIds = assigneeIds }
@@ -109,7 +109,7 @@ extension TodosService {
     public func edit(
         todoId: Int, requestOptions: RequestOptions = .init(), _ mutate: (inout TodoFields) throws -> Void
     ) async throws -> Todo {
-        var fields = TodoFields(from: try await get(todoId: todoId, requestOptions: requestOptions.forMergeRead))
+        var fields = TodoFields(from: try await get(todoId: todoId, requestOptions: try requestOptions.forMergeRead()))
         try mutate(&fields)
         return try await putFields(todoId: todoId, fields: fields, requestOptions: requestOptions)
     }

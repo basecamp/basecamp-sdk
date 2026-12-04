@@ -297,7 +297,7 @@ extension SchedulesService {
         // the conformance runner (and any caller) this was not a decode failure
         // (#750).
         do {
-            return try await getEntry(entryId: entryId, requestOptions: requestOptions.forMergeRead)
+            return try await getEntry(entryId: entryId, requestOptions: try requestOptions.forMergeRead())
         } catch let error as BasecampError {
             guard let decodeFailure = error.decodeFailure else { throw error }
             throw BasecampError.api(
