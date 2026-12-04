@@ -200,6 +200,24 @@ class ExecutorConformanceTest {
     }
 
     @Test
+    fun anExecutorThatDropsTheResponseHeadersIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request -> inner.execute(request).let { ExecutorResponse(it.status, Headers.Empty, it.body) } }
+        }
+        assertTrue("sends-as-given" in failed(report), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatDropsTheResponseBodyIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request -> inner.execute(request).let { ExecutorResponse(it.status, it.headers) } }
+        }
+        assertTrue("sends-as-given" in failed(report), report.toString())
+    }
+
+    @Test
     fun anExecutorThatThrowsOnAnErrorStatusIsCaught() {
         val report = run { baseUrl ->
             val inner = default(baseUrl)
