@@ -182,18 +182,20 @@ final class ResponseCacheBehaviorTests: XCTestCase {
             return (Self.project("late"), makeHTTPResponse(url: request.url!.absoluteString))
         }
         let account = client(transport)
-        let consumer = Task {
+        // The task returns only a Sendable count: Task's result must be
+        // Sendable, and the collected (emissions, error) pair is not.
+        let consumer = Task { @Sendable () async -> Int in
             await Self.collect(account.observe { options in
                 try await account.projects.get(projectId: 1, requestOptions: options)
-            })
+            }).0.count
         }
         await fulfillment(of: [started], timeout: 5)
         let begin = Date()
         consumer.cancel()
         await fulfillment(of: [cancelled], timeout: 5)
-        let (emissions, _) = await consumer.value
+        let emissionCount = await consumer.value
         XCTAssertLessThan(Date().timeIntervalSince(begin), 5, "the 30 s request was cancelled, not awaited")
-        XCTAssertTrue(emissions.isEmpty)
+        XCTAssertEqual(emissionCount, 0)
     }
 
     // MARK: - (2) 304 reuse
@@ -506,6 +508,23 @@ final class ResponseCacheBehaviorTests: XCTestCase {
         guard case .cacheMiss? = spy.operationErrors.first.flatMap({ $0 as? BasecampError }) else {
             return XCTFail("operation end carries cache_miss: \(spy.operationErrors)")
         }
+    }
+
+    func testCacheOnlyIgnoresCallerIfNoneMatchAndNeverSends() async throws {
+        let transport = server { _, _ in (200, Self.project("stored"), ["ETag": "\"v1\""]) }
+        let account = client(transport)
+        let conditionalCacheOnly = RequestOptions(headers: ["If-None-Match": "\"mine\""])
+            .with(CachePolicy.Key.self, .cacheOnly)
+
+        // Nothing stored: cache_miss, nothing sent.
+        await assertCacheMiss { _ = try await account.projects.get(projectId: 1, requestOptions: conditionalCacheOnly) }
+        XCTAssertEqual(transport.requests.count, 0)
+
+        // Stored: answered from the store, nothing sent.
+        _ = try await account.projects.get(projectId: 1)
+        let cached = try await account.projects.get(projectId: 1, requestOptions: conditionalCacheOnly)
+        XCTAssertEqual(cached.name, "stored")
+        XCTAssertEqual(transport.requests.count, 1)
     }
 
     func testPolicyDoesNotAffectNonGET() async throws {
