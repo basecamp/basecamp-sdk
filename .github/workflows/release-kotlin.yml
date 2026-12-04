@@ -44,10 +44,10 @@ jobs:
           cache-provider: basic
 
       - name: Build
-        run: ./gradlew :basecamp-sdk:build
+        run: ./gradlew :basecamp-sdk:build :basecamp-sdk-cio:build
 
       - name: Test
-        run: ./gradlew :basecamp-sdk:check
+        run: ./gradlew :basecamp-sdk:check :basecamp-sdk-cio:check
 
       - name: Check generated code drift
         run: |
@@ -106,9 +106,9 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          ./gradlew :basecamp-sdk:build
+          ./gradlew :basecamp-sdk:build :basecamp-sdk-cio:build
           echo "::notice::Dry run mode - not actually publishing"
-          echo "Would publish: com.basecamp:basecamp-sdk:${VERSION} to GitHub Packages"
+          echo "Would publish: com.basecamp:basecamp-sdk:${VERSION} and com.basecamp:basecamp-sdk-cio:${VERSION} to GitHub Packages"
 
   publish:
     name: Publish to GitHub Packages
@@ -159,21 +159,31 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "Releasing version: $VERSION"
 
+      # One Gradle invocation per publication: each module publishes a root
+      # artifact and a -jvm one, and the SDK goes before basecamp-sdk-cio, which
+      # depends on it. A 409 means that publication's version is already there,
+      # which a re-run after a partial publish meets; handled per publication,
+      # it can't stand in for one that never went up.
       - name: Publish to GitHub Packages
         shell: bash
         run: |
-          set +e
-          output=$(./gradlew :basecamp-sdk:publish 2>&1)
-          status=$?
-          set -e
-          echo "$output"
-          if [ "$status" -eq 0 ]; then
-            echo "Publish succeeded."
-          elif grep -q "status code 409" <<< "$output"; then
-            echo "Version already published — treating as success for idempotency."
-          else
-            exit "$status"
-          fi
+          for project in basecamp-sdk basecamp-sdk-cio; do
+            for publication in Jvm KotlinMultiplatform; do
+              task=":$project:publish${publication}PublicationToGitHubPackagesRepository"
+              set +e
+              output=$(./gradlew "$task" 2>&1)
+              status=$?
+              set -e
+              echo "$output"
+              if [ "$status" -eq 0 ]; then
+                echo "$task: publish succeeded."
+              elif grep -q "status code 409" <<< "$output"; then
+                echo "$task: version already published — treating as success for idempotency."
+              else
+                exit "$status"
+              fi
+            done
+          done
         env:
           GITHUB_USER: x-access-token
           GITHUB_ACCESS_TOKEN: ${{ secrets.GITHUB_TOKEN }}

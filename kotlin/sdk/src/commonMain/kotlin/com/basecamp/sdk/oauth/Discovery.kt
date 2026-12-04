@@ -2,6 +2,7 @@ package com.basecamp.sdk.oauth
 
 import com.basecamp.sdk.BasecampException
 import com.basecamp.sdk.redactTransportError
+import com.basecamp.sdk.http.defaultHttpClient
 import com.basecamp.sdk.isSameOrigin
 import com.basecamp.sdk.requireOriginRoot
 import io.ktor.client.HttpClient
@@ -478,7 +479,7 @@ private suspend fun fetchDiscoveryDocument(url: String, baseClient: HttpClient?)
             install(HttpTimeout) { requestTimeoutMillis = DISCOVERY_TIMEOUT_MS }
         }
     } else {
-        HttpClient {
+        defaultHttpClient {
             followRedirects = false
             expectSuccess = false
             install(HttpTimeout) { requestTimeoutMillis = DISCOVERY_TIMEOUT_MS }

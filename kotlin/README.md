@@ -24,8 +24,9 @@ Official Kotlin SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
 ## Requirements
 
-- JDK 17+
+- JDK 17+, or Android (the JVM artifact runs there as is; see [HTTP engine](#http-engine))
 - Kotlin 2.0+
+- A Ktor client engine: `basecamp-sdk-cio` on the JVM, or the one your app already uses (see [HTTP engine](#http-engine))
 
 **Compatibility policy (pre-1.0).** The 0.x series makes no across-the-board
 source-compatibility promise. The default is append-only — new optional
@@ -109,9 +110,11 @@ repositories {
 dependencies {
     // Replace VERSION with the latest release:
     // https://github.com/basecamp/basecamp-sdk/releases/latest
-    implementation("com.basecamp:basecamp-sdk:VERSION")
+    implementation("com.basecamp:basecamp-sdk-cio:VERSION")  // the SDK plus Ktor's CIO engine
 }
 ```
+
+`basecamp-sdk-cio` is `basecamp-sdk` plus Ktor's CIO engine. An app that already has a Ktor engine (an Android app's OkHttp) depends on `com.basecamp:basecamp-sdk:VERSION` alone; see [HTTP engine](#http-engine).
 
 `mavenCentral()` is needed for the SDK's own dependencies — Ktor, kotlinx.serialization, and the Kotlin stdlib all resolve from there.
 
@@ -119,12 +122,12 @@ dependencies {
 
 Maven needs a different artifact, plus its own repository declaration and credentials.
 
-Depend on **`basecamp-sdk-jvm`**, not `basecamp-sdk`. Gradle reads the Gradle Module Metadata that ships alongside the root `com.basecamp:basecamp-sdk` artifact and transparently redirects to the JVM variant. Maven does not read that metadata, so it resolves the root jar directly — which *succeeds*, and puts a Kotlin Multiplatform metadata jar containing no classes on your classpath. Nothing fails until compile time.
+Depend on **`basecamp-sdk-jvm`** (or **`basecamp-sdk-cio-jvm`** for the SDK with the CIO engine), not `basecamp-sdk`. Gradle reads the Gradle Module Metadata that ships alongside the root `com.basecamp:basecamp-sdk` artifact and transparently redirects to the JVM variant. Maven does not read that metadata, so it resolves the root jar directly — which *succeeds*, and puts a Kotlin Multiplatform metadata jar containing no classes on your classpath. Nothing fails until compile time.
 
 ```xml
 <dependency>
   <groupId>com.basecamp</groupId>
-  <artifactId>basecamp-sdk-jvm</artifactId>
+  <artifactId>basecamp-sdk-cio-jvm</artifactId>
   <!-- Replace with the latest release: https://github.com/basecamp/basecamp-sdk/releases/latest -->
   <version>VERSION</version>
 </dependency>
@@ -154,6 +157,26 @@ And put the credentials in `~/.m2/settings.xml`, where `<id>` must match the rep
   </servers>
 </settings>
 ```
+
+### HTTP engine
+
+`basecamp-sdk` depends on the Ktor client API and bundles no engine, so it never puts a second HTTP stack beside your app's. The engine comes from one of these:
+
+| You have | Depend on | Build the client with |
+|---|---|---|
+| A JVM app with no Ktor engine | `basecamp-sdk-cio` | nothing extra: Ktor finds CIO on the classpath |
+| An Android app on OkHttp | `basecamp-sdk` and `io.ktor:ktor-client-okhttp` | `engine = OkHttp.create()`, or `OkHttp.create { preconfigured = ... }` to share the app's connection pool (see below) |
+| A configured Ktor `HttpClient` | `basecamp-sdk` | `httpClient = yourClient` (the SDK doesn't close it) |
+
+With no `engine` or `httpClient` set, the SDK takes the engine Ktor's own lookup picks from the classpath: the highest-priority one (CIO ranks lowest), with classpath order breaking ties. With none there, building the client fails at once with an `IllegalStateException` that says what to add. So do the OAuth helpers (`discover`, `exchangeCode`, the device flow) called without a `client`. With more than one engine on the classpath, set `engine` to say which.
+
+A `preconfigured` OkHttp client brings its interceptors along, and they run on every request the SDK sends through that engine, including a download's second hop to a signed storage URL on another host, which the SDK sends without `Authorization`. An interceptor that adds your app's own credential to every request would add it there too. Share a client whose interceptors only touch their own origin, or give the SDK a client without them (`newBuilder()` copies interceptors, so remove them from its `interceptors()` list).
+
+The JVM artifact is Java 17 bytecode, depends on nothing Android lacks, and works in an Android app unchanged. There is no separate Android artifact. `generatePkce` and `generateState` use `java.util.Base64`, which needs API 26.
+
+#### Dependency versions
+
+The SDK's POM asks for Ktor 3.6.1 and kotlinx.serialization 1.12.0 as floors: the lowest versions it compiles and passes its tests against, which CI builds with. Gradle resolves each library to the highest version anything in the build asks for, so an app at or above a floor keeps its own version; only an app below one is moved up to it. The SDK also depends on `io.ktor:ktor-bom` at the floor as a platform, which gives every Ktor module in your build, your engine included, the same floor: an app on an older Ktor is raised to 3.6.1 across the board rather than keeping its engine behind `ktor-client-core`. It is a floor, not an alignment: each module still resolves to the highest version anything asks for, so an app that moves only `ktor-client-core` past 3.6.1 can still end up with modules at different versions. When you upgrade Ktor, declare `implementation(platform("io.ktor:ktor-bom:<your version>"))` yourself so every module moves together. kotlinx.serialization and kotlinx.coroutines align through their own BOMs. The SDK uses kotlinx-io only through Ktor, so its version is whatever your Ktor needs. To see what your build resolved, run `./gradlew :app:dependencyInsight --configuration releaseRuntimeClasspath --dependency io.ktor`. Maven doesn't read Gradle's platform metadata, so a Maven build aligns Ktor by importing `io.ktor:ktor-bom` in its own `<dependencyManagement>`.
 
 ### Troubleshooting
 
@@ -247,7 +270,7 @@ val client = BasecampClient {
     hooks = consoleHooks()                // default: NoopHooks
 
     // Advanced
-    engine = MockEngine { ... }           // custom Ktor engine (testing)
+    engine = OkHttp.create()              // Ktor engine (default: the one on the classpath)
     httpClient = myKtorClient             // pre-configured Ktor HttpClient
 }
 ```

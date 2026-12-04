@@ -1232,7 +1232,7 @@ kt-generate-services:
 # Build Kotlin SDK
 kt-build:
 	@echo "==> Building Kotlin SDK..."
-	cd kotlin && ./gradlew :basecamp-sdk:build
+	cd kotlin && ./gradlew :basecamp-sdk:build :basecamp-sdk-cio:build
 
 # Run Kotlin tests
 #
@@ -1248,7 +1248,7 @@ kt-build:
 # absorbs only :conformance:test rather than the whole conformance run.
 kt-test: | conformance-runner-tests-kotlin
 	@echo "==> Running Kotlin tests..."
-	cd kotlin && ./gradlew :basecamp-sdk:check :generator:test
+	cd kotlin && ./gradlew :basecamp-sdk:check :basecamp-sdk-cio:check :generator:test
 
 # Run all Kotlin checks
 kt-check: kt-test kt-test-verb-refusal
