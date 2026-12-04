@@ -404,6 +404,7 @@ internal class BasecampHttpClient(
         body: RequestBody?,
         requestOptions: RequestOptions,
         descriptiveHeaders: Boolean = true,
+        retryPolicy: RetryPolicy? = null,
     ): ExecutorRequest {
         val info = operation ?: OperationInfo(
             service = "",
@@ -436,7 +437,7 @@ internal class BasecampHttpClient(
             body = body,
             idempotent = idempotent,
             requestOptions = executorOptions,
-            retryPolicy = retryPolicyFor(opConfig?.retry, idempotent),
+            retryPolicy = retryPolicy ?: retryPolicyFor(opConfig?.retry, idempotent),
         )
     }
 
@@ -488,6 +489,10 @@ internal class BasecampHttpClient(
         hooks.safeOnRequestStart(info)
         val startTime = currentTimeMillis()
 
+        // Under [opaqueNetworkError] (a download's hop 1, whose URL and whatever
+        // the executor says about it may carry a signature) no branch carries
+        // the executor's own exception or text: every outcome is projected to
+        // a fixed message with no cause (SPEC §9).
         val outcome: Any = try {
             executor.execute(request)
         } catch (e: TimeoutCancellationException) {
@@ -495,24 +500,28 @@ internal class BasecampHttpClient(
             // gave up waiting, the caller did not cancel. The caller's own
             // withTimeout leaves this coroutine inactive, and propagates.
             if (currentCoroutineContext().isActive) {
-                BasecampException.Network("Network error: the request executor timed out", cause = e)
+                BasecampException.Network(EXECUTOR_TIMED_OUT, cause = e.takeUnless { opaqueNetworkError })
             } else {
-                throw e
+                throw if (opaqueNetworkError) CancellationException(DOWNLOAD_CANCELLED) else e
             }
         } catch (e: CancellationException) {
-            throw e
+            throw if (opaqueNetworkError) CancellationException(DOWNLOAD_CANCELLED) else e
         } catch (e: ExecutorException.CacheMiss) {
             BasecampException.CacheMiss(
-                BasecampException.truncateMessage(e.message ?: "Nothing is cached for this request"),
+                if (opaqueNetworkError) {
+                    "Nothing is cached for this request"
+                } else {
+                    BasecampException.truncateMessage(e.message ?: "Nothing is cached for this request")
+                },
                 "Read it with CachePolicy.Default or NetworkOnly to fetch it",
                 null,
-                cause = e,
+                cause = e.takeUnless { opaqueNetworkError },
             )
         } catch (e: ExecutorException.Timeout) {
-            BasecampException.Network("Network error: the request executor timed out", cause = e)
+            BasecampException.Network(EXECUTOR_TIMED_OUT, cause = e.takeUnless { opaqueNetworkError })
         } catch (e: BasecampException) {
             // Already classified (e.g. an app executor wrapping DefaultExecutor).
-            e
+            if (opaqueNetworkError) BasecampException.Network(message = "Network error", cause = null) else e
         } catch (e: Exception) {
             if (opaqueNetworkError) {
                 BasecampException.Network(message = "Network error", cause = null)
@@ -638,6 +647,9 @@ internal class BasecampHttpClient(
 
         /** Redirect hops the SDK's client follows before surfacing the 3xx (Ktor's own send cap is 20). */
         internal const val MAX_REDIRECT_HOPS = 10
+
+        private const val EXECUTOR_TIMED_OUT = "Network error: the request executor timed out"
+        private const val DOWNLOAD_CANCELLED = "The download was cancelled"
 
         private val HOP_COUNT: AttributeKey<Int> = AttributeKey("com.basecamp.sdk.RedirectHop")
 

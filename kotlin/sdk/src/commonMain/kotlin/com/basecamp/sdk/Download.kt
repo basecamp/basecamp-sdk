@@ -23,6 +23,20 @@ import kotlinx.coroutines.delay
  */
 private val DOWNLOAD_RETRY_ON = setOf(429, 502, 503, 504)
 
+/**
+ * SPEC §14's hop-1 retry policy, as the default stack applies it and as an
+ * app executor is handed it: [DOWNLOAD_RETRY_ON], exponential from
+ * [BasecampConfig.baseRetryDelay], and the public maxRetries total-attempt cap
+ * coerced to at least one (an accepted maxRetries = 0 still sends one
+ * attempt), collapsed to exactly one attempt when enableRetry is false.
+ */
+private fun downloadRetryPolicy(config: BasecampConfig): RetryPolicy = RetryPolicy(
+    maxAttempts = if (config.enableRetry) config.maxRetries.coerceAtLeast(1) else 1,
+    retryOn = DOWNLOAD_RETRY_ON,
+    baseDelayMs = config.baseRetryDelay.inWholeMilliseconds,
+    backoff = RetryPolicy.Backoff.Exponential,
+)
+
 /** The redirects hop 1 dispatches on (SPEC §14 step 3d) and hop 2 refuses. */
 private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
 
@@ -141,6 +155,7 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
                 httpClient.buildExecutorRequest(
                     op, op.operation, HttpMethod.Get, rewrittenURL, null, RequestOptions.Default,
                     descriptiveHeaders = false,
+                    retryPolicy = downloadRetryPolicy(parent.config),
                 ),
                 hookUrl = displayUrl(rewrittenURL),
                 opaqueNetworkError = true,
@@ -167,13 +182,9 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
 
         noRedirectClient.use { client ->
             // Hop 1: Authenticated API request (capture redirect) under the
-            // SPEC §14 hop-1 retry policy. The budget is the public maxRetries
-            // total-attempt cap coerced to at least one (an accepted
-            // maxRetries = 0 still sends one attempt), collapsed to exactly
-            // one attempt when enableRetry is false.
-            val maxAttempts = if (parent.config.enableRetry) parent.config.maxRetries.coerceAtLeast(1) else 1
-            val baseDelayMs = parent.config.baseRetryDelay.inWholeMilliseconds
-            val response = downloadHop1(client, rewrittenURL, maxAttempts, baseDelayMs)
+            // SPEC §14 hop-1 retry policy.
+            val policy = downloadRetryPolicy(parent.config)
+            val response = downloadHop1(client, rewrittenURL, policy.maxAttempts, policy.baseDelayMs)
 
             completeDownload({ client }, response, rawURL, rewrittenURL)
         }
@@ -217,8 +228,10 @@ private suspend fun AccountClient.completeDownload(
                 )
             }
 
-            // Resolve Location: if absolute use as-is, if relative resolve against rewritten URL
-            val resolvedLocation = resolveLocation(rewrittenURL, location)
+            // Resolve Location by RFC 3986 against the rewritten URL: a
+            // relative path keeps hop 1's directory, `//host` its scheme.
+            val resolvedLocation = resolveReference(rewrittenURL, location)
+                ?: throw BasecampException.Api("redirect $status with a Location that does not parse", status)
 
             // Hop 2: fetch from signed URL (no auth, no hooks)
             val signedResponse: HttpResponse
@@ -430,24 +443,6 @@ private fun rewriteOrigin(rawURL: String, baseUrl: String): String {
     val pathAndRest = if (pathStart < 0) "" else rawURL.substring(pathStart)
     val base = baseUrl.trimEnd('/')
     return "$base$pathAndRest"
-}
-
-/**
- * Resolves a Location header value against a base URL.
- * If the location is absolute, returns it as-is.
- * If relative, resolves against the origin of the base URL.
- */
-private fun resolveLocation(base: String, location: String): String {
-    if (location.startsWith("http://") || location.startsWith("https://")) {
-        return location
-    }
-    val schemeEnd = base.indexOf("://")
-    if (schemeEnd < 0) return location
-    val afterScheme = schemeEnd + 3
-    val pathStart = base.indexOf('/', afterScheme)
-    val origin = if (pathStart < 0) base else base.substring(0, pathStart)
-    val normalizedPath = if (location.startsWith("/")) location else "/$location"
-    return "$origin$normalizedPath"
 }
 
 /** Parse Content-Length header defensively, returning -1 for missing/invalid values. */

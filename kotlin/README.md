@@ -720,7 +720,7 @@ headers (`User-Agent`, `Accept`, `Content-Type`, `Cache-Control` for a cache pol
 own headers — never `Authorization`), the body as a `RequestBody`, whether the request is idempotent,
 the operation's own retry policy (`request.retryPolicy`: `maxAttempts` — 1 when the request is not
 retry-eligible — `retryOn`, `baseDelayMs`, `backoff`; what the default stack would do, for an executor that
-wants to honour it), and the call's `RequestOptions`. `request.headers` is the complete set: **set** each
+wants to honour it; a download's first hop carries the download set, 429, 502, 503 and 504), and the call's `RequestOptions`. `request.headers` is the complete set: **set** each
 one on the outgoing request, replacing what your stack would add under the same name — an interceptor
 that appends its own `User-Agent` or `Accept` doubles the header — and add your own, such as
 `Authorization`. `Accept` and `Content-Type` go out unchanged. `User-Agent` is the one you may replace

@@ -20,6 +20,8 @@ import io.ktor.http.headersOf
 import io.ktor.util.AttributeKey
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
@@ -478,6 +480,52 @@ class ExecutorTest {
     }
 
     @Test
+    fun downloadHopOneCarriesTheDownloadRetrySet() = runTest {
+        val ex = Recording { _, _ ->
+            ExecutorResponse(200, headersOf(HttpHeaders.ContentType, "application/pdf"), "f".encodeToByteArray())
+        }
+        client(ex).forAccount("12345").downloadURL("https://3.basecampapi.com/12345/attachments/abc/download/report.pdf")
+        val policy = ex.requests.single().retryPolicy
+        assertEquals(setOf(429, 502, 503, 504), policy.retryOn, "SPEC §14 DOWNLOAD_RETRY_ON, never 500")
+        assertEquals(RetryPolicy.Backoff.Exponential, policy.backoff)
+        assertTrue(policy.maxAttempts >= 1)
+
+        val ex2 = Recording { _, _ ->
+            ExecutorResponse(200, headersOf(HttpHeaders.ContentType, "application/pdf"), "f".encodeToByteArray())
+        }
+        client(ex2) { enableRetry = false }.forAccount("12345")
+            .downloadURL("https://3.basecampapi.com/12345/attachments/abc/download/report.pdf")
+        assertEquals(1, ex2.requests.single().retryPolicy.maxAttempts)
+    }
+
+    private fun chainText(t: Throwable?): String =
+        generateSequence(t) { it.cause }.joinToString(" | ") { "${it::class.simpleName}: ${it.message}" }
+
+    @Test
+    fun downloadHopOneFailuresCarryNothingTheExecutorSaid() = runTest {
+        val signed = "https://3.basecampapi.com/12345/attachments/abc/download/report.pdf?sig=S1GNED"
+        val throwers: List<Pair<String, suspend () -> Nothing>> = listOf(
+            "ExecutorException.Timeout" to { throw ExecutorException.Timeout("timed out on $signed", Exception(signed)) },
+            "BasecampException" to { throw BasecampException.Network("Network error: $signed", cause = Exception(signed)) },
+            "ExecutorException.CacheMiss" to { throw ExecutorException.CacheMiss("not cached: $signed", Exception(signed)) },
+            "an escaped withTimeout" to { withTimeout(1) { delay(10_000) }; error("unreachable") },
+            "a CancellationException" to { throw CancellationException("cancelled at $signed") },
+        )
+        for ((name, thrower) in throwers) {
+            val ex = Recording { _, _ -> thrower() }
+            val thrown = try {
+                client(ex).forAccount("12345").downloadURL(signed)
+                null
+            } catch (e: Throwable) {
+                e
+            }
+            assertTrue(thrown != null, name)
+            assertFalse("S1GNED" in chainText(thrown), "$name: ${chainText(thrown)}")
+            if (thrown !is CancellationException) assertNull(thrown.cause, "$name: ${chainText(thrown)}")
+        }
+    }
+
+    @Test
     fun aMergeReadValidatesTheCallersHeadersBeforeStrippingCacheControl() = runTest {
         val ex = Recording { _, _ -> status(200, todo) }
         val options = RequestOptions.Default.withHeader("Cache-Control", "no-store\r\nX-Injected: 1")
@@ -510,22 +558,114 @@ class ExecutorTest {
         assertEquals(1, ex.requests.size, "the next link on the redirected origin is never followed")
     }
 
-    @Test
-    fun aRelativeNextLinkResolvesAgainstTheExecutorsUrlOnTheApiOrigin() = runTest {
+    /**
+     * A walk whose first page the executor says came from [finalUrl], with a
+     * next link to [link]; the second page ends it. What was sent, and what
+     * the walk threw.
+     */
+    private suspend fun walkFrom(
+        finalUrl: String,
+        link: String,
+        block: BasecampClientBuilder.() -> Unit = {},
+    ): Pair<Recording, Throwable?> {
         val ex = Recording { r, n ->
             ExecutorResponse(
                 200,
                 Headers.build {
                     appendAll(json)
-                    if (n == 1) append("Link", "<todos.json?page=2>; rel=\"next\"")
+                    if (n == 1) append("Link", "<$link>; rel=\"next\"")
                 },
                 "[$todo]".encodeToByteArray(),
-                if (n == 1) "$base/12345/buckets/1/todolists/9/todos.json" else r.url,
+                if (n == 1) finalUrl else r.url,
             )
         }
-        val items = Walker(client(ex).forAccount("12345")).walk(RequestOptions.Default).toList()
-        assertEquals(2, items.size)
-        assertEquals(2, ex.requests.size)
+        val thrown = try {
+            Walker(client(ex, block).forAccount("12345")).walk(RequestOptions.Default).toList()
+            null
+        } catch (e: BasecampException) {
+            e
+        }
+        return ex to thrown
+    }
+
+    /** The same first page on the default stack (its page URL is its request URL): what the walk threw, and the sends. */
+    private suspend fun defaultStackWalk(link: String): Pair<Throwable?, Int> {
+        var sends = 0
+        val c = testBasecampClient {
+            accessToken("t")
+            baseUrl = base
+            enableRetry = false
+            engine = MockEngine { _ ->
+                sends++
+                val headers = Headers.build {
+                    appendAll(json)
+                    if (sends == 1) append("Link", "<$link>; rel=\"next\"")
+                }
+                respond("[$todo]", HttpStatusCode.OK, headers)
+            }
+        }
+        val thrown = try {
+            Walker(c.forAccount("12345")).walk(RequestOptions.Default).toList()
+            null
+        } catch (e: BasecampException) {
+            e
+        }
+        c.close()
+        return thrown to sends
+    }
+
+    @Test
+    fun aRelativeNextLinkResolvesAgainstTheExecutorsUrlByRfc3986() = runTest {
+        val page = "$base/12345/buckets/1/todolists/9/todos.json"
+        for ((link, expected) in listOf(
+            "todos.json?page=2" to "$page?page=2",
+            "?page=2" to "$page?page=2",
+            "/12345/buckets/1/todolists/9/todos.json?page=2" to "$page?page=2",
+            "../8/todos.json?page=2" to "$base/12345/buckets/1/todolists/8/todos.json?page=2",
+        )) {
+            val (ex, thrown) = walkFrom(page, link)
+            assertNull(thrown, "$link: $thrown")
+            assertEquals(2, ex.requests.size, link)
+            assertEquals(expected, ex.requests[1].url, link)
+        }
+    }
+
+    @Test
+    fun anAbsoluteNextLinkBackToTheApiOriginAfterARedirectIsFollowed() = runTest {
+        val next = "$base/12345/buckets/1/todolists/9/todos.json?page=2"
+        val (ex, thrown) = walkFrom("https://elsewhere.example/12345/buckets/1/todolists/9/todos.json", next)
+        assertNull(thrown, "$thrown")
+        assertEquals(next, ex.requests[1].url)
+    }
+
+    @Test
+    fun aForeignNextLinkIsRefusedWithTheDefaultStacksError() = runTest {
+        for (link in listOf(
+            "//evil.example/12345/buckets/1/todolists/2/todos.json?page=2",
+            "HTTPS://evil.example/12345/buckets/1/todolists/2/todos.json?page=2",
+            "http://3.basecampapi.com/12345/buckets/1/todolists/2/todos.json?page=2",
+            "https://3.basecampapi.com:8443/12345/buckets/1/todolists/2/todos.json?page=2",
+        )) {
+            val (ex, thrown) = walkFrom("$base/12345/buckets/1/todolists/2/todos.json", link)
+            val (stackThrown, stackSends) = defaultStackWalk(link)
+            assertTrue(thrown is BasecampException.Api, "$link: $thrown")
+            assertEquals(1, ex.requests.size, "$link was never sent")
+            assertEquals(1, stackSends, "$link was never sent by the default stack")
+            assertTrue(stackThrown is BasecampException.Api, "$link: $stackThrown")
+            assertEquals(stackThrown.message, thrown.message, link)
+            assertEquals(stackThrown.httpStatus, thrown.httpStatus, link)
+            assertTrue("different origin" in thrown.message!! && "page=" !in thrown.message!!, thrown.message)
+        }
+    }
+
+    @Test
+    fun aDowngradedLocalhostNextLinkIsRefused() = runTest {
+        val (ex, thrown) = walkFrom(
+            "https://localhost:3000/12345/buckets/1/todolists/2/todos.json",
+            "http://localhost:3000/12345/buckets/1/todolists/2/todos.json?page=2",
+        ) { baseUrl = "https://localhost:3000" }
+        assertTrue(thrown is BasecampException.Api, "$thrown")
+        assertEquals(1, ex.requests.size, "the http next link is never followed")
     }
 
     // -- Observe over a fake caching executor --

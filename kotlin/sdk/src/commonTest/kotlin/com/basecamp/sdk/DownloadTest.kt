@@ -88,6 +88,31 @@ class DownloadTest {
         client.close()
     }
 
+    // -- Location resolution (RFC 3986) --
+
+    @Test
+    fun downloadURL_resolvesTheLocationByRfc3986() = runTest {
+        for ((location, expected) in listOf(
+            "blob/42?sig=x" to "http://localhost:3000/12345/attachments/abc/download/blob/42?sig=x",
+            "/blob/42?sig=x" to "http://localhost:3000/blob/42?sig=x",
+            "//cdn.example/blob/42?sig=x" to "http://cdn.example/blob/42?sig=x",
+            "HTTPS://cdn.example/blob/42?sig=x" to "https://cdn.example/blob/42?sig=x",
+        )) {
+            val hop2 = mutableListOf<String>()
+            val client = mockClient({ request ->
+                if (request.url.encodedPath == "/12345/attachments/abc/download/report.pdf") {
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, location))
+                } else {
+                    hop2 += request.url.toString()
+                    respond("file", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/pdf"))
+                }
+            })
+            client.forAccount("12345").downloadURL("https://x.example/12345/attachments/abc/download/report.pdf")
+            assertEquals(listOf(expected), hop2, location)
+            client.close()
+        }
+    }
+
     // -- URL rewriting tests --
 
     @Test
