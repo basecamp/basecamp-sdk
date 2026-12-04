@@ -25,6 +25,13 @@ public final class BasecampClient: Sendable {
     /// The internal HTTP client used by all services.
     package let httpClient: HTTPClient
 
+    /// Whether upload progress (`RequestBody/onProgress`) is reported as
+    /// bytes go out on this client (SPEC §13 "Bodies"): the app executor's
+    /// `RequestExecutor/supportsUploadProgress`, or, with no executor, true
+    /// when the transport is `URLSessionTransport`. Show an indeterminate
+    /// state when false; progress may never fire.
+    public var supportsUploadProgress: Bool { httpClient.supportsUploadProgress }
+
     /// Campfire discovery caches for `RecordingsService.summarize(_:)`'s
     /// chat-line two-hop (SPEC §18, Appendix F).
     ///

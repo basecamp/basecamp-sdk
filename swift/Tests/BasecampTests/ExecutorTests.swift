@@ -491,6 +491,57 @@ final class ExecutorTests: XCTestCase {
         XCTAssertEqual(report["sends-as-given"]?.passed, false, report.description)
         XCTAssertTrue(
             report["sends-as-given"]?.failures.contains { $0.contains("User-Agent") } ?? false, report.description)
+        XCTAssertEqual(report.cases.filter { !$0.passed }.map(\.name), ["sends-as-given"], report.description)
+    }
+
+    func testAnExecutorThatReplacesTheUserAgentWithTheAppsOwnPassesTheSuite() async throws {
+        let executor = ReplacingUserAgent()
+        let report = await ExecutorConformance.run(executor)
+        XCTAssertTrue(report.passed, report.description)
+        XCTAssertFalse(executor.supportsUploadProgress, "progress is undeclared, so streaming-body checks only the bytes")
+        XCTAssertEqual(report["streaming-body"]?.passed, true, report.description)
+    }
+
+    func testAnExecutorThatDeclaresProgressButNeverReportsItFailsStreamingBody() async throws {
+        let report = await ExecutorConformance.run(ReplacingUserAgent(claimsProgress: true))
+        XCTAssertEqual(report["streaming-body"]?.passed, false, report.description)
+    }
+
+    func testUploadProgressIsADeclaredCapability() async throws {
+        XCTAssertFalse(try makeExecutorClient(TestExecutor(status: 200)).supportsUploadProgress)
+        XCTAssertTrue(try makeExecutorClient(ReplacingUserAgent(claimsProgress: true)).supportsUploadProgress)
+        XCTAssertTrue(BasecampClient(accessToken: "t", userAgent: "u").supportsUploadProgress, "URLSessionTransport reports")
+        XCTAssertTrue(DefaultExecutor(accessToken: "t", userAgent: "u").supportsUploadProgress)
+        XCTAssertFalse(DefaultExecutor(accessToken: "t", userAgent: "u", transport: MockTransport { _ in throw URLError(.badURL) }).supportsUploadProgress)
+        XCTAssertFalse(makeTestClient(transport: MockTransport { _ in throw URLError(.badURL) }).supportsUploadProgress)
+    }
+
+    // MARK: - The cache policy is a GET's
+
+    func testACacheOnlyUpdateSendsItsWriteWithTheDefaultPolicy() async throws {
+        let executor = AppCachingExecutor(cached: [:])
+        let todos = try makeExecutorClient(executor).forAccount(accountId).todos
+        let options = RequestOptions().with(CachePolicy.Key.self, .cacheOnly)
+
+        _ = try await todos.update(todoId: 1, req: UpdateTodoRequest(dueOn: "2026-12-31"), requestOptions: options)
+
+        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT"])
+        XCTAssertEqual(executor.requests[0].requestOptions[CachePolicy.Key.self], .networkOnly, "rule 7's read")
+        XCTAssertEqual(executor.requests[1].requestOptions[CachePolicy.Key.self], .default, "the write is not a cache read")
+        XCTAssertNil(executor.requests[1].header("Cache-Control"))
+    }
+
+    func testANonGetUnderTheDefaultStackCarriesNoPolicyHeaderOrPolicy() async throws {
+        let transport = MockTransport { request in
+            (Data(), makeHTTPResponse(url: request.url!.absoluteString, statusCode: 204))
+        }
+        let todos = makeTestClient(transport: transport).forAccount(accountId).todos
+
+        try await todos.complete(todoId: 1, requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+
+        let sent = try XCTUnwrap(transport.requests.first)
+        XCTAssertNil(sent.request.value(forHTTPHeaderField: "Cache-Control"))
+        XCTAssertEqual(sent.requestOptions?[CachePolicy.Key.self], .default)
     }
 
     func testAnExecutorThatDropsHeadersAndMasksStatusesFailsTheSuite() async throws {
@@ -539,7 +590,33 @@ private final class AppCachingExecutor: RequestExecutor, @unchecked Sendable {
             lock.withLock { _originGets += 1 }
             return ExecutorResponse(status: 200, headers: json, body: Self.todo("fresh"))
         }
-        return ExecutorResponse(status: 500)
+        return ExecutorResponse(status: 200, headers: json, body: Self.todo("written"))
+    }
+}
+
+/// Sets every header as given, but replaces the SDK's User-Agent with the
+/// app's own, keeping the SDK's token after it, as SPEC §13 recommends.
+/// Sends the body as bytes and never reports progress.
+private struct ReplacingUserAgent: RequestExecutor {
+    var claimsProgress = false
+    var supportsUploadProgress: Bool { claimsProgress }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method
+        for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+        urlRequest.setValue("BC3 iOS/5.0 \(request.header("User-Agent") ?? "")", forHTTPHeaderField: "User-Agent")
+        if let body = request.body { urlRequest.httpBody = try body.readAll() }
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: urlRequest)
+        } catch let error as URLError where error.code == .cannotLoadFromNetwork {
+            throw ExecutorError.cacheMiss  // URLSession's answer to only-if-cached with nothing stored
+        }
+        let http = response as! HTTPURLResponse
+        var headers: [String: String] = [:]
+        for (name, value) in http.allHeaderFields { headers[String(describing: name)] = String(describing: value) }
+        return ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
     }
 }
 
@@ -552,7 +629,12 @@ private struct AppendingUserAgent: RequestExecutor {
         for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
         urlRequest.addValue("AppInterceptor/1.0", forHTTPHeaderField: "User-Agent")
         if let body = request.body { urlRequest.httpBody = try body.readAll() }
-        let (data, response) = try await URLSession.shared.data(for: urlRequest)
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: urlRequest)
+        } catch let error as URLError where error.code == .cannotLoadFromNetwork {
+            throw ExecutorError.cacheMiss  // URLSession's answer to only-if-cached with nothing stored
+        }
         let http = response as! HTTPURLResponse
         var headers: [String: String] = [:]
         for (name, value) in http.allHeaderFields { headers[String(describing: name)] = String(describing: value) }
