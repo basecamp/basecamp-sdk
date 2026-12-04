@@ -20,6 +20,17 @@ import Foundation
 public protocol RequestExecutor: Sendable {
     /// Sends one request and returns the final response, whatever its status.
     func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse
+
+    /// Whether this executor calls a body's `RequestBody/onProgress` as bytes
+    /// go out (SPEC §13 "Bodies"). False unless the executor says otherwise.
+    /// The SDK never depends on progress firing; a caller that shows upload
+    /// progress reads `BasecampClient/supportsUploadProgress` and shows an
+    /// indeterminate state when it is false.
+    var supportsUploadProgress: Bool { get }
+}
+
+extension RequestExecutor {
+    public var supportsUploadProgress: Bool { false }
 }
 
 /// One API request, as the SDK built it (SPEC §13 "Request Executor").
@@ -304,6 +315,11 @@ public final class DefaultExecutor: RequestExecutor {
             cache: config.enableCache ? ETagCache() : nil
         )
     }
+
+    /// True when the stack beneath it is `URLSessionTransport`, whose session
+    /// delegate reports bytes as they are sent. A custom `Transport` is not
+    /// assumed to report progress.
+    public var supportsUploadProgress: Bool { httpClient.supportsUploadProgress }
 
     public func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
         let (data, response) = try await httpClient.perform(request)

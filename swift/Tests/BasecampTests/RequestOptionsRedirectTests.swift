@@ -17,6 +17,8 @@ final class RequestOptionsRedirectTests: XCTestCase {
         foreign.setValue("Bearer t", forHTTPHeaderField: "Authorization")
         foreign.setValue("tag", forHTTPHeaderField: "X-Request-Tag")
         foreign.setValue("keep", forHTTPHeaderField: "X-Other")
+        foreign.setValue("test-suite", forHTTPHeaderField: "User-Agent")
+        foreign.setValue("session=s", forHTTPHeaderField: "Cookie")
         let original = URL(string: "https://3.basecampapi.com/1/projects.json")
 
         let followed = redirectRequest(
@@ -24,7 +26,9 @@ final class RequestOptionsRedirectTests: XCTestCase {
 
         XCTAssertNil(followed?.value(forHTTPHeaderField: "Authorization"))
         XCTAssertNil(followed?.value(forHTTPHeaderField: "X-Request-Tag"), "names compare case-insensitively")
-        XCTAssertEqual(followed?.value(forHTTPHeaderField: "X-Other"), "keep")
+        XCTAssertNil(followed?.value(forHTTPHeaderField: "Cookie"))
+        XCTAssertEqual(followed?.value(forHTTPHeaderField: "User-Agent"), "test-suite")
+        XCTAssertNil(followed?.value(forHTTPHeaderField: "X-Other"), "only the descriptive headers cross: an auth strategy may have set it")
     }
 
     func testSameOriginRedirectKeepsEverything() {
@@ -95,6 +99,40 @@ final class RequestOptionsRedirectTests: XCTestCase {
         XCTAssertEqual(landed[":path"], "/landed")
         XCTAssertNil(landed["authorization"])
         XCTAssertNil(landed["x-request-tag"], "the caller header must not cross the origin")
+    }
+
+    /// An auth strategy is caller code: what it sets is a credential
+    /// whatever its name (SPEC §13 "Redirect Handling").
+    private struct CookieAndBearerAuth: AuthStrategy {
+        func authenticate(_ request: inout URLRequest) async throws {
+            request.setValue("Bearer secret-token", forHTTPHeaderField: "Authorization")
+            request.setValue("session=secret-cookie", forHTTPHeaderField: "Cookie")
+            request.setValue("signed-secret", forHTTPHeaderField: "X-Auth-Signature")
+        }
+    }
+
+    func testCrossOriginRedirectCarriesNothingTheAuthStrategySet() async throws {
+        let (api, foreign) = try await makeOrigins(redirectToForeign: true)
+        defer { api.stop(); foreign.stop() }
+        let account = BasecampClient(
+            auth: CookieAndBearerAuth(),
+            userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "http://127.0.0.1:\(api.port)", enableRetry: false),
+            transport: URLSessionTransport(session: URLSession(configuration: .ephemeral))
+        ).forAccount("999999999")
+
+        _ = try? await account.projects.get(
+            projectId: 1, requestOptions: RequestOptions(headers: ["X-Request-Tag": "tag"]))
+
+        let first = try XCTUnwrap(api.requests.first)
+        XCTAssertEqual(first["cookie"], "session=secret-cookie")
+        XCTAssertEqual(first["x-auth-signature"], "signed-secret")
+        for landed in foreign.requests {
+            XCTAssertNil(landed["authorization"])
+            XCTAssertNil(landed["cookie"], "a strategy's Cookie must not cross the origin")
+            XCTAssertNil(landed["x-auth-signature"], "nor any other header the strategy set")
+            XCTAssertNil(landed["x-request-tag"])
+        }
     }
 
     func testSameOriginRedirectKeepsTheCallerHeader() async throws {

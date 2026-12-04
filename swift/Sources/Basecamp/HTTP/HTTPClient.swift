@@ -883,9 +883,25 @@ extension HTTPClient {
             }
         }
         let methodIdempotent = Self.retryableMethods.contains(method.uppercased())
+        // The cache policy is a GET's (SPEC §13 "Cache Policy and Reactive
+        // Reads"): on any other method it reaches the executor as default, so
+        // a composite's write called with cacheOnly is sent, not refused as
+        // a miss.
+        var options = requestOptions
+        if method.uppercased() != "GET", let policy = options[CachePolicy.Key.self], policy != .default {
+            options = options.with(CachePolicy.Key.self, .default)
+        }
         return ExecutorRequest(
             operation: operation, method: method, url: requestURL, headers: headers, body: body,
-            idempotent: methodIdempotent || idempotent, requestOptions: requestOptions, kind: kind)
+            idempotent: methodIdempotent || idempotent, requestOptions: options, kind: kind)
+    }
+
+    /// Whether a body's `onProgress` is called as bytes go out: the app
+    /// executor's declaration, or, on the default stack, whether its transport
+    /// is `URLSessionTransport` (whose session delegate reports sent bytes).
+    var supportsUploadProgress: Bool {
+        if let appExecutor { return appExecutor.supportsUploadProgress }
+        return transport is URLSessionTransport
     }
 
     /// Sends a request through the client's executor: the app's, when the
