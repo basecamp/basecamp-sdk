@@ -867,7 +867,8 @@ module Basecamp
         url: executor_url(url, params), headers: headers.freeze, body: body,
         idempotent: idempotent_request?(method, operation),
         retry_policy: RetryPolicy.for(operation, method: method.to_s.upcase,
-          idempotent: idempotent_request?(method, operation), cap: @config.max_retries),
+          idempotent: idempotent_request?(method, operation), cap: @config.max_retries,
+          base_delay: @config.base_delay),
         request_options: options
       )
       info = RequestInfo.new(method: request.method, url: download ? Security.display_url(url) : url, attempt: 1)
@@ -959,7 +960,7 @@ module Basecamp
     def executor_retry_policy(request)
       request.retry_policy || \
         (request.operation_id && RetryPolicy.for(request.operation_id, method: request.method.to_s.upcase,
-          idempotent: request.idempotent, cap: @config.max_retries))
+          idempotent: request.idempotent, cap: @config.max_retries, base_delay: @config.base_delay))
     end
 
     def request_with_retry(method, url, params: {}, allow_cross_origin: false, operation: nil, retry_on: nil,
@@ -1046,7 +1047,7 @@ module Basecamp
           # Don't sleep if this was the last attempt
           break if attempt >= max_attempts
 
-          delay = calculate_delay(attempt, error.retry_after)
+          delay = calculate_delay(attempt, error.retry_after, policy)
 
           hook_url = download ? Security.display_url(url) : url
           @hooks.on_retry(RequestInfo.new(method: method.to_s.upcase, url: hook_url, attempt: attempt),
@@ -1554,15 +1555,25 @@ module Basecamp
       )
     end
 
-    def calculate_delay(attempt, server_retry_after)
+    def calculate_delay(attempt, server_retry_after, policy = nil)
       # Retry-After is server-directed and exempt from the ceiling (SPEC §7);
       # only the locally-computed term saturates.
       return server_retry_after if server_retry_after&.positive?
 
-      # Exponential backoff: min(base_delay * 2^(attempt-1), ceiling) + jitter
-      base = Config.saturating_backoff(@config.base_delay, attempt)
+      # Exponential backoff: min(base_delay * 2^(attempt-1), ceiling) + jitter,
+      # or an executor request's own delay and curve (SPEC §13).
+      base = policy ? policy_backoff(policy, attempt) : Config.saturating_backoff(@config.base_delay, attempt)
       jitter = rand * @config.max_jitter
       base + jitter
+    end
+
+    def policy_backoff(policy, attempt)
+      seconds = [ policy.base_delay_ms, 0 ].max / 1000.0
+      case policy.backoff
+      when "constant" then [ seconds, Config::MAX_BACKOFF_DELAY ].min
+      when "linear" then [ seconds * attempt, Config::MAX_BACKOFF_DELAY ].min
+      else seconds.positive? ? Config.saturating_backoff(seconds, attempt) : 0.0
+      end
     end
 
     # SPEC §6 MAX_RETRY_AFTER_SECONDS: the value a parsed Retry-After saturates

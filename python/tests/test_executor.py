@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 
 import httpx
 import pytest
@@ -255,7 +256,11 @@ class TestTheRequest:
         acct.todos.complete(todo_id=1)
         get, create, update, complete = (r.retry_policy for r in ex.requests)
         assert get == RetryPolicy(
-            max_attempts=3, retry_on=frozenset({429, 503}), base_delay_ms=1000, backoff="exponential"
+            # The client's base delay (FAST: 1 ms), what the default stack waits.
+            max_attempts=3,
+            retry_on=frozenset({429, 503}),
+            base_delay_ms=1,
+            backoff="exponential",
         )
         # Not retry-eligible: the default stack sends a non-idempotent POST once.
         assert create.max_attempts == 1
@@ -545,6 +550,22 @@ class TestDefaultExecutorHonoursTheWholePolicy:
         with pytest.raises(ApiError):
             client.for_account("999").projects.get(project_id=1)
         assert len(calls) == FAST.max_retries
+
+    def test_a_wrappers_delay_and_backoff(self):
+        slow = Config(base_url=BASE, max_retries=3, base_delay=3.0, max_jitter=0.0)
+        calls = []
+        client = Client(
+            access_token="t",
+            config=slow,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        _, request, _ = self._send(
+            RetryPolicy(max_attempts=3, retry_on=frozenset({503}), base_delay_ms=1, backoff="constant")
+        )
+        started = time.monotonic()
+        assert client.http.execute(request).status_code == 503
+        assert len(calls) == 3
+        assert time.monotonic() - started < 2.0
 
     @pytest.mark.asyncio
     async def test_async_a_capped_policy_sends_once(self):

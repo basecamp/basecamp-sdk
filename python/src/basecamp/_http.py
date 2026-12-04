@@ -9,7 +9,7 @@ from basecamp import _security
 from basecamp import request_options as _request_options
 from basecamp._executor_http import build_api_url, retry_policy_for
 from basecamp._version import API_VERSION, VERSION
-from basecamp.config import saturating_backoff
+from basecamp.config import policy_backoff, saturating_backoff
 from basecamp.errors import (
     ApiError,
     AuthError,
@@ -215,7 +215,9 @@ class HttpClient:
         policy = request.retry_policy
         if policy is None and (operation or download):
             meta = {} if download else (self._metadata.get(operation) or {})
-            policy = retry_policy_for(meta, method, download=download, cap=self._config.max_retries)
+            policy = retry_policy_for(
+                meta, method, download=download, cap=self._config.max_retries, base_delay=self._config.base_delay
+            )
         try:
             # ``idempotent`` is the request's word on whether a resend is safe:
             # a request marked otherwise is sent once, whatever its method.
@@ -366,7 +368,7 @@ class HttpClient:
                 last_error = error
                 if attempt >= max_attempts:
                     break
-                delay = self._calculate_delay(attempt, error.retry_after)
+                delay = self._calculate_delay(attempt, error.retry_after, policy)
                 safe_hook(
                     self._hooks.on_retry,
                     RequestInfo(method=method, url=_security.display_url(url) if download else url, attempt=attempt),
@@ -559,12 +561,15 @@ class HttpClient:
     def _build_url(self, path: str) -> str:
         return build_api_url(path, self._config.base_url)
 
-    def _calculate_delay(self, attempt: int, server_retry_after: int | None = None) -> float:
+    def _calculate_delay(
+        self, attempt: int, server_retry_after: int | None = None, policy: RetryPolicy | None = None
+    ) -> float:
         # Retry-After is server-directed and exempt from the ceiling (SPEC
         # section 7); only the locally-computed term saturates.
         if server_retry_after and server_retry_after > 0:
             return float(server_retry_after)
-        base = saturating_backoff(self._config.base_delay, attempt)
+        # An executor request's own delay and curve (SPEC section 13).
+        base = policy_backoff(policy, attempt) if policy else saturating_backoff(self._config.base_delay, attempt)
         # Backoff jitter spreads retries; it is a fairness device, not a security primitive.
         jitter = random.random() * self._config.max_jitter  # noqa: S311
         return base + jitter

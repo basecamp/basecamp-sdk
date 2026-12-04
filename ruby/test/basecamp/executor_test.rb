@@ -1219,6 +1219,14 @@ class ExecutorTest < Minitest::Test
     assert_equal 1, sent.call(narrowed.call(retry_on: [ 429 ])), "a narrowed set"
     assert_equal 3, sent.call(->(request) { inner.call(request) }), "the policy as the SDK built it"
 
+    slow = Basecamp::DefaultExecutor.new(config: Basecamp::Config.new(base_url: BASE_URL, max_retries: 3,
+      base_delay: 3.0, max_jitter: 0), token_provider: token_provider)
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    quick = ->(request) { slow.call(request.with(retry_policy: request.retry_policy.with(base_delay_ms: 1, backoff: "constant"))) }
+
+    assert_equal 3, sent.call(quick), "a wrapper's delay and backoff"
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2.0
+
     WebMock.reset!
     stub_request(:get, url).to_return(status: 503, body: "")
     hand_built = Basecamp::ExecutorRequest.new(method: "GET", url: url, operation_id: "GetProject", idempotent: true,

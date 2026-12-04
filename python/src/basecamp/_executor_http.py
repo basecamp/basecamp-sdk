@@ -76,7 +76,12 @@ _DOWNLOAD_RETRY_ON = frozenset({429, 502, 503, 504})
 
 
 def retry_policy_for(
-    op_meta: Mapping[str, Any], method: str, *, download: bool = False, cap: int | None = None
+    op_meta: Mapping[str, Any],
+    method: str,
+    *,
+    download: bool = False,
+    cap: int | None = None,
+    base_delay: float | None = None,
 ) -> RetryPolicy:
     """The operation's own retry policy, from the metadata the default stack reads.
 
@@ -100,7 +105,9 @@ def retry_policy_for(
     return RetryPolicy(
         max_attempts=max_attempts if eligible else 1,
         retry_on=retry_on,
-        base_delay_ms=int(retry.get("base_delay_ms", _DEFAULT_BASE_DELAY_MS)),
+        # The client's base delay, which is what the default stack waits; an
+        # operation's declared base delay is not applied at runtime today.
+        base_delay_ms=int(base_delay * 1000) if base_delay is not None else _DEFAULT_BASE_DELAY_MS,
         backoff=str(retry.get("backoff", _DEFAULT_BACKOFF)),
     )
 
@@ -270,7 +277,9 @@ class _ExecutorHttpBase:
                 headers[name] = value
         op_meta = (self._metadata.get(operation) or {}) if operation else {}
         idempotent = method.upper() in _IDEMPOTENT_METHODS or bool(op_meta.get("idempotent", False))
-        retry_policy = retry_policy_for(op_meta, method, download=download, cap=self._config.max_retries)
+        retry_policy = retry_policy_for(
+            op_meta, method, download=download, cap=self._config.max_retries, base_delay=self._config.base_delay
+        )
         full_url = str(built.url)
         request = ExecutorRequest(
             method=method,

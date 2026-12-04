@@ -24,17 +24,21 @@ module Basecamp
     # @param method [String] the upper-case HTTP method
     # @param idempotent [Boolean]
     # @return [RetryPolicy]
-    def self.for(operation_id, method:, idempotent:, cap: Config::DEFAULT_MAX_RETRIES)
+    def self.for(operation_id, method:, idempotent:, cap: Config::DEFAULT_MAX_RETRIES,
+      base_delay: Config::DEFAULT_BASE_DELAY)
       declared = Http.operation_retry(operation_id)
       # Under the client's cap (SPEC §13): a declared ceiling only lowers it.
       cap = [ cap, 1 ].max
+      # The client's base delay, which is what the default stack waits; an
+      # operation's declared base delay is not applied at runtime today.
+      delay_ms = (base_delay * 1000).to_i
       fields = if declared
         { max_attempts: [ cap, declared.fetch("maxAttempts") ].min, retry_on: declared.fetch("retryOn"),
-          base_delay_ms: declared.fetch("baseDelayMs"), backoff: declared.fetch("backoff") }
+          base_delay_ms: delay_ms, backoff: declared.fetch("backoff") }
       else
         { max_attempts: cap,
           retry_on: operation_id == "DownloadURL" ? Http::DOWNLOAD_RETRY_ON : [ 429, 500, 502, 503, 504 ],
-          base_delay_ms: (Config::DEFAULT_BASE_DELAY * 1000).to_i, backoff: "exponential" }
+          base_delay_ms: delay_ms, backoff: "exponential" }
       end
       fields[:max_attempts] = 1 unless method == "GET" && idempotent
       new(**fields)
