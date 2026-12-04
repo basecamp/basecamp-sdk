@@ -9,6 +9,7 @@ import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import { isCalendarDate } from "../../calendar-date.js";
 
 // =============================================================================
 // Types
@@ -200,7 +201,7 @@ export class CheckinsService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    if (req.groupOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.groupOn)) {
+    if (req.groupOn && !isCalendarDate(req.groupOn)) {
       throw Errors.validation("Group on must be in YYYY-MM-DD format");
     }
     await this.request(
@@ -445,7 +446,7 @@ export class CheckinsService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    if (req.groupOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.groupOn)) {
+    if (req.groupOn && !isCalendarDate(req.groupOn)) {
       throw Errors.validation("Group on must be in YYYY-MM-DD format");
     }
     const response = await this.request(

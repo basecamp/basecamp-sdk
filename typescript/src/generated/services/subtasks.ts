@@ -9,6 +9,7 @@ import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import { isCalendarDate } from "../../calendar-date.js";
 
 // =============================================================================
 // Types
@@ -119,7 +120,7 @@ export class SubtasksService extends BaseService {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
     const response = await this.request(
@@ -188,7 +189,7 @@ export class SubtasksService extends BaseService {
    * ```
    */
   async update(subtaskId: number, req: UpdateSubtaskRequest): Promise<Subtask> {
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
     const response = await this.request(

@@ -1084,6 +1084,12 @@ function generateService(service: ServiceDefinition): string {
   if (needsValidation) {
     lines.push(`import { Errors } from "../../errors.js";`);
   }
+  const needsCalendarDate = service.operations.some((op) =>
+    op.bodyProperties.some((p) => p.formatHint === "YYYY-MM-DD")
+  );
+  if (needsCalendarDate) {
+    lines.push(`import { isCalendarDate } from "../../calendar-date.js";`);
+  }
 
   lines.push(``);
 
@@ -1448,9 +1454,10 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
     for (const prop of op.bodyProperties) {
       const camelName = toCamelCase(prop.name);
       if (prop.formatHint === "YYYY-MM-DD") {
-        const check = prop.required ? `req.${camelName}` : `req.${camelName}`;
+        // An optional member left empty is passed through, as it always has
+        // been: "" is the documented clear on the clearable members.
         const guard = prop.required ? "" : `req.${camelName} && `;
-        validationLines.push(`    if (${guard}!/^\\d{4}-\\d{2}-\\d{2}$/.test(${check})) {`);
+        validationLines.push(`    if (${guard}!isCalendarDate(req.${camelName})) {`);
         validationLines.push(`      throw Errors.validation("${capitalize(toHumanReadable(prop.name))} must be in YYYY-MM-DD format");`);
         validationLines.push(`    }`);
       }

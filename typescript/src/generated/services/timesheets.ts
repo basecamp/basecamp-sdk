@@ -9,6 +9,7 @@ import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import { isCalendarDate } from "../../calendar-date.js";
 
 // =============================================================================
 // Types
@@ -176,7 +177,7 @@ export class TimesheetsService extends BaseService {
     if (!req.hours) {
       throw Errors.validation("Hours is required");
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(req.date)) {
+    if (!isCalendarDate(req.date)) {
       throw Errors.validation("Date must be in YYYY-MM-DD format");
     }
     const response = await this.request(
@@ -274,7 +275,7 @@ export class TimesheetsService extends BaseService {
    * ```
    */
   async update(entryId: number, req: UpdateTimesheetRequest): Promise<TimesheetEntry> {
-    if (req.date && !/^\d{4}-\d{2}-\d{2}$/.test(req.date)) {
+    if (req.date && !isCalendarDate(req.date)) {
       throw Errors.validation("Date must be in YYYY-MM-DD format");
     }
     const response = await this.request(
