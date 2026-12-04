@@ -472,6 +472,75 @@ describe("composites pass request options to every generated call", () => {
   }
 });
 
+describe("recordings.summarize: chat-line discovery carries the options on every read", () => {
+  const comment = fixture("comments/get.json") as { id: number; bucket: { id: number } };
+  const BUCKET = comment.bucket.id;
+  const line = (id: number) => ({ ...fixture("comments/get.json"), id, type: "Chat::Lines::Text", content: "hello" });
+  const notFound = () => json({ error: "Record not found" }, { status: 404 });
+  const ref = (id: number) => ({ bucketId: BUCKET, recordingId: id, eventType: "chat.line.created" });
+
+  /** Routes: a project with a dock Campfire 77 that does not hold the line, a listing naming 78, which does. */
+  function discovery(opts: { project: boolean }) {
+    return recorder([
+      (request) => {
+        const path = new URL(request.url).pathname.replace(/\.json$/, "");
+        if (path === `/999/projects/${BUCKET}`) {
+          return opts.project
+            ? json({ id: BUCKET, dock: [{ id: 77, name: "chat", title: "Campfire", enabled: true, url: "", app_url: "" }] })
+            : notFound();
+        }
+        if (path === `/999/circles/${BUCKET}`) return json({ id: BUCKET, title: "Crew", room_url: `${BASE}/buckets/${BUCKET}/chats/88.json`, people: [] });
+        if (path === "/999/chats") return json([{ id: 78, title: "Other", bucket: { id: BUCKET, name: "P", type: "Project" } }]);
+        const hit = path.match(/^\/999\/chats\/(\d+)\/lines\/(\d+)$/);
+        if (hit && hit[1] !== "77") return json(line(Number(hit[2])));
+        if (hit) return notFound();
+        throw new Error(`unrouted ${path}`);
+      },
+    ]);
+  }
+
+  const mark = Symbol("summarize");
+  const options: RequestOptions = { values: { [mark]: "carried" } };
+
+  it("dock, then the listing: every request carries the options", async () => {
+    const t = discovery({ project: true });
+    const summary = await client(t.executor).recordings.summarize(ref(9), options);
+    expect(summary.campfire_id).toBe(78);
+    const paths = t.seen.map((r) => new URL(r.url).pathname.replace(/\.json$/, ""));
+    expect(paths).toEqual(expect.arrayContaining([`/999/projects/${BUCKET}`, "/999/chats/77/lines/9", "/999/chats", "/999/chats/78/lines/9"]));
+    for (const r of t.seen) expect(r.requestOptions.values?.[mark]).toBe("carried");
+  });
+
+  it("not a project, then the Ping: every request carries the options", async () => {
+    const t = discovery({ project: false });
+    const summary = await client(t.executor).recordings.summarize(ref(9), options);
+    expect(summary.campfire_id).toBe(88);
+    const paths = t.seen.map((r) => new URL(r.url).pathname.replace(/\.json$/, ""));
+    expect(paths.slice(0, 3)).toEqual([`/999/projects/${BUCKET}`, `/999/circles/${BUCKET}`, "/999/chats/88/lines/9"]);
+    for (const r of t.seen) expect(r.requestOptions.values?.[mark]).toBe("carried");
+  });
+
+  it("a call with a signal or a cache policy discovers outside the shared cache; headers and values share it", async () => {
+    const projectReads = (t: ReturnType<typeof discovery>) =>
+      t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
+
+    for (const own of [{ signal: new AbortController().signal }, { values: { [CACHE_POLICY]: "network-only" } }] as RequestOptions[]) {
+      const t = discovery({ project: false });
+      const c = client(t.executor);
+      await c.recordings.summarize(ref(9), own);
+      await c.recordings.summarize(ref(10));
+      // The second call found the shared cache empty: the first call's loads never reached it.
+      expect(projectReads(t)).toBe(2);
+    }
+
+    const t = discovery({ project: false });
+    const c = client(t.executor);
+    await c.recordings.summarize(ref(9), { headers: { "X-Tag": "t" }, values: { [mark]: 1 } });
+    await c.recordings.summarize(ref(10));
+    expect(projectReads(t)).toBe(1);
+  });
+});
+
 describe("a merge-safe composite's read revalidates (SPEC §18 rule 7)", () => {
   /** An app cache that serves a GET from its store unless the request says Cache-Control: no-cache. */
   function appCache() {

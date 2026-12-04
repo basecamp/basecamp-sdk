@@ -28,6 +28,7 @@ import type { BasecampErrorOptions, ErrorCode } from "../errors.js";
 import { RecordingsService as GeneratedRecordingsService } from "../generated/services/recordings.js";
 import type { RawClient } from "./base.js";
 import type { RequestOptions } from "../request-options.js";
+import { policyOf } from "../cache.js";
 import type { components } from "../generated/schema.js";
 import type { Person } from "../generated/services/people.js";
 import type { CampfireLine } from "../generated/services/campfires.js";
@@ -657,9 +658,10 @@ interface TtlEntry<V> {
  *
  * Go's version additionally distinguishes a load that failed because the
  * *loading caller's* context was cancelled, so a live waiter can load for
- * itself. There is no per-call cancellation to attribute here — the services
- * take no signal — so a failed load's rejection is simply shared by everyone
- * waiting on it, which is the half of that rule that matters: N waiters never
+ * itself. There is no per-call cancellation to attribute here — a summarize()
+ * whose options carry a signal (or a cache policy) discovers through an index
+ * of its own, so no caller sharing this cache carries one — and a failed load's
+ * rejection is simply shared by everyone waiting on it, which is the half of that rule that matters: N waiters never
  * re-run one failed load N times.
  */
 class TtlCache<K, V> {
@@ -1364,8 +1366,8 @@ export class RecordingsService extends GeneratedRecordingsService {
    * ```
    *
    * @param requestOptions - Per-call request options (SPEC §13), passed to every read this makes.
-   *   A call with options discovers a chat line's Campfire without the client's shared
-   *   discovery cache, so its signal and cache policy stay its own.
+   *   A call whose options carry a signal or a cache policy discovers a chat line's
+   *   Campfire without the client's shared discovery cache, so they stay its own.
    */
   async summarize(ref: RecordingRef, requestOptions?: RequestOptions): Promise<RecordingSummary> {
     // `isSafeInteger`, not `isInteger`, and for two different reasons — one per
@@ -1720,11 +1722,13 @@ export class RecordingsService extends GeneratedRecordingsService {
    */
   async #resolveChatLine(bucketId: number, lineId: number, requestOptions?: RequestOptions): Promise<ChatLineHit> {
     const reads = this.#reads;
-    // A call with request options discovers through an index of its own. The
-    // shared one single-flights loads across callers, so one caller's signal
-    // could abort another's wait, and a cache-only pass (observe's) would
-    // publish what the executor's cache held as the client's fresh snapshot.
-    const index = requestOptions ? new CampfireIndex(this.#now) : this.#campfires;
+    // A call whose options carry a signal or a cache policy discovers through
+    // an index of its own. The shared one single-flights loads across callers,
+    // so one caller's signal could abort another's wait, and a cache-only pass
+    // (observe's) would publish what the executor's cache held as the client's
+    // fresh snapshot. Headers and values alone share the cache.
+    const own = requestOptions?.signal !== undefined || policyOf(requestOptions) !== "default";
+    const index = own ? new CampfireIndex(this.#now) : this.#campfires;
     const search = new ChatLineSearch(reads, lineId, requestOptions);
     const incomplete = (reason: string): CampfireDiscoveryIncompleteError =>
       new CampfireDiscoveryIncompleteError({ bucketId, recordingId: lineId, reason });

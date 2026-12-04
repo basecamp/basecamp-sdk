@@ -54,6 +54,7 @@ export {
   type RequestBody,
   type RequestBodySource,
   type RequestExecutor,
+  type RetryPolicy,
 } from "./executor.js";
 
 // Authentication strategies
