@@ -10,8 +10,8 @@ mod support;
 use basecamp_sdk::models::{
     CopyRecordingRequestContent, CreateDoorPayload, CreateDoorRequestContent,
     CreateHillChartVersionRequestContent, HillChartDotPosition, MoveRecordingRequestContent,
-    RecordingType, UpdateCardRequestContent, UpdateCardStepRequestContent,
-    UpdateDoorRequestContent, UpdateSubtaskRequestContent,
+    RecordingType, SetClientVisibilityRequestContent, UpdateCardRequestContent,
+    UpdateCardStepRequestContent, UpdateDoorRequestContent, UpdateSubtaskRequestContent,
 };
 use basecamp_sdk::{Date, DateChange};
 use support::account;
@@ -462,7 +462,7 @@ async fn client_visibility_set_visibility_reaches_the_wire() {
         .await;
     account(&server)
         .client_visibility()
-        .set_visibility(100, &Default::default())
+        .set_visibility(100, &SetClientVisibilityRequestContent::new(true))
         .await
         .unwrap();
 }
@@ -1982,7 +1982,7 @@ error_case!(
     |account: basecamp_sdk::AccountClient| async move {
         account
             .client_visibility()
-            .set_visibility(100, &Default::default())
+            .set_visibility(100, &SetClientVisibilityRequestContent::new(true))
             .await
     }
 );

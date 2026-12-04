@@ -51,8 +51,9 @@ pub(crate) fn render(model: &Model) -> Result<String, String> {
         "use crate::types::{AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, SensitiveString};\n\n",
     );
     let people = people(model);
+    let defaults = defaults(model, &people);
     for schema in &model.schemas {
-        render_schema(&mut out, schema, &people);
+        render_schema(&mut out, schema, &people, &defaults);
         if let Some((key, item)) = envelopes.get(&schema.name) {
             writeln!(
                 out,
@@ -84,7 +85,61 @@ fn people(model: &Model) -> BTreeSet<String> {
         .collect()
 }
 
-fn render_schema(out: &mut String, schema: &Schema, people: &BTreeSet<String>) {
+/// The shapes that implement `Default`. A request struct with a required member has none (see
+/// `render_constructor`), and neither has any struct holding such a struct in a member that is
+/// not an `Option`: a derived `Default` needs one for every member. Found as a fixed point, since
+/// a shape can lose it through another that lost it.
+fn defaults(model: &Model, people: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut defaults: BTreeSet<String> = model
+        .schemas
+        .iter()
+        .filter(|schema| match &schema.shape {
+            Shape::Struct(fields) => {
+                schema.role == Role::Response
+                    || fields.iter().all(|field| is_optional(field, people))
+            }
+            _ => true,
+        })
+        .map(|schema| schema.name.clone())
+        .collect();
+    loop {
+        let lost: Vec<String> = model
+            .schemas
+            .iter()
+            .filter(|schema| defaults.contains(&schema.name))
+            .filter(|schema| match &schema.shape {
+                Shape::Struct(fields) => fields.iter().any(|field| {
+                    !is_optional(field, people) && !has_default(&field.kind, &defaults)
+                }),
+                Shape::Alias(kind) => !has_default(kind, &defaults),
+                Shape::Enum(_) | Shape::Bytes => false,
+            })
+            .map(|schema| schema.name.clone())
+            .collect();
+        if lost.is_empty() {
+            return defaults;
+        }
+        for name in lost {
+            defaults.remove(&name);
+        }
+    }
+}
+
+/// Whether a member of this type can be defaulted. Collections and every scalar the generated
+/// types use default; a named shape does only if it is in `defaults`.
+fn has_default(kind: &FieldType, defaults: &BTreeSet<String>) -> bool {
+    match kind {
+        FieldType::Named(name) => defaults.contains(name),
+        _ => true,
+    }
+}
+
+fn render_schema(
+    out: &mut String,
+    schema: &Schema,
+    people: &BTreeSet<String>,
+    defaults: &BTreeSet<String>,
+) {
     match &schema.shape {
         Shape::Alias(kind) => {
             doc(out, schema, &format!("`{}`.", schema.name));
@@ -101,7 +156,7 @@ fn render_schema(out: &mut String, schema: &Schema, people: &BTreeSet<String>) {
             writeln!(out, "pub type {} = Vec<u8>;\n", schema.name).unwrap();
         }
         Shape::Enum(values) => render_enum(out, schema, values),
-        Shape::Struct(fields) => render_struct(out, schema, fields, people),
+        Shape::Struct(fields) => render_struct(out, schema, fields, people, defaults),
     }
 }
 
@@ -115,13 +170,23 @@ fn doc(out: &mut String, schema: &Schema, fallback: &str) {
     }
 }
 
-fn render_struct(out: &mut String, schema: &Schema, fields: &[Field], people: &BTreeSet<String>) {
+fn render_struct(
+    out: &mut String,
+    schema: &Schema,
+    fields: &[Field],
+    people: &BTreeSet<String>,
+    defaults: &BTreeSet<String>,
+) {
     doc(
         out,
         schema,
         &format!("The `{}` shape of the Basecamp API.", schema.name),
     );
-    out.push_str("#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]\n");
+    if defaults.contains(&schema.name) {
+        out.push_str("#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]\n");
+    } else {
+        out.push_str("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n");
+    }
     if schema.role == Role::Response {
         out.push_str("#[non_exhaustive]\n");
     }
@@ -139,88 +204,145 @@ fn render_struct(out: &mut String, schema: &Schema, fields: &[Field], people: &B
         if ident.trim_start_matches("r#") != field.wire_name {
             attributes.push(format!("rename = {}", string_literal(&field.wire_name)));
         }
-        let kind = rust_type(&field.kind, field.recursive);
-        // A list of people reads a `null` element as the zero person, as Go's decoder does
-        // for a `[]Person` element; see `crate::types::person_list`.
-        let people_list = matches!(&field.kind, FieldType::List(item)
-            if matches!(item.as_ref(), FieldType::Named(name) if people.contains(name)));
-        let declared = match (field.required, field.nullable, &field.kind) {
-            (true, true, FieldType::List(_)) if people_list => {
-                attributes.push(
-                    "deserialize_with = \"crate::types::person_list::deserialize_optional\"".into(),
-                );
-                format!("Option<{kind}>")
-            }
-            (true, false, FieldType::List(_)) if people_list => {
-                attributes
-                    .push("deserialize_with = \"crate::types::person_list::deserialize\"".into());
-                kind
-            }
-            (false, _, FieldType::List(_)) if people_list => {
-                attributes.push("default".into());
-                attributes.push(
-                    "deserialize_with = \"crate::types::person_list::deserialize_optional\"".into(),
-                );
-                attributes.push("skip_serializing_if = \"Option::is_none\"".into());
-                format!("Option<{kind}>")
-            }
-            // Present-and-nullable: the key must be there, the value may be null. Serde's
-            // missing-means-None shortcut is switched off so an absent key still fails.
-            (true, true, FieldType::FlexInt) => {
-                attributes
-                    .push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
-                format!("Option<{kind}>")
-            }
-            (true, true, _) => {
-                attributes.push("deserialize_with = \"serde::Deserialize::deserialize\"".into());
-                format!("Option<{kind}>")
-            }
-            (true, false, FieldType::FlexInt) => {
-                attributes.push("default".into());
-                attributes
-                    .push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
-                format!("Option<{kind}>")
-            }
-            // An absent id is Go's zero value, `0`, and no error: `FlexibleInt64`'s reader is
-            // only called for a key that is there. An explicit `null` still reaches the reader
-            // and fails, as `ParseInt("")` fails it in the reference.
-            (true, false, FieldType::FlexibleInt64) => {
-                attributes.push("default".into());
-                attributes
-                    .push("deserialize_with = \"crate::types::flexible_i64::deserialize\"".into());
-                kind
-            }
-            // A required member is always present (SPEC §10): an absent key is a malformed
-            // body, never a zero value read in its place.
-            (true, false, _) => kind,
-            (false, _, FieldType::FlexInt) => {
-                attributes.push("default".into());
-                attributes
-                    .push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
-                attributes.push("skip_serializing_if = \"Option::is_none\"".into());
-                format!("Option<{kind}>")
-            }
-            (false, _, FieldType::FlexibleInt64) => {
-                attributes.push("default".into());
-                attributes.push(
-                    "deserialize_with = \"crate::types::flexible_i64::deserialize_optional\""
-                        .into(),
-                );
-                attributes.push("skip_serializing_if = \"Option::is_none\"".into());
-                format!("Option<{kind}>")
-            }
-            (false, _, _) => {
-                attributes.push("default".into());
-                attributes.push("skip_serializing_if = \"Option::is_none\"".into());
-                format!("Option<{kind}>")
-            }
-        };
+        let (declared, serde) = declare(field, people);
+        attributes.extend(serde);
         if !attributes.is_empty() {
             writeln!(out, "    #[serde({})]", attributes.join(", ")).unwrap();
         }
         writeln!(out, "    pub {ident}: {declared},").unwrap();
     }
     out.push_str("}\n\n");
+    if schema.role == Role::Request && fields.iter().any(|field| !is_optional(field, people)) {
+        render_constructor(out, schema, fields, people);
+    }
+}
+
+/// A request struct with a required member gets no `Default`: a defaulted civil date is
+/// `1970-01-01` and a defaulted open enum is the empty unknown value, both sent as if the
+/// caller had chosen them. Instead `new` takes every required member, in declaration order,
+/// and starts every optional one at `None`. A `String` member takes `impl Into<String>`, so a
+/// literal needs no `.into()`; every other member takes its own type.
+fn render_constructor(
+    out: &mut String,
+    schema: &Schema,
+    fields: &[Field],
+    people: &BTreeSet<String>,
+) {
+    let mut arguments = Vec::new();
+    let mut members = Vec::new();
+    for field in fields {
+        let ident = field_ident(&field.wire_name);
+        if is_optional(field, people) {
+            members.push(format!("            {ident}: None,"));
+        } else {
+            let (declared, _) = declare(field, people);
+            if declared == "String" {
+                arguments.push(format!("{ident}: impl Into<String>"));
+                members.push(format!("            {ident}: {ident}.into(),"));
+            } else {
+                arguments.push(format!("{ident}: {declared}"));
+                members.push(format!("            {ident},"));
+            }
+        }
+    }
+    writeln!(out, "impl {} {{", schema.name).unwrap();
+    out.push_str(
+        "    /// Builds the request from its required members, in declaration order; every optional\n    /// member starts as `None`. A `String` member accepts anything `Into<String>`.\n",
+    );
+    if arguments.len() > 7 {
+        out.push_str("    #[allow(clippy::too_many_arguments)]\n");
+    }
+    writeln!(out, "    pub fn new({}) -> Self {{", arguments.join(", ")).unwrap();
+    out.push_str("        Self {\n");
+    for member in members {
+        writeln!(out, "{member}").unwrap();
+    }
+    out.push_str("        }\n    }\n}\n\n");
+}
+
+/// A field's declared Rust type and its serde attributes. A field is `Option` unless it is
+/// required, not nullable and not a `FlexInt` (an absent required `FlexInt` reads as `None`).
+/// The struct body and the request constructor both read this, so they cannot disagree on
+/// which members a caller must supply.
+fn declare(field: &Field, people: &BTreeSet<String>) -> (String, Vec<String>) {
+    let mut attributes = Vec::new();
+    let kind = rust_type(&field.kind, field.recursive);
+    // A list of people reads a `null` element as the zero person, as Go's decoder does
+    // for a `[]Person` element; see `crate::types::person_list`.
+    let people_list = matches!(&field.kind, FieldType::List(item)
+        if matches!(item.as_ref(), FieldType::Named(name) if people.contains(name)));
+    let declared = match (field.required, field.nullable, &field.kind) {
+        (true, true, FieldType::List(_)) if people_list => {
+            attributes.push(
+                "deserialize_with = \"crate::types::person_list::deserialize_optional\"".into(),
+            );
+            format!("Option<{kind}>")
+        }
+        (true, false, FieldType::List(_)) if people_list => {
+            attributes.push("deserialize_with = \"crate::types::person_list::deserialize\"".into());
+            kind
+        }
+        (false, _, FieldType::List(_)) if people_list => {
+            attributes.push("default".into());
+            attributes.push(
+                "deserialize_with = \"crate::types::person_list::deserialize_optional\"".into(),
+            );
+            attributes.push("skip_serializing_if = \"Option::is_none\"".into());
+            format!("Option<{kind}>")
+        }
+        // Present-and-nullable: the key must be there, the value may be null. Serde's
+        // missing-means-None shortcut is switched off so an absent key still fails.
+        (true, true, FieldType::FlexInt) => {
+            attributes.push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
+            format!("Option<{kind}>")
+        }
+        (true, true, _) => {
+            attributes.push("deserialize_with = \"serde::Deserialize::deserialize\"".into());
+            format!("Option<{kind}>")
+        }
+        (true, false, FieldType::FlexInt) => {
+            attributes.push("default".into());
+            attributes.push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
+            format!("Option<{kind}>")
+        }
+        // An absent id is Go's zero value, `0`, and no error: `FlexibleInt64`'s reader is
+        // only called for a key that is there. An explicit `null` still reaches the reader
+        // and fails, as `ParseInt("")` fails it in the reference.
+        (true, false, FieldType::FlexibleInt64) => {
+            attributes.push("default".into());
+            attributes
+                .push("deserialize_with = \"crate::types::flexible_i64::deserialize\"".into());
+            kind
+        }
+        // A required member is always present (SPEC §10): an absent key is a malformed
+        // body, never a zero value read in its place.
+        (true, false, _) => kind,
+        (false, _, FieldType::FlexInt) => {
+            attributes.push("default".into());
+            attributes.push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
+            attributes.push("skip_serializing_if = \"Option::is_none\"".into());
+            format!("Option<{kind}>")
+        }
+        (false, _, FieldType::FlexibleInt64) => {
+            attributes.push("default".into());
+            attributes.push(
+                "deserialize_with = \"crate::types::flexible_i64::deserialize_optional\"".into(),
+            );
+            attributes.push("skip_serializing_if = \"Option::is_none\"".into());
+            format!("Option<{kind}>")
+        }
+        (false, _, _) => {
+            attributes.push("default".into());
+            attributes.push("skip_serializing_if = \"Option::is_none\"".into());
+            format!("Option<{kind}>")
+        }
+    };
+    (declared, attributes)
+}
+
+/// Whether a field is declared as an `Option`, so a constructor can leave it `None`.
+fn is_optional(field: &Field, people: &BTreeSet<String>) -> bool {
+    declare(field, people).0.starts_with("Option<")
 }
 
 fn render_enum(out: &mut String, schema: &Schema, values: &[String]) {
@@ -229,12 +351,9 @@ fn render_enum(out: &mut String, schema: &Schema, values: &[String]) {
         schema,
         &format!("The `{}` values the Basecamp API declares.", schema.name),
     );
-    out.push_str("#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]\n#[non_exhaustive]\n");
+    out.push_str("#[derive(Debug, Clone, PartialEq, Eq, Hash)]\n#[non_exhaustive]\n");
     writeln!(out, "pub enum {} {{", schema.name).unwrap();
-    for (index, value) in values.iter().enumerate() {
-        if index == 0 {
-            out.push_str("    #[default]\n");
-        }
+    for value in values {
         writeln!(out, "    /// `{value}`.\n    {},", variant_name(value)).unwrap();
     }
     out.push_str("    /// A value this SDK does not know, kept as the API sent it so a read-modify-write\n    /// round-trips it.\n    Unknown(String),\n}\n\n");
@@ -274,6 +393,14 @@ fn render_enum(out: &mut String, schema: &Schema, values: &[String]) {
     .unwrap();
     out.push_str("        }\n    }\n}\n\n");
 
+    // No known value is a better default than another, and the first one would be sent as if
+    // the caller had chosen it: the default is the empty unknown value, Go's zero value `""`.
+    writeln!(
+        out,
+        "impl Default for {} {{\n    /// The empty, unknown value (`\"\"`), not any value the API declares.\n    fn default() -> Self {{\n        Self::Unknown(String::new())\n    }}\n}}\n",
+        schema.name
+    )
+    .unwrap();
     writeln!(
         out,
         "impl std::fmt::Display for {} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        f.write_str(self.as_str())\n    }}\n}}\n",

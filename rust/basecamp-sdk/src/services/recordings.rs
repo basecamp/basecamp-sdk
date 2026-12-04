@@ -92,8 +92,9 @@ impl RecordingRef {
 }
 
 /// The projection [`RecordingsService::summarize`] returns. Fields a type does not have are
-/// empty: a comment has no assignees, a vault no content.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// empty: a comment has no assignees, a vault no content. A default summary's `status` is
+/// `RecordingStatus`'s own default, the empty unknown value, so it claims no status.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct RecordingSummary {
     /// The recording's id.
@@ -135,28 +136,6 @@ pub struct RecordingSummary {
     /// Absent for every other type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub campfire_id: Option<i64>,
-}
-
-/// Written out rather than derived: a derived `Default` would take
-/// `RecordingStatus`'s first variant and report `active` for a summary nothing filled in.
-impl Default for RecordingSummary {
-    fn default() -> Self {
-        RecordingSummary {
-            id: Default::default(),
-            status: RecordingStatus::Unknown(String::new()),
-            r#type: Default::default(),
-            title: Default::default(),
-            app_url: Default::default(),
-            parent: Default::default(),
-            bucket: Default::default(),
-            creator: Default::default(),
-            assignees: Default::default(),
-            mentioned_person_ids: Default::default(),
-            content: Default::default(),
-            updated_at: Default::default(),
-            campfire_id: Default::default(),
-        }
-    }
 }
 
 /// A chat line that was found under none of the Campfires the caller can currently see.

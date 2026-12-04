@@ -252,18 +252,12 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         }
         "CreateProject" => {
             let name = string_param_or(body, "name", "Conformance Test");
-            let request = CreateProjectRequestContent {
-                name,
-                ..Default::default()
-            };
+            let request = CreateProjectRequestContent::new(name);
             unit(account.projects().create(&request).await)
         }
         "UpdateProject" => {
             let name = string_param_or(body, "name", "Conformance Test");
-            let request = UpdateProjectRequestContent {
-                name,
-                ..Default::default()
-            };
+            let request = UpdateProjectRequestContent::new(name);
             unit(account.projects().update(id("projectId"), &request).await)
         }
         "TrashProject" => unit(account.projects().trash(id("projectId")).await),
@@ -426,10 +420,9 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "CreateProjectFromTemplate" => {
             let request = CreateProjectFromTemplateRequestContent {
                 project: ProjectConstructionAttributes {
-                    name: string_param(body, "name"),
                     description: optional_string_param(body, "description"),
                     start_date: date_param(body, "start_date")?,
-                    ..Default::default()
+                    ..ProjectConstructionAttributes::new(string_param(body, "name"))
                 },
             };
             let construction = account
@@ -462,18 +455,12 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "GetTodo" => unit(account.todos().get(id("todoId")).await),
         "CreateTodo" => {
             let content = string_param_or(body, "content", "Conformance Test");
-            let request = CreateTodoRequestContent {
-                content,
-                ..Default::default()
-            };
+            let request = CreateTodoRequestContent::new(content);
             unit(account.todos().create(id("todolistId"), &request).await)
         }
         "CreateTodosetTodo" => {
             let content = string_param_or(body, "content", "Conformance Test");
-            let request = CreateTodosetTodoRequestContent {
-                content,
-                ..Default::default()
-            };
+            let request = CreateTodosetTodoRequestContent::new(content);
             unit(
                 account
                     .todos()
@@ -484,7 +471,6 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "CompleteTodo" => unit(account.todos().complete(id("todoId")).await),
         "ReplaceTodo" => {
             let request = ReplaceTodoRequestContent {
-                content: string_param(body, "content"),
                 description: optional_string_param(body, "description"),
                 assignee_ids: optional_int64_list_param(body, "assignee_ids"),
                 completion_subscriber_ids: optional_int64_list_param(
@@ -494,16 +480,15 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 due_on: date_param(body, "due_on")?,
                 starts_on: date_param(body, "starts_on")?,
                 notify: optional_bool_param(body, "notify"),
-                ..Default::default()
+                ..ReplaceTodoRequestContent::new(string_param(body, "content"))
             };
             unit(account.todos().replace(id("todoId"), &request).await)
         }
         "GetTodolistOrGroup" => json(account.todolists().get(id("id")).await?),
         "ReplaceTodolist" => {
             let request = UpdateTodolistOrGroupRequestContent {
-                name: string_param(body, "name"),
                 description: optional_string_param(body, "description"),
-                ..Default::default()
+                ..UpdateTodolistOrGroupRequestContent::new(string_param(body, "name"))
             };
             unit(account.todolists().replace(id("id"), &request).await)
         }
@@ -788,9 +773,6 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         }
         "CreateScheduleEntry" => {
             let request = CreateScheduleEntryRequestContent {
-                summary: string_param(body, "summary"),
-                starts_at: string_param(body, "starts_at"),
-                ends_at: string_param(body, "ends_at"),
                 description: optional_string_param(body, "description"),
                 all_day: optional_bool_param(body, "all_day"),
                 participant_ids: optional_int64_list_param(body, "participant_ids"),
@@ -798,7 +780,11 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 url: optional_string_param(body, "url"),
                 highlighted: optional_bool_param(body, "highlighted"),
                 status: optional_string_param(body, "status"),
-                ..Default::default()
+                ..CreateScheduleEntryRequestContent::new(
+                    string_param(body, "summary"),
+                    string_param(body, "starts_at"),
+                    string_param(body, "ends_at"),
+                )
             };
             unit(
                 account
@@ -812,15 +798,16 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             // so only the keys the fixture carries reach the wire.
             let request = ReplaceScheduleEntryRequestContent {
                 summary: optional_string_param(body, "summary"),
-                starts_at: string_param(body, "starts_at"),
-                ends_at: string_param(body, "ends_at"),
                 description: optional_string_param(body, "description"),
                 all_day: optional_bool_param(body, "all_day"),
                 participant_ids: optional_int64_list_param(body, "participant_ids"),
                 notify: optional_bool_param(body, "notify"),
                 url: optional_string_param(body, "url"),
                 highlighted: optional_bool_param(body, "highlighted"),
-                ..Default::default()
+                ..ReplaceScheduleEntryRequestContent::new(
+                    string_param(body, "starts_at"),
+                    string_param(body, "ends_at"),
+                )
             };
             unit(
                 account
@@ -1083,19 +1070,17 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         // --- webhooks / tools ----------------------------------------------------------
         "ListWebhooks" => list(account, case, account.webhooks().list(id("bucketId")).await).await,
         "CreateWebhook" => {
-            let request = CreateWebhookRequestContent {
-                payload_url: string_param(body, "payload_url"),
-                types: optional_string_list_param(body, "types").unwrap_or_default(),
-                ..Default::default()
-            };
+            let request = CreateWebhookRequestContent::new(
+                string_param(body, "payload_url"),
+                optional_string_list_param(body, "types").unwrap_or_default(),
+            );
             unit(account.webhooks().create(id("bucketId"), &request).await)
         }
         "GetTool" => unit(account.tools().get(id("toolId")).await),
         "CreateTool" => {
             let request = CreateToolRequestContent {
-                tool_type: string_param(body, "tool_type"),
                 title: optional_string_param(body, "title").filter(|t| !t.is_empty()),
-                ..Default::default()
+                ..CreateToolRequestContent::new(string_param(body, "tool_type"))
             };
             unit(account.tools().create(id("bucketId"), &request).await)
         }
@@ -1106,12 +1091,11 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             // Presence-bearing: a key the fixture omits never reaches the wire, so an
             // unaddressed description carries forward while "" is sent and clears.
             let request = CreateUploadVersionRequestContent {
-                attachable_sgid: string_param(body, "attachable_sgid"),
                 base_name: optional_string_param(body, "base_name"),
                 description: optional_string_param(body, "description"),
                 notify: optional_string_param(body, "notify"),
                 subscriptions: optional_int64_list_param(body, "subscriptions"),
-                ..Default::default()
+                ..CreateUploadVersionRequestContent::new(string_param(body, "attachable_sgid"))
             };
             unit(
                 account

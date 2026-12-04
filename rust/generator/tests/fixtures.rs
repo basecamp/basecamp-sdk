@@ -690,3 +690,88 @@ fn an_enum_without_the_open_marker_is_still_open() {
         .expect("Kind is generated");
     assert!(kind.contains("Unknown(String),"), "{kind}");
 }
+
+/// The rule the shipped types are held to, read off the generated `types.rs` itself rather
+/// than the generator's own logic: a request struct (no `#[non_exhaustive]`) with any member
+/// that is not an `Option` derives no `Default` and has a `new`, one whose members are all
+/// optional keeps `Default`, and every open enum defaults to its empty unknown value rather
+/// than a declared one. A defaulted required member is sent as if the caller chose it: a
+/// civil date as `1970-01-01`, an enum as its first value.
+#[test]
+fn shipped_request_structs_with_a_required_member_have_new_and_no_default() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../basecamp-sdk/src/generated/types.rs");
+    let source = fs::read_to_string(path).unwrap();
+    let lines: Vec<&str> = source.lines().collect();
+    let (mut constructed, mut defaulted, mut enums) = (Vec::new(), Vec::new(), Vec::new());
+    for (index, line) in lines.iter().enumerate() {
+        if let Some(rest) = line.strip_prefix("pub enum ") {
+            let name = rest.trim_end_matches(" {");
+            let body: String = lines[index..]
+                .iter()
+                .take_while(|line| **line != "}")
+                .copied()
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(
+                !body.contains("#[default]"),
+                "{name} defaults to a declared value"
+            );
+            assert!(
+                source.contains(&format!(
+                    "impl Default for {name} {{\n    /// The empty, unknown value (`\"\"`), not any value the API declares.\n    fn default() -> Self {{\n        Self::Unknown(String::new())\n    }}\n}}"
+                )),
+                "{name} does not default to Unknown(\"\")"
+            );
+            enums.push(name);
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("pub struct ") else {
+            continue;
+        };
+        let name = rest.trim_end_matches(" {");
+        if lines[index - 1] == "#[non_exhaustive]" {
+            continue;
+        }
+        let derive = lines[index - 1];
+        assert!(derive.starts_with("#[derive("), "{name}: {derive}");
+        let required = lines[index + 1..]
+            .iter()
+            .take_while(|line| **line != "}")
+            .filter_map(|line| line.trim_start().strip_prefix("pub "))
+            .filter(|member| !member.split_once(": ").unwrap().1.starts_with("Option<"))
+            .count();
+        let has_new = source.contains(&format!("impl {name} {{\n"))
+            && lines
+                .iter()
+                .skip_while(|line| **line != format!("impl {name} {{"))
+                .take_while(|line| **line != "}")
+                .any(|line| line.trim_start().starts_with("pub fn new("));
+        if required > 0 {
+            assert!(
+                !derive.contains("Default"),
+                "{name} has a required member and derives Default"
+            );
+            assert!(has_new, "{name} has a required member and no `new`");
+            constructed.push(name);
+        } else {
+            assert!(
+                derive.contains("Default"),
+                "{name} is all-optional and lost Default"
+            );
+            assert!(!has_new, "{name} is all-optional and has a `new`");
+            defaulted.push(name);
+        }
+    }
+    // Each kind is present, so none of the checks above passed for want of a case.
+    assert!(
+        constructed.len() > 50,
+        "{} constructed request structs",
+        constructed.len()
+    );
+    assert!(
+        defaulted.len() > 20,
+        "{} defaulted request structs",
+        defaulted.len()
+    );
+    assert!(enums.len() >= 10, "{} enums", enums.len());
+}

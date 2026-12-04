@@ -130,10 +130,9 @@ pub struct AccountSubscription {
 /// app/models/project/admissible.rb (`enum :admissions`).
 /// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 /// keeps its exact string, and is sent back unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum AdmissionsPolicy {
-    #[default]
     /// `invite`.
     Invite,
     /// `employee`.
@@ -165,6 +164,13 @@ impl From<&str> for AdmissionsPolicy {
             "team" => AdmissionsPolicy::Team,
             other => AdmissionsPolicy::Unknown(other.to_string()),
         }
+    }
+}
+
+impl Default for AdmissionsPolicy {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
     }
 }
 
@@ -296,11 +302,21 @@ pub struct Calendar {
 
 /// The writable calendar payload — the wire body is the nested
 /// {calendar: {color}} envelope.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CalendarAttributes {
     /// One of: white, red, orange, yellow, green, blue, aqua, purple, gray,
     /// pink, brown.
     pub color: String,
+}
+
+impl CalendarAttributes {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(color: impl Into<String>) -> Self {
+        Self {
+            color: color.into(),
+        }
+    }
 }
 
 /// The `Campfire` shape of the Basecamp API.
@@ -1156,13 +1172,24 @@ pub struct CreateBubbleUpRequestContent {
 }
 
 /// The `CreateCampfireLineRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCampfireLineRequestContent {
     /// `content`.
     pub content: String,
     /// `content_type`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
+}
+
+impl CreateCampfireLineRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            content_type: None,
+        }
+    }
 }
 
 /// `CreateCampfireLineResponseContent`.
@@ -1176,7 +1203,7 @@ pub type CreateCampfireUploadInputPayload = Vec<u8>;
 pub type CreateCampfireUploadResponseContent = CampfireLine;
 
 /// The `CreateCardColumnRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCardColumnRequestContent {
     /// `title`.
     pub title: String,
@@ -1185,11 +1212,22 @@ pub struct CreateCardColumnRequestContent {
     pub description: Option<String>,
 }
 
+impl CreateCardColumnRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            description: None,
+        }
+    }
+}
+
 /// `CreateCardColumnResponseContent`.
 pub type CreateCardColumnResponseContent = CardColumn;
 
 /// The `CreateCardRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCardRequestContent {
     /// `title`.
     pub title: String,
@@ -1208,11 +1246,25 @@ pub struct CreateCardRequestContent {
     pub notify: Option<bool>,
 }
 
+impl CreateCardRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            content: None,
+            due_on: None,
+            assignee_ids: None,
+            notify: None,
+        }
+    }
+}
+
 /// `CreateCardResponseContent`.
 pub type CreateCardResponseContent = Card;
 
 /// The `CreateCardStepRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCardStepRequestContent {
     /// `title`.
     pub title: String,
@@ -1224,11 +1276,23 @@ pub struct CreateCardStepRequestContent {
     pub assignee_ids: Option<Vec<i64>>,
 }
 
+impl CreateCardStepRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            due_on: None,
+            assignee_ids: None,
+        }
+    }
+}
+
 /// `CreateCardStepResponseContent`.
 pub type CreateCardStepResponseContent = Subtask;
 
 /// The `CreateChatbotRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateChatbotRequestContent {
     /// `service_name`.
     pub service_name: String,
@@ -1237,12 +1301,23 @@ pub struct CreateChatbotRequestContent {
     pub command_url: Option<String>,
 }
 
+impl CreateChatbotRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(service_name: impl Into<String>) -> Self {
+        Self {
+            service_name: service_name.into(),
+            command_url: None,
+        }
+    }
+}
+
 /// `CreateChatbotResponseContent`.
 pub type CreateChatbotResponseContent = Chatbot;
 
 /// A new client to invite. Unlike CreatePersonRequest, only the address is
 /// required: bc3 defaults `name` to the email address when omitted.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateClientRequest {
     /// `email_address`.
     pub email_address: String,
@@ -1257,8 +1332,21 @@ pub struct CreateClientRequest {
     pub company_name: Option<String>,
 }
 
+impl CreateClientRequest {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(email_address: impl Into<String>) -> Self {
+        Self {
+            email_address: email_address.into(),
+            name: None,
+            title: None,
+            company_name: None,
+        }
+    }
+}
+
 /// The `CreateCloudFileRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCloudFileRequestContent {
     /// `url`.
     pub url: String,
@@ -1283,21 +1371,46 @@ pub struct CreateCloudFileRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateCloudFileRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>, service: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            service: service.into(),
+            title: None,
+            description: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateCloudFileResponseContent`.
 pub type CreateCloudFileResponseContent = CloudFile;
 
 /// The `CreateCommentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCommentRequestContent {
     /// `content`.
     pub content: String,
+}
+
+impl CreateCommentRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// `CreateCommentResponseContent`.
 pub type CreateCommentResponseContent = Comment;
 
 /// The `CreateDocumentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateDocumentRequestContent {
     /// `title`.
     pub title: String,
@@ -1315,11 +1428,25 @@ pub struct CreateDocumentRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateDocumentRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            content: None,
+            status: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateDocumentResponseContent`.
 pub type CreateDocumentResponseContent = Document;
 
 /// The `CreateDoorPayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateDoorPayload {
     /// Short identifier for the external service: figma, dropbox, google_drive,
     /// github, notion, trello, slack, zoom, airtable, jira, miro, … or `other`
@@ -1336,8 +1463,21 @@ pub struct CreateDoorPayload {
     pub description: Option<String>,
 }
 
+impl CreateDoorPayload {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(service: impl Into<String>, url: impl Into<String>) -> Self {
+        Self {
+            service: service.into(),
+            url: url.into(),
+            title: None,
+            description: None,
+        }
+    }
+}
+
 /// The `CreateDoorRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateDoorRequestContent {
     /// `door`.
     pub door: CreateDoorPayload,
@@ -1348,24 +1488,53 @@ pub struct CreateDoorRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateDoorRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(door: CreateDoorPayload) -> Self {
+        Self {
+            door,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateDoorResponseContent`.
 pub type CreateDoorResponseContent = Door;
 
 /// The `CreateEmbedRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateEmbedRequestContent {
     /// The URL of the content to embed.
     pub url: String,
+}
+
+impl CreateEmbedRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>) -> Self {
+        Self { url: url.into() }
+    }
 }
 
 /// `CreateEmbedResponseContent`.
 pub type CreateEmbedResponseContent = Embed;
 
 /// The `CreateEventBoostRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateEventBoostRequestContent {
     /// `content`.
     pub content: String,
+}
+
+impl CreateEventBoostRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// `CreateEventBoostResponseContent`.
@@ -1389,7 +1558,7 @@ pub struct CreateFolderRequestContent {
 pub type CreateFolderResponseContent = FolderWithProjects;
 
 /// The `CreateGaugeNeedleRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateGaugeNeedleRequestContent {
     /// `gauge_needle`.
     pub gauge_needle: GaugeNeedlePayload,
@@ -1405,11 +1574,23 @@ pub struct CreateGaugeNeedleRequestContent {
     pub subscriptions: Option<Vec<i64>>,
 }
 
+impl CreateGaugeNeedleRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(gauge_needle: GaugeNeedlePayload) -> Self {
+        Self {
+            gauge_needle,
+            notify: None,
+            subscriptions: None,
+        }
+    }
+}
+
 /// `CreateGaugeNeedleResponseContent`.
 pub type CreateGaugeNeedleResponseContent = GaugeNeedle;
 
 /// The `CreateGoogleDocumentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateGoogleDocumentRequestContent {
     /// `url`.
     pub url: String,
@@ -1435,6 +1616,22 @@ pub struct CreateGoogleDocumentRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateGoogleDocumentRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>, document_type: GoogleDocumentType) -> Self {
+        Self {
+            url: url.into(),
+            document_type,
+            title: None,
+            description: None,
+            status: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateGoogleDocumentResponseContent`.
 pub type CreateGoogleDocumentResponseContent = GoogleDocument;
 
@@ -1458,7 +1655,7 @@ pub struct CreateHillChartVersionRequestContent {
 pub type CreateHillChartVersionResponseContent = HillChartVersion;
 
 /// The `CreateLineupMarkerRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateLineupMarkerRequestContent {
     /// `name`.
     pub name: String,
@@ -1466,11 +1663,22 @@ pub struct CreateLineupMarkerRequestContent {
     pub date: Date,
 }
 
+impl CreateLineupMarkerRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>, date: Date) -> Self {
+        Self {
+            name: name.into(),
+            date,
+        }
+    }
+}
+
 /// `CreateLineupMarkerResponseContent`.
 pub type CreateLineupMarkerResponseContent = LineupMarker;
 
 /// The `CreateMessageRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateMessageRequestContent {
     /// `subject`.
     pub subject: String,
@@ -1491,11 +1699,26 @@ pub struct CreateMessageRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateMessageRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(subject: impl Into<String>) -> Self {
+        Self {
+            subject: subject.into(),
+            content: None,
+            status: None,
+            category_id: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateMessageResponseContent`.
 pub type CreateMessageResponseContent = Message;
 
 /// The `CreateMessageTypeRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateMessageTypeRequestContent {
     /// `name`.
     pub name: String,
@@ -1503,11 +1726,22 @@ pub struct CreateMessageTypeRequestContent {
     pub icon: String,
 }
 
+impl CreateMessageTypeRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>, icon: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            icon: icon.into(),
+        }
+    }
+}
+
 /// `CreateMessageTypeResponseContent`.
 pub type CreateMessageTypeResponseContent = MessageType;
 
 /// The `CreatePersonRequest` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreatePersonRequest {
     /// `name`.
     pub name: String,
@@ -1521,8 +1755,21 @@ pub struct CreatePersonRequest {
     pub company_name: Option<String>,
 }
 
+impl CreatePersonRequest {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>, email_address: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            email_address: email_address.into(),
+            title: None,
+            company_name: None,
+        }
+    }
+}
+
 /// The `CreatePingRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreatePingRequestContent {
     /// Person ids of the people to ping. People the caller cannot reach are
     /// dropped.
@@ -1532,21 +1779,40 @@ pub struct CreatePingRequestContent {
     pub new_group: Option<bool>,
 }
 
+impl CreatePingRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(user_ids: Vec<i64>) -> Self {
+        Self {
+            user_ids,
+            new_group: None,
+        }
+    }
+}
+
 /// `CreatePingResponseContent`.
 pub type CreatePingResponseContent = Ping;
 
 /// The `CreateProjectFromTemplateRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateProjectFromTemplateRequestContent {
     /// `project`.
     pub project: ProjectConstructionAttributes,
+}
+
+impl CreateProjectFromTemplateRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(project: ProjectConstructionAttributes) -> Self {
+        Self { project }
+    }
 }
 
 /// `CreateProjectFromTemplateResponseContent`.
 pub type CreateProjectFromTemplateResponseContent = ProjectConstruction;
 
 /// The `CreateProjectRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateProjectRequestContent {
     /// `name`.
     pub name: String,
@@ -1578,11 +1844,27 @@ pub struct CreateProjectRequestContent {
     pub wallpaper_mode: Option<String>,
 }
 
+impl CreateProjectRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+            color: None,
+            purpose: None,
+            admissions: None,
+            timesheet_enabled: None,
+            wallpaper_mode: None,
+        }
+    }
+}
+
 /// `CreateProjectResponseContent`.
 pub type CreateProjectResponseContent = Project;
 
 /// The `CreateQuestionRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateQuestionRequestContent {
     /// `title`.
     pub title: String,
@@ -1593,21 +1875,43 @@ pub struct CreateQuestionRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateQuestionRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>, schedule: QuestionScheduleInput) -> Self {
+        Self {
+            title: title.into(),
+            schedule,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateQuestionResponseContent`.
 pub type CreateQuestionResponseContent = Question;
 
 /// The `CreateRecordingBoostRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateRecordingBoostRequestContent {
     /// `content`.
     pub content: String,
+}
+
+impl CreateRecordingBoostRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// `CreateRecordingBoostResponseContent`.
 pub type CreateRecordingBoostResponseContent = Boost;
 
 /// The `CreateScheduleEntryRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateScheduleEntryRequestContent {
     /// `summary`.
     pub summary: String,
@@ -1687,6 +1991,31 @@ pub struct CreateScheduleEntryRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateScheduleEntryRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(
+        summary: impl Into<String>,
+        starts_at: impl Into<String>,
+        ends_at: impl Into<String>,
+    ) -> Self {
+        Self {
+            summary: summary.into(),
+            starts_at: starts_at.into(),
+            ends_at: ends_at.into(),
+            description: None,
+            participant_ids: None,
+            all_day: None,
+            notify: None,
+            url: None,
+            highlighted: None,
+            status: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateScheduleEntryResponseContent`.
 pub type CreateScheduleEntryResponseContent = ScheduleEntry;
 
@@ -1706,7 +2035,7 @@ pub struct CreateStreamTicketResponseContent {
 }
 
 /// The `CreateSubtaskRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateSubtaskRequestContent {
     /// `title`.
     pub title: String,
@@ -1718,21 +2047,41 @@ pub struct CreateSubtaskRequestContent {
     pub assignee_ids: Option<Vec<i64>>,
 }
 
+impl CreateSubtaskRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            due_on: None,
+            assignee_ids: None,
+        }
+    }
+}
+
 /// `CreateSubtaskResponseContent`.
 pub type CreateSubtaskResponseContent = Subtask;
 
 /// The `CreateTemplateLibraryCardTableRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTemplateLibraryCardTableRequestContent {
     /// The template's name. Write-only: the response carries it as `title`.
     pub name: String,
+}
+
+impl CreateTemplateLibraryCardTableRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self { name: name.into() }
+    }
 }
 
 /// `CreateTemplateLibraryCardTableResponseContent`.
 pub type CreateTemplateLibraryCardTableResponseContent = CardTable;
 
 /// The `CreateTemplateLibraryCopyRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTemplateLibraryCopyRequestContent {
     /// The to-do list or card table in the library to copy.
     pub template_recording_id: i64,
@@ -1752,11 +2101,24 @@ pub struct CreateTemplateLibraryCopyRequestContent {
     pub adding_people_confirmed: Option<bool>,
 }
 
+impl CreateTemplateLibraryCopyRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(template_recording_id: i64) -> Self {
+        Self {
+            template_recording_id,
+            destination_project_id: None,
+            destination_parent_id: None,
+            adding_people_confirmed: None,
+        }
+    }
+}
+
 /// `CreateTemplateLibraryCopyResponseContent`.
 pub type CreateTemplateLibraryCopyResponseContent = TemplateLibraryCopy;
 
 /// The `CreateTemplateLibraryTodolistRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTemplateLibraryTodolistRequestContent {
     /// What to call the template.
     pub name: String,
@@ -1765,17 +2127,39 @@ pub struct CreateTemplateLibraryTodolistRequestContent {
     pub description: Option<String>,
 }
 
+impl CreateTemplateLibraryTodolistRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+        }
+    }
+}
+
 /// `CreateTemplateLibraryTodolistResponseContent`.
 pub type CreateTemplateLibraryTodolistResponseContent = Todolist;
 
 /// The `CreateTemplateRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTemplateRequestContent {
     /// `name`.
     pub name: String,
     /// `description`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+}
+
+impl CreateTemplateRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+        }
+    }
 }
 
 /// `CreateTemplateResponseContent`.
@@ -1803,7 +2187,7 @@ pub struct CreateTemplatificationRequestContent {
 pub type CreateTemplatificationResponseContent = Templatification;
 
 /// The `CreateTimesheetEntryRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTimesheetEntryRequestContent {
     /// `date`.
     pub date: Date,
@@ -1817,11 +2201,24 @@ pub struct CreateTimesheetEntryRequestContent {
     pub person_id: Option<i64>,
 }
 
+impl CreateTimesheetEntryRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(date: Date, hours: impl Into<String>) -> Self {
+        Self {
+            date,
+            hours: hours.into(),
+            description: None,
+            person_id: None,
+        }
+    }
+}
+
 /// `CreateTimesheetEntryResponseContent`.
 pub type CreateTimesheetEntryResponseContent = TimesheetEntry;
 
 /// The `CreateTodoRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTodoRequestContent {
     /// `content`.
     pub content: String,
@@ -1845,21 +2242,45 @@ pub struct CreateTodoRequestContent {
     pub starts_on: Option<Date>,
 }
 
+impl CreateTodoRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            description: None,
+            assignee_ids: None,
+            completion_subscriber_ids: None,
+            notify: None,
+            due_on: None,
+            starts_on: None,
+        }
+    }
+}
+
 /// `CreateTodoResponseContent`.
 pub type CreateTodoResponseContent = Todo;
 
 /// The `CreateTodolistGroupRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTodolistGroupRequestContent {
     /// `name`.
     pub name: String,
+}
+
+impl CreateTodolistGroupRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self { name: name.into() }
+    }
 }
 
 /// `CreateTodolistGroupResponseContent`.
 pub type CreateTodolistGroupResponseContent = Todolist;
 
 /// The `CreateTodolistRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTodolistRequestContent {
     /// `name`.
     pub name: String,
@@ -1871,11 +2292,23 @@ pub struct CreateTodolistRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateTodolistRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateTodolistResponseContent`.
 pub type CreateTodolistResponseContent = Todolist;
 
 /// The `CreateTodosetTodoRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTodosetTodoRequestContent {
     /// `content`.
     pub content: String,
@@ -1899,11 +2332,27 @@ pub struct CreateTodosetTodoRequestContent {
     pub starts_on: Option<Date>,
 }
 
+impl CreateTodosetTodoRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            description: None,
+            assignee_ids: None,
+            completion_subscriber_ids: None,
+            notify: None,
+            due_on: None,
+            starts_on: None,
+        }
+    }
+}
+
 /// `CreateTodosetTodoResponseContent`.
 pub type CreateTodosetTodoResponseContent = Todo;
 
 /// The `CreateToolRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateToolRequestContent {
     /// Tool type to add to the project dock. Values: Chat::Transcript|Inbox|Kanban::Board|Message::Board|Questionnaire|Schedule|Todoset|Vault.
     pub tool_type: String,
@@ -1915,11 +2364,23 @@ pub struct CreateToolRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateToolRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(tool_type: impl Into<String>) -> Self {
+        Self {
+            tool_type: tool_type.into(),
+            title: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateToolResponseContent`.
 pub type CreateToolResponseContent = Tool;
 
 /// The `CreateUploadRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateUploadRequestContent {
     /// `attachable_sgid`.
     pub attachable_sgid: String,
@@ -1937,11 +2398,25 @@ pub struct CreateUploadRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateUploadRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(attachable_sgid: impl Into<String>) -> Self {
+        Self {
+            attachable_sgid: attachable_sgid.into(),
+            description: None,
+            base_name: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateUploadResponseContent`.
 pub type CreateUploadResponseContent = Upload;
 
 /// The `CreateUploadVersionRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateUploadVersionRequestContent {
     /// `attachable_sgid`.
     pub attachable_sgid: String,
@@ -1963,21 +2438,45 @@ pub struct CreateUploadVersionRequestContent {
     pub subscriptions: Option<Vec<i64>>,
 }
 
+impl CreateUploadVersionRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(attachable_sgid: impl Into<String>) -> Self {
+        Self {
+            attachable_sgid: attachable_sgid.into(),
+            base_name: None,
+            description: None,
+            notify: None,
+            subscriptions: None,
+        }
+    }
+}
+
 /// `CreateUploadVersionResponseContent`.
 pub type CreateUploadVersionResponseContent = Upload;
 
 /// The `CreateVaultRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateVaultRequestContent {
     /// `title`.
     pub title: String,
+}
+
+impl CreateVaultRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+        }
+    }
 }
 
 /// `CreateVaultResponseContent`.
 pub type CreateVaultResponseContent = Vault;
 
 /// The `CreateWebhookRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateWebhookRequestContent {
     /// `payload_url`.
     pub payload_url: String,
@@ -1988,14 +2487,36 @@ pub struct CreateWebhookRequestContent {
     pub active: Option<bool>,
 }
 
+impl CreateWebhookRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(payload_url: impl Into<String>, types: Vec<String>) -> Self {
+        Self {
+            payload_url: payload_url.into(),
+            types,
+            active: None,
+        }
+    }
+}
+
 /// `CreateWebhookResponseContent`.
 pub type CreateWebhookResponseContent = Webhook;
 
 /// The `CreateWormholeRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateWormholeRequestContent {
     /// Id of the destination column (on another accessible card table) to link to.
     pub destination_recording_id: i64,
+}
+
+impl CreateWormholeRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(destination_recording_id: i64) -> Self {
+        Self {
+            destination_recording_id,
+        }
+    }
 }
 
 /// `CreateWormholeResponseContent`.
@@ -2251,10 +2772,9 @@ pub struct Embed {
 /// app/models/embed.rb (`enum :status`).
 /// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 /// keeps its exact string, and is sent back unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum EmbedStatus {
-    #[default]
     /// `pending`.
     Pending,
     /// `active`.
@@ -2289,6 +2809,13 @@ impl From<&str> for EmbedStatus {
     }
 }
 
+impl Default for EmbedStatus {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
 impl std::fmt::Display for EmbedStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
@@ -2312,10 +2839,18 @@ impl<'de> Deserialize<'de> for EmbedStatus {
 pub type EnableCardColumnOnHoldResponseContent = CardColumn;
 
 /// The `EnableOutOfOfficeRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EnableOutOfOfficeRequestContent {
     /// `out_of_office`.
     pub out_of_office: OutOfOfficePayload,
+}
+
+impl EnableOutOfOfficeRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(out_of_office: OutOfOfficePayload) -> Self {
+        Self { out_of_office }
+    }
 }
 
 /// `EnableOutOfOfficeResponseContent`.
@@ -2642,10 +3177,9 @@ pub struct FilingDestinationRecording {
 /// app/models/filing.rb (`enum :status`).
 /// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 /// keeps its exact string, and is sent back unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum FilingStatus {
-    #[default]
     /// `pending`.
     Pending,
     /// `processing`.
@@ -2684,6 +3218,13 @@ impl From<&str> for FilingStatus {
     }
 }
 
+impl Default for FilingStatus {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
 impl std::fmt::Display for FilingStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
@@ -2704,10 +3245,9 @@ impl<'de> Deserialize<'de> for FilingStatus {
 }
 
 /// The `FirstWeekDay` values the Basecamp API declares.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum FirstWeekDay {
-    #[default]
     /// `Sunday`.
     Sunday,
     /// `Monday`.
@@ -2755,6 +3295,13 @@ impl From<&str> for FirstWeekDay {
             "Saturday" => FirstWeekDay::Saturday,
             other => FirstWeekDay::Unknown(other.to_string()),
         }
+    }
+}
+
+impl Default for FirstWeekDay {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
     }
 }
 
@@ -3119,7 +3666,7 @@ pub struct GaugeNeedle {
 }
 
 /// The `GaugeNeedlePayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GaugeNeedlePayload {
     /// Position of the needle (0-100)
     pub position: i32,
@@ -3131,8 +3678,20 @@ pub struct GaugeNeedlePayload {
     pub description: Option<String>,
 }
 
+impl GaugeNeedlePayload {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(position: i32) -> Self {
+        Self {
+            position,
+            color: None,
+            description: None,
+        }
+    }
+}
+
 /// The `GaugeNeedleUpdatePayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GaugeNeedleUpdatePayload {
     /// Rich text (HTML) description. Required: it is the only member bc3's
     /// update accepts (`needle_params.except(:color, :position)`), and
@@ -3141,11 +3700,29 @@ pub struct GaugeNeedleUpdatePayload {
     pub description: String,
 }
 
+impl GaugeNeedleUpdatePayload {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(description: impl Into<String>) -> Self {
+        Self {
+            description: description.into(),
+        }
+    }
+}
+
 /// The `GaugeTogglePayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GaugeTogglePayload {
     /// `enabled`.
     pub enabled: bool,
+}
+
+impl GaugeTogglePayload {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(enabled: bool) -> Self {
+        Self { enabled }
+    }
 }
 
 /// `GetAccountResponseContent`.
@@ -3597,10 +4174,9 @@ pub struct GoogleDocument {
 /// than reaching validation.
 /// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 /// keeps its exact string, and is sent back unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum GoogleDocumentType {
-    #[default]
     /// `doc`.
     Doc,
     /// `sheet`.
@@ -3636,6 +4212,13 @@ impl From<&str> for GoogleDocumentType {
             "other" => GoogleDocumentType::Other,
             other => GoogleDocumentType::Unknown(other.to_string()),
         }
+    }
+}
+
+impl Default for GoogleDocumentType {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
     }
 }
 
@@ -3705,12 +4288,20 @@ pub struct HillChartDot {
 }
 
 /// Where to move one tracked todolist in a progress update.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HillChartDotPosition {
     /// The todolist's ID. It must be tracked on the hill chart.
     pub id: i64,
     /// A whole number from 0 to 100, on the same scale as the hill chart's dots.
     pub position: i32,
+}
+
+impl HillChartDotPosition {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(id: i64, position: i32) -> Self {
+        Self { id, position }
+    }
 }
 
 /// A progress update on a hill chart: the note someone wrote when they
@@ -4036,11 +4627,19 @@ pub type ListVaultsResponseContent = Vec<Vault>;
 pub type ListWebhooksResponseContent = Vec<Webhook>;
 
 /// The `MarkAsReadRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MarkAsReadRequestContent {
     /// Array of readable_sgid values identifying the items to mark as read.
     /// At most 500 per request.
     pub readables: Vec<String>,
+}
+
+impl MarkAsReadRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(readables: Vec<String>) -> Self {
+        Self { readables }
+    }
 }
 
 /// The `Message` shape of the Basecamp API.
@@ -4164,7 +4763,7 @@ pub struct MessageType {
 }
 
 /// The `MoveCardColumnRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MoveCardColumnRequestContent {
     /// The column to move.
     pub source_id: i64,
@@ -4178,8 +4777,20 @@ pub struct MoveCardColumnRequestContent {
     pub position: Option<i32>,
 }
 
+impl MoveCardColumnRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(source_id: i64, target_id: i64) -> Self {
+        Self {
+            source_id,
+            target_id,
+            position: None,
+        }
+    }
+}
+
 /// The `MoveCardRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MoveCardRequestContent {
     /// Any column in the card's project, on this or another card table, or a
     /// wormhole id to send the card to another project.
@@ -4187,6 +4798,17 @@ pub struct MoveCardRequestContent {
     /// 1-indexed position within the destination column. Defaults to 1 (top).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<i32>,
+}
+
+impl MoveCardRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(column_id: i64) -> Self {
+        Self {
+            column_id,
+            position: None,
+        }
+    }
 }
 
 /// The `MoveRecordingRequestContent` shape of the Basecamp API.
@@ -4214,7 +4836,7 @@ pub struct MoveRecordingRequestContent {
 pub type MoveRecordingResponseContent = Filing;
 
 /// The `MoveRecordingToVaultRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MoveRecordingToVaultRequestContent {
     /// The destination vault. The recording's current vault keeps it where it is
     /// and changes only its position.
@@ -4223,6 +4845,17 @@ pub struct MoveRecordingToVaultRequestContent {
     /// position past the end places it last.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<i32>,
+}
+
+impl MoveRecordingToVaultRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(parent_id: i64) -> Self {
+        Self {
+            parent_id,
+            position: None,
+        }
+    }
 }
 
 /// The `MyAssignment` shape of the Basecamp API.
@@ -4344,10 +4977,20 @@ pub struct MyNote {
 
 /// The writable note payload — the wire body is the nested {note: {content}}
 /// envelope, the ProjectConstructionAttributes treatment.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MyNoteAttributes {
     /// The note's rich-text body (HTML).
     pub content: String,
+}
+
+impl MyNoteAttributes {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// The `NotFoundErrorResponseContent` shape of the Basecamp API.
@@ -4476,12 +5119,23 @@ pub struct OutOfOffice {
 }
 
 /// The `OutOfOfficePayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OutOfOfficePayload {
     /// Start date in ISO 8601 format (YYYY-MM-DD)
     pub start_date: Date,
     /// End date in ISO 8601 format (YYYY-MM-DD)
     pub end_date: Date,
+}
+
+impl OutOfOfficePayload {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(start_date: Date, end_date: Date) -> Self {
+        Self {
+            start_date,
+            end_date,
+        }
+    }
 }
 
 /// A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -4761,10 +5415,18 @@ pub struct PreviewableAttachment {
 }
 
 /// The `PrioritizeAssignmentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PrioritizeAssignmentRequestContent {
     /// The recording id to prioritize.
     pub id: i64,
+}
+
+impl PrioritizeAssignmentRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(id: i64) -> Self {
+        Self { id }
+    }
 }
 
 /// The `Project` shape of the Basecamp API.
@@ -4882,7 +5544,7 @@ pub struct ProjectConstruction {
 }
 
 /// The `ProjectConstructionAttributes` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectConstructionAttributes {
     /// `name`.
     pub name: String,
@@ -4908,14 +5570,27 @@ pub struct ProjectConstructionAttributes {
     pub timesheet_enabled: Option<bool>,
 }
 
+impl ProjectConstructionAttributes {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+            start_date: None,
+            admissions: None,
+            timesheet_enabled: None,
+        }
+    }
+}
+
 /// Progress of a project built from a template. Values from bc3
 /// app/models/template/project_construction.rb (`enum :status`).
 /// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 /// keeps its exact string, and is sent back unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ProjectConstructionStatus {
-    #[default]
     /// `pending`.
     Pending,
     /// `processing`.
@@ -4951,6 +5626,13 @@ impl From<&str> for ProjectConstructionStatus {
             "failed" => ProjectConstructionStatus::Failed,
             other => ProjectConstructionStatus::Unknown(other.to_string()),
         }
+    }
+}
+
+impl Default for ProjectConstructionStatus {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
     }
 }
 
@@ -4999,10 +5681,9 @@ pub struct ProjectLogo {
 /// (`enum_with_change_tracking :purpose`).
 /// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 /// keeps its exact string, and is sent back unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ProjectPurpose {
-    #[default]
     /// `topic`.
     Topic,
     /// `team`.
@@ -5041,6 +5722,13 @@ impl From<&str> for ProjectPurpose {
     }
 }
 
+impl Default for ProjectPurpose {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
 impl std::fmt::Display for ProjectPurpose {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
@@ -5065,10 +5753,9 @@ impl<'de> Deserialize<'de> for ProjectPurpose {
 /// filter takes a narrower set (ProjectStatusFilter).
 /// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 /// keeps its exact string, and is sent back unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ProjectStatus {
-    #[default]
     /// `active`.
     Active,
     /// `drafted`.
@@ -5116,6 +5803,13 @@ impl From<&str> for ProjectStatus {
             "importing" => ProjectStatus::Importing,
             other => ProjectStatus::Unknown(other.to_string()),
         }
+    }
+}
+
+impl Default for ProjectStatus {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
     }
 }
 
@@ -5258,7 +5952,7 @@ pub struct QuestionAnswer {
 }
 
 /// The `QuestionAnswerPayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QuestionAnswerPayload {
     /// `content`.
     pub content: String,
@@ -5267,14 +5961,36 @@ pub struct QuestionAnswerPayload {
     pub group_on: Option<Date>,
 }
 
+impl QuestionAnswerPayload {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            group_on: None,
+        }
+    }
+}
+
 /// The `QuestionAnswerUpdatePayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QuestionAnswerUpdatePayload {
     /// `content`.
     pub content: String,
     /// `group_on`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_on: Option<Date>,
+}
+
+impl QuestionAnswerUpdatePayload {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            group_on: None,
+        }
+    }
 }
 
 /// The `QuestionReminder` shape of the Basecamp API.
@@ -5594,10 +6310,9 @@ pub struct RecordingParent {
 /// list filters take a narrower set.
 /// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 /// keeps its exact string, and is sent back unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RecordingStatus {
-    #[default]
     /// `active`.
     Active,
     /// `drafted`.
@@ -5644,6 +6359,13 @@ impl From<&str> for RecordingStatus {
     }
 }
 
+impl Default for RecordingStatus {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
 impl std::fmt::Display for RecordingStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
@@ -5669,10 +6391,9 @@ impl<'de> Deserialize<'de> for RecordingStatus {
 /// reason the set is open.
 /// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 /// keeps its exact string, and is sent back unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RecordingType {
-    #[default]
     /// `Attachment`.
     Attachment,
     /// `AutolinkedImage`.
@@ -5955,6 +6676,13 @@ impl From<&str> for RecordingType {
     }
 }
 
+impl Default for RecordingType {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
 impl std::fmt::Display for RecordingType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
@@ -5975,12 +6703,23 @@ impl<'de> Deserialize<'de> for RecordingType {
 }
 
 /// The `ReorderUpNextRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReorderUpNextRequestContent {
     /// The recording id to move, chosen the same way as when prioritizing.
     pub source_id: i64,
     /// The 1-based position to move it to.
     pub position: i32,
+}
+
+impl ReorderUpNextRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(source_id: i64, position: i32) -> Self {
+        Self {
+            source_id,
+            position,
+        }
+    }
 }
 
 /// The `ReplaceDocumentRequestContent` shape of the Basecamp API.
@@ -5998,7 +6737,7 @@ pub struct ReplaceDocumentRequestContent {
 pub type ReplaceDocumentResponseContent = Document;
 
 /// The `ReplaceScheduleEntryRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReplaceScheduleEntryRequestContent {
     /// `summary`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6059,11 +6798,29 @@ pub struct ReplaceScheduleEntryRequestContent {
     pub highlighted: Option<bool>,
 }
 
+impl ReplaceScheduleEntryRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(starts_at: impl Into<String>, ends_at: impl Into<String>) -> Self {
+        Self {
+            summary: None,
+            starts_at: starts_at.into(),
+            ends_at: ends_at.into(),
+            description: None,
+            participant_ids: None,
+            all_day: None,
+            notify: None,
+            url: None,
+            highlighted: None,
+        }
+    }
+}
+
 /// `ReplaceScheduleEntryResponseContent`.
 pub type ReplaceScheduleEntryResponseContent = ScheduleEntry;
 
 /// The `ReplaceTodoRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReplaceTodoRequestContent {
     /// `content`.
     pub content: String,
@@ -6087,11 +6844,27 @@ pub struct ReplaceTodoRequestContent {
     pub starts_on: Option<Date>,
 }
 
+impl ReplaceTodoRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            description: None,
+            assignee_ids: None,
+            completion_subscriber_ids: None,
+            notify: None,
+            due_on: None,
+            starts_on: None,
+        }
+    }
+}
+
 /// `ReplaceTodoResponseContent`.
 pub type ReplaceTodoResponseContent = Todo;
 
 /// The `RepositionCardStepRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionCardStepRequestContent {
     /// `source_id`.
     pub source_id: i64,
@@ -6101,15 +6874,34 @@ pub struct RepositionCardStepRequestContent {
     pub position: i32,
 }
 
+impl RepositionCardStepRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(source_id: i64, position: i32) -> Self {
+        Self {
+            source_id,
+            position,
+        }
+    }
+}
+
 /// The `RepositionSubtaskRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionSubtaskRequestContent {
     /// The 1-based position to move it to
     pub position: i32,
 }
 
+impl RepositionSubtaskRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(position: i32) -> Self {
+        Self { position }
+    }
+}
+
 /// The `RepositionTodoRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionTodoRequestContent {
     /// `position`.
     pub position: i32,
@@ -6119,25 +6911,60 @@ pub struct RepositionTodoRequestContent {
     pub parent_id: Option<i64>,
 }
 
+impl RepositionTodoRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(position: i32) -> Self {
+        Self {
+            position,
+            parent_id: None,
+        }
+    }
+}
+
 /// The `RepositionTodolistGroupRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionTodolistGroupRequestContent {
     /// `position`.
     pub position: i32,
 }
 
+impl RepositionTodolistGroupRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(position: i32) -> Self {
+        Self { position }
+    }
+}
+
 /// The `RepositionTodolistRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionTodolistRequestContent {
     /// `position`.
     pub position: i32,
 }
 
+impl RepositionTodolistRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(position: i32) -> Self {
+        Self { position }
+    }
+}
+
 /// The `RepositionToolRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionToolRequestContent {
     /// `position`.
     pub position: i32,
+}
+
+impl RepositionToolRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(position: i32) -> Self {
+        Self { position }
+    }
 }
 
 /// The `ResumeQuestionResponseContent` shape of the Basecamp API.
@@ -6697,30 +7524,58 @@ pub struct SearchType {
 }
 
 /// The `SetCardColumnColorRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetCardColumnColorRequestContent {
     /// Valid colors: white, red, orange, yellow, green, blue, aqua, purple, gray, pink, brown
     pub color: String,
+}
+
+impl SetCardColumnColorRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(color: impl Into<String>) -> Self {
+        Self {
+            color: color.into(),
+        }
+    }
 }
 
 /// `SetCardColumnColorResponseContent`.
 pub type SetCardColumnColorResponseContent = CardColumn;
 
 /// The `SetCardStepCompletionRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetCardStepCompletionRequestContent {
     /// Set to "on" to complete the step, "" (empty) to uncomplete
     pub completion: String,
+}
+
+impl SetCardStepCompletionRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(completion: impl Into<String>) -> Self {
+        Self {
+            completion: completion.into(),
+        }
+    }
 }
 
 /// `SetCardStepCompletionResponseContent`.
 pub type SetCardStepCompletionResponseContent = Subtask;
 
 /// The `SetClientVisibilityRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetClientVisibilityRequestContent {
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
+}
+
+impl SetClientVisibilityRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(visible_to_clients: bool) -> Self {
+        Self { visible_to_clients }
+    }
 }
 
 /// `SetClientVisibilityResponseContent`.
@@ -7565,10 +8420,18 @@ pub struct Todoset {
 }
 
 /// The `ToggleGaugeRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToggleGaugeRequestContent {
     /// `gauge`.
     pub gauge: GaugeTogglePayload,
+}
+
+impl ToggleGaugeRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(gauge: GaugeTogglePayload) -> Self {
+        Self { gauge }
+    }
 }
 
 /// The `Tool` shape of the Basecamp API.
@@ -7847,40 +8710,76 @@ pub struct UpcomingSchedulePerson {
 pub type UpdateAccountLogoInputPayload = Vec<u8>;
 
 /// The `UpdateAccountNameRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateAccountNameRequestContent {
     /// `name`.
     pub name: String,
+}
+
+impl UpdateAccountNameRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self { name: name.into() }
+    }
 }
 
 /// `UpdateAccountNameResponseContent`.
 pub type UpdateAccountNameResponseContent = Account;
 
 /// The `UpdateBoostRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateBoostRequestContent {
     /// `content`.
     pub content: String,
+}
+
+impl UpdateBoostRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// `UpdateBoostResponseContent`.
 pub type UpdateBoostResponseContent = Boost;
 
 /// The `UpdateCalendarRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateCalendarRequestContent {
     /// `calendar`.
     pub calendar: CalendarAttributes,
+}
+
+impl UpdateCalendarRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(calendar: CalendarAttributes) -> Self {
+        Self { calendar }
+    }
 }
 
 /// `UpdateCalendarResponseContent`.
 pub type UpdateCalendarResponseContent = Calendar;
 
 /// The `UpdateCampfireLineRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateCampfireLineRequestContent {
     /// The new line content, interpreted as rich text (HTML)
     pub content: String,
+}
+
+impl UpdateCampfireLineRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// The `UpdateCardColumnRequestContent` shape of the Basecamp API.
@@ -7940,7 +8839,7 @@ pub struct UpdateCardStepRequestContent {
 pub type UpdateCardStepResponseContent = Subtask;
 
 /// The `UpdateChatbotRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateChatbotRequestContent {
     /// `service_name`.
     pub service_name: String,
@@ -7949,11 +8848,22 @@ pub struct UpdateChatbotRequestContent {
     pub command_url: Option<String>,
 }
 
+impl UpdateChatbotRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(service_name: impl Into<String>) -> Self {
+        Self {
+            service_name: service_name.into(),
+            command_url: None,
+        }
+    }
+}
+
 /// `UpdateChatbotResponseContent`.
 pub type UpdateChatbotResponseContent = Chatbot;
 
 /// The `UpdateCloudFileRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateCloudFileRequestContent {
     /// `url`.
     pub url: String,
@@ -7972,14 +8882,38 @@ pub struct UpdateCloudFileRequestContent {
     pub subscriptions: Option<Vec<i64>>,
 }
 
+impl UpdateCloudFileRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>, service: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            service: service.into(),
+            title: None,
+            description: None,
+            subscriptions: None,
+        }
+    }
+}
+
 /// `UpdateCloudFileResponseContent`.
 pub type UpdateCloudFileResponseContent = CloudFile;
 
 /// The `UpdateCommentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateCommentRequestContent {
     /// `content`.
     pub content: String,
+}
+
+impl UpdateCommentRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// `UpdateCommentResponseContent`.
@@ -8018,28 +8952,44 @@ pub struct UpdateDoorRequestContent {
 pub type UpdateDoorResponseContent = Door;
 
 /// The `UpdateFolderRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateFolderRequestContent {
     /// The folder's new name. Blank is rejected with 422 — unlike create, update
     /// does not fall back to a default name.
     pub name: String,
 }
 
+impl UpdateFolderRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self { name: name.into() }
+    }
+}
+
 /// `UpdateFolderResponseContent`.
 pub type UpdateFolderResponseContent = FolderWithProjects;
 
 /// The `UpdateGaugeNeedleRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateGaugeNeedleRequestContent {
     /// `gauge_needle`.
     pub gauge_needle: GaugeNeedleUpdatePayload,
+}
+
+impl UpdateGaugeNeedleRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(gauge_needle: GaugeNeedleUpdatePayload) -> Self {
+        Self { gauge_needle }
+    }
 }
 
 /// `UpdateGaugeNeedleResponseContent`.
 pub type UpdateGaugeNeedleResponseContent = GaugeNeedle;
 
 /// The `UpdateGoogleDocumentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateGoogleDocumentRequestContent {
     /// `url`.
     pub url: String,
@@ -8057,6 +9007,21 @@ pub struct UpdateGoogleDocumentRequestContent {
     /// `subscriptions`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subscriptions: Option<Vec<i64>>,
+}
+
+impl UpdateGoogleDocumentRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>, document_type: GoogleDocumentType) -> Self {
+        Self {
+            url: url.into(),
+            document_type,
+            title: None,
+            description: None,
+            status: None,
+            subscriptions: None,
+        }
+    }
 }
 
 /// `UpdateGoogleDocumentResponseContent`.
@@ -8128,20 +9093,36 @@ pub type UpdateMessageTypeResponseContent = MessageType;
 pub type UpdateMyAvatarInputPayload = Vec<u8>;
 
 /// The `UpdateMyNoteRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateMyNoteRequestContent {
     /// `note`.
     pub note: MyNoteAttributes,
+}
+
+impl UpdateMyNoteRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(note: MyNoteAttributes) -> Self {
+        Self { note }
+    }
 }
 
 /// `UpdateMyNoteResponseContent`.
 pub type UpdateMyNoteResponseContent = MyNote;
 
 /// The `UpdateMyPreferencesRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateMyPreferencesRequestContent {
     /// `person`.
     pub person: PreferencesPayload,
+}
+
+impl UpdateMyPreferencesRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(person: PreferencesPayload) -> Self {
+        Self { person }
+    }
 }
 
 /// `UpdateMyPreferencesResponseContent`.
@@ -8214,7 +9195,7 @@ pub type UpdateProjectClientAccessResponseContent = ProjectAccessResult;
 pub type UpdateProjectLogoInputPayload = Vec<u8>;
 
 /// The `UpdateProjectRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateProjectRequestContent {
     /// `name`.
     pub name: String,
@@ -8252,6 +9233,23 @@ pub struct UpdateProjectRequestContent {
     /// client).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timesheet_enabled: Option<bool>,
+}
+
+impl UpdateProjectRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+            admissions: None,
+            schedule_attributes: None,
+            wallpaper_mode: None,
+            color: None,
+            purpose: None,
+            timesheet_enabled: None,
+        }
+    }
 }
 
 /// `UpdateProjectResponseContent`.
@@ -8299,10 +9297,20 @@ pub struct UpdateQuestionRequestContent {
 pub type UpdateQuestionResponseContent = Question;
 
 /// The `UpdateScheduleSettingsRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateScheduleSettingsRequestContent {
     /// `include_due_assignments`.
     pub include_due_assignments: bool,
+}
+
+impl UpdateScheduleSettingsRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(include_due_assignments: bool) -> Self {
+        Self {
+            include_due_assignments,
+        }
+    }
 }
 
 /// `UpdateScheduleSettingsResponseContent`.
@@ -8374,7 +9382,7 @@ pub struct UpdateTimesheetEntryRequestContent {
 pub type UpdateTimesheetEntryResponseContent = TimesheetEntry;
 
 /// The `UpdateTodolistOrGroupRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateTodolistOrGroupRequestContent {
     /// Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve
     pub name: String,
@@ -8383,14 +9391,35 @@ pub struct UpdateTodolistOrGroupRequestContent {
     pub description: Option<String>,
 }
 
+impl UpdateTodolistOrGroupRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+        }
+    }
+}
+
 /// `UpdateTodolistOrGroupResponseContent`.
 pub type UpdateTodolistOrGroupResponseContent = Todolist;
 
 /// The `UpdateToolRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateToolRequestContent {
     /// `title`.
     pub title: String,
+}
+
+impl UpdateToolRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+        }
+    }
 }
 
 /// `UpdateToolResponseContent`.
@@ -8439,10 +9468,20 @@ pub struct UpdateWebhookRequestContent {
 pub type UpdateWebhookResponseContent = Webhook;
 
 /// The `UpdateWormholeRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateWormholeRequestContent {
     /// Id of the new destination column (on another accessible card table).
     pub destination_recording_id: i64,
+}
+
+impl UpdateWormholeRequestContent {
+    /// Builds the request from its required members, in declaration order; every optional
+    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    pub fn new(destination_recording_id: i64) -> Self {
+        Self {
+            destination_recording_id,
+        }
+    }
 }
 
 /// `UpdateWormholeResponseContent`.

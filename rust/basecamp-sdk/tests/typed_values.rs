@@ -32,7 +32,8 @@ fn declared(openapi: &Value, schema: &str) -> Vec<String> {
 }
 
 /// Every declared value of `$ty` decodes as a known variant, spells itself back, round-trips
-/// through serde, and lands on a variant no other value shares.
+/// through serde, and lands on a variant no other value shares; its default is no declared
+/// value.
 macro_rules! every_value_is_known {
     ($openapi:expr, $checked:expr, $($ty:ident),+ $(,)?) => {$(
         let values = declared($openapi, stringify!($ty));
@@ -55,6 +56,10 @@ macro_rules! every_value_is_known {
             );
         }
         assert_eq!(variants.len(), values.len());
+        // The default is the empty unknown value, Go's zero value `""`: never a declared
+        // value sent as if the caller had chosen it.
+        assert_eq!($ty::default(), $ty::Unknown(String::new()), "{}", stringify!($ty));
+        assert_eq!(serde_json::to_value($ty::default()).unwrap(), json!(""));
         $checked.insert(stringify!($ty).to_string());
     )+};
 }
@@ -129,10 +134,9 @@ fn an_unknown_value_decodes_and_re_encodes_as_sent() {
 #[test]
 fn a_request_sends_the_raw_string_known_or_not() {
     let request = CreateProjectRequestContent {
-        name: "Launch".into(),
         purpose: Some(ProjectPurpose::from("not_yet_a_purpose")),
         admissions: Some(AdmissionsPolicy::Team),
-        ..Default::default()
+        ..CreateProjectRequestContent::new("Launch")
     };
     let body = serde_json::to_value(&request).unwrap();
     assert_eq!(body["purpose"], json!("not_yet_a_purpose"));
