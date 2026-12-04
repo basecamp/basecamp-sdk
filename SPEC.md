@@ -3310,8 +3310,11 @@ END
 
 `observe` is one generic combinator per SDK, not a generated method per operation: it
 takes any read — a generated operation, a page sibling (§8), a composite (§18) — as a
-closure over the request options it is handed, and so covers every read the SDK has
-and every one added later. The options passed in are the caller's (headers, values,
+closure over the request options it is handed, and so covers every read that passes
+those options on to every call it makes. A read that drops them cannot be observed:
+its cache pass goes to the wire and would be labelled `cache`. Composites that take
+no request options yet (`recordings.summarize` among them) are in that set until
+they thread options through to their constituent reads. The options passed in are the caller's (headers, values,
 `configure`), with the policy key replaced; a policy the caller set on them is
 overridden.
 

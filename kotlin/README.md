@@ -648,7 +648,9 @@ val client = BasecampClient {
 ### Cached, then fresh
 
 `client.observe` runs a read twice and gives you a cold `Flow<Observed<T>>`: what is stored, at once,
-then what the server says. It takes any read, as a closure over the request options it hands you.
+then what the server says. It takes any read, as a closure over the request options it hands you,
+and the read must pass them to every call it makes (a composite that takes no request options, such as
+`recordings.summarize`, can't be observed yet).
 When nothing is stored, only the network value comes. `notModified` is true when the server answered
 `304` for every request, so you can skip a redraw. If the revalidation fails, the flow ends with the
 error after the cached value, which you keep showing.

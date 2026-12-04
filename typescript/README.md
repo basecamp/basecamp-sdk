@@ -837,7 +837,7 @@ for await (const { value, source, notModified } of client.observe((o) => client.
 }
 ```
 
-`observe` takes any read — a generated operation, a composite — as a closure over the request options it is handed, and yields one `{ value, source, notModified }` per pass: `"cache"` when something is stored (sending nothing), then always `"network"`. If revalidation fails it ends with the error after the cached emission, so you can keep showing the stored value. Breaking out of the loop cancels the request in flight.
+`observe` takes any read — a generated operation, a composite — as a closure over the request options it is handed, and the read must pass those options to every call it makes (a composite that takes no request options, such as `recordings.summarize`, can't be observed yet: its cache pass would go to the wire). It yields one `{ value, source, notModified }` per pass: `"cache"` when something is stored (sending nothing), then always `"network"`. If revalidation fails it ends with the error after the cached emission, so you can keep showing the stored value. Breaking out of the loop cancels the request in flight.
 
 Each page of a list walk is cached and revalidated on its own, so a walk whose pages all answer 304 still returns every page with its `Link` and `X-Total-Count`. A page-at-a-time `observe` example arrives with the single-page reads.
 

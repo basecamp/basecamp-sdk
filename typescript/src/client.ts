@@ -256,7 +256,10 @@ export interface BasecampClient extends RawClient {
   /**
    * Reactive read (SPEC §17): yields the stored value (when the client has a
    * store and an entry decodes), then the fresh one. `read` is any read — a
-   * generated operation, a composite — called with the options it is handed:
+   * generated operation, a composite — that passes the options it is handed to
+   * every call it makes. A read that drops them (a composite taking no request
+   * options, such as `recordings.summarize`) sends its cache pass over the
+   * network, so don't observe one:
    *
    * ```ts
    * for await (const { value, source, notModified } of client.observe((o) => client.projects.list(undefined, o))) {

@@ -308,7 +308,10 @@ class BasecampClient internal constructor(
      * error, after any cache emission.
      *
      * [read] is any read — a generated operation, a page read — given the
-     * options to pass on: [options] with the policy replaced.
+     * options to pass on: [options] with the policy replaced. It must pass
+     * them to every call it makes: a read that drops them (a composite taking
+     * no request options, such as `recordings.summarize`) sends its cache
+     * pass over the network, so don't observe one.
      *
      * ```kotlin
      * client.observe { options -> account.projects.list(requestOptions = options) }

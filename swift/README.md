@@ -343,7 +343,9 @@ from the store keeps the `Link` and `X-Total-Count` it was first read with.
 
 ### Show what you have, then what's new
 
-`observe` takes any read as a closure over the request options it is handed. With
+`observe` takes any read as a closure over the request options it is handed, and
+the read must pass them to every call it makes (a composite that takes no request
+options, such as `recordings.summarize`, can't be observed yet). With
 something stored it yields twice: the stored value (`.cache`, no request sent),
 then the server's (`.network`). `notModified` on the network emission means every
 request was a 304, so you can skip the redraw.

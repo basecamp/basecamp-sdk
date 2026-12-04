@@ -97,8 +97,10 @@ extension BasecampClient {
     /// Reads cached-then-fresh: yields what the store holds, then what the
     /// server says (SPEC §17 "Reactive Reads").
     ///
-    /// `read` is any read — a generated operation, a composite — written over
-    /// the options it is handed:
+    /// `read` is any read — a generated operation, a composite — that passes
+    /// the options it is handed to every call it makes. A read that drops them
+    /// (a composite taking no request options, such as `recordings.summarize`)
+    /// sends its cache pass over the network, so don't observe one:
     ///
     /// ```swift
     /// for try await update in client.observe({ options in
