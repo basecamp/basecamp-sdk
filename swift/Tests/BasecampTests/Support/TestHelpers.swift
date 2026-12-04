@@ -1,5 +1,6 @@
 import Foundation
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Creates a test client with a mock transport.
 ///

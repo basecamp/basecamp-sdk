@@ -1294,7 +1294,7 @@ gradle-stop:
 HAS_SWIFT := $(shell command -v swift 2>/dev/null)
 IS_MACOS  := $(filter Darwin,$(shell uname -s))
 
-.PHONY: swift-build swift-test swift-check swift-check-drift swift-clean swift-generate
+.PHONY: swift-build swift-test swift-check swift-check-drift swift-clean swift-generate swift-size-check
 
 # Build Swift SDK (macOS only — SDK requires Apple platforms)
 swift-build:
@@ -1437,6 +1437,18 @@ ifdef HAS_SWIFT
 	@./scripts/test-compiled-generator-refusal swift
 else
 	@echo "SKIP: swift-test-verb-refusal (swift toolchain not found)"
+endif
+
+# Linked size of a one-operation iOS app against swift/SizeBudget/budget.json:
+# fails when a change grows what every app links (BasecampCore). macOS with
+# Xcode only; CI runs it in the Swift job.
+# The judging half runs everywhere: its self-test needs no Xcode.
+swift-size-check:
+	@ruby ./scripts/test-swift-size-verdict.rb
+ifdef IS_MACOS
+	@./scripts/check-swift-size-budget
+else
+	@echo "SKIP: swift-size-check (macOS only)"
 endif
 
 swift-check-drift:

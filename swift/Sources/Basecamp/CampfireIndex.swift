@@ -1,4 +1,30 @@
 import Foundation
+import BasecampCore
+import BasecampCampfires
+import BasecampCardColumns
+import BasecampCardSteps
+import BasecampCardTables
+import BasecampCards
+import BasecampCheckins
+import BasecampClientApprovals
+import BasecampClientCorrespondences
+import BasecampCloudFiles
+import BasecampComments
+import BasecampDocuments
+import BasecampForwards
+import BasecampGoogleDocuments
+import BasecampMentions
+import BasecampMessageBoards
+import BasecampMessages
+import BasecampPings
+import BasecampProjects
+import BasecampRecordings
+import BasecampSchedules
+import BasecampTodolists
+import BasecampTodos
+import BasecampTodosets
+import BasecampUploads
+import BasecampVaults
 
 /// Campfire discovery for chat lines, and the two caches it reads.
 ///
@@ -481,4 +507,18 @@ actor TTLCache<Key: Hashable & Sendable, Value: Sendable> {
             entries.removeValue(forKey: oldest.key)
         }
     }
+}
+
+extension BasecampClient {
+    /// This client's Campfire discovery caches for `RecordingsService.summarize(_:)`'s
+    /// chat-line two-hop (SPEC §18, Appendix F).
+    ///
+    /// It lives on the client rather than on `AccountClient` because
+    /// `forAccount(_:)` builds a fresh `AccountClient` on every call: a cache
+    /// hung off one would be discarded between two summaries of the same
+    /// bucket, which is the one thing the cache exists to prevent. This client
+    /// is bound to a single credential, so nothing here crosses an
+    /// authorization boundary, and every key carries the account id besides.
+    /// Not part of the public surface.
+    var campfireIndex: CampfireIndex { storage.value { CampfireIndex() } }
 }

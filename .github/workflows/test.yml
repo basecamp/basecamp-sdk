@@ -1146,6 +1146,14 @@ jobs:
         working-directory: .
         run: ./scripts/test-compiled-generator-refusal swift
 
+      # The package is one target per service over a shared BasecampCore, and
+      # what lands in core is decided by generated code. A one-operation iOS
+      # app's linked size against a recorded budget turns a change that drags a
+      # service's models into core into a failure instead of a silent cost.
+      - name: Swift size budget
+        working-directory: .
+        run: make swift-size-check
+
       - name: Run Swift conformance runner unit tests
         # Unit-tests the runner's own assertion helpers. Their bounds
         # branches never execute against a fixture that passes, so a

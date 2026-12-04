@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class ClientVisibilityService: BaseService, @unchecked Sendable {
     public func setVisibility(recordingId: Int, req: SetClientVisibilityRequest) async throws -> Recording {

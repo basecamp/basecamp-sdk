@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class PingsService: BaseService, @unchecked Sendable {
     public func create(req: CreatePingRequest) async throws -> Ping {

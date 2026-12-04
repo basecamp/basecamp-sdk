@@ -743,7 +743,7 @@ open class BaseService: @unchecked Sendable {
     /// wrapped: `try Self.encoder.encode(body)` runs inside the same `do`, and
     /// wrapping the block would put the *request* body's encoding inside the
     /// decoder's error mapping — the same conflation in a new shape.
-    static func decoding<T>(_ operation: String, _ decode: () throws -> T) throws -> T {
+    package static func decoding<T>(_ operation: String, _ decode: () throws -> T) throws -> T {
         do {
             return try decode()
         } catch let error as DecodingError {
@@ -801,7 +801,7 @@ open class BaseService: @unchecked Sendable {
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
     )
 
-    func pathSegment(_ value: String) -> String {
+    package func pathSegment(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: Self.pathSegmentAllowed) ?? value
     }
 

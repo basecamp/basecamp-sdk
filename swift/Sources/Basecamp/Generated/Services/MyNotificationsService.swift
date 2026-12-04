@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct BubbleUpsMyNotificationOptions: Sendable {
     /// Page number. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -35,7 +36,7 @@ public struct MyNotificationsMyNotificationOptions: Sendable {
 
 
 public final class MyNotificationsService: BaseService, @unchecked Sendable {
-    public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil) async throws -> ListResult<Notification> {
+    public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil) async throws -> ListResult<BasecampNotification> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))

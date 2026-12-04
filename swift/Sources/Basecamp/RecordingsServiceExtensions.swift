@@ -1,4 +1,32 @@
 import Foundation
+// Re-exported so `import BasecampRecordingSummaries` alone names what this
+// module's API is spelled in: the client and Person (core), and RecordingsService.
+@_exported import BasecampCore
+@_exported import BasecampRecordings
+import BasecampCampfires
+import BasecampCardColumns
+import BasecampCardSteps
+import BasecampCardTables
+import BasecampCards
+import BasecampCheckins
+import BasecampClientApprovals
+import BasecampClientCorrespondences
+import BasecampCloudFiles
+import BasecampComments
+import BasecampDocuments
+import BasecampForwards
+import BasecampGoogleDocuments
+import BasecampMentions
+import BasecampMessageBoards
+import BasecampMessages
+import BasecampPings
+import BasecampProjects
+import BasecampSchedules
+import BasecampTodolists
+import BasecampTodos
+import BasecampTodosets
+import BasecampUploads
+import BasecampVaults
 
 /// A compact projection of one recording, resolved from the pointer an account
 /// event feed row or a webhook carries — bucket id, recording id, and the event

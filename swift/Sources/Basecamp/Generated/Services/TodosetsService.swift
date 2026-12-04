@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class TodosetsService: BaseService, @unchecked Sendable {
     public func get(todosetId: Int) async throws -> Todoset {

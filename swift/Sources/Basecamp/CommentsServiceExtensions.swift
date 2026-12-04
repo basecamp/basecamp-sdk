@@ -1,4 +1,7 @@
 import Foundation
+import BasecampCore
+import BasecampComments
+import BasecampPeople
 
 /// The mention-expanding write surface on top of the generated `CommentsService`
 /// (`create`, `get`, `list`, `update`).
