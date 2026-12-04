@@ -242,3 +242,48 @@ describe("upload streams are demand-driven (highWaterMark 0)", () => {
     expect(opened).toBe(1);
   });
 });
+
+describe("download hop 1 carries §14's retry set, which a wrapped default executor obeys", () => {
+  const HOP1 = `${BASE}/blobs/abc/download/f.png`;
+  const wrapped = () => {
+    const sdk = defaultExecutor({ accessToken: "tok", baseUrl: BASE });
+    const policies: unknown[] = [];
+    const executor: RequestExecutor = (r) => { policies.push(r.retryPolicy); return sdk(r); };
+    return { client: createBasecampClient({ accountId: "999", baseUrl: BASE, executor }), policies };
+  };
+
+  it("an app executor sees retryOn {429, 502, 503, 504} on hop 1", async () => {
+    const seen: number[][] = [];
+    const c = createBasecampClient({
+      accountId: "999", baseUrl: BASE,
+      executor: async (r) => { seen.push([...(r.retryPolicy?.retryOn ?? [])]); return new Response(new Uint8Array([1]), { status: 200 }); },
+    });
+    await c.downloadURL(HOP1);
+    expect(seen.map((s) => [...s].sort((a, b) => a - b))).toEqual([[429, 502, 503, 504]]);
+  });
+
+  it("a 500 on hop 1 is sent once, not retried", async () => {
+    let hits = 0;
+    server.use(http.get(HOP1, () => { hits++; return HttpResponse.json({ error: "boom" }, { status: 500 }); }));
+    const r = await settle(wrapped().client.downloadURL(HOP1));
+    expect(r.ok).toBe(false);
+    expect(hits).toBe(1);
+  });
+
+  for (const status of [503, 502]) {
+    it(`a ${status} then a 302 on hop 1 is retried, then the SDK fetches hop 2`, async () => {
+      let hits = 0;
+      let storageHits = 0;
+      server.use(
+        http.get(HOP1, () => (++hits === 1
+          ? new HttpResponse(null, { status, headers: { "Retry-After": "1" } })
+          : new HttpResponse(null, { status: 302, headers: { Location: `${STORAGE}/f.png?sig=s` } }))),
+        http.get(`${STORAGE}/f.png`, () => { storageHits++; return new HttpResponse(new Uint8Array([4, 2]), { status: 200 }); }),
+      );
+      const result = await wrapped().client.downloadURL(HOP1);
+      expect(new Uint8Array(await new Response(result.body).arrayBuffer())).toEqual(new Uint8Array([4, 2]));
+      expect(hits).toBe(2);
+      expect(storageHits).toBe(1);
+    }, 10_000);
+  }
+});

@@ -23,6 +23,7 @@ import { applyConfigure, bindRequestOptions, type RequestOptions } from "./reque
 import { isSameOriginAllowingLocalhost } from "./security.js";
 import {
   DEFAULT_RETRY_CONFIG,
+  DOWNLOAD_RETRY_CONFIG,
   NO_RETRY_CONFIG,
   TerminalRetryError,
   executeWithRetry,
@@ -114,7 +115,8 @@ export interface RetryPolicy {
 /** The retry policy for an operation, by name, as the default stack would apply it. */
 export function retryPolicyFor(operation: string, idempotent: boolean): RetryPolicy {
   const meta = (metadata.operations as Record<string, { retry?: RetryConfig } | undefined>)[operation];
-  const declared = meta?.retry ?? DEFAULT_RETRY_CONFIG;
+  // A download's hop 1 has §14's own set, not the general GET one.
+  const declared = operation === DOWNLOAD_HOP_1 ? DOWNLOAD_RETRY_CONFIG : (meta?.retry ?? DEFAULT_RETRY_CONFIG);
   return Object.freeze({
     maxAttempts: idempotent ? declared.maxAttempts : 1,
     retryOn: Object.freeze([...declared.retryOn]),
