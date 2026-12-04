@@ -415,5 +415,69 @@
       "request-options",
       "security"
     ]
+  },
+  {
+    "name": "A caller Host header is refused before any request",
+    "description": "SPEC §13 Per-Call Request Options, transport headers. Routing is the transport's: a caller Host would send the request, and its Authorization, to another virtual host on the same address. It is a usage error raised before anything is sent, in every SDK, whatever its HTTP stack would do with it.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "requestOptions": {
+      "headers": {
+        "Host": "evil.example"
+      }
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "request-options",
+      "security"
+    ]
+  },
+  {
+    "name": "A caller transfer-encoding header is refused before any request",
+    "description": "SPEC §13 Per-Call Request Options, transport headers. Framing is the transport's: a caller Transfer-Encoding would reframe the body, or fail mid-send as a retried network error. The lower-case spelling pins the case-insensitive comparison. It is a usage error raised before anything is sent, in every SDK, whatever its HTTP stack would do with it.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "requestOptions": {
+      "headers": {
+        "transfer-encoding": "chunked"
+      }
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "request-options",
+      "security"
+    ]
   }
 ]

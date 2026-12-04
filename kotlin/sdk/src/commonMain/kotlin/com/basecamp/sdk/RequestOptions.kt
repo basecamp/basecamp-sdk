@@ -114,9 +114,9 @@ class RequestOptions private constructor(
                     "Request option header $name is owned by the SDK and cannot be set per call"
                 )
             }
-            if (ENGINE_HEADERS.any { it.equals(name, ignoreCase = true) }) {
+            if (TRANSPORT_HEADERS.any { it.equals(name, ignoreCase = true) }) {
                 throw BasecampException.Usage(
-                    "Request option header $name is managed by the HTTP engine and cannot be set per call"
+                    "Request option header $name is managed by the HTTP transport (framing or routing) and cannot be set per call"
                 )
             }
             if (value.any { (it < ' ' && it != '\t') || it == '\u007f' }) {
@@ -150,11 +150,17 @@ class RequestOptions private constructor(
         for (v in values.values) v.putInto(builder.attributes)
         configure?.let { block ->
             val before = originOf(builder.url)
+            val method = builder.method
             block(builder)
             if (originOf(builder.url) != before) {
                 throw BasecampException.Usage(
                     "Request options configure changed the request's origin; it may change anything but the scheme, host and port"
                 )
+            }
+            // Retry eligibility and the cache were decided for this method: a
+            // GET's retries applied to a write would repeat it when a response is lost.
+            if (builder.method != method) {
+                throw BasecampException.Usage("Request options configure may not change the request's method")
             }
         }
     }
@@ -194,12 +200,15 @@ class RequestOptions private constructor(
         internal val OWNED_HEADERS = listOf("Authorization", "User-Agent", "Accept", "Content-Type")
 
         /**
-         * Headers Ktor's engines refuse from a request builder (its unsafe
-         * headers, less the owned Content-Type). Refused here, before
-         * anything is sent, rather than mid-send, where the failure would
-         * read as a network error and be retried.
+         * SPEC §13 "Transport headers": framing and routing are the
+         * transport's. One list in every SDK, whatever a given engine would
+         * let through: one that refuses a name mid-send fails as a network
+         * error that is retried, and one that sends it lets a caller reframe
+         * or reroute the request.
          */
-        internal val ENGINE_HEADERS = listOf("Content-Length", "Transfer-Encoding", "Upgrade")
+        internal val TRANSPORT_HEADERS = listOf(
+            "Host", "Content-Length", "Transfer-Encoding", "Connection", "Keep-Alive", "Upgrade", "Expect", "TE", "Trailer",
+        )
 
         /** Scheme, host and effective port, compared case-insensitively where the URL is. */
         private fun originOf(url: URLBuilder): Triple<String, String, Int> {

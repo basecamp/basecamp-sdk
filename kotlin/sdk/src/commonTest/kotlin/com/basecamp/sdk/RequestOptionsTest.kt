@@ -197,8 +197,8 @@ class RequestOptionsTest {
     }
 
     @Test
-    fun engineManagedHeadersAreRefusedAsUsageBeforeAnyRequest() = runTest {
-        for (name in listOf("Content-Length", "transfer-encoding", "Upgrade")) {
+    fun transportHeadersAreRefusedAsUsageBeforeAnyRequest() = runTest {
+        for (name in listOf("Host", "content-length", "Transfer-Encoding", "connection", "Keep-Alive", "upgrade", "Expect", "te", "Trailer")) {
             val seen = Seen()
             val client = appClient(seen, engine(seen, ok("[]")))
             val e = assertFailsWith<BasecampException.Usage>(name) {
@@ -246,6 +246,17 @@ class RequestOptionsTest {
             assertEquals("usage", e.code)
             assertEquals(0, seen.requests.size, options.toString())
         }
+    }
+
+    @Test
+    fun configureMayNotChangeTheMethod() = runTest {
+        val seen = Seen()
+        val client = appClient(seen, engine(seen, ok(project)))
+        val e = assertFailsWith<BasecampException.Usage> {
+            client.forAccount("12345").projects.get(1L, requestOptions = RequestOptions(configure = { method = HttpMethod.Delete }))
+        }
+        assertEquals("usage", e.code)
+        assertEquals(0, seen.requests.size)
     }
 
     @Test
