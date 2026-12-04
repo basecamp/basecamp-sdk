@@ -310,8 +310,15 @@ impl ExecutorRequest {
     /// does not check what the executor did with this; an executor that wants the SDK's
     /// retry behaviour honours it, with §7's rule that a `Retry-After` at a retried status
     /// replaces the computed delay.
-    pub fn retry_policy(&self) -> &RetryConfig {
-        &self.retry_policy
+    pub fn retry_policy(&self) -> RetryConfig {
+        if self.idempotent {
+            self.retry_policy
+        } else {
+            RetryConfig {
+                max_attempts: 1,
+                ..self.retry_policy
+            }
+        }
     }
 
     pub(crate) fn with_retry_policy(mut self, retry_policy: RetryConfig) -> ExecutorRequest {

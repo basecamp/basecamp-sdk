@@ -152,8 +152,8 @@ receives an [`ExecutorRequest`] (operation, method, URL, headers, body, whether 
 is idempotent, and the call's [`RequestOptions`]) and answers an [`ExecutorResponse`] for
 every status it got back — a 404 or a 503 is a response, not an error.
 
-On a client built with an executor the SDK steps aside: no credentials are needed (and
-any given are refused, since the executor authenticates), each call and each page of a walk
+On a client built with an executor the SDK steps aside: no credentials are needed (any
+given are accepted and never used, since the executor authenticates), each call and each page of a walk
 is exactly one `execute`, with no retry, no 401 refresh and no redirect following, and hooks
 fire once per call with attempt 1. An executor that wants the SDK's own behaviour for some
 requests wraps [`DefaultExecutor`], which is the default stack (auth, retry, the shipped or
@@ -172,7 +172,8 @@ todolist, document and schedule-entry equivalents) carries the call's options bu
 sends `Cache-Control: no-cache`, replacing the caller's: an executor with a cache of its own
 must let that read through to the origin, or it hands back a body the write puts back over
 a concurrent change. Every other read, read-only composites included, keeps the caller's
-`Cache-Control`.
+`Cache-Control`. Under the default stack that read carries options even when the caller
+gave none, so it reaches [`HttpClient::send_with_options`] rather than `send`.
 
 ```rust,no_run
 use async_trait::async_trait;
@@ -225,7 +226,7 @@ What an executor answers, and what the caller sees:
 
 A `configure` hook in the call's options is refused with a `usage` error, since there is no
 native request for it to see; so is giving the builder an executor together with an
-`http_client` or credentials. The download helpers send their first hop (the
+`http_client`. The download helpers send their first hop (the
 authenticated API URL) through the executor and the second (the signed storage URL, which
 must not carry credentials) on the shipped transport. OAuth token endpoints never go through
 it.

@@ -209,6 +209,27 @@ async fn a_401_through_a_wrapped_default_executor_is_still_one_execute() {
     assert_eq!(sent[1].headers()["authorization"], "Bearer token-1");
 }
 
+#[tokio::test]
+async fn a_401_with_a_refreshable_provider_is_one_execute_and_no_refresh() {
+    let provider = Arc::new(Refreshable(AtomicUsize::new(0)));
+    let executor = AppExecutor::new(vec![Outcome::Status(401, vec![], "")]);
+    let account = Client::builder(config())
+        .executor(executor.clone())
+        .token_provider(provider.clone())
+        .build()
+        .unwrap()
+        .for_account("999");
+    let error = account.projects().get(1).await.unwrap_err();
+    assert_eq!(error.code(), ErrorCode::AuthRequired);
+    assert_eq!(executor.calls(), 1);
+    assert_eq!(
+        provider.0.load(Ordering::SeqCst),
+        0,
+        "the SDK never refreshed"
+    );
+    assert!(executor.seen(0).headers.get("authorization").is_none());
+}
+
 struct Counting<E> {
     inner: E,
     calls: AtomicUsize,
@@ -405,17 +426,11 @@ async fn an_owned_header_and_configure_are_refused_before_execute() {
 }
 
 #[test]
-fn construction_refuses_an_http_client_or_credentials_beside_an_executor() {
+fn construction_refuses_an_http_client_beside_an_executor_and_needs_no_token() {
     let executor = AppExecutor::new(vec![]);
     let error = Client::builder(config())
         .executor(executor.clone())
         .http_client(support::Scripted::new(vec![]))
-        .build()
-        .unwrap_err();
-    assert_eq!(error.code(), ErrorCode::Usage);
-    let error = Client::builder(config())
-        .executor(executor.clone())
-        .access_token("t")
         .build()
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::Usage);
@@ -541,7 +556,7 @@ async fn the_request_carries_the_operations_own_retry_policy() {
     let get = executor.seen(0);
     assert_eq!(
         get.retry_policy(),
-        &basecamp_sdk::routes::GET_PROJECT.metadata.retry
+        basecamp_sdk::routes::GET_PROJECT.metadata.retry
     );
     assert_eq!(get.retry_policy().max_attempts, 3);
     assert_eq!(get.retry_policy().retry_on, &[429, 503]);
@@ -557,6 +572,14 @@ async fn the_request_carries_the_operations_own_retry_policy() {
         "a POST that is not idempotent"
     );
     assert_eq!(executor.calls(), 2, "the SDK still never retries");
+    let mut built = ExecutorRequest::new(
+        basecamp_sdk::hooks::OperationInfo::new("App", "Probe"),
+        basecamp_sdk::http::Method::GET,
+        "https://3.basecampapi.com/999/projects/1".parse().unwrap(),
+    );
+    assert_eq!(built.retry_policy().max_attempts, 3);
+    built.idempotent = false;
+    assert_eq!(built.retry_policy().max_attempts, 1);
 }
 
 /// An app executor with a cache of its own: a GET it has answered before is served from

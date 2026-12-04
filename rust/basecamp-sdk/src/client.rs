@@ -24,8 +24,8 @@ use crate::http::{
 use crate::operation::Operation;
 use crate::pagination::Page;
 use crate::request_options::{Carried, RequestOptions};
-use crate::retry::{DEFAULT_RETRY_CONFIG, backoff_with_jitter, effective_attempts};
-use crate::route::{Representation, Route};
+use crate::retry::{backoff_with_jitter, effective_attempts};
+use crate::route::{Representation, RetryConfig, Route};
 use crate::security::{is_same_origin, require_secure_endpoint};
 use crate::services::campfire_index::CampfireIndex;
 use crate::version::default_user_agent;
@@ -263,11 +263,14 @@ impl ClientBuilder {
                 "a client with a request executor takes no HTTP client: the HTTP client belongs to the default executor",
             ));
         }
-        if self.auth_given > 0 {
+        if self.auth_given > 1 {
             return Err(Error::usage(
-                "a client with a request executor takes no credentials: the executor authenticates",
+                "Provide either auth or access_token, not both",
             ));
         }
+        // Credentials given beside an executor are accepted and never used (SPEC §13 "No
+        // auth"): the executor authenticates, and the SDK never calls the strategy or
+        // refreshes the token, so a 401 is answered once.
         let base_url = parse_base_url(&self.config.base_url)?;
         self.config.validate()?;
         // Only a download's signed second hop goes out on it (SPEC §13 "Downloads").
@@ -638,6 +641,7 @@ impl AccountClient {
         Ok(Plan {
             info: operation.info.clone(),
             route: Some(operation.route),
+            retry: operation.route.metadata.retry,
             method: operation.method.clone(),
             url,
             headers,
@@ -676,8 +680,11 @@ impl AccountClient {
 /// One request as the loop sends it, from an operation or from an [`ExecutorRequest`].
 pub(crate) struct Plan<'a> {
     info: OperationInfo,
-    /// The route it came from, whose retry policy applies; `None` takes SPEC §7's default.
+    /// The route it came from; `None` takes SPEC §7's default.
     route: Option<&'static Route>,
+    /// The retry policy the default stack applies: the route's own, or an executor
+    /// request's `retry_policy` when the default executor serves one.
+    retry: RetryConfig,
     method: Method,
     url: Url,
     /// The SDK's own headers, in the order they go on the request.
@@ -701,9 +708,11 @@ pub(crate) async fn execute_default(
     request: ExecutorRequest,
 ) -> Result<ExecutorResponse, Error> {
     let options = (!request.request_options.is_empty()).then(|| Arc::new(request.request_options));
+    let retry = request.retry_policy();
     let plan = Plan {
         info: request.operation,
         route: request.route,
+        retry,
         method: request.method,
         url: request.url,
         headers: request.headers,
@@ -863,9 +872,7 @@ impl Shared {
     /// SPEC §7's loop, written out in the order the specification states it.
     #[allow(clippy::too_many_lines)]
     async fn attempts(&self, plan: &Plan<'_>, deadline: &Deadline) -> Result<Response, Error> {
-        let retry = plan
-            .route
-            .map_or(&DEFAULT_RETRY_CONFIG, |route| &route.metadata.retry);
+        let retry = &plan.retry;
         let eligible = plan.idempotent;
         // The transient-retry ceiling (SPEC §7), and the budget the replay after a
         // refreshed 401 draws on (SPEC §4): the same ceiling on a retry-eligible route, the
