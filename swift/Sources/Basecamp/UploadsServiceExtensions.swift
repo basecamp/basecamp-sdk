@@ -13,8 +13,11 @@ extension UploadsService {
     ///   response and falls back to the URL-derived filename.
     /// - Throws: ``BasecampError/usage(message:hint:)`` if the upload has no
     ///   `download_url`; other ``BasecampError`` cases for network/API errors.
-    public func download(uploadId: Int) async throws -> DownloadResult {
-        let upload = try await get(uploadId: uploadId)
+    ///
+    /// `requestOptions` reach the metadata read. The download hops themselves
+    /// take none: hop 1 is a fixed GET and hop 2 goes to the signed URL bare.
+    public func download(uploadId: Int, requestOptions: RequestOptions = .init()) async throws -> DownloadResult {
+        let upload = try await get(uploadId: uploadId, requestOptions: requestOptions)
         guard let url = upload.downloadUrl, !url.isEmpty else {
             throw BasecampError.usage(
                 message: "upload \(uploadId) has no download_url",

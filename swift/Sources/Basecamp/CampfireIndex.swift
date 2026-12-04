@@ -77,13 +77,15 @@ final class CampfireIndex: Sendable {
     /// bucket that is not a project, its Ping's Campfire. A bucket that is
     /// neither (a 404 on both reads) has none; any other failure of either read
     /// is thrown, a 403 "Pings have been disabled" included.
-    func dockCampfires(account: AccountClient, bucketId: Int, refresh: Bool) async throws
+    func dockCampfires(
+        account: AccountClient, bucketId: Int, refresh: Bool, requestOptions: RequestOptions = .init()
+    ) async throws
         -> SourceRead
     {
         let key = DockKey(accountId: account.accountId, bucketId: bucketId)
         let hit = try await docks.value(for: key, refresh: refresh) {
             do {
-                let project = try await account.projects.get(projectId: bucketId)
+                let project = try await account.projects.get(projectId: bucketId, requestOptions: requestOptions)
                 return (project.dock ?? [])
                     .filter { $0.name == "chat" && $0.id != 0 }
                     .map(\.id)
@@ -91,7 +93,7 @@ final class CampfireIndex: Sendable {
                 guard case .notFound = error else { throw error }
             }
             do {
-                let ping = try await account.pings.get(pingId: bucketId)
+                let ping = try await account.pings.get(pingId: bucketId, requestOptions: requestOptions)
                 return Self.campfireId(fromRoomURL: ping.roomUrl).map { [$0] } ?? []
             } catch let error as BasecampError {
                 if case .notFound = error { return [] }
@@ -130,12 +132,15 @@ final class CampfireIndex: Sendable {
     /// The Campfire ids the account-wide listing shows in a bucket. A listing
     /// that overflows ``RecordingsService/maxCampfireListing`` is not cached and
     /// is reported by the caller as incomplete discovery, never as absence.
-    func listedCampfires(account: AccountClient, bucketId: Int, refresh: Bool) async throws
+    func listedCampfires(
+        account: AccountClient, bucketId: Int, refresh: Bool, requestOptions: RequestOptions = .init()
+    ) async throws
         -> SourceRead
     {
         let hit = try await listings.value(for: account.accountId, refresh: refresh) {
             let listing = try await account.campfires.list(
-                options: ListCampfireOptions(maxItems: RecordingsService.maxCampfireListing))
+                options: ListCampfireOptions(maxItems: RecordingsService.maxCampfireListing),
+                requestOptions: requestOptions)
             if listing.meta.truncated { throw CampfireListingOverflow() }
             var byBucket: [Int: [Int]] = [:]
             for campfire in listing.items where campfire.bucket.id != 0 {

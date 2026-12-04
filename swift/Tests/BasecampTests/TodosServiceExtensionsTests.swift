@@ -52,7 +52,7 @@ private final class OperationRecorder: BasecampHooks, @unchecked Sendable {
 
 /// Full todo JSON on wire (snake_case) keys, with description, dates,
 /// an assignee, and a completion subscriber populated.
-private func fullTodoJSON(id: Int = 42) -> [String: Any] {
+func fullTodoJSON(id: Int = 42) -> [String: Any] {
     [
         "id": id,
         "status": "active",
@@ -310,5 +310,23 @@ final class TodosServiceExtensionsTests: XCTestCase {
         // null dimensions decode to nil, not a sentinel 0.
         XCTAssertNil(pdf.width)
         XCTAssertNil(pdf.height)
+    }
+}
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension TodosServiceExtensionsTests {
+    func testUpdateAndEditPassTheirRequestOptionsToEveryRequest() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: fullTodoJSON()))
+        }
+        let todos = try makeExecutorClient(executor).forAccount("999999999").todos
+
+        _ = try await todos.update(todoId: 42, req: UpdateTodoRequest(content: "x"), requestOptions: tracedOptions)
+        _ = try await todos.edit(todoId: 42, requestOptions: tracedOptions) { $0.content = "y" }
+
+        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT", "GET", "PUT"])
+        XCTAssertTrue(allTraced(executor.requests))
     }
 }
