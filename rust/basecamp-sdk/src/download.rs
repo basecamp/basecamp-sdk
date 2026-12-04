@@ -161,7 +161,9 @@ impl AccountClient {
             Err(error) => (None, Err(projected(&error, url))),
             Ok(answer) => {
                 let status = answer.status;
-                let outcome = if status.is_success() {
+                let outcome = if let Err(error) = crate::executor::final_status(status) {
+                    Err(error)
+                } else if status.is_success() {
                     let mut response = Response::new(Body::from(answer.body));
                     *response.status_mut() = status;
                     *response.headers_mut() = answer.headers;

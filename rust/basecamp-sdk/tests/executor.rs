@@ -123,6 +123,55 @@ fn account_with_hooks(executor: Arc<AppExecutor>, hooks: Arc<HookLog>) -> Accoun
 }
 
 #[tokio::test]
+async fn a_status_outside_200_to_599_is_a_usage_error_and_ends_its_request() {
+    for status in [100u16, 101, 103, 199, 600, 999] {
+        let hooks = Arc::new(HookLog::default());
+        let executor = AppExecutor::new(vec![Outcome::Status(status, vec![], "{}")]);
+        let error = account_with_hooks(executor.clone(), hooks.clone())
+            .projects()
+            .get(1)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage, "{status}");
+        assert!(
+            error.to_string().contains(&status.to_string()),
+            "{status}: {error}"
+        );
+        assert_eq!(executor.calls(), 1, "{status}");
+        let lines = hooks.lines();
+        assert_eq!(
+            lines.iter().filter(|l| l.starts_with("req start")).count(),
+            1,
+            "{status}: {lines:?}"
+        );
+        assert_eq!(
+            lines.iter().filter(|l| l.starts_with("req end")).count(),
+            1,
+            "{status}: {lines:?}"
+        );
+        assert_eq!(
+            lines.iter().filter(|l| l.starts_with("op end")).count(),
+            1,
+            "{status}: {lines:?}"
+        );
+
+        let executor = AppExecutor::new(vec![Outcome::Status(status, vec![], "")]);
+        let error = account_on(executor)
+            .download_url("https://3.basecampapi.com/999/blobs/abc/download/file.bin")
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage, "download {status}");
+    }
+    for status in [200u16, 599] {
+        let executor = AppExecutor::new(vec![Outcome::Status(status, vec![], PROJECT)]);
+        let outcome = account_on(executor).projects().get(1).await;
+        if let Err(error) = outcome {
+            assert_ne!(error.code(), ErrorCode::Usage, "{status}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_503_get_is_one_execute_whatever_the_retry_policy() {
     let executor = AppExecutor::new(vec![Outcome::Status(503, vec![], "")]);
     let error = account_on(executor.clone())

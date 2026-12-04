@@ -361,7 +361,8 @@ impl fmt::Debug for ExecutorRequest {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct ExecutorResponse {
-    /// The final response's status.
+    /// The final response's status, 200 to 599. A 1xx or a status past 599 is
+    /// refused with `usage` (SPEC §13).
     pub status: StatusCode,
     /// Its headers.
     pub headers: HeaderMap,
@@ -445,6 +446,21 @@ impl From<Error> for ExecutorError {
 }
 
 /// SPEC §13's outcome table: the typed outcomes onto [`Error`].
+/// SPEC §13 "A final status, 200 to 599": an executor's answer carries the final
+/// response's status. A 1xx is an interim response its stack should have consumed,
+/// and anything past 599 is no HTTP status; either is a defect in the executor,
+/// refused with `usage` before the status is mapped.
+pub(crate) fn final_status(status: StatusCode) -> Result<(), Error> {
+    if (200..=599).contains(&status.as_u16()) {
+        Ok(())
+    } else {
+        Err(Error::usage(format!(
+            "executor returned status {}; a final HTTP status from 200 to 599 is expected",
+            status.as_u16()
+        )))
+    }
+}
+
 pub(crate) fn map_executor_error(error: ExecutorError) -> Error {
     match error {
         ExecutorError::CacheMiss => Error::cache_miss(),
