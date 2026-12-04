@@ -7,6 +7,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.onUpload
 import io.ktor.client.utils.EmptyContent
@@ -394,7 +395,7 @@ internal class BasecampHttpClient(
         return if (executor != null) {
             executeOnce(request)
         } else {
-            requestRetrying(method, url, 1, operationName) { sendOnStack(request) }
+            requestRetrying(method, url, 1, operationName) { sendOnStack(request, httpClient) }
         }
     }
 
@@ -513,7 +514,20 @@ internal class BasecampHttpClient(
         // the executor's own exception or text: every outcome is projected to
         // a fixed message with no cause (SPEC §9).
         val outcome: Any = try {
-            executor.execute(request)
+            executor.execute(request).let { response ->
+                // SPEC §13 "A final status, 200 to 599": a 1xx is an interim
+                // answer the executor's stack should have consumed, and a number
+                // outside 100 to 599 is no HTTP status. Either is the executor's
+                // defect, refused here before §6 maps anything.
+                if (response.status in 200..599) {
+                    response
+                } else {
+                    BasecampException.Usage(
+                        "The request executor returned status ${response.status}; " +
+                            "an executor returns the final response's status, 200 to 599",
+                    )
+                }
+            }
         } catch (e: TimeoutCancellationException) {
             // A withTimeout inside the executor that escaped it: the executor
             // gave up waiting, the caller did not cancel. The caller's own
@@ -585,9 +599,34 @@ internal class BasecampHttpClient(
      * the Ktor client beneath — returning the final response read whole.
      */
     internal suspend fun executeOnStack(request: ExecutorRequest): ExecutorResponse {
-        val response = requestRetrying(
+        // SPEC §14: a download's hop 1 never follows a redirect, whoever hands
+        // the stack the request (a wrapper over DefaultExecutor included). The
+        // stack knows it by its operation, as the other SDKs do, and sends it
+        // on a client that does not follow, sharing the engine and its budget,
+        // so the 3xx goes back to the SDK, which fetches hop 2 bare itself.
+        if (request.operation.operation != DOWNLOAD_OPERATION) {
+            return answerOf(request, sendRetrying(request, httpClient))
+        }
+        val timeoutMs = requestTimeoutMillis
+        return HttpClient(httpClient.engine) {
+            followRedirects = false
+            expectSuccess = false
+            if (timeoutMs != null) {
+                install(HttpTimeout) {
+                    requestTimeoutMillis = timeoutMs
+                    connectTimeoutMillis = timeoutMs
+                    socketTimeoutMillis = timeoutMs
+                }
+            }
+        }.use { client -> answerOf(request, sendRetrying(request, client)) }
+    }
+
+    private suspend fun sendRetrying(request: ExecutorRequest, client: HttpClient): HttpResponse =
+        requestRetrying(
             request.method, request.url, 1, request.operation.operation, request.idempotent,
-        ) { sendOnStack(request) }
+        ) { sendOnStack(request, client) }
+
+    private suspend fun answerOf(request: ExecutorRequest, response: HttpResponse): ExecutorResponse {
         val finalUrl = response.request.url.toString()
         return ExecutorResponse(
             status = response.status.value,
@@ -602,10 +641,10 @@ internal class BasecampHttpClient(
      * authentication, the SDK's headers, the body, then the caller's options
      * (headers, values, configure).
      */
-    private suspend fun sendOnStack(request: ExecutorRequest): HttpResponse {
+    private suspend fun sendOnStack(request: ExecutorRequest, client: HttpClient): HttpResponse {
         requireSameOrigin(request.url)
         return try {
-            httpClient.request(request.url) {
+            client.request(request.url) {
                 this.method = request.method
                 authenticateClassified(this)
                 request.headers.forEach { name, values ->
@@ -672,6 +711,9 @@ internal class BasecampHttpClient(
 
         private const val EXECUTOR_TIMED_OUT = "Network error: the request executor timed out"
         private const val DOWNLOAD_CANCELLED = "The download was cancelled"
+
+        /** The operation a download's hop 1 carries (SPEC §14): the stack never follows its redirect. */
+        internal const val DOWNLOAD_OPERATION = "DownloadURL"
 
         private val HOP_COUNT: AttributeKey<Int> = AttributeKey("com.basecamp.sdk.RedirectHop")
 

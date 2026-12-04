@@ -22,7 +22,6 @@ import kotlin.coroutines.cancellation.CancellationException
  * val client = BasecampClient {
  *     accessToken("your-token")
  *     userAgent = "my-app/1.0"
- *     enableCache = true
  *     hooks = consoleHooks()
  * }
  * ```
@@ -40,7 +39,13 @@ class BasecampClientBuilder {
     /** User-Agent header. */
     var userAgent: String = BasecampConfig.DEFAULT_USER_AGENT
 
-    /** Enable ETag-based HTTP caching. */
+    /**
+     * Has no effect: the Kotlin SDK has no ETag store yet. It takes effect when
+     * the SDK store lands (#1142). Setting it to true logs one warning when the
+     * client is built; with an [executor] it is refused, as it configures the
+     * SDK's own stack.
+     */
+    @Deprecated(BasecampConfig.ENABLE_CACHE_NO_EFFECT, level = DeprecationLevel.WARNING)
     var enableCache: Boolean = false
 
     /** Enable automatic retry on 429/503. */
@@ -92,6 +97,7 @@ class BasecampClientBuilder {
         authStrategy = strategy
     }
 
+    @Suppress("DEPRECATION") // reads enableCache, to refuse or warn
     internal fun build(): BasecampClient {
         require(tokenProvider == null || authStrategy == null) {
             "Cannot set both accessToken and auth. Use one or the other."
@@ -128,6 +134,8 @@ class BasecampClientBuilder {
         require(maxRetries >= 0) {
             "maxRetries must be >= 0, got: $maxRetries"
         }
+
+        if (enableCache) SdkWarnings.warn(BasecampConfig.ENABLE_CACHE_NO_EFFECT)
 
         val config = BasecampConfig(
             baseUrl = baseUrl,

@@ -7,6 +7,7 @@ import com.basecamp.sdk.ExecutorResponse
 import com.basecamp.sdk.RequestBody
 import com.basecamp.sdk.RequestExecutor
 import io.ktor.http.Headers
+import io.ktor.http.HttpMethod
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
@@ -108,6 +109,21 @@ class ExecutorConformanceTest {
             }
         }
         assertTrue("sends-as-given" in failed(report), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatThrowsOnAPostAnswered503IsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                val response = inner.execute(request)
+                if (request.method == HttpMethod.Post && response.status == 503) {
+                    throw IllegalStateException("service unavailable")
+                }
+                response
+            }
+        }
+        assertTrue("non-idempotent-once" in failed(report), report.toString())
     }
 
     @Test

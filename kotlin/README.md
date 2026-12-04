@@ -243,7 +243,6 @@ val client = BasecampClient {
     baseUrl = "https://3.basecampapi.com" // default
     userAgent = "MyApp/1.0"              // default: basecamp-sdk-kotlin/VERSION
     enableRetry = true                    // default
-    enableCache = false                   // default
     hooks = consoleHooks()                // default: NoopHooks
 
     // Advanced
@@ -259,7 +258,7 @@ val client = BasecampClient {
 | `baseUrl` | `https://3.basecampapi.com` | Basecamp API base URL |
 | `userAgent` | `BasecampConfig.DEFAULT_USER_AGENT` | User-Agent header |
 | `enableRetry` | `true` | Automatic retry on 429/503 |
-| `enableCache` | `false` | ETag-based HTTP caching |
+| `enableCache` | `false` | Deprecated: has no effect until the SDK's ETag store lands (#1142); setting it logs a warning |
 | `timeout` | `30s` | Request timeout |
 | `maxRetries` | `3` | Maximum retry attempts (fixed; not settable via the builder) |
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
@@ -631,20 +630,9 @@ val client = BasecampClient {
 
 ## Caching
 
-The SDK supports ETag-based HTTP caching. **Caching is disabled by default** to avoid storing private data unexpectedly.
-
-```kotlin
-val client = BasecampClient {
-    accessToken("your-token")
-    enableCache = true
-}
-
-// First request fetches from API
-val projects = account.projects.list()
-
-// Second request returns cached data if unchanged (304 Not Modified)
-val projects2 = account.projects.list()
-```
+The Kotlin SDK has no ETag store yet. `enableCache` is deprecated and has no effect until the SDK store
+lands (#1142); setting it to true logs one warning per client. To cache today, do it in the
+`HttpClient` you pass to the builder, or in a request executor.
 
 ## Per-Call Request Options
 
@@ -741,6 +729,8 @@ final URL if it followed a redirect). Under an executor the SDK:
 - never retries: each call (and each page of a walk) is exactly one `execute`, and `onRetry` never
   fires; `onRequestStart`/`onRequestEnd` fire once per `execute`, with attempt 1;
 - maps the response as usual: a 401 is `BasecampException.Auth`, a 429 `RateLimit`, and so on;
+- takes the final response's status, 200 to 599: a 1xx (an interim response the executor's stack
+  should have consumed) or a number outside 100 to 599 is refused with `Usage`, naming the status;
 - refuses `RequestOptions.withConfigure` with `Usage` (there is no Ktor request to configure), and
   refuses an executor combined with `httpClient`, `engine` or `enableCache` at construction.
 

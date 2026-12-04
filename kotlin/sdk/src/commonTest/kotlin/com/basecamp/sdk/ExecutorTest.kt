@@ -21,7 +21,9 @@ import io.ktor.util.AttributeKey
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
@@ -227,6 +229,7 @@ class ExecutorTest {
     @Test
     fun anExecutorWithTheCacheIsRefused() {
         assertFailsWith<BasecampException.Usage> {
+            @Suppress("DEPRECATION")
             client(Recording { _, _ -> status(200) }) { enableCache = true }
         }
     }
@@ -523,6 +526,60 @@ class ExecutorTest {
             assertFalse("S1GNED" in chainText(thrown), "$name: ${chainText(thrown)}")
             if (thrown !is CancellationException) assertNull(thrown.cause, "$name: ${chainText(thrown)}")
         }
+    }
+
+    /** Counts the four hooks a call fires. */
+    private class Counting : BasecampHooks {
+        val counts = IntArray(4)
+        var requestError: Throwable? = null
+        override fun onOperationStart(info: OperationInfo) { counts[0]++ }
+        override fun onOperationEnd(info: OperationInfo, result: OperationResult) { counts[1]++ }
+        override fun onRequestStart(info: RequestInfo) { counts[2]++ }
+        override fun onRequestEnd(info: RequestInfo, result: RequestResult) { counts[3]++; requestError = result.error }
+    }
+
+    // -- A final status, 200 to 599 (SPEC §13) --
+
+    @Test
+    fun anExecutorStatusOutside200To599IsAUsageErrorNamingIt() = runTest {
+        val download = "https://3.basecampapi.com/12345/attachments/abc/download/report.pdf"
+        for (code in listOf(100, 103, 199, 600, 0, -1)) {
+            for (call in listOf("get", "list", "download")) {
+                val hooks = Counting()
+                val ex = Recording { _, _ -> status(code, if (call == "list") "[$project]" else project) }
+                val account = client(ex) { this.hooks = hooks }.forAccount("12345")
+                val e = assertFailsWith<BasecampException.Usage>("$call answered $code") {
+                    when (call) {
+                        "get" -> account.projects.get(1L)
+                        "list" -> account.projects.list()
+                        else -> account.downloadURL(download)
+                    }
+                }
+                assertTrue("$code" in e.message!!, "$call answered $code: ${e.message}")
+                assertEquals(listOf(1, 1, 1, 1), hooks.counts.toList(), "$call answered $code: every hook fires once")
+                assertSame<Throwable?>(e, hooks.requestError, "$call answered $code: onRequestEnd carries the refusal")
+            }
+        }
+        for (code in listOf(200, 599)) {
+            val ex = Recording { _, _ -> status(code, project) }
+            val outcome = runCatching { client(ex).forAccount("12345").projects.get(1L) }
+            assertFalse(outcome.exceptionOrNull() is BasecampException.Usage, "$code is a final status: ${outcome.exceptionOrNull()}")
+        }
+    }
+
+    @Test
+    fun aCallersWithTimeoutOrNullAroundAStalledDownloadReturnsNull() = runTest {
+        val ex = Recording { _, _ -> delay(10_000); status(200) }
+        val result = withTimeoutOrNull(100) {
+            client(ex).forAccount("12345").downloadURL("https://3.basecampapi.com/12345/attachments/abc/download/report.pdf")
+        }
+        assertNull(result)
+        val thrown = assertFailsWith<TimeoutCancellationException> {
+            withTimeout(100) {
+                client(ex).forAccount("12345").downloadURL("https://3.basecampapi.com/12345/attachments/abc/download/report.pdf")
+            }
+        }
+        assertTrue("100" in thrown.message.orEmpty(), "the caller's own timeout: ${thrown.message}")
     }
 
     @Test

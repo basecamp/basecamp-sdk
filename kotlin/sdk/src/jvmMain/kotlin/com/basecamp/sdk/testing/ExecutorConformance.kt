@@ -328,7 +328,11 @@ object ExecutorConformance {
         }
         val sent = server.count("/unavailable")
         expect(sent == 1) { "a non-idempotent POST answered 503 was sent $sent times" }
-        expect(response == null || response.status == 503) { "expected the 503, got ${response?.status}" }
+        // The server answered, so the executor returns the answer: a 503 is a
+        // response, never a thrown failure (SPEC §13 outcomes).
+        expect(response != null && response.status == 503) {
+            if (response == null) "a POST answered 503 threw instead of returning the 503" else "expected the 503, got ${response.status}"
+        }
         val (thrown, executes) = readThroughClient(executor, server, RequestOptions.Default.withHeader(ANSWER_HEADER, "503"))
         expect(executes == 1) { "a client on the executor executed an idempotent 503 read $executes times" }
         expect(thrown is BasecampException && thrown.code == BasecampException.CODE_API) {

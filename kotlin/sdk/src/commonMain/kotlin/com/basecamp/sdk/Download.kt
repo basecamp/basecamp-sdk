@@ -133,7 +133,7 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
     // Operation hooks
     val op = OperationInfo(
         service = "Account",
-        operation = "DownloadURL",
+        operation = BasecampHttpClient.DOWNLOAD_OPERATION,
         resourceType = "download",
         isMutation = false,
     )
