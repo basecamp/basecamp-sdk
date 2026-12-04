@@ -477,8 +477,12 @@ What the SDK does and doesn't do on this path:
   non-idempotent request must not be resent once it may have reached the
   server. `request.retryPolicy` is the operation's own retry policy (the
   default stack's attempts, statuses, base delay and backoff; `maxAttempts`
-  is 1 when a resend is not safe), for an executor that wants to retry the
-  way the SDK would. The SDK never checks what you did with it.
+  is 1 when a resend is not safe or the client has `enableRetry` off; a
+  download's first hop carries the download set, 429/502/503/504), for an
+  executor that wants to retry the way the SDK would. The SDK never checks
+  what you did with it. `DefaultExecutor` honours the whole policy, so a
+  wrapper that narrows or caps `retryPolicy` before delegating changes what
+  it does.
 - **Headers are the complete set.** Set each of `request.headers` on the
   outgoing request, replacing what your own stack would add under the same
   name; don't append. An interceptor that appends its own `User-Agent` or

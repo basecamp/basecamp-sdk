@@ -723,6 +723,62 @@ final class ExecutorTests: XCTestCase {
         XCTAssertEqual(hop1.retryPolicy.maxAttempts, 3)
     }
 
+    // MARK: - The default executor honours the whole retryPolicy it is handed
+
+    private static func flaky503() -> MockTransport {
+        MockTransport { request in
+            (Data("{}".utf8), makeHTTPResponse(
+                url: request.url!.absoluteString, statusCode: 503, headers: ["Retry-After": "0"]))
+        }
+    }
+
+    private static func wrapped(_ transport: MockTransport, _ narrow: @escaping @Sendable (inout RetryConfig) -> Void) throws -> BasecampClient {
+        let inner = DefaultExecutor(
+            accessToken: "t", userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com"), transport: transport)
+        return try makeExecutorClient(NarrowsRetry(inner: inner, narrow: narrow))
+    }
+
+    func testAWrapperThatCapsMaxAttemptsToOneSendsA503dGetOnce() async throws {
+        let transport = Self.flaky503()
+        let client = try Self.wrapped(transport) {
+            $0 = RetryConfig(maxAttempts: 1, baseDelayMs: $0.baseDelayMs, backoff: $0.backoff, retryOn: $0.retryOn)
+        }
+        _ = try? await client.forAccount("999999999").todos.get(todoId: 42)
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testAWrapperThatNarrowsRetryOnTo429SendsA503dGetOnce() async throws {
+        let transport = Self.flaky503()
+        let client = try Self.wrapped(transport) {
+            $0 = RetryConfig(maxAttempts: $0.maxAttempts, baseDelayMs: $0.baseDelayMs, backoff: $0.backoff, retryOn: [429])
+        }
+        _ = try? await client.forAccount("999999999").todos.get(todoId: 42)
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testAWrapperThatNarrowsADownloadsRetryOnSendsA503dHop1Once() async throws {
+        let transport = Self.flaky503()
+        let client = try Self.wrapped(transport) {
+            $0 = RetryConfig(maxAttempts: $0.maxAttempts, baseDelayMs: $0.baseDelayMs, backoff: $0.backoff, retryOn: [429])
+        }
+        _ = try? await client.forAccount("999999999").downloadURL(Self.downloadSource)
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testAnUnwrappedGetAnswering503StillRetries() async throws {
+        let transport = Self.flaky503()
+        _ = try? await makeTestClient(transport: transport, enableRetry: true).forAccount("999999999").todos.get(todoId: 42)
+        XCTAssertEqual(transport.requests.count, RetryConfig.default.maxAttempts)
+    }
+
+    func testAnAppExecutorOnAClientWithoutRetrySeesOneAttempt() async throws {
+        let executor = TestExecutor { _ in ExecutorResponse(status: 200, body: try JSONSerialization.data(withJSONObject: fullTodoJSON(id: 42))) }
+        _ = try await makeExecutorClient(executor, enableRetry: false).forAccount("999999999").todos.get(todoId: 42)
+        XCTAssertEqual(executor.requests.first?.retryPolicy.maxAttempts, 1, "the client's retry cap applies to the policy it hands over")
+        XCTAssertEqual(executor.requests.first?.retryPolicy.retryOn, RetryConfig.default.retryOn)
+    }
+
     func testDefaultExecutorKeepsThe504OfACacheMiss() async throws {
         let inner = DefaultExecutor(
             accessToken: "t", userAgent: "test-suite",
@@ -1026,4 +1082,15 @@ private struct Sloppy: RequestExecutor {
 private struct Forwards: RequestExecutor {
     let inner: any RequestExecutor
     func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse { try await inner.execute(request) }
+}
+
+/// Narrows the retry policy it is handed, then delegates.
+private struct NarrowsRetry: RequestExecutor {
+    let inner: any RequestExecutor
+    let narrow: @Sendable (inout RetryConfig) -> Void
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        var narrowed = request
+        narrow(&narrowed.retryPolicy)
+        return try await inner.execute(narrowed)
+    }
 }
