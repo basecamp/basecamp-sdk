@@ -90,9 +90,10 @@ URI fixes `?ungroup=true` so no caller can send the archive form by mistake.
 #14803 leaves `doc/api` silent on the two navigation endpoints,
 which are first-party only, and documents the other five. The gate admits every first-party client except
 personal access tokens (settled for #1144: the native apps, the CLI, browser
-sessions and legacy Launchpad tokens). `people_only` and `ungroup` are read
-by presence, so `people_only=false` means true; `people_only` drops existing
-Pings but keeps the groups built from the offered people.
+sessions and legacy Launchpad tokens). `ungroup` is read by presence.
+`people_only` is cast as a boolean like its two siblings (settled for #1144),
+so `people_only=false` includes existing Pings; true drops them but keeps the
+groups built from the offered people.
 
 ## SDK absorption plan when this lands
 

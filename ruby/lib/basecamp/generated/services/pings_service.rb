@@ -8,7 +8,7 @@ module Basecamp
     class PingsService < BaseService
 
       # List the people, groups and Pings the current user can start a Ping with:
-      # @param people_only [Boolean, nil] Leave out existing Pings; groups of the offered people stay. BC3 treats any value as true, so pass true or omit it.
+      # @param people_only [Boolean, nil] Leave out existing Pings; groups of the offered people stay. False or omitted includes them.
       # @param include_circle_entries [Boolean, nil] Offer existing group Pings as `circle` entries and add `rank` to every entry.
       # @param include_unnamed_circles [Boolean, nil] With include_circle_entries, also offer group Pings nobody has named.
       # @return [Array<Hash>] response data

@@ -5885,7 +5885,7 @@ type CreateAttachmentParams struct {
 
 // ListPingAutocompletablesParams defines parameters for ListPingAutocompletables.
 type ListPingAutocompletablesParams struct {
-	// PeopleOnly Leave out existing Pings; groups of the offered people stay. BC3 treats any value as true, so pass true or omit it.
+	// PeopleOnly Leave out existing Pings; groups of the offered people stay. False or omitted includes them.
 	PeopleOnly *bool `form:"people_only,omitempty" json:"people_only,omitempty"`
 
 	// IncludeCircleEntries Offer existing group Pings as `circle` entries and add `rank` to every entry.

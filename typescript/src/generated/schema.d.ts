@@ -10143,7 +10143,7 @@ export interface operations {
     ListPingAutocompletables: {
         parameters: {
             query?: {
-                /** @description Leave out existing Pings; groups of the offered people stay. BC3 treats any value as true, so pass true or omit it. */
+                /** @description Leave out existing Pings; groups of the offered people stay. False or omitted includes them. */
                 people_only?: boolean;
                 /** @description Offer existing group Pings as `circle` entries and add `rank` to every entry. */
                 include_circle_entries?: boolean;

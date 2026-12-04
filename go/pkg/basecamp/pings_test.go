@@ -271,7 +271,7 @@ func TestPingsService_Autocompletables(t *testing.T) {
 		t.Errorf("unexpected request %s %s", gotMethod, gotPath)
 	}
 	if _, sent := gotQuery["people_only"]; sent {
-		t.Errorf("people_only is read by presence, so false must not be sent; got %v", gotQuery)
+		t.Errorf("an unset people_only must be left out of the query; got %v", gotQuery)
 	}
 	if gotQuery["include_circle_entries"][0] != "true" || gotQuery["include_unnamed_circles"][0] != "true" {
 		t.Errorf("expected both include flags sent as true, got %v", gotQuery)

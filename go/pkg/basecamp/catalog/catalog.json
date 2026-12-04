@@ -10187,9 +10187,9 @@
         {
           "name": "people_only",
           "in": "query",
-          "description": "Leave out existing Pings; groups of the offered people stay. BC3 treats any value as true, so pass true or omit it.",
+          "description": "Leave out existing Pings; groups of the offered people stay. False or omitted includes them.",
           "schema": {
-            "description": "Leave out existing Pings; groups of the offered people stay. BC3 treats any value as true, so pass true or omit it.",
+            "description": "Leave out existing Pings; groups of the offered people stay. False or omitted includes them.",
             "type": "boolean"
           }
         },

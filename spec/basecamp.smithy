@@ -15431,11 +15431,10 @@ structure ListPingAutocompletablesInput {
   @httpLabel
   accountId: AccountId
 
-  // BC3 reads people_only by presence, not value: any people_only parameter,
-  // even "false", leaves the existing Pings out. The SDKs send it only when
-  // the caller sets it, so pass true or nothing.
+  // BC3 casts people_only as a boolean, like its two siblings (bc3 #14803):
+  // "false" or omitting it includes existing Pings.
 
-  /// Leave out existing Pings; groups of the offered people stay. BC3 treats any value as true, so pass true or omit it.
+  /// Leave out existing Pings; groups of the offered people stay. False or omitted includes them.
   @httpQuery("people_only")
   people_only: Boolean
 
