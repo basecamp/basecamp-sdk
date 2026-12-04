@@ -813,7 +813,10 @@ module Basecamp
       request = ExecutorRequest.new(
         operation: operation_info, operation_id: operation, method: method.to_s.upcase,
         url: executor_url(url, params), headers: headers.freeze, body: body,
-        idempotent: idempotent_request?(method, operation), request_options: options
+        idempotent: idempotent_request?(method, operation),
+        retry_policy: RetryPolicy.for(operation, method: method.to_s.upcase,
+          idempotent: idempotent_request?(method, operation)),
+        request_options: options
       )
       info = RequestInfo.new(method: request.method, url: download ? Security.display_url(url) : url, attempt: 1)
       @hooks.on_request_start(info)

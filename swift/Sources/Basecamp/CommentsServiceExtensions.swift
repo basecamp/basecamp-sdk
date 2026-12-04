@@ -28,9 +28,9 @@ extension CommentsService {
     /// returned content reports every id passed here, and
     /// `RecordingsService.summarize(_:)` reports them on the comment once
     /// posted.
-    public func expandMentions(_ content: String, mentioning personIds: [Int]) async throws
-        -> String
-    {
+    public func expandMentions(
+        _ content: String, mentioning personIds: [Int], requestOptions: RequestOptions = .init()
+    ) async throws -> String {
         guard !personIds.isEmpty else { return content }
 
         var people: [Person] = []
@@ -42,7 +42,7 @@ extension CommentsService {
                     message: "invalid mention person id \(personId)", hint: nil)
             }
             guard seen.insert(personId).inserted else { continue }
-            people.append(try await accountClient.people.get(personId: personId))
+            people.append(try await accountClient.people.get(personId: personId, requestOptions: requestOptions))
         }
         return try Mentions.adding(people, to: content)
     }
@@ -50,13 +50,14 @@ extension CommentsService {
     /// Creates a comment on a recording whose content mentions the given people:
     /// ``expandMentions(_:mentioning:)``, then `create`. The mention reads happen
     /// before the write, so a failed lookup posts nothing.
-    public func createWithMentions(recordingId: Int, content: String, mentions personIds: [Int])
-        async throws -> Comment
-    {
+    public func createWithMentions(
+        recordingId: Int, content: String, mentions personIds: [Int], requestOptions: RequestOptions = .init()
+    ) async throws -> Comment {
         guard !content.isEmpty else {
             throw BasecampError.usage(message: "comment content is required", hint: nil)
         }
-        let expanded = try await expandMentions(content, mentioning: personIds)
-        return try await create(recordingId: recordingId, req: CreateCommentRequest(content: expanded))
+        let expanded = try await expandMentions(content, mentioning: personIds, requestOptions: requestOptions)
+        return try await create(
+            recordingId: recordingId, req: CreateCommentRequest(content: expanded), requestOptions: requestOptions)
     }
 }

@@ -272,6 +272,7 @@ func (s *suite) sendsAsGiven() {
 	req.Header.Set("X-Conformance-Caller", "caller value")
 	req.Header.Add("X-Conformance-Multi", "first")
 	req.Header.Add("X-Conformance-Multi", "second")
+	want := req.Header.Clone() // the executor may not change what it was given
 
 	resp, body, err := s.execute(context.Background(), req)
 	if err != nil {
@@ -284,9 +285,16 @@ func (s *suite) sendsAsGiven() {
 	if want := "/999/sends/as-given.json?b=2&a=one%20two&a=3"; got.requestURI != want {
 		s.failf("server saw %q, want %q", got.requestURI, want)
 	}
-	for name, values := range req.Header {
+	for name, values := range want {
 		if have := got.header.Values(name); strings.Join(have, "\x00") != strings.Join(values, "\x00") {
 			s.failf("server saw header %s = %q, want %q", name, have, values)
+		}
+	}
+	// The headers are the complete set: the executor sets them, never
+	// appends (SPEC §13 "Headers are the complete set").
+	for _, name := range []string{"User-Agent", "Accept", "Content-Type"} {
+		if have := got.header.Values(name); len(have) != 1 || have[0] != want.Get(name) {
+			s.failf("server saw %s %q, want exactly once %q", name, have, want.Get(name))
 		}
 	}
 	if !bytes.Equal(got.body, payload) {

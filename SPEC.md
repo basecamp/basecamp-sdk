@@ -2420,7 +2420,7 @@ one request wide:
 |--------|-----------|--------------------|
 | default | (none) | Revalidate: send the stored validators; a 304 is answered from the store. |
 | cacheOnly | `only-if-cached` | Answer from the store without sending anything; no entry is ⊥ `cache_miss` (§6), the analogue of the 504 RFC 9111 prescribes. |
-| networkOnly | `no-cache` | Send no validators; store what comes back. For a caller that does not trust what is stored. |
+| networkOnly | `no-cache` | Go to the origin before using anything stored, as RFC 9111 §5.2.1.4 says: validators may be sent and a 304 confirms what is stored; store what comes back. For a caller that must not be answered from storage without the origin's word. |
 
 A value that is not one of these (a caller's own type under the key in a dynamically
 typed language) is treated as default. The policy has no effect on a request that is not
@@ -2460,7 +2460,7 @@ FUNCTION observe(read: (RequestOptions) → T, options) → Stream<Observed<T>>
        cached ← read(options with policy cacheOnly)
        success → emit Observed(cached, "cache", false)
        any error (cache_miss, a corrupt entry, …) → emit nothing for the cache
-  2. fresh ← read(options with policy default)
+  2. fresh ← read(options with policy networkOnly)
      success → emit Observed(fresh, "network", not_modified); the stream ends
      error   → the stream ends with the error, as §6 maps it (its retryable flag set);
                a cache emission already made stands
@@ -2507,6 +2507,27 @@ overridden.
   when it arrives. If it differs from the cached one, the list shifted, and later pages
   read from the store may overlap or skip items, so re-observe them from the fresh
   continuation.
+
+  **The network pass is networkOnly**, not default: its whole point is the origin's
+  answer, stored for the next cache pass. Under an app executor whose cache stores
+  only what a networkOnly read brings back (a common model: default may be answered
+  from storage and stores nothing new), a default network pass would never fill the
+  cache, and every observe would emit the network value alone. With networkOnly the
+  first observe of a URL emits network, and the next emits cache then network.
+
+FUNCTION observePages(readPage: (Continuation?, RequestOptions) → Page<T>, options) → Stream<ObservedPages<T>>
+  1. Cache pass, when the client has a store or an app executor: read the first page with
+     policy cacheOnly, then each next page from its continuation, stopping at the first
+     cache_miss or error. If at least one page hit, emit
+     ObservedPages(pages: the hits, source: "cache", complete: whether the last hit had no next).
+  2. Network pass: walk from the first page with policy networkOnly; emit
+     ObservedPages(pages: all of them, source: "network", complete: true); the stream ends.
+     An error ends the stream with it; a cache emission already made stands.
+END
+
+`observePages` keeps the cached prefix where `observe` over a whole walk is all or nothing
+(a miss on page 2 would discard page 1). It takes a page sibling (§8 single-page reads) and
+lands with them: until a client has page siblings it has only `observe`. Same SDKs as `observe`.
 
 
 ---

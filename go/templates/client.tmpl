@@ -990,6 +990,34 @@ var operationRetryOn = map[string][]int{
 {{end}}
 }
 
+// operationRetryDelay maps operation IDs to their declared base delay and
+// backoff curve from the x-basecamp-retry extension (SPEC §7). A separate map,
+// like operationRetryMax, so OperationMetadata keeps its shape.
+var operationRetryDelay = map[string]struct {
+	baseDelayMs int
+	backoff     string
+}{
+{{range . -}}
+{{$opid := .OperationId -}}
+{{if .Spec -}}
+{{if .Spec.Extensions -}}
+{{$retry := index .Spec.Extensions "x-basecamp-retry" -}}
+{{if $retry -}}
+	"{{$opid}}": {baseDelayMs: {{index $retry "baseDelayMs"}}, backoff: "{{index $retry "backoff"}}"},
+{{end -}}
+{{end -}}
+{{end -}}
+{{end}}
+}
+
+// GetOperationRetryDelay returns the declared base delay, in milliseconds,
+// and backoff curve ("exponential", "linear" or "constant") for the given
+// operation ID. ok is false when the operation declares none.
+func GetOperationRetryDelay(operationId string) (baseDelayMs int, backoff string, ok bool) {
+	d, ok := operationRetryDelay[operationId]
+	return d.baseDelayMs, d.backoff, ok
+}
+
 // GetOperationRetryOn returns a COPY of the declared retryable status set for
 // the given operation ID. The copy matters: isRetryableStatus reads the same
 // package-level table on every response, so handing out the stored slice would

@@ -606,7 +606,8 @@ The seam covers the API connection only: OAuth, discovery and a download's
 signed second hop use connections of their own. Options apply only to API requests: the download helpers
 (`download_url`, `uploads.download`) take none, and observability hooks do not
 see them. The hand-written composites take `request_options:` too and pass it
-to every generated call they make — the read and the write of
+to every generated call they make (a merge-safe write's read sends
+`Cache-Control: no-cache` in place of yours; see below) — the read and the write of
 `todos.update`/`edit`, `todolists.update`/`edit`, `documents.update`/`edit`
 and `schedules.update_entry`/`edit_entry`; `cards.update`'s write;
 `recordings.summarize`'s typed read and, for a chat line, its project, Ping,
@@ -629,9 +630,10 @@ An executor is anything with `#call(request)`. `request` is a
 |--------|-|
 | `method` | `"GET"`, `"POST"`, … |
 | `url` | the absolute URL, query included — send it verbatim |
-| `headers` | `User-Agent`, `Accept`, `Content-Type` and the call's `request_options` headers. No `Authorization`: add your own |
+| `headers` | `User-Agent`, `Accept`, `Content-Type` and the call's `request_options` headers: the complete set. **Set** each one, replacing whatever your stack would add under that name; never append (a stack that adds its own `User-Agent` would send two). No `Authorization`: add your own |
 | `body` | `nil` or a `Basecamp::RequestBody`: JSON as bytes (`body.data`), an upload as a file or stream (`body.open` gives a fresh IO each time, `body.length` may be `nil`, `body.on_progress` may be set) |
 | `idempotent?` | whether the operation is safe to resend — your retry policy's input |
+| `retry_policy` | the operation's own retry policy, read-only: `max_attempts` (1 for anything but a GET, since the default stack retries only GETs), `retry_on` statuses, `base_delay_ms`, `backoff`, and `retries?(status)`. What the default stack would do; honour it to match. A `Retry-After` on a retried status replaces the computed delay |
 | `operation`, `operation_id` | the generated operation (`Basecamp::OperationInfo`, and its canonical id such as `"GetProject"`) |
 | `request_options` | the call's `Basecamp::RequestOptions`, `values` included |
 
@@ -660,13 +662,16 @@ class AppExecutor
   end
 
   def call(request)
+    # The request's headers are the complete set: send exactly these (plus
+    # your own Authorization), replacing any your client adds by default.
     headers = request.headers.merge("Authorization" => "Bearer #{@tokens.current}")
     body = request.body&.read_all
-    attempts = request.idempotent? ? 3 : 1
+    policy = request.retry_policy
     response = nil
-    attempts.times do
+    policy.max_attempts.times do |attempt|
+      sleep(policy.base_delay_ms / 1000.0 * (2**attempt)) if attempt.positive?
       response = @http.request(request.method, request.url, headers: headers, body: body)
-      break unless response.status == 503
+      break unless policy.retries?(response.status)
     end
     Basecamp::ExecutorResponse.new(status: response.status, headers: response.headers,
       body: response.body, url: request.url)
@@ -677,6 +682,14 @@ end
 
 client = Basecamp::Client.new(config: config, executor: AppExecutor.new(http, tokens))
 ```
+
+If your executor caches responses, honour `Cache-Control: no-cache` on a
+request: the merge-safe composites (`todos`, `todolists` and `documents`
+`update`/`edit`, `schedules.update_entry`/`edit_entry`) send it on the read
+they make before their write, replacing any `Cache-Control` the caller gave,
+because a cached body written back would overwrite a concurrent change. The
+write, and read-only composites such as `recordings.summarize`, keep the
+caller's options as given.
 
 `Basecamp::DefaultExecutor.new(config:, token_provider:)` is the SDK's own
 stack as an executor, for one that delegates to it after doing its own work.
@@ -689,7 +702,8 @@ report = Basecamp::ExecutorConformance.run(AppExecutor.new(http, tokens))
 raise report.to_s unless report.passed?
 ```
 
-It checks that a request is sent as given and its reply returned as received,
+It checks that a request is sent as given (`User-Agent`, `Accept` and
+`Content-Type` each exactly once) and its reply returned as received,
 every status passes through, a non-idempotent request is sent once, a
 cache-only read misses as `CacheMiss` (or a 504), a streamed body arrives
 whole with progress reported, and cancellation propagates.

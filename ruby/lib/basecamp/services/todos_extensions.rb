@@ -51,7 +51,7 @@ module Basecamp
       #   each generated call this makes (the read and the write)
       # @return [Hash] the updated todo
       def update(todo_id:, content: nil, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
-        fields = fields_from_todo(get(todo_id: todo_id, request_options: request_options))
+        fields = fields_from_todo(get(todo_id: todo_id, request_options: MergeSafe.merge_read_options(request_options)))
         fields.content = content unless content.nil?
         fields.description = description unless description.nil?
         fields.assignee_ids = assignee_ids unless assignee_ids.nil?
@@ -84,7 +84,7 @@ module Basecamp
       def edit(todo_id:, request_options: nil)
         raise ArgumentError, "edit requires a block" unless block_given?
 
-        fields = fields_from_todo(get(todo_id: todo_id, request_options: request_options))
+        fields = fields_from_todo(get(todo_id: todo_id, request_options: MergeSafe.merge_read_options(request_options)))
         yield fields
         put_fields(todo_id, fields, request_options)
       end
