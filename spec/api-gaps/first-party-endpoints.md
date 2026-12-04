@@ -3,7 +3,7 @@ gap: first-party-endpoints
 status: absorbed-in-sdk
 detected: 2026-12-03
 sdk_demand: medium
-bc3_pr: "unopened; branch sdk-internal-endpoints"
+bc3_pr: 14803
 smithy_refs:
   - "GetNavigationPings operation (internal)"
   - "GetNavigationAssignments operation (internal)"
@@ -15,7 +15,7 @@ smithy_refs:
   - "GetMyUpcomingSchedule operation"
   - "basecampVisibility trait"
 bc3_refs:
-  introduced_in: "bc3 branch sdk-internal-endpoints (not yet on master, no PR number yet)"
+  introduced_in: "BC3 #14803, branch sdk-internal-endpoints (open, not yet on master)"
   routes:
     - GET /:account_id/my/navigation/pings.json
     - GET /:account_id/my/navigation/assignment.json
@@ -41,13 +41,13 @@ bc3_refs:
 
 ## What's missing
 
-Absorbed ahead of bc3: the SDK models these five operations against the bc3
-branch `sdk-internal-endpoints`, which has no pull request yet. None of them is
+Absorbed ahead of bc3: the SDK models these five operations against BC3
+**#14803** (branch `sdk-internal-endpoints`, read at `27572e83`), which is open. None of them is
 served on bc3 `master` as the SDK declares it, so every call 404s until that
 branch merges and deploys. The provenance pin is not moved for them; the pin
-moves when the branch lands, and this entry's `bc3_pr` gets its number then.
+moves when #14803 lands.
 
-What the branch adds, as read from its working tree:
+What #14803 adds:
 
 - **`GET /my/navigation/pings.json`** and **`GET /my/navigation/assignment.json`**
   gain `serves_api_requests`, and their views move to `app/views/api/my/navigation/`
@@ -86,15 +86,15 @@ URI fixes `?ungroup=true` so no caller can send the archive form by mistake.
 
 ## Implementation notes for BC3
 
-Land the branch with `doc/api` left silent on the two navigation endpoints,
-which are first-party only. Whether the gate admits only the native apps or
+#14803 leaves `doc/api` silent on the two navigation endpoints,
+which are first-party only, and documents the other five. Whether the gate admits only the native apps or
 every first-party client (the CLI too) is still open; the branch currently
 refuses the CLI. `people_only` and `ungroup` are read by presence, so
 `people_only=false` means true.
 
 ## SDK absorption plan when this lands
 
-Fill in `bc3_pr`, repin provenance past the merge, and drop the five entries
+Repin provenance past #14803's merge, and drop the five entries
 this registers from `spec/bc3-route-allowlist.yml` as bc3's docs or the
 allowlist's evidence catch up. Nothing in the SDK's surface changes.
 
