@@ -2681,6 +2681,7 @@ overridden.
 | Swift | `client.observePages { continuation, options in try await …Page(continuation: continuation, requestOptions: options) }` | `AsyncThrowingStream<ObservedPages<T>, Error>` |
 | Kotlin | `client.observe { options -> … (requestOptions = options) }` | cold `Flow<Observed<T>>` |
 | TypeScript | `client.observe((options) => …(…, options))` | `AsyncIterable<Observed<T>>` |
+| TypeScript (pages) | `client.observePages((continuation, options) => …Page({ continuation }, options))` | `AsyncIterable<ObservedPages<T>>` |
 
 - **Two emissions when there is something stored**, one when there is not. Under an app
   executor, "stored" is the executor's to say: the cache pass is one `execute` carrying
