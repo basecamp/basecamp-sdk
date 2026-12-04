@@ -41,6 +41,7 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "GET:/{accountId}/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}": "GetTemplatification",
   "DELETE:/{accountId}/buckets/{bucketId}/stars.json": "UnstarBucket",
   "POST:/{accountId}/buckets/{bucketId}/stars.json": "StarBucket",
+  "GET:/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos.json": "ListTodosetTodos",
   "POST:/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos.json": "CreateTodosetTodo",
   "POST:/{accountId}/buckets/{bucketId}/vaults/{vaultId}/cloud_files.json": "CreateCloudFile",
   "POST:/{accountId}/buckets/{bucketId}/vaults/{vaultId}/google_documents.json": "CreateGoogleDocument",

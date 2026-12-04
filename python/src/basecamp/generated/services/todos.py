@@ -13,6 +13,101 @@ from basecamp.generated.types import TodoCompletionLink
 
 
 class TodosService(BaseService):
+    def list_todoset_todos(
+        self,
+        *,
+        bucket_id: int,
+        todoset_id: int,
+        status: str | None = None,
+        completed: bool | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
+        """List the to-dos directly under a project's to-do set, outside any to-do list
+        (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+        BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+        account-scoped variant. Parameters and response match ListTodos, since
+        `TodosController#index` serves both.
+
+        Args:
+            bucket_id: The bucket id.
+            todoset_id: The todoset id.
+            status: active|archived|trashed
+            completed: The completed.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            max_items: Client-side cap on the number of items collected across pages; None or a
+                non-positive value means no item cap. Collection is always bounded by
+                config.max_pages. A positive page argument fetches exactly that one page.
+        """
+        return self._request_paginated(
+            OperationInfo(
+                service="todos",
+                operation="list_todoset_todos",
+                is_mutation=False,
+                project_id=bucket_id,
+                resource_id=todoset_id,
+            ),
+            f"/buckets/{bucket_id}/todosets/{todoset_id}/todos.json",
+            params=self._compact(status=status, completed=completed, page=page),
+            max_items=max_items,
+            operation="ListTodosetTodos",
+            request_options=request_options,
+        )
+
+    def list_todoset_todos_page(
+        self,
+        *,
+        bucket_id: int,
+        todoset_id: int,
+        status: str | None = None,
+        completed: bool | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List the to-dos directly under a project's to-do set, outside any to-do list
+        (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+        BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+        account-scoped variant. Parameters and response match ListTodos, since
+        `TodosController#index` serves both.
+
+        Single-page read of ``list_todoset_todos``: sends exactly one request and does not follow
+        the Link header. The result's ``next`` is the continuation for the following page (SPEC
+        section 8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page``
+        given here are ignored and the continuation's own query is used. None or an empty string
+        reads the first page, where a positive ``page`` starts the reads.
+
+        Args:
+            bucket_id: The bucket id.
+            todoset_id: The todoset id.
+            status: active|archived|trashed
+            completed: The completed.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(
+                service="todos",
+                operation="list_todoset_todos",
+                is_mutation=False,
+                project_id=bucket_id,
+                resource_id=todoset_id,
+            ),
+            f"/buckets/{bucket_id}/todosets/{todoset_id}/todos.json",
+            params=self._compact(status=status, completed=completed, page=page),
+            continuation=continuation,
+            operation="ListTodosetTodos",
+            request_options=request_options,
+        )
+
     def create_todoset_todo(
         self,
         *,
@@ -348,6 +443,101 @@ class TodosService(BaseService):
 
 
 class AsyncTodosService(AsyncBaseService):
+    async def list_todoset_todos(
+        self,
+        *,
+        bucket_id: int,
+        todoset_id: int,
+        status: str | None = None,
+        completed: bool | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
+        """List the to-dos directly under a project's to-do set, outside any to-do list
+        (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+        BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+        account-scoped variant. Parameters and response match ListTodos, since
+        `TodosController#index` serves both.
+
+        Args:
+            bucket_id: The bucket id.
+            todoset_id: The todoset id.
+            status: active|archived|trashed
+            completed: The completed.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            max_items: Client-side cap on the number of items collected across pages; None or a
+                non-positive value means no item cap. Collection is always bounded by
+                config.max_pages. A positive page argument fetches exactly that one page.
+        """
+        return await self._request_paginated(
+            OperationInfo(
+                service="todos",
+                operation="list_todoset_todos",
+                is_mutation=False,
+                project_id=bucket_id,
+                resource_id=todoset_id,
+            ),
+            f"/buckets/{bucket_id}/todosets/{todoset_id}/todos.json",
+            params=self._compact(status=status, completed=completed, page=page),
+            max_items=max_items,
+            operation="ListTodosetTodos",
+            request_options=request_options,
+        )
+
+    async def list_todoset_todos_page(
+        self,
+        *,
+        bucket_id: int,
+        todoset_id: int,
+        status: str | None = None,
+        completed: bool | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List the to-dos directly under a project's to-do set, outside any to-do list
+        (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+        BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+        account-scoped variant. Parameters and response match ListTodos, since
+        `TodosController#index` serves both.
+
+        Single-page read of ``list_todoset_todos``: sends exactly one request and does not follow
+        the Link header. The result's ``next`` is the continuation for the following page (SPEC
+        section 8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page``
+        given here are ignored and the continuation's own query is used. None or an empty string
+        reads the first page, where a positive ``page`` starts the reads.
+
+        Args:
+            bucket_id: The bucket id.
+            todoset_id: The todoset id.
+            status: active|archived|trashed
+            completed: The completed.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(
+                service="todos",
+                operation="list_todoset_todos",
+                is_mutation=False,
+                project_id=bucket_id,
+                resource_id=todoset_id,
+            ),
+            f"/buckets/{bucket_id}/todosets/{todoset_id}/todos.json",
+            params=self._compact(status=status, completed=completed, page=page),
+            continuation=continuation,
+            operation="ListTodosetTodos",
+            request_options=request_options,
+        )
+
     async def create_todoset_todo(
         self,
         *,

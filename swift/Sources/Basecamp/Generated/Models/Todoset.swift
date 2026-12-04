@@ -16,13 +16,17 @@ public struct Todoset: Codable, Sendable {
     public let updatedAt: Date
     public let url: String
     public let visibleToClients: Bool
+    /// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
     public var appTodolistsUrl: String?
     public var appTodosUrl: String?
+    public var appTodoslistsUrl: String?
     public var bookmarkUrl: String?
     public var completed: Bool?
     public var completedLooseTodosCount: Int32?
     public var completedRatio: String?
+    public var hillChartUrl: String?
     public var position: Int32?
+    public var todolists: [TodosetTodolist]?
     public var todolistsCount: Int32?
     public var todolistsUrl: String?
     public var todosCount: Int32?
@@ -44,11 +48,14 @@ public struct Todoset: Codable, Sendable {
         visibleToClients: Bool,
         appTodolistsUrl: String? = nil,
         appTodosUrl: String? = nil,
+        appTodoslistsUrl: String? = nil,
         bookmarkUrl: String? = nil,
         completed: Bool? = nil,
         completedLooseTodosCount: Int32? = nil,
         completedRatio: String? = nil,
+        hillChartUrl: String? = nil,
         position: Int32? = nil,
+        todolists: [TodosetTodolist]? = nil,
         todolistsCount: Int32? = nil,
         todolistsUrl: String? = nil,
         todosCount: Int32? = nil,
@@ -69,11 +76,14 @@ public struct Todoset: Codable, Sendable {
         self.visibleToClients = visibleToClients
         self.appTodolistsUrl = appTodolistsUrl
         self.appTodosUrl = appTodosUrl
+        self.appTodoslistsUrl = appTodoslistsUrl
         self.bookmarkUrl = bookmarkUrl
         self.completed = completed
         self.completedLooseTodosCount = completedLooseTodosCount
         self.completedRatio = completedRatio
+        self.hillChartUrl = hillChartUrl
         self.position = position
+        self.todolists = todolists
         self.todolistsCount = todolistsCount
         self.todolistsUrl = todolistsUrl
         self.todosCount = todosCount
@@ -96,11 +106,14 @@ public struct Todoset: Codable, Sendable {
         case visibleToClients
         case appTodolistsUrl
         case appTodosUrl
+        case appTodoslistsUrl
         case bookmarkUrl
         case completed
         case completedLooseTodosCount
         case completedRatio
+        case hillChartUrl
         case position
+        case todolists
         case todolistsCount
         case todolistsUrl
         case todosCount
@@ -124,11 +137,14 @@ public struct Todoset: Codable, Sendable {
         self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
         self.appTodolistsUrl = try container.decodeIfPresent(String.self, forKey: .appTodolistsUrl)
         self.appTodosUrl = try container.decodeIfPresent(String.self, forKey: .appTodosUrl)
+        self.appTodoslistsUrl = try container.decodeIfPresent(String.self, forKey: .appTodoslistsUrl)
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: .bookmarkUrl)
         self.completed = try container.decodeIfPresent(Bool.self, forKey: .completed)
         self.completedLooseTodosCount = try container.decodeIfPresent(Int32.self, forKey: .completedLooseTodosCount)
         self.completedRatio = try container.decodeIfPresent(String.self, forKey: .completedRatio)
+        self.hillChartUrl = try container.decodeIfPresent(String.self, forKey: .hillChartUrl)
         self.position = try container.decodeIfPresent(Int32.self, forKey: .position)
+        self.todolists = try container.decodeIfPresent([TodosetTodolist].self, forKey: .todolists)
         self.todolistsCount = try container.decodeIfPresent(Int32.self, forKey: .todolistsCount)
         self.todolistsUrl = try container.decodeIfPresent(String.self, forKey: .todolistsUrl)
         self.todosCount = try container.decodeIfPresent(Int32.self, forKey: .todosCount)
@@ -152,11 +168,14 @@ public struct Todoset: Codable, Sendable {
         try container.encode(self.visibleToClients, forKey: .visibleToClients)
         try container.encodeIfPresent(self.appTodolistsUrl, forKey: .appTodolistsUrl)
         try container.encodeIfPresent(self.appTodosUrl, forKey: .appTodosUrl)
+        try container.encodeIfPresent(self.appTodoslistsUrl, forKey: .appTodoslistsUrl)
         try container.encodeIfPresent(self.bookmarkUrl, forKey: .bookmarkUrl)
         try container.encodeIfPresent(self.completed, forKey: .completed)
         try container.encodeIfPresent(self.completedLooseTodosCount, forKey: .completedLooseTodosCount)
         try container.encodeIfPresent(self.completedRatio, forKey: .completedRatio)
+        try container.encodeIfPresent(self.hillChartUrl, forKey: .hillChartUrl)
         try container.encodeIfPresent(self.position, forKey: .position)
+        try container.encodeIfPresent(self.todolists, forKey: .todolists)
         try container.encodeIfPresent(self.todolistsCount, forKey: .todolistsCount)
         try container.encodeIfPresent(self.todolistsUrl, forKey: .todolistsUrl)
         try container.encodeIfPresent(self.todosCount, forKey: .todosCount)

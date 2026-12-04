@@ -434,6 +434,7 @@
       "pattern": "/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos",
       "resource": "Todos",
       "operations": {
+        "GET": "ListTodosetTodos",
         "POST": "CreateTodosetTodo"
       },
       "params": {

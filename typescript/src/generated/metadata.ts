@@ -496,6 +496,22 @@ const metadata: MetadataOutput = {
         "natural": true
       }
     },
+    "ListTodosetTodos": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "totalCountHeader": "X-Total-Count",
+        "maxPageSize": 50
+      }
+    },
     "CreateTodosetTodo": {
       "retry": {
         "maxAttempts": 3,

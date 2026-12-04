@@ -474,7 +474,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * @description List the to-dos directly under a project's to-do set, outside any to-do list
+         *     (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+         *     BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+         *     account-scoped variant. Parameters and response match ListTodos, since
+         *     `TodosController#index` serves both.
+         *
+         *     **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+         *     to fetch additional pages. X-Total-Count header provides total count.
+         */
+        get: operations["ListTodosetTodos"];
         put?: never;
         /**
          * @description Create a to-do directly under a project's to-do set, outside any to-do list.
@@ -6829,6 +6839,7 @@ export interface components {
         ListTodolistGroupsResponseContent: components["schemas"]["Todolist"][];
         ListTodolistsResponseContent: components["schemas"]["Todolist"][];
         ListTodosResponseContent: components["schemas"]["Todo"][];
+        ListTodosetTodosResponseContent: components["schemas"]["Todo"][];
         ListUploadVersionsResponseContent: components["schemas"]["UploadVersion"][];
         ListUploadsResponseContent: components["schemas"]["Upload"][];
         ListVaultsResponseContent: components["schemas"]["Vault"][];
@@ -8866,6 +8877,28 @@ export interface components {
              */
             group_position_url?: string;
             /**
+             * @description The list's description as plain text. Expanded reads only
+             *     (`GetTodolistOrGroup` with `expanded`), and only when the list has a
+             *     description.
+             */
+            plain_text_description?: string;
+            /**
+             * @description The list's own to-dos that are still open, in position order. Expanded
+             *     reads only; on a group too.
+             */
+            remaining_todos?: components["schemas"]["Todo"][];
+            /**
+             * @description The list's groups, each expanded (it carries its own `remaining_todos`
+             *     and `plain_text_description`). Expanded reads of a to-do list only: a
+             *     group has no groups, since BC3 nests lists one level deep.
+             */
+            groups?: components["schemas"]["Todolist"][];
+            /**
+             * @description Up to three of the most recently completed to-dos in the list and its
+             *     groups, most recent first. Expanded reads of a to-do list only.
+             */
+            recently_completed_todos?: components["schemas"]["Todo"][];
+            /**
              * @description In-app (non-API) URL for this record's to-dos, alongside the API-host
              *     `todos_url`.
              */
@@ -8938,7 +8971,29 @@ export interface components {
             todolists_url?: string;
             completed_ratio?: string;
             completed?: boolean;
+            /**
+             * @description In-app (non-API) URL for this to-do set's lists. BC3 spells the key
+             *     `app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does
+             *     its API doc); this member models that spelling because it is the one
+             *     that arrives.
+             */
+            app_todoslists_url?: string;
+            /**
+             * @deprecated
+             * @description This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
+             */
             app_todolists_url?: string;
+            /**
+             * @description The to-do set's lists, in position order, as previews: enough to render
+             *     a list's row without reading it. Emitted on every read of the to-do set;
+             *     not an expanded-only field.
+             */
+            todolists?: components["schemas"]["TodosetTodolist"][];
+            /**
+             * @description API URL of the to-do set's hill chart. Present only when the to-do set
+             *     has hill charts active or enabled.
+             */
+            hill_chart_url?: string;
             /**
              * Format: int32
              * @description Total count of todos across all todolists in this todoset (BC5 addition).
@@ -8953,6 +9008,28 @@ export interface components {
             todos_url?: string;
             /** @description In-app URL for viewing the todoset's todos (BC5 addition). */
             app_todos_url?: string;
+        };
+        /**
+         * @description A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
+         *     renders it inside `todolists`. Read the list itself (GetTodolistOrGroup) for
+         *     the full shape.
+         */
+        TodosetTodolist: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            /**
+             * @description The list's description as stored rich text (HTML), not run through the
+             *     API's content pipeline. **Required and nullable**: the key is always
+             *     present and is `null` when the list has no description. Smithy expresses
+             *     neither half natively, so `spec/smithy-build.json` adds both through
+             *     `jsonAdd`, as it does for `Todolist.color`.
+             */
+            description: string | null;
+            completed: boolean;
+            completed_ratio: string;
+            url: string;
+            app_url: string;
         };
         ToggleGaugeRequestContent: {
             gauge: components["schemas"]["GaugeTogglePayload"];
@@ -12028,6 +12105,80 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    ListTodosetTodos: {
+        parameters: {
+            query?: {
+                /** @description active|archived|trashed */
+                status?: string;
+                completed?: boolean;
+                /** @description Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                bucketId: number;
+                todosetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListTodosetTodos 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListTodosetTodosResponseContent"];
+                };
             };
             /** @description UnauthorizedError 401 response */
             401: {
@@ -27366,7 +27517,17 @@ export interface operations {
     };
     GetTodolistOrGroup: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description When true, the response also carries what the list holds, so one request
+                 *     renders a whole list: `remaining_todos`, `plain_text_description` (when the
+                 *     list has a description), and, for a to-do list but not a group, its
+                 *     `groups` (each expanded the same way) and `recently_completed_todos`.
+                 *     Only this read honors it: BC3's `todolists#show` casts `expanded` to a
+                 *     boolean, and no other route that renders a Todolist passes it.
+                 */
+                expanded?: boolean;
+            };
             header?: never;
             path: {
                 id: number;

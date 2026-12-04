@@ -1062,6 +1062,12 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             req: CreateTodoRequest(content: rb.stringParam("content")))
         return DispatchResult()
 
+    case "ListTodosetTodos":
+        _ = try await account.todos.listTodosetTodos(
+            bucketId: pathParams.longParam("bucketId"),
+            todosetId: pathParams.longParam("todosetId"))
+        return DispatchResult()
+
     case "CreateTodosetTodo":
         _ = try await account.todos.createTodosetTodo(
             bucketId: pathParams.longParam("bucketId"),

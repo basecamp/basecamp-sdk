@@ -138,6 +138,8 @@ export {
 export {
   type Todo,
   type ListTodoOptions,
+  type ListTodosetTodosTodoOptions,
+  type ListTodosetTodosPageTodoOptions,
   type ListPageTodoOptions,
   type CreateTodoRequest,
   type CreateTodosetTodoTodoRequest,
@@ -152,6 +154,7 @@ export {
 } from "./services/todolists-extensions.js";
 export {
   type Todolist,
+  type GetTodolistOptions,
   type ListTodolistOptions,
   type ListPageTodolistOptions,
   type CreateTodolistRequest,

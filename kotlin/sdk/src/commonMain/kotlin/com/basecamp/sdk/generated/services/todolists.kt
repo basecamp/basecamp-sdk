@@ -20,9 +20,10 @@ interface TodolistsApi {
     /**
      * Get a single todolist or todolist group by id
      * @param id The id
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(id: Long, requestOptions: RequestOptions = RequestOptions.Default): Todolist =
+    suspend fun get(id: Long, options: GetTodolistOrGroupOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): Todolist =
         throw NotImplementedError("TodolistsApi.get is not faked: override it in your fake")
 
     /**
@@ -93,9 +94,10 @@ open class TodolistsService(client: AccountClient) : BaseService(client), Todoli
     /**
      * Get a single todolist or todolist group by id
      * @param id The id
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    final override suspend fun get(id: Long, requestOptions: RequestOptions): Todolist {
+    final override suspend fun get(id: Long, options: GetTodolistOrGroupOptions?, requestOptions: RequestOptions): Todolist {
         val info = OperationInfo(
             service = "Todolists",
             operation = "GetTodolistOrGroup",
@@ -104,8 +106,11 @@ open class TodolistsService(client: AccountClient) : BaseService(client), Todoli
             projectId = null,
             resourceId = id,
         )
+        val qs = buildQueryString(
+            "expanded" to options?.expanded,
+        )
         return request(info, requestOptions, {
-            httpGet("/todolists/${id}", operationName = info.operation)
+            httpGet("/todolists/${id}" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todolist>(body)
         }

@@ -2,6 +2,15 @@
 import Foundation
 import BasecampCore
 
+public struct GetTodolistOptions: Sendable {
+    /// When true, the response also carries what the list holds, so one request renders a whole list: `remaining_todos`, `plain_text_description` (when the list has a description), and, for a to-do list but not a group, its `groups` (each expanded the same way) and `recently_completed_todos`. Only this read honors it: BC3's `todolists#show` casts `expanded` to a boolean, and no other route that renders a Todolist passes it.
+    public var expanded: Bool?
+
+    public init(expanded: Bool? = nil) {
+        self.expanded = expanded
+    }
+}
+
 public struct ListTodolistOptions: Sendable {
     /// active|archived|trashed
     public var status: String?
@@ -38,7 +47,7 @@ public struct ListPageTodolistOptions: Sendable {
 /// section 18) are not requirements.
 public protocol TodolistsServiceProtocol: Sendable {
     func create(todosetId: Int, req: CreateTodolistRequest, requestOptions: RequestOptions) async throws -> Todolist
-    func get(id: Int, requestOptions: RequestOptions) async throws -> Todolist
+    func get(id: Int, options: GetTodolistOptions?, requestOptions: RequestOptions) async throws -> Todolist
     func list(todosetId: Int, options: ListTodolistOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist>
     func listPage(todosetId: Int, options: ListPageTodolistOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist>
     func reposition(todolistId: Int, req: RepositionTodolistRequest, requestOptions: RequestOptions) async throws
@@ -50,7 +59,13 @@ extension TodolistsServiceProtocol {
         return try await create(todosetId: todosetId, req: req, requestOptions: .init())
     }
     public func get(id: Int) async throws -> Todolist {
-        return try await get(id: id, requestOptions: .init())
+        return try await get(id: id, options: nil, requestOptions: .init())
+    }
+    public func get(id: Int, options: GetTodolistOptions?) async throws -> Todolist {
+        return try await get(id: id, options: options, requestOptions: .init())
+    }
+    public func get(id: Int, requestOptions: RequestOptions) async throws -> Todolist {
+        return try await get(id: id, options: nil, requestOptions: requestOptions)
     }
     public func list(todosetId: Int) async throws -> ListResult<Todolist> {
         return try await list(todosetId: todosetId, options: nil, requestOptions: .init())
@@ -94,8 +109,8 @@ extension TodolistsServiceProtocol where Self: BasecampFake {
     public func create(todosetId: Int, req: CreateTodolistRequest, requestOptions: RequestOptions) async throws -> Todolist {
         throw NotFakedError(service: "TodolistsService", method: "create", requirement: "create(todosetId:req:requestOptions:)")
     }
-    public func get(id: Int, requestOptions: RequestOptions) async throws -> Todolist {
-        throw NotFakedError(service: "TodolistsService", method: "get", requirement: "get(id:requestOptions:)")
+    public func get(id: Int, options: GetTodolistOptions?, requestOptions: RequestOptions) async throws -> Todolist {
+        throw NotFakedError(service: "TodolistsService", method: "get", requirement: "get(id:options:requestOptions:)")
     }
     public func list(todosetId: Int, options: ListTodolistOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
         throw NotFakedError(service: "TodolistsService", method: "list", requirement: "list(todosetId:options:requestOptions:)")
@@ -123,11 +138,15 @@ public final class TodolistsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func get(id: Int, requestOptions: RequestOptions = .init()) async throws -> Todolist {
+    public func get(id: Int, options: GetTodolistOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> Todolist {
+        var queryItems: [URLQueryItem] = []
+        if let expanded = options?.expanded {
+            queryItems.append(URLQueryItem(name: "expanded", value: String(expanded)))
+        }
         return try await request(
             OperationInfo(service: "Todolists", operation: "GetTodolistOrGroup", resourceType: "todolist_or_group", isMutation: false, resourceId: id),
             method: "GET",
-            path: "/todolists/\(id)",
+            path: "/todolists/\(id)" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetTodolistOrGroup"),
             requestOptions: requestOptions
         )

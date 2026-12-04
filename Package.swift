@@ -673,7 +673,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         "BasecampTodosets",
         [
             "Generated/Accessors/AccountClient+Todosets.swift", "Generated/Models/Todoset.swift",
-            "Generated/Services/TodosetsService.swift",
+            "Generated/Models/TodosetTodolist.swift", "Generated/Services/TodosetsService.swift",
         ],
         [
             "BasecampCore",

@@ -9,11 +9,17 @@ module Basecamp
 
       # Get a single todolist or todolist group by id
       # @param id [Integer] id ID
+      # @param expanded [Boolean, nil] When true, the response also carries what the list holds, so one request
+      #   renders a whole list: `remaining_todos`, `plain_text_description` (when the
+      #   list has a description), and, for a to-do list but not a group, its
+      #   `groups` (each expanded the same way) and `recently_completed_todos`.
+      #   Only this read honors it: BC3's `todolists#show` casts `expanded` to a
+      #   boolean, and no other route that renders a Todolist passes it.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(id:, request_options: nil)
+      def get(id:, expanded: nil, request_options: nil)
         with_operation(service: "todolists", operation: "get", is_mutation: false, resource_id: id) do
-          http_get("/todolists/#{id}", operation: "GetTodolistOrGroup", request_options: request_options).json(operation: "GetTodolistOrGroup")
+          http_get("/todolists/#{id}", params: compact_query_params(expanded: expanded), operation: "GetTodolistOrGroup", request_options: request_options).json(operation: "GetTodolistOrGroup")
         end
       end
 

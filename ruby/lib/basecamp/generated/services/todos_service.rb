@@ -7,6 +7,45 @@ module Basecamp
     # @generated from OpenAPI spec
     class TodosService < BaseService
 
+      # List the to-dos directly under a project's to-do set, outside any to-do list
+      # @param bucket_id [Integer] bucket id ID
+      # @param todoset_id [Integer] todoset id ID
+      # @param status [String, nil] active|archived|trashed
+      # @param completed [Boolean, nil] completed
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
+      def list_todoset_todos(bucket_id:, todoset_id:, status: nil, completed: nil, page: nil, max_items: nil, request_options: nil)
+        wrap_paginated(service: "todos", operation: "list_todoset_todos", is_mutation: false, project_id: bucket_id, resource_id: todoset_id) do
+          params = compact_query_params(status: status, completed: completed, page: page)
+          paginate("/buckets/#{bucket_id}/todosets/#{todoset_id}/todos.json", params: params, operation: "ListTodosetTodos", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List the to-dos directly under a project's to-do set, outside any to-do list
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param bucket_id [Integer] bucket id ID
+      # @param todoset_id [Integer] todoset id ID
+      # @param status [String, nil] active|archived|trashed
+      # @param completed [Boolean, nil] completed
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_todoset_todos_page(bucket_id:, todoset_id:, status: nil, completed: nil, page: nil, continuation: nil, request_options: nil)
+        with_operation(service: "todos", operation: "list_todoset_todos", is_mutation: false, project_id: bucket_id, resource_id: todoset_id) do
+          params = compact_query_params(status: status, completed: completed, page: page)
+          read_page("/buckets/#{bucket_id}/todosets/#{todoset_id}/todos.json", params: params, operation: "ListTodosetTodos", continuation: continuation, request_options: request_options)
+        end
+      end
+
       # Create a to-do directly under a project's to-do set, outside any to-do list.
       # @param bucket_id [Integer] bucket id ID
       # @param todoset_id [Integer] todoset id ID

@@ -6287,7 +6287,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bubble_up_url, :bucket, :color, :comments_app_url, :created_at, :creator, :description, :description_attachments, :id, :inherits_status, :name, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todos_url, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :completed, :completed_ratio, :group_position_url, :groups_url, :position, :subscription_url, :todos_url
+      attr_accessor :app_url, :bubble_up_url, :bucket, :color, :comments_app_url, :created_at, :creator, :description, :description_attachments, :id, :inherits_status, :name, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todos_url, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :completed, :completed_ratio, :group_position_url, :groups, :groups_url, :plain_text_description, :position, :recently_completed_todos, :remaining_todos, :subscription_url, :todos_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -6323,8 +6323,12 @@ module Basecamp
         @completed = parse_boolean(data["completed"])
         @completed_ratio = data["completed_ratio"]
         @group_position_url = data["group_position_url"]
+        @groups = parse_array(data["groups"], "Todolist")
         @groups_url = data["groups_url"]
+        @plain_text_description = data["plain_text_description"]
         @position = parse_integer(data["position"])
+        @recently_completed_todos = parse_array(data["recently_completed_todos"], "Todo")
+        @remaining_todos = parse_array(data["remaining_todos"], "Todo")
         @subscription_url = data["subscription_url"]
         @todos_url = data["todos_url"]
       end
@@ -6359,8 +6363,12 @@ module Basecamp
           "completed" => @completed,
           "completed_ratio" => @completed_ratio,
           "group_position_url" => @group_position_url,
+          "groups" => @groups,
           "groups_url" => @groups_url,
+          "plain_text_description" => @plain_text_description,
           "position" => @position,
+          "recently_completed_todos" => @recently_completed_todos,
+          "remaining_todos" => @remaining_todos,
           "subscription_url" => @subscription_url,
           "todos_url" => @todos_url,
         }.reject { |k, v| v.nil? && !["color"].include?(k) }
@@ -6380,7 +6388,9 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :name, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todolists_url, :app_todos_url, :bookmark_url, :completed, :completed_loose_todos_count, :completed_ratio, :position, :todolists_count, :todolists_url, :todos_count, :todos_url
+      # @!attribute [rw] app_todolists_url
+      #   @deprecated This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
+      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :name, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todolists_url, :app_todos_url, :app_todoslists_url, :bookmark_url, :completed, :completed_loose_todos_count, :completed_ratio, :hill_chart_url, :position, :todolists, :todolists_count, :todolists_url, :todos_count, :todos_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -6403,11 +6413,14 @@ module Basecamp
         @visible_to_clients = parse_boolean(data["visible_to_clients"])
         @app_todolists_url = data["app_todolists_url"]
         @app_todos_url = data["app_todos_url"]
+        @app_todoslists_url = data["app_todoslists_url"]
         @bookmark_url = data["bookmark_url"]
         @completed = parse_boolean(data["completed"])
         @completed_loose_todos_count = parse_integer(data["completed_loose_todos_count"])
         @completed_ratio = data["completed_ratio"]
+        @hill_chart_url = data["hill_chart_url"]
         @position = parse_integer(data["position"])
+        @todolists = parse_array(data["todolists"], "TodosetTodolist")
         @todolists_count = parse_integer(data["todolists_count"])
         @todolists_url = data["todolists_url"]
         @todos_count = parse_integer(data["todos_count"])
@@ -6431,16 +6444,56 @@ module Basecamp
           "visible_to_clients" => @visible_to_clients,
           "app_todolists_url" => @app_todolists_url,
           "app_todos_url" => @app_todos_url,
+          "app_todoslists_url" => @app_todoslists_url,
           "bookmark_url" => @bookmark_url,
           "completed" => @completed,
           "completed_loose_todos_count" => @completed_loose_todos_count,
           "completed_ratio" => @completed_ratio,
+          "hill_chart_url" => @hill_chart_url,
           "position" => @position,
+          "todolists" => @todolists,
           "todolists_count" => @todolists_count,
           "todolists_url" => @todolists_url,
           "todos_count" => @todos_count,
           "todos_url" => @todos_url,
         }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # TodosetTodolist
+    class TodosetTodolist
+      include TypeHelpers
+      attr_accessor :app_url, :completed, :completed_ratio, :description, :id, :title, :url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url completed completed_ratio description id title url].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @completed = parse_boolean(data["completed"])
+        @completed_ratio = data["completed_ratio"]
+        @description = data["description"]
+        @id = parse_integer(data["id"])
+        @title = data["title"]
+        @url = data["url"]
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "completed" => @completed,
+          "completed_ratio" => @completed_ratio,
+          "description" => @description,
+          "id" => @id,
+          "title" => @title,
+          "url" => @url,
+        }.reject { |k, v| v.nil? && !["description"].include?(k) }
       end
 
       def to_json(*args)

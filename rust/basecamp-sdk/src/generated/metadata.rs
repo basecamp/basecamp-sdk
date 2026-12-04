@@ -650,6 +650,9 @@ pub static LIST_TODOLISTS: OperationMetadata = OperationMetadata { operation: "L
 /// `ListTodos`.
 #[rustfmt::skip]
 pub static LIST_TODOS: OperationMetadata = OperationMetadata { operation: "ListTodos", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListTodosetTodos`.
+#[rustfmt::skip]
+pub static LIST_TODOSET_TODOS: OperationMetadata = OperationMetadata { operation: "ListTodosetTodos", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListUploadVersions`.
 #[rustfmt::skip]
 pub static LIST_UPLOAD_VERSIONS: OperationMetadata = OperationMetadata { operation: "ListUploadVersions", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1147,6 +1150,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &LIST_TODOLIST_GROUPS,
     &LIST_TODOLISTS,
     &LIST_TODOS,
+    &LIST_TODOSET_TODOS,
     &LIST_UPLOAD_VERSIONS,
     &LIST_UPLOADS,
     &LIST_VAULTS,

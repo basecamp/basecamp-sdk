@@ -290,7 +290,7 @@ export class TodolistsService extends GeneratedTodolistsService {
 
   /** Fetches the todolist and derives its full writable state. */
   private async currentFields(id: number, requestOptions?: RequestOptions): Promise<TodolistFields> {
-    const current = requireTodolistObject(await this.get(id, mergeReadOptions(requestOptions)), "GetTodolistOrGroup");
+    const current = requireTodolistObject(await this.get(id, undefined, mergeReadOptions(requestOptions)), "GetTodolistOrGroup");
     return {
       name: writableString(current, "name", { nonEmpty: true }),
       description: writableString(current, "description"),

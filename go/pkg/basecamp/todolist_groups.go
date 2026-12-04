@@ -233,7 +233,7 @@ func (s *TodolistGroupsService) Get(ctx context.Context, groupID int64) (result 
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
 	// Groups are fetched via the todolists endpoint (polymorphic endpoint)
-	resp, err := s.client.parent.gen.GetTodolistOrGroupWithResponse(ctx, s.client.accountID, groupID)
+	resp, err := s.client.parent.gen.GetTodolistOrGroupWithResponse(ctx, s.client.accountID, groupID, nil)
 	if err != nil {
 		return nil, err
 	}

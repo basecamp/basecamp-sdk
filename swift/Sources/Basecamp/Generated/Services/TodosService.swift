@@ -37,6 +37,41 @@ public struct ListPageTodoOptions: Sendable {
     }
 }
 
+public struct ListTodosetTodosTodoOptions: Sendable {
+    /// active|archived|trashed
+    public var status: String?
+    public var completed: Bool?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+    public var maxItems: Int?
+
+    public init(
+        status: String? = nil,
+        completed: Bool? = nil,
+        page: Int? = nil,
+        maxItems: Int? = nil
+    ) {
+        self.status = status
+        self.completed = completed
+        self.page = page
+        self.maxItems = maxItems
+    }
+}
+
+public struct ListTodosetTodosPageTodoOptions: Sendable {
+    /// active|archived|trashed
+    public var status: String?
+    public var completed: Bool?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(status: String? = nil, completed: Bool? = nil, page: Int? = nil) {
+        self.status = status
+        self.completed = completed
+        self.page = page
+    }
+}
+
 
 /// The `TodosService` surface as a protocol, for injecting a test double.
 ///
@@ -52,6 +87,8 @@ public protocol TodosServiceProtocol: Sendable {
     func get(todoId: Int, requestOptions: RequestOptions) async throws -> Todo
     func list(todolistId: Int, options: ListTodoOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todo>
     func listPage(todolistId: Int, options: ListPageTodoOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo>
+    func listTodosetTodos(bucketId: Int, todosetId: Int, options: ListTodosetTodosTodoOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todo>
+    func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo>
     func replace(todoId: Int, req: ReplaceTodoRequest, requestOptions: RequestOptions) async throws -> Todo
     func reposition(todoId: Int, req: RepositionTodoRequest, requestOptions: RequestOptions) async throws
     func uncomplete(todoId: Int, requestOptions: RequestOptions) async throws
@@ -100,6 +137,36 @@ extension TodosServiceProtocol {
     public func listPage(todolistId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
         return try await listPage(todolistId: todolistId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
+    public func listTodosetTodos(bucketId: Int, todosetId: Int) async throws -> ListResult<Todo> {
+        return try await listTodosetTodos(bucketId: bucketId, todosetId: todosetId, options: nil, requestOptions: .init())
+    }
+    public func listTodosetTodos(bucketId: Int, todosetId: Int, options: ListTodosetTodosTodoOptions?) async throws -> ListResult<Todo> {
+        return try await listTodosetTodos(bucketId: bucketId, todosetId: todosetId, options: options, requestOptions: .init())
+    }
+    public func listTodosetTodos(bucketId: Int, todosetId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
+        return try await listTodosetTodos(bucketId: bucketId, todosetId: todosetId, options: nil, requestOptions: requestOptions)
+    }
+    public func listTodosetTodosPage(bucketId: Int, todosetId: Int) async throws -> Page<Todo> {
+        return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?) async throws -> Page<Todo> {
+        return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, continuation: String?) async throws -> Page<Todo> {
+        return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?, continuation: String?) async throws -> Page<Todo> {
+        return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, requestOptions: RequestOptions) async throws -> Page<Todo> {
+        return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+        return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+        return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
     public func replace(todoId: Int, req: ReplaceTodoRequest) async throws -> Todo {
         return try await replace(todoId: todoId, req: req, requestOptions: .init())
     }
@@ -129,6 +196,12 @@ extension TodosServiceProtocol where Self: BasecampFake {
     }
     public func listPage(todolistId: Int, options: ListPageTodoOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
         throw NotFakedError(service: "TodosService", method: "listPage", requirement: "listPage(todolistId:options:continuation:requestOptions:)")
+    }
+    public func listTodosetTodos(bucketId: Int, todosetId: Int, options: ListTodosetTodosTodoOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
+        throw NotFakedError(service: "TodosService", method: "listTodosetTodos", requirement: "listTodosetTodos(bucketId:todosetId:options:requestOptions:)")
+    }
+    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+        throw NotFakedError(service: "TodosService", method: "listTodosetTodosPage", requirement: "listTodosetTodosPage(bucketId:todosetId:options:continuation:requestOptions:)")
     }
     public func replace(todoId: Int, req: ReplaceTodoRequest, requestOptions: RequestOptions) async throws -> Todo {
         throw NotFakedError(service: "TodosService", method: "replace", requirement: "replace(todoId:req:requestOptions:)")
@@ -243,6 +316,55 @@ public final class TodosService: BaseService, @unchecked Sendable {
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListTodos"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func listTodosetTodos(bucketId: Int, todosetId: Int, options: ListTodosetTodosTodoOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Todo> {
+        var queryItems: [URLQueryItem] = []
+        if let status = options?.status {
+            queryItems.append(URLQueryItem(name: "status", value: status))
+        }
+        if let completed = options?.completed {
+            queryItems.append(URLQueryItem(name: "completed", value: String(completed)))
+        }
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPaginated(
+            OperationInfo(service: "Todos", operation: "ListTodosetTodos", resourceType: "todo", isMutation: false, projectId: bucketId, resourceId: todosetId),
+            path: "/buckets/\(bucketId)/todosets/\(todosetId)/todos.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListTodosetTodos"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Reads one page of `listTodosetTodos` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Todo> {
+        var queryItems: [URLQueryItem] = []
+        if let status = options?.status {
+            queryItems.append(URLQueryItem(name: "status", value: status))
+        }
+        if let completed = options?.completed {
+            queryItems.append(URLQueryItem(name: "completed", value: String(completed)))
+        }
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Todos", operation: "ListTodosetTodos", resourceType: "todo", isMutation: false, projectId: bucketId, resourceId: todosetId),
+            path: "/buckets/\(bucketId)/todosets/\(todosetId)/todos.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListTodosetTodos"),
             requestOptions: requestOptions
         )
     }

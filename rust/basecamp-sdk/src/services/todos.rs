@@ -11,7 +11,9 @@
 //! whole representation, with a window of one round-trip. Use `replace` to overwrite
 //! deliberately.
 
-pub use crate::generated::services::todos::{ListTodosParams, TodosService};
+pub use crate::generated::services::todos::{
+    ListTodosParams, ListTodosetTodosParams, TodosService,
+};
 
 use crate::error::Error;
 use crate::generated::types::{ReplaceTodoRequestContent, Todo};

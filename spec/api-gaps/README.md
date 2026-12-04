@@ -81,6 +81,7 @@ making the absorption journey publicly auditable.
 | [link-addressed-routes](link-addressed-routes.md) | partial-coverage | master | high |
 | [message-links-app-host](message-links-app-host.md) | partial-coverage | master | medium |
 | [card-completion-url](card-completion-url.md) | partial-coverage | master | low |
+| [todolist-expanded-read](todolist-expanded-read.md) | absorbed-in-sdk | master | medium |
 | [template-library](template-library.md) | absorbed-in-sdk | master | high |
 | [template-library-card-tables](template-library-card-tables.md) | absorbed-in-sdk | master | high |
 | [delegated-events-performed-by](delegated-events-performed-by.md) | absorbed-in-sdk | master | low |

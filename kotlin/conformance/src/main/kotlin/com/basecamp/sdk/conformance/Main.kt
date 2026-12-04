@@ -1986,6 +1986,13 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
+        "ListTodosetTodos" -> {
+            val bucketId = tc.pathParams.longParam("bucketId")
+            val todosetId = tc.pathParams.longParam("todosetId")
+            account.todos.listTodosetTodos(bucketId, todosetId)
+            DispatchResult()
+        }
+
         "CreateTodosetTodo" -> {
             val bucketId = tc.pathParams.longParam("bucketId")
             val todosetId = tc.pathParams.longParam("todosetId")

@@ -77,6 +77,7 @@ service Basecamp {
     GetTodo,
     CreateTodo,
     CreateTodosetTodo,
+    ListTodosetTodos,
     ReplaceTodo,
     CompleteTodo,
     UncompleteTodo,
@@ -1379,6 +1380,48 @@ operation CreateTodosetTodo {
   errors: [ValidationError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
 }
 
+/// List the to-dos directly under a project's to-do set, outside any to-do list
+/// (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+/// BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+/// account-scoped variant. Parameters and response match ListTodos, since
+/// `TodosController#index` serves both.
+///
+/// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+/// to fetch additional pages. X-Total-Count header provides total count.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
+@http(method: "GET", uri: "/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos.json")
+operation ListTodosetTodos {
+  input: ListTodosetTodosInput
+  output: ListTodosOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListTodosetTodosInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  bucketId: ProjectId
+
+  @required
+  @httpLabel
+  todosetId: TodosetId
+
+  @httpQuery("status")
+  status: TodoStatus
+
+  @httpQuery("completed")
+  completed: Boolean
+
+  /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+  @httpQuery("page")
+  page: Integer
+}
+
 structure CreateTodosetTodoInput {
   @required
   @httpLabel
@@ -1934,6 +1977,15 @@ structure GetTodolistOrGroupInput {
   @required
   @httpLabel
   id: Long
+
+  /// When true, the response also carries what the list holds, so one request
+  /// renders a whole list: `remaining_todos`, `plain_text_description` (when the
+  /// list has a description), and, for a to-do list but not a group, its
+  /// `groups` (each expanded the same way) and `recently_completed_todos`.
+  /// Only this read honors it: BC3's `todolists#show` casts `expanded` to a
+  /// boolean, and no other route that renders a Todolist passes it.
+  @httpQuery("expanded")
+  expanded: Boolean
 }
 
 structure GetTodolistOrGroupOutput {
@@ -2396,7 +2448,24 @@ structure Todoset {
   todolists_url: String
   completed_ratio: String
   completed: Boolean
+
+  /// In-app (non-API) URL for this to-do set's lists. BC3 spells the key
+  /// `app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does
+  /// its API doc); this member models that spelling because it is the one
+  /// that arrives.
+  app_todoslists_url: String
+
+  @deprecated(message: "Never sent by Basecamp, which spells the key app_todoslists_url; read that instead", since: "2026-12")
   app_todolists_url: String
+
+  /// The to-do set's lists, in position order, as previews: enough to render
+  /// a list's row without reading it. Emitted on every read of the to-do set;
+  /// not an expanded-only field.
+  todolists: TodosetTodolistList
+
+  /// API URL of the to-do set's hill chart. Present only when the to-do set
+  /// has hill charts active or enabled.
+  hill_chart_url: String
 
   /// Total count of todos across all todolists in this todoset (BC5 addition).
   todos_count: Integer
@@ -2409,6 +2478,36 @@ structure Todoset {
 
   /// In-app URL for viewing the todoset's todos (BC5 addition).
   app_todos_url: String
+}
+
+list TodosetTodolistList {
+  member: TodosetTodolist
+}
+
+/// A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
+/// renders it inside `todolists`. Read the list itself (GetTodolistOrGroup) for
+/// the full shape.
+structure TodosetTodolist {
+  @required
+  id: TodolistId
+  @required
+  title: String
+
+  /// The list's description as stored rich text (HTML), not run through the
+  /// API's content pipeline. **Required and nullable**: the key is always
+  /// present and is `null` when the list has no description. Smithy expresses
+  /// neither half natively, so `spec/smithy-build.json` adds both through
+  /// `jsonAdd`, as it does for `Todolist.color`.
+  description: String
+
+  @required
+  completed: Boolean
+  @required
+  completed_ratio: String
+  @required
+  url: String
+  @required
+  app_url: String
 }
 
 // ===== Todolist Shapes =====
@@ -2516,6 +2615,24 @@ structure Todolist {
   /// of the structural discriminator: emitted only when `parent` is a Todolist,
   /// and mutually exclusive with `groups_url`.
   group_position_url: String
+
+  /// The list's description as plain text. Expanded reads only
+  /// (`GetTodolistOrGroup` with `expanded`), and only when the list has a
+  /// description.
+  plain_text_description: String
+
+  /// The list's own to-dos that are still open, in position order. Expanded
+  /// reads only; on a group too.
+  remaining_todos: TodoItems
+
+  /// The list's groups, each expanded (it carries its own `remaining_todos`
+  /// and `plain_text_description`). Expanded reads of a to-do list only: a
+  /// group has no groups, since BC3 nests lists one level deep.
+  groups: TodolistList
+
+  /// Up to three of the most recently completed to-dos in the list and its
+  /// groups, most recent first. Expanded reads of a to-do list only.
+  recently_completed_todos: TodoItems
 
   /// In-app (non-API) URL for this record's to-dos, alongside the API-host
   /// `todos_url`.
