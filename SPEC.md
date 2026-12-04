@@ -3150,6 +3150,15 @@ either.
   store survives token refresh, and so it can clear exactly that identity.
 - `cacheIdentity` must be non-empty and must not begin with `credential:` (`usage`
   otherwise), so an explicit partition never collides with a derived one.
+- **Offline reads.** With a `cacheIdentity`, a cacheOnly read and `clearCache()` never
+  run the auth strategy: the partition is known without a credential, so an app that
+  is offline with an expired token still gets its stored entries (a token provider
+  that refreshes over the network would otherwise fail the read or send a request).
+  Without one, the auth strategy runs to derive the partition.
+- **Retries re-key.** Each attempt is keyed by the credential it was signed with: when
+  §4's refresh or a retry re-signs a request with another credential, that attempt
+  reads its validators from, and stores into, the new credential's partition, never
+  the first one's.
 - **Clearing.** `client.clearCache()` clears the client's partition: its
   `cacheIdentity`, or the partition its current credential derives. The store's own
   `clear(partition)` clears any identity by name (for example on sign-out while
@@ -3198,9 +3207,10 @@ FUNCTION cachedSend(request, options, store) → Response
          request.headers["Cache-Control"] ← directive(policy)
        → send(request)                                -- §13 then applies caller headers
   2. If request.method ≠ GET → send(request).
-  3. If policy ≠ cacheOnly and the caller's headers name If-None-Match (§13) →
-     send(request), and neither read nor write the store: a caller doing its own
-     conditional GET gets the wire. cacheOnly never sends, whatever the headers, so
+  3. If policy ≠ cacheOnly and the caller's headers name If-None-Match or
+     If-Modified-Since (§13) → send(request), and neither read nor write the store:
+     a caller doing its own conditional GET gets the wire, and a 304 it earned is
+     never answered with a body it did not validate. cacheOnly never sends, whatever the headers, so
      `observe`'s cache emission can only come from the store.
   4. key ← (partition, request.url); entry ← store.get(key), a miss on any failure.
   5. If policy = cacheOnly:
