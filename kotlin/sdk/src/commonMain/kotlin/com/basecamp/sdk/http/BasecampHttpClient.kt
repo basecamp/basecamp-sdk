@@ -49,13 +49,21 @@ internal class BasecampHttpClient(
         url: String,
         body: String? = null,
         requestOptions: RequestOptions = RequestOptions.Default,
-        validators: CachedResponse? = null,
+        cacheStep: CacheStep? = null,
     ): HttpResponse {
         requireSameOrigin(url)
         return try {
             httpClient.request(url) {
                 this.method = method
                 authenticateClassified(this)
+                // What the strategy signed this attempt with: the SPEC §17
+                // partition derives from it, so a cached GET authenticates once
+                // per attempt, inside the attempt, like any other request.
+                val signedWith = if (cacheStep != null) {
+                    headers.entries().associate { (name, values) -> name to values.toList() }
+                } else {
+                    emptyMap()
+                }
                 header(HttpHeaders.UserAgent, config.userAgent)
                 header(HttpHeaders.Accept, "application/json")
                 if (body != null) {
@@ -72,8 +80,7 @@ internal class BasecampHttpClient(
                             else -> Unit
                         }
                     }
-                    validators?.etag?.let { header(HttpHeaders.IfNoneMatch, it) }
-                    validators?.lastModified?.let { header(HttpHeaders.IfModifiedSince, it) }
+                    cacheStep?.prepare(signedWith, this)
                 }
                 applyRequestOptionsClassified(this, requestOptions)
             }
@@ -157,45 +164,87 @@ internal class BasecampHttpClient(
         requestOptions: RequestOptions = RequestOptions.Default,
     ): HttpResponse {
         val store = cache
-        // SPEC §17 steps 1-3: no store, not a GET, or a caller If-None-Match
-        // (the caller is revalidating itself) — the store is neither read nor written.
-        val bypass = store == null || method != HttpMethod.Get ||
-            requestOptions.headers.keys.any { it.equals(HttpHeaders.IfNoneMatch, ignoreCase = true) }
-        val partition = if (bypass) null else partition()
-        if (store == null || partition == null) {
+        val policy = requestOptions[CachePolicy.Key] ?: CachePolicy.Default
+        // SPEC §17 steps 1-3: no store or not a GET — the store is neither read
+        // nor written. A caller If-None-Match (the caller revalidating itself)
+        // steps the store aside too, except under cacheOnly, which never sends.
+        val callerRevalidates = requestOptions.headers.keys.any { it.equals(HttpHeaders.IfNoneMatch, ignoreCase = true) }
+        if (store == null || method != HttpMethod.Get || (callerRevalidates && policy != CachePolicy.CacheOnly)) {
             return requestRetrying(method, url, attempt, operationName) {
                 request(method, url, body, requestOptions)
             }
         }
-        return cachedGet(store, partition, url, attempt, operationName, requestOptions)
+        if (policy == CachePolicy.CacheOnly) return cacheOnlyAnswer(store, url)
+        return cachedGet(store, url, attempt, operationName, requestOptions, policy)
     }
 
-    /** SPEC §17 "Cache Algorithm", steps 4-9, for one GET. */
+    /**
+     * SPEC §17 step 5: answer from the store, sending nothing (so no request
+     * hook fires), or fail with `cache_miss`. Without a cacheIdentity the
+     * partition derives from what the auth strategy would sign with; a
+     * strategy failure there surfaces raw, as it does on the network path,
+     * but with no request hooks, since no request is made. A strategy that
+     * signs with nothing has no partition, so nothing can be stored for it:
+     * a miss.
+     */
+    private suspend fun cacheOnlyAnswer(store: ResponseCache, url: String): HttpResponse {
+        requireSameOrigin(url)
+        val partition = partition() ?: throw BasecampException.CacheMiss()
+        val entry = lookUp(store, partition, url) ?: throw BasecampException.CacheMiss()
+        return replay(url, entry.headers, entry.body, CacheOrigin(partition, url, revalidated = false))
+    }
+
+    /**
+     * The cache's part of one attempt of a revalidating (default) or
+     * networkOnly GET: it derives the partition from the headers that attempt
+     * was signed with, reads the entry (again only if the partition changed,
+     * as a token rotated between attempts would), and under default sends its
+     * validators. After the last attempt, [partition] and [entry] are what
+     * step 8 settles the response against.
+     */
+    internal inner class CacheStep(
+        private val store: ResponseCache,
+        private val url: String,
+        private val policy: CachePolicy,
+    ) {
+        var partition: String? = null
+            private set
+        var entry: CachedResponse? = null
+            private set
+        private var looked = false
+
+        suspend fun prepare(signedWith: Map<String, List<String>>, builder: HttpRequestBuilder) {
+            val derived = config.cacheIdentity ?: partitionOf(signedWith)
+            if (!looked || derived != partition) {
+                partition = derived
+                entry = derived?.let { lookUp(store, it, url) }
+                looked = true
+            }
+            val validators = entry.takeIf { policy == CachePolicy.Default } ?: return
+            validators.etag?.let { builder.header(HttpHeaders.IfNoneMatch, it) }
+            validators.lastModified?.let { builder.header(HttpHeaders.IfModifiedSince, it) }
+        }
+    }
+
+    /** SPEC §17 "Cache Algorithm", steps 4 and 6-9, for one default or networkOnly GET. */
     private suspend fun cachedGet(
         store: ResponseCache,
-        partition: String,
         url: String,
         attempt: Int,
         operationName: String?,
         requestOptions: RequestOptions,
+        policy: CachePolicy,
     ): HttpResponse {
-        requireSameOrigin(url)
-        val policy = requestOptions[CachePolicy.Key] ?: CachePolicy.Default
-        val entry = lookUp(store, partition, url)
-
-        if (policy == CachePolicy.CacheOnly) {
-            // Nothing is sent, so no request hook fires.
-            if (entry == null) throw BasecampException.CacheMiss()
-            return replay(url, entry.headers, entry.body, CacheOrigin(partition, url, revalidated = false))
-        }
-
-        val validators = if (policy == CachePolicy.Default) entry else null
+        val step = CacheStep(store, url, policy)
         val response = requestRetrying(
             HttpMethod.Get, url, attempt, operationName,
-            answeredFromStore = { status -> status == 304 && entry != null },
+            answeredFromStore = { status -> status == 304 && step.entry != null },
         ) {
-            request(HttpMethod.Get, url, null, requestOptions, validators)
+            request(HttpMethod.Get, url, null, requestOptions, step)
         }
+        // A strategy that signed with nothing has no partition: the store stood aside.
+        val partition = step.partition ?: return response
+        val entry = step.entry
 
         val status = response.status.value
         when {
@@ -291,14 +340,23 @@ internal class BasecampHttpClient(
      * auth, say) is hashed over every header it sets, so two such identities
      * still never share; one that sets nothing gets no partition, and its
      * requests bypass the store.
+     *
+     * Runs the strategy on a scratch request, so it is only for what sends
+     * nothing (a cacheOnly read, [clearCache]); a request that is sent derives
+     * its partition from the attempt it is signed in ([CacheStep]).
      */
     internal suspend fun partition(): String? {
         config.cacheIdentity?.let { return it }
         val scratch = HttpRequestBuilder()
         authStrategy.authenticate(scratch)
-        scratch.headers[HttpHeaders.Authorization]?.let { return credentialPartition(it) }
-        val all = scratch.headers.entries()
-            .map { (name, values) -> name.lowercase() to values.joinToString(",") }
+        return partitionOf(scratch.headers.entries().associate { (name, values) -> name to values.toList() })
+    }
+
+    /** The partition derived from the headers an auth strategy signed with; null when it set none. */
+    private fun partitionOf(signedWith: Map<String, List<String>>): String? {
+        signedWith.entries.firstOrNull { it.key.equals(HttpHeaders.Authorization, ignoreCase = true) }
+            ?.let { return credentialPartition(it.value.joinToString(",")) }
+        val all = signedWith.map { (name, values) -> name.lowercase() to values.joinToString(",") }
             .sortedBy { it.first }
         if (all.isEmpty()) return null
         return credentialPartition(all.joinToString("\n") { (n, v) -> "$n: $v" })

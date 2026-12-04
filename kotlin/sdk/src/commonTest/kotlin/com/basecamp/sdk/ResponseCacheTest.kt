@@ -485,6 +485,60 @@ class ResponseCacheTest {
     }
 
     @Test
+    fun cacheOnlyWithACallerIfNoneMatchStillSendsNothing() = runTest {
+        val store = InMemoryCache()
+        val server = Server(ok(project("Stored"), "ETag" to "\"v1\""))
+        val client = client(server, store = store, identity = "u1")
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+        val withCallerValidator = cacheOnly.withHeader("If-None-Match", "\"mine\"")
+
+        assertEquals("Stored", account.projects.get(1L, requestOptions = withCallerValidator).name)
+        store.clearAll()
+        assertFailsWith<BasecampException.CacheMiss> { account.projects.get(1L, requestOptions = withCallerValidator) }
+        // Only the seeding read went out.
+        assertEquals(1, server.requests.size)
+    }
+
+    @Test
+    fun aCachedGetAuthenticatesOncePerAttempt() = runTest {
+        var tokenCalls = 0
+        val server = Server(ok(project("A"), "ETag" to "\"v1\""), status(503), status(304))
+        val client = testBasecampClient {
+            accessToken { tokenCalls++; "token-a" }
+            baseUrl = base
+            engine = server.engine
+            enableCache = true
+        }
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+        assertEquals(1, tokenCalls)
+        assertEquals("A", account.projects.get(1L).name)
+        // Two attempts (503, then 304), one token call each: none spent deriving the partition.
+        assertEquals(3, tokenCalls)
+        assertEquals("\"v1\"", server.requests[2].headers[HttpHeaders.IfNoneMatch])
+    }
+
+    @Test
+    fun anAuthFailureOnACachedGetIsMappedAsOnAnyRequest() = runTest {
+        val hooks = Recorded()
+        val boom = IllegalStateException("keychain locked")
+        val server = Server()
+        val client = testBasecampClient {
+            auth(AuthStrategy { throw boom })
+            baseUrl = base
+            engine = server.engine
+            enableCache = true
+            this.hooks = hooks
+        }
+        val thrown = assertFailsWith<IllegalStateException> { client.forAccount("12345").projects.get(1L) }
+        assertEquals(boom, thrown)
+        // The request-level hooks saw the failed attempt, as for an uncached request.
+        assertEquals(boom, hooks.requestEnds.single().error)
+        assertEquals(0, server.requests.size)
+    }
+
+    @Test
     fun theCacheHoldsNoNonGet() = runTest {
         val store = InMemoryCache()
         val server = Server(status(204, "ETag" to "\"v1\""))
