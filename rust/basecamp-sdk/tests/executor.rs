@@ -575,6 +575,62 @@ async fn a_composite_carries_the_options_to_every_constituent_execute() {
 }
 
 #[tokio::test]
+async fn a_merge_reads_cache_control_is_validated_before_it_is_replaced() {
+    // Two Cache-Control spellings are a usage error before anything is sent; the merge
+    // read replacing the caller's Cache-Control must not wash that away and send a GET.
+    let executor = AppExecutor::new(vec![]);
+    let error = account_on(executor.clone())
+        .with_request_options(
+            RequestOptions::new()
+                .header("Cache-Control", "max-age=0")
+                .header("cache-control", "no-store"),
+        )
+        .todos()
+        .update(
+            456,
+            &basecamp_sdk::services::todos::UpdateTodoRequest {
+                content: Some("New".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage);
+    assert_eq!(executor.calls(), 0);
+}
+
+/// Records each request end's `retry_after`.
+#[derive(Default)]
+struct RetryAfterLog(Mutex<Vec<Option<u32>>>);
+
+impl basecamp_sdk::Hooks for RetryAfterLog {
+    fn on_request_end(
+        &self,
+        _info: &basecamp_sdk::hooks::RequestInfo,
+        result: &basecamp_sdk::hooks::RequestResult<'_>,
+    ) {
+        self.0.lock().unwrap().push(result.retry_after);
+    }
+}
+
+#[tokio::test]
+async fn a_download_answered_429_reports_its_retry_after_to_the_hook() {
+    let executor = AppExecutor::new(vec![Outcome::Status(429, vec![("Retry-After", "7")], "")]);
+    let log = Arc::new(RetryAfterLog::default());
+    let error = Client::builder(config())
+        .executor(executor.clone())
+        .hooks(log.clone())
+        .build()
+        .unwrap()
+        .for_account("999")
+        .download_url("https://3.basecampapi.com/999/blobs/abc/download/file.bin")
+        .await
+        .unwrap_err();
+    assert_eq!(error.retry_after(), Some(7));
+    assert_eq!(*log.0.lock().unwrap(), [Some(7)]);
+}
+
+#[tokio::test]
 async fn the_request_carries_the_operations_own_retry_policy() {
     let executor = AppExecutor::new(vec![
         Outcome::Status(200, vec![], PROJECT),
@@ -813,6 +869,37 @@ mod over_the_wire {
         assert_eq!(error.code(), ErrorCode::CacheMiss);
         assert_eq!(error.http_status(), Some(504));
         assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_body_that_cannot_be_opened_still_ends_the_request_it_started() {
+        let server = MockServer::start().await;
+        let log = Arc::new(HookLog::default());
+        let missing = std::env::temp_dir().join(format!(
+            "basecamp-sdk-missing-{}/upload.bin",
+            std::process::id()
+        ));
+        let error = Client::builder(Config::default().with_base_url(server.uri()))
+            .access_token("test-token")
+            .hooks(log.clone())
+            .build()
+            .unwrap()
+            .for_account("999")
+            .attachments()
+            .create_with_body(
+                "upload.bin",
+                RequestBody::file("application/octet-stream", &missing),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage);
+        let requests: Vec<_> = log
+            .lines()
+            .into_iter()
+            .filter(|line| line.starts_with("req "))
+            .collect();
+        assert_eq!(requests, ["req start 1", "req end 1 None usage"]);
+        assert!(server.received_requests().await.unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -1113,6 +1200,35 @@ mod conformance {
             "{report}"
         );
         assert!(report.case("sends-as-given").unwrap().passed(), "{report}");
+    }
+
+    /// Drops the request's Cache-Control on the way out.
+    struct StripsCacheControl(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for StripsCacheControl {
+        async fn execute(
+            &self,
+            mut request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            request
+                .headers
+                .remove(basecamp_sdk::http::header::CACHE_CONTROL);
+            self.0.execute(request).await
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_drops_only_if_cached() {
+        let report = executor_conformance::run(StripsCacheControl(default_executor())).await;
+        let case = report.case("cache-miss").unwrap();
+        assert!(!case.passed(), "{report}");
+        assert!(
+            case.failures
+                .iter()
+                .any(|failure| failure.contains("without only-if-cached")),
+            "{report}"
+        );
     }
 
     #[tokio::test]

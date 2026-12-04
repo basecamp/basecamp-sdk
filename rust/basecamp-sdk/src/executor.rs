@@ -427,12 +427,20 @@ impl ExecutorError {
     }
 }
 
-/// An SDK error carried through an executor unchanged — the default executor's own
-/// failures (a refused `configure`, credentials that could not be refreshed) reach the
-/// caller as the error they are.
+/// An SDK error as an executor outcome: a transport timeout is [`ExecutorError::Timeout`]
+/// and a cache miss [`ExecutorError::CacheMiss`], so an executor wrapping the default one
+/// sees the typed outcome; anything else — a refused `configure`, credentials that could
+/// not be refreshed, the operation deadline — is carried unchanged and reaches the caller
+/// as the error it is.
 impl From<Error> for ExecutorError {
     fn from(error: Error) -> ExecutorError {
-        ExecutorError::Other(Box::new(error))
+        if error.code() == ErrorCode::CacheMiss {
+            ExecutorError::CacheMiss
+        } else if error.is_timeout() && !error.is_deadline_exceeded() {
+            ExecutorError::Timeout
+        } else {
+            ExecutorError::Other(Box::new(error))
+        }
     }
 }
 
@@ -525,6 +533,30 @@ impl RequestExecutor for DefaultExecutor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_sdk_timeout_carried_through_an_executor_is_timeout() {
+        let timeout = Error::network(std::io::Error::other("slow")).timed_out();
+        assert!(matches!(
+            ExecutorError::from(timeout),
+            ExecutorError::Timeout
+        ));
+        assert!(matches!(
+            ExecutorError::from(Error::cache_miss()),
+            ExecutorError::CacheMiss
+        ));
+        // The operation deadline is the SDK's own outcome, not the transport's: it stays.
+        let deadline = Error::deadline_exceeded(std::time::Duration::from_secs(1));
+        assert!(matches!(
+            ExecutorError::from(deadline),
+            ExecutorError::Other(_)
+        ));
+        let usage = Error::usage("refused");
+        assert!(matches!(
+            ExecutorError::from(usage),
+            ExecutorError::Other(_)
+        ));
+    }
 
     #[tokio::test]
     async fn a_stream_body_reopens_and_reports_progress_to_its_length() {

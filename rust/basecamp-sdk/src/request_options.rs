@@ -39,15 +39,19 @@ pub struct RequestOptions {
 /// SPEC §18 rule 7: the options the read before a merge write carries. The caller's
 /// values, headers and `configure` stay; its `Cache-Control`, in any spelling, is replaced
 /// by `no-cache`, so any cache beneath the read revalidates instead of handing back a body
-/// the write would put back over a concurrent change.
+/// the write would put back over a concurrent change. Headers the call would refuse are
+/// left as given, so the read meets the same `usage` error before it sends anything: two
+/// spellings of `Cache-Control`, or one with a line break, must not be washed away here.
 pub(crate) fn revalidating(options: Option<&RequestOptions>) -> RequestOptions {
     let mut revalidating = options.cloned().unwrap_or_default();
-    revalidating
-        .headers
-        .retain(|(name, _)| !name.eq_ignore_ascii_case("cache-control"));
-    revalidating
-        .headers
-        .push(("Cache-Control".to_string(), "no-cache".to_string()));
+    if revalidating.validated_headers().is_ok() {
+        revalidating
+            .headers
+            .retain(|(name, _)| !name.eq_ignore_ascii_case("cache-control"));
+        revalidating
+            .headers
+            .push(("Cache-Control".to_string(), "no-cache".to_string()));
+    }
     revalidating
 }
 
