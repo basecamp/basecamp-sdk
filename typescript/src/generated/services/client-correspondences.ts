@@ -62,7 +62,7 @@ export class ClientCorrespondencesService extends BaseService {
    * ```
    */
   async list(bucketId: number, options?: ListClientCorrespondenceOptions, requestOptions?: RequestOptions): Promise<ListResult<ClientCorrespondence>> {
-    return this.requestPaginated(
+    return this.requestPaginated<ClientCorrespondence>(
       {
         service: "ClientCorrespondences",
         operation: "ListClientCorrespondences",
@@ -140,7 +140,7 @@ export class ClientCorrespondencesService extends BaseService {
    * ```
    */
   async get(correspondenceId: number, requestOptions?: RequestOptions): Promise<ClientCorrespondence> {
-    const response = await this.request(
+    const response = await this.request<ClientCorrespondence>(
       {
         service: "ClientCorrespondences",
         operation: "GetClientCorrespondence",

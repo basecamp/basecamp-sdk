@@ -317,7 +317,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingCompletedCards(options?: EverythingCompletedCardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketCardsGroup>> {
-    return this.requestPaginated(
+    return this.requestPaginated<BucketCardsGroup>(
       {
         service: "Everything",
         operation: "GetEverythingCompletedCards",
@@ -389,7 +389,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingNoDueDateCards(options?: EverythingNoDueDateCardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketCardsGroup>> {
-    return this.requestPaginated(
+    return this.requestPaginated<BucketCardsGroup>(
       {
         service: "Everything",
         operation: "GetEverythingNoDueDateCards",
@@ -461,7 +461,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingNotNowCards(options?: EverythingNotNowCardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketCardsGroup>> {
-    return this.requestPaginated(
+    return this.requestPaginated<BucketCardsGroup>(
       {
         service: "Everything",
         operation: "GetEverythingNotNowCards",
@@ -533,7 +533,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingOpenCards(options?: EverythingOpenCardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketCardsGroup>> {
-    return this.requestPaginated(
+    return this.requestPaginated<BucketCardsGroup>(
       {
         service: "Everything",
         operation: "GetEverythingOpenCards",
@@ -605,7 +605,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingOverdueCards(options?: EverythingOverdueCardsEverythingOptions, requestOptions?: RequestOptions): Promise<Card[]> {
-    const response = await this.request(
+    const response = await this.request<Card[]>(
       {
         service: "Everything",
         operation: "GetEverythingOverdueCards",
@@ -636,7 +636,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingUnassignedCards(options?: EverythingUnassignedCardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketCardsGroup>> {
-    return this.requestPaginated(
+    return this.requestPaginated<BucketCardsGroup>(
       {
         service: "Everything",
         operation: "GetEverythingUnassignedCards",
@@ -708,7 +708,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingCheckins(options?: EverythingCheckinsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<Recording>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Recording>(
       {
         service: "Everything",
         operation: "GetEverythingCheckins",
@@ -780,7 +780,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingComments(options?: EverythingCommentsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<Recording>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Recording>(
       {
         service: "Everything",
         operation: "GetEverythingComments",
@@ -852,7 +852,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingFiles(options?: EverythingFilesEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<EverythingFile>> {
-    return this.requestPaginated(
+    return this.requestPaginated<EverythingFile>(
       {
         service: "Everything",
         operation: "GetEverythingFiles",
@@ -924,7 +924,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingForwards(options?: EverythingForwardsEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<Recording>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Recording>(
       {
         service: "Everything",
         operation: "GetEverythingForwards",
@@ -996,7 +996,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingMessages(options?: EverythingMessagesEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<Recording>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Recording>(
       {
         service: "Everything",
         operation: "GetEverythingMessages",
@@ -1068,7 +1068,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingCompletedTodos(options?: EverythingCompletedTodosEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketTodosGroup>> {
-    return this.requestPaginated(
+    return this.requestPaginated<BucketTodosGroup>(
       {
         service: "Everything",
         operation: "GetEverythingCompletedTodos",
@@ -1140,7 +1140,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingNoDueDateTodos(options?: EverythingNoDueDateTodosEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketTodosGroup>> {
-    return this.requestPaginated(
+    return this.requestPaginated<BucketTodosGroup>(
       {
         service: "Everything",
         operation: "GetEverythingNoDueDateTodos",
@@ -1212,7 +1212,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingOpenTodos(options?: EverythingOpenTodosEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketTodosGroup>> {
-    return this.requestPaginated(
+    return this.requestPaginated<BucketTodosGroup>(
       {
         service: "Everything",
         operation: "GetEverythingOpenTodos",
@@ -1284,7 +1284,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingOverdueTodos(options?: EverythingOverdueTodosEverythingOptions, requestOptions?: RequestOptions): Promise<Todo[]> {
-    const response = await this.request(
+    const response = await this.request<Todo[]>(
       {
         service: "Everything",
         operation: "GetEverythingOverdueTodos",
@@ -1315,7 +1315,7 @@ export class EverythingService extends BaseService {
    * ```
    */
   async everythingUnassignedTodos(options?: EverythingUnassignedTodosEverythingOptions, requestOptions?: RequestOptions): Promise<ListResult<BucketTodosGroup>> {
-    return this.requestPaginated(
+    return this.requestPaginated<BucketTodosGroup>(
       {
         service: "Everything",
         operation: "GetEverythingUnassignedTodos",

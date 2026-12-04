@@ -148,7 +148,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async listChatbots(bucketId: number, campfireId: number, options?: ListChatbotsCampfireOptions, requestOptions?: RequestOptions): Promise<ListResult<Chatbot>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Chatbot>(
       {
         service: "Campfires",
         operation: "ListChatbots",
@@ -232,7 +232,7 @@ export class CampfiresService extends BaseService {
     if (!req.serviceName) {
       throw Errors.validation("Service name is required");
     }
-    const response = await this.request(
+    const response = await this.request<Chatbot>(
       {
         service: "Campfires",
         operation: "CreateChatbot",
@@ -272,7 +272,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async getChatbot(bucketId: number, campfireId: number, chatbotId: number, requestOptions?: RequestOptions): Promise<Chatbot> {
-    const response = await this.request(
+    const response = await this.request<Chatbot>(
       {
         service: "Campfires",
         operation: "GetChatbot",
@@ -312,7 +312,7 @@ export class CampfiresService extends BaseService {
     if (!req.serviceName) {
       throw Errors.validation("Service name is required");
     }
-    const response = await this.request(
+    const response = await this.request<Chatbot>(
       {
         service: "Campfires",
         operation: "UpdateChatbot",
@@ -387,7 +387,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async list(options?: ListCampfireOptions, requestOptions?: RequestOptions): Promise<ListResult<Campfire>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Campfire>(
       {
         service: "Campfires",
         operation: "ListCampfires",
@@ -460,7 +460,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async get(campfireId: number, requestOptions?: RequestOptions): Promise<Campfire> {
-    const response = await this.request(
+    const response = await this.request<Campfire>(
       {
         service: "Campfires",
         operation: "GetCampfire",
@@ -496,7 +496,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async listLines(campfireId: number, options?: ListLinesCampfireOptions, requestOptions?: RequestOptions): Promise<ListResult<CampfireLine>> {
-    return this.requestPaginated(
+    return this.requestPaginated<CampfireLine>(
       {
         service: "Campfires",
         operation: "ListCampfireLines",
@@ -578,7 +578,7 @@ export class CampfiresService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    const response = await this.request(
+    const response = await this.request<CampfireLine>(
       {
         service: "Campfires",
         operation: "CreateCampfireLine",
@@ -616,7 +616,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async getLine(campfireId: number, lineId: number, requestOptions?: RequestOptions): Promise<CampfireLine> {
-    const response = await this.request(
+    const response = await this.request<CampfireLine>(
       {
         service: "Campfires",
         operation: "GetCampfireLine",
@@ -725,7 +725,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async listUploads(campfireId: number, options?: ListUploadsCampfireOptions, requestOptions?: RequestOptions): Promise<ListResult<CampfireLine>> {
-    return this.requestPaginated(
+    return this.requestPaginated<CampfireLine>(
       {
         service: "Campfires",
         operation: "ListCampfireUploads",
@@ -806,7 +806,7 @@ export class CampfiresService extends BaseService {
    * ```
    */
   async createUpload(campfireId: number, data: ArrayBuffer | Uint8Array | string | RequestBody, contentType: string, name: string, requestOptions?: RequestOptions): Promise<CampfireLine> {
-    const response = await this.request(
+    const response = await this.request<CampfireLine>(
       {
         service: "Campfires",
         operation: "CreateCampfireUpload",

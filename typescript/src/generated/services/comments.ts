@@ -72,7 +72,7 @@ export class CommentsService extends BaseService {
    * ```
    */
   async get(commentId: number, requestOptions?: RequestOptions): Promise<Comment> {
-    const response = await this.request(
+    const response = await this.request<Comment>(
       {
         service: "Comments",
         operation: "GetComment",
@@ -109,7 +109,7 @@ export class CommentsService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    const response = await this.request(
+    const response = await this.request<Comment>(
       {
         service: "Comments",
         operation: "UpdateComment",
@@ -148,7 +148,7 @@ export class CommentsService extends BaseService {
    * ```
    */
   async list(recordingId: number, options?: ListCommentOptions, requestOptions?: RequestOptions): Promise<ListResult<Comment>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Comment>(
       {
         service: "Comments",
         operation: "ListComments",
@@ -230,7 +230,7 @@ export class CommentsService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    const response = await this.request(
+    const response = await this.request<Comment>(
       {
         service: "Comments",
         operation: "CreateComment",

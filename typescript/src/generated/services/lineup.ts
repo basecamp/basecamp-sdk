@@ -57,7 +57,7 @@ export class LineupService extends BaseService {
    * ```
    */
   async listLineupMarkers(requestOptions?: RequestOptions): Promise<LineupMarker[]> {
-    const response = await this.request(
+    const response = await this.request<LineupMarker[]>(
       {
         service: "Lineup",
         operation: "ListLineupMarkers",
@@ -92,7 +92,7 @@ export class LineupService extends BaseService {
     if (!req.date) {
       throw Errors.validation("Date is required");
     }
-    const response = await this.request(
+    const response = await this.request<LineupMarker>(
       {
         service: "Lineup",
         operation: "CreateLineupMarker",
@@ -126,7 +126,7 @@ export class LineupService extends BaseService {
    * ```
    */
   async update(markerId: number, req: UpdateLineupRequest, requestOptions?: RequestOptions): Promise<LineupMarker> {
-    const response = await this.request(
+    const response = await this.request<LineupMarker>(
       {
         service: "Lineup",
         operation: "UpdateLineupMarker",

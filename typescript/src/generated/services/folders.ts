@@ -61,7 +61,7 @@ export class FoldersService extends BaseService {
    * ```
    */
   async listFolders(requestOptions?: RequestOptions): Promise<Folder[]> {
-    const response = await this.request(
+    const response = await this.request<Folder[]>(
       {
         service: "Folders",
         operation: "ListFolders",
@@ -90,7 +90,7 @@ export class FoldersService extends BaseService {
    * ```
    */
   async createFolder(req: CreateFolderFolderRequest, requestOptions?: RequestOptions): Promise<FolderWithProjects> {
-    const response = await this.request(
+    const response = await this.request<FolderWithProjects>(
       {
         service: "Folders",
         operation: "CreateFolder",
@@ -123,7 +123,7 @@ export class FoldersService extends BaseService {
    * ```
    */
   async getFolder(folderId: number, requestOptions?: RequestOptions): Promise<FolderWithProjects> {
-    const response = await this.request(
+    const response = await this.request<FolderWithProjects>(
       {
         service: "Folders",
         operation: "GetFolder",
@@ -160,7 +160,7 @@ export class FoldersService extends BaseService {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<FolderWithProjects>(
       {
         service: "Folders",
         operation: "UpdateFolder",

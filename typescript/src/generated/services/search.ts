@@ -87,7 +87,7 @@ export class SearchService extends BaseService {
    * ```
    */
   async search(q: string, options?: SearchSearchOptions, requestOptions?: RequestOptions): Promise<ListResult<components["schemas"]["SearchResult"]>> {
-    return this.requestPaginated(
+    return this.requestPaginated<components["schemas"]["SearchResult"]>(
       {
         service: "Search",
         operation: "Search",
@@ -160,7 +160,7 @@ export class SearchService extends BaseService {
    * ```
    */
   async metadata(requestOptions?: RequestOptions): Promise<components["schemas"]["GetSearchMetadataResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetSearchMetadataResponseContent"]>(
       {
         service: "Search",
         operation: "GetSearchMetadata",

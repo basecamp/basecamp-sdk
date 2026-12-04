@@ -62,7 +62,7 @@ export class ClientApprovalsService extends BaseService {
    * ```
    */
   async list(bucketId: number, options?: ListClientApprovalOptions, requestOptions?: RequestOptions): Promise<ListResult<ClientApproval>> {
-    return this.requestPaginated(
+    return this.requestPaginated<ClientApproval>(
       {
         service: "ClientApprovals",
         operation: "ListClientApprovals",
@@ -140,7 +140,7 @@ export class ClientApprovalsService extends BaseService {
    * ```
    */
   async get(approvalId: number, requestOptions?: RequestOptions): Promise<ClientApproval> {
-    const response = await this.request(
+    const response = await this.request<ClientApproval>(
       {
         service: "ClientApprovals",
         operation: "GetClientApproval",

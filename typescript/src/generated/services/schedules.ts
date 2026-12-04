@@ -197,7 +197,7 @@ export class SchedulesService extends BaseService {
    * ```
    */
   async getEntry(entryId: number, requestOptions?: RequestOptions): Promise<ScheduleEntry> {
-    const response = await this.request(
+    const response = await this.request<ScheduleEntry>(
       {
         service: "Schedules",
         operation: "GetScheduleEntry",
@@ -237,7 +237,7 @@ export class SchedulesService extends BaseService {
     if (!req.endsAt) {
       throw Errors.validation("Ends at is required");
     }
-    const response = await this.request(
+    const response = await this.request<ScheduleEntry>(
       {
         service: "Schedules",
         operation: "ReplaceScheduleEntry",
@@ -282,7 +282,7 @@ export class SchedulesService extends BaseService {
    * ```
    */
   async getEntryOccurrence(entryId: number, date: string, requestOptions?: RequestOptions): Promise<ScheduleEntry> {
-    const response = await this.request(
+    const response = await this.request<ScheduleEntry>(
       {
         service: "Schedules",
         operation: "GetScheduleEntryOccurrence",
@@ -315,7 +315,7 @@ export class SchedulesService extends BaseService {
    * ```
    */
   async get(scheduleId: number, requestOptions?: RequestOptions): Promise<Schedule> {
-    const response = await this.request(
+    const response = await this.request<Schedule>(
       {
         service: "Schedules",
         operation: "GetSchedule",
@@ -349,7 +349,7 @@ export class SchedulesService extends BaseService {
    * ```
    */
   async updateSettings(scheduleId: number, req: UpdateSettingsScheduleRequest, requestOptions?: RequestOptions): Promise<Schedule> {
-    const response = await this.request(
+    const response = await this.request<Schedule>(
       {
         service: "Schedules",
         operation: "UpdateScheduleSettings",
@@ -388,7 +388,7 @@ export class SchedulesService extends BaseService {
    * ```
    */
   async listEntries(scheduleId: number, options?: ListEntriesScheduleOptions, requestOptions?: RequestOptions): Promise<ListResult<ScheduleEntry>> {
-    return this.requestPaginated(
+    return this.requestPaginated<ScheduleEntry>(
       {
         service: "Schedules",
         operation: "ListScheduleEntries",
@@ -476,7 +476,7 @@ export class SchedulesService extends BaseService {
     if (!req.endsAt) {
       throw Errors.validation("Ends at is required");
     }
-    const response = await this.request(
+    const response = await this.request<ScheduleEntry>(
       {
         service: "Schedules",
         operation: "CreateScheduleEntry",

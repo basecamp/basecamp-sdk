@@ -102,7 +102,7 @@ export class GaugesService extends BaseService {
    * ```
    */
   async gaugeNeedle(needleId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetGaugeNeedleResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetGaugeNeedleResponseContent"]>(
       {
         service: "Gauges",
         operation: "GetGaugeNeedle",
@@ -139,7 +139,7 @@ export class GaugesService extends BaseService {
     if (!req.gaugeNeedle) {
       throw Errors.validation("Gauge needle is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["UpdateGaugeNeedleResponseContent"]>(
       {
         service: "Gauges",
         operation: "UpdateGaugeNeedle",
@@ -249,7 +249,7 @@ export class GaugesService extends BaseService {
    * ```
    */
   async listGaugeNeedles(projectId: number, options?: ListGaugeNeedlesGaugeOptions, requestOptions?: RequestOptions): Promise<ListResult<components["schemas"]["GaugeNeedle"]>> {
-    return this.requestPaginated(
+    return this.requestPaginated<components["schemas"]["GaugeNeedle"]>(
       {
         service: "Gauges",
         operation: "ListGaugeNeedles",
@@ -331,7 +331,7 @@ export class GaugesService extends BaseService {
     if (!req.gaugeNeedle) {
       throw Errors.validation("Gauge needle is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CreateGaugeNeedleResponseContent"]>(
       {
         service: "Gauges",
         operation: "CreateGaugeNeedle",
@@ -371,7 +371,7 @@ export class GaugesService extends BaseService {
    * ```
    */
   async listGauges(options?: ListGaugesGaugeOptions, requestOptions?: RequestOptions): Promise<ListResult<components["schemas"]["Gauge"]>> {
-    return this.requestPaginated(
+    return this.requestPaginated<components["schemas"]["Gauge"]>(
       {
         service: "Gauges",
         operation: "ListGauges",

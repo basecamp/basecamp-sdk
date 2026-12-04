@@ -70,6 +70,11 @@ export { parseNextLink, resolveURL, isSameOrigin } from "./pagination-utils.js";
 // Download
 export { type DownloadResult, filenameFromURL } from "./download.js";
 
+// Server-provided links (SPEC section 24): one branded link type per kind
+// (BookmarkLink, UnreadLink, ...) and its constructor (bookmarkLink(url), ...),
+// all generated from the spec's link kinds.
+export * from "./generated/links.js";
+
 // Errors
 export {
   BasecampError,

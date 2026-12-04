@@ -145,3 +145,33 @@ describe("BookmarksService", () => {
     });
   });
 });
+
+describe("BookmarksService.bookmarkReadable", () => {
+  const fresh = () => createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+
+  describe("bookmarkReadable", () => {
+    it("sends PUT /my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c", async () => {
+      let hit = "";
+      server.use(
+        http.put(`${BASE_URL}/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, ({ request }) => {
+          hit = `${request.method} ${new URL(request.url).pathname}`;
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+
+      await expect(fresh().bookmarks.bookmarkReadable("BAh7BkkiCGdpZAY6BkVU--0a1b2c")).resolves.toBeUndefined();
+      expect(hit).toBe(`PUT /12345/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c`);
+    });
+
+    it("surfaces 404 as BasecampError", async () => {
+      server.use(
+        http.put(`${BASE_URL}/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
+      );
+
+      const error = await fresh().bookmarks.bookmarkReadable("BAh7BkkiCGdpZAY6BkVU--0a1b2c").catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("not_found");
+    });
+  });
+
+});

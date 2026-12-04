@@ -115,7 +115,7 @@ export class RecordingsService extends BaseService {
    * ```
    */
   async getFiling(filingId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetFilingResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetFilingResponseContent"]>(
       {
         service: "Recordings",
         operation: "GetFiling",
@@ -151,7 +151,7 @@ export class RecordingsService extends BaseService {
    * ```
    */
   async list(type: "Comment" | "Document" | "Door" | "Kanban::Card" | "Kanban::Step" | "Message" | "Question::Answer" | "Schedule::Entry" | "Todo" | "Todolist" | "Upload" | "Vault", options?: ListRecordingOptions, requestOptions?: RequestOptions): Promise<ListResult<Recording>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Recording>(
       {
         service: "Recordings",
         operation: "ListRecordings",
@@ -226,7 +226,7 @@ export class RecordingsService extends BaseService {
    * ```
    */
   async get(recordingId: number, requestOptions?: RequestOptions): Promise<Recording> {
-    const response = await this.request(
+    const response = await this.request<Recording>(
       {
         service: "Recordings",
         operation: "GetRecording",
@@ -260,7 +260,7 @@ export class RecordingsService extends BaseService {
    * ```
    */
   async copy(recordingId: number, req: CopyRecordingRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CopyRecordingResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CopyRecordingResponseContent"]>(
       {
         service: "Recordings",
         operation: "CopyRecording",
@@ -337,7 +337,7 @@ export class RecordingsService extends BaseService {
    * ```
    */
   async move(recordingId: number, req: MoveRecordingRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["MoveRecordingResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["MoveRecordingResponseContent"]>(
       {
         service: "Recordings",
         operation: "MoveRecording",
@@ -375,7 +375,7 @@ export class RecordingsService extends BaseService {
    * ```
    */
   async spotlight(recordingId: number, requestOptions?: RequestOptions): Promise<Recording> {
-    const response = await this.request(
+    const response = await this.request<Recording>(
       {
         service: "Recordings",
         operation: "SpotlightRecording",

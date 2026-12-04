@@ -57,7 +57,7 @@ export class DraftsService extends BaseService {
    * ```
    */
   async listMyDrafts(options?: ListMyDraftsDraftOptions, requestOptions?: RequestOptions): Promise<ListResult<Draft>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Draft>(
       {
         service: "Drafts",
         operation: "ListMyDrafts",

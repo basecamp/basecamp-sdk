@@ -11,6 +11,7 @@ import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import type { UnreadLink } from "../links.js";
 
 // =============================================================================
 // Types
@@ -79,7 +80,7 @@ export class MyNotificationsService extends BaseService {
    * ```
    */
   async myNotifications(options?: MyNotificationsMyNotificationOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyNotificationsResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetMyNotificationsResponseContent"]>(
       {
         service: "MyNotifications",
         operation: "GetMyNotifications",
@@ -110,7 +111,7 @@ export class MyNotificationsService extends BaseService {
    * ```
    */
   async bubbleUps(options?: BubbleUpsMyNotificationOptions, requestOptions?: RequestOptions): Promise<ListResult<Notification>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Notification>(
       {
         service: "MyNotifications",
         operation: "GetBubbleUps",
@@ -201,6 +202,120 @@ export class MyNotificationsService extends BaseService {
           },
         })
       , requestOptions
+    );
+  }
+
+  /**
+   * Mark one readable unread for the current user, by its `readable_sgid`.
+   * @param readableSgid - The readable's signed global id (`readable_sgid`).
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * await client.myNotifications.markReadableUnread("example");
+   * ```
+   */
+  async markReadableUnread(readableSgid: string, requestOptions?: RequestOptions): Promise<void> {
+    await this.request(
+      {
+        service: "MyNotifications",
+        operation: "MarkReadableUnread",
+        resourceType: "resource",
+        isMutation: true,
+      },
+      (init) =>
+        this.client.POST("/my/unreads/{readableSgid}", {
+          ...init,
+          params: {
+            path: { readableSgid },
+          },
+        })
+      , requestOptions
+    );
+  }
+
+  /**
+   * Mark one readable unread for the current user, by its `readable_sgid`.
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Unread link.
+   * @param link - A UnreadLink read from a model, or rebuilt with `unreadLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Unread link of this client's origin and account
+   */
+  async markReadableUnreadByLink(link: UnreadLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "Unread", "my/unreads/*");
+    const info = {
+      service: "MyNotifications",
+      operation: "MarkReadableUnread",
+      resourceType: "resource",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("POST", info, url, init),
+      requestOptions,
+    );
+  }
+
+  /**
+   * Mark one readable read for the current user, by its `readable_sgid`.
+   * @param readableSgid - The readable's signed global id (`readable_sgid`).
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * await client.myNotifications.markReadableRead("example");
+   * ```
+   */
+  async markReadableRead(readableSgid: string, requestOptions?: RequestOptions): Promise<void> {
+    await this.request(
+      {
+        service: "MyNotifications",
+        operation: "MarkReadableRead",
+        resourceType: "resource",
+        isMutation: true,
+      },
+      (init) =>
+        this.client.DELETE("/my/unreads/{readableSgid}", {
+          ...init,
+          params: {
+            path: { readableSgid },
+          },
+        })
+      , requestOptions
+    );
+  }
+
+  /**
+   * Mark one readable read for the current user, by its `readable_sgid`.
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Unread link.
+   * @param link - A UnreadLink read from a model, or rebuilt with `unreadLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Unread link of this client's origin and account
+   */
+  async markReadableReadByLink(link: UnreadLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "Unread", "my/unreads/*");
+    const info = {
+      service: "MyNotifications",
+      operation: "MarkReadableRead",
+      resourceType: "resource",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("DELETE", info, url, init),
+      requestOptions,
     );
   }
 }

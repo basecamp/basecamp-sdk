@@ -47,7 +47,7 @@ export class ClientVisibilityService extends BaseService {
    * ```
    */
   async setVisibility(recordingId: number, req: SetVisibilityClientVisibilityRequest, requestOptions?: RequestOptions): Promise<Recording> {
-    const response = await this.request(
+    const response = await this.request<Recording>(
       {
         service: "ClientVisibility",
         operation: "SetClientVisibility",

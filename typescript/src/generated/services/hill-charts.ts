@@ -77,7 +77,7 @@ export class HillChartsService extends BaseService {
    * ```
    */
   async get(todosetId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetHillChartResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetHillChartResponseContent"]>(
       {
         service: "HillCharts",
         operation: "GetHillChart",
@@ -111,7 +111,7 @@ export class HillChartsService extends BaseService {
    * ```
    */
   async updateSettings(todosetId: number, req: UpdateSettingsHillChartRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateHillChartSettingsResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["UpdateHillChartSettingsResponseContent"]>(
       {
         service: "HillCharts",
         operation: "UpdateHillChartSettings",
@@ -151,7 +151,7 @@ export class HillChartsService extends BaseService {
    * ```
    */
   async listVersions(todosetId: number, options?: ListVersionsHillChartOptions, requestOptions?: RequestOptions): Promise<ListResult<components["schemas"]["HillChartVersion"]>> {
-    return this.requestPaginated(
+    return this.requestPaginated<components["schemas"]["HillChartVersion"]>(
       {
         service: "HillCharts",
         operation: "ListHillChartVersions",
@@ -230,7 +230,7 @@ export class HillChartsService extends BaseService {
    * ```
    */
   async createVersion(todosetId: number, req: CreateVersionHillChartRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateHillChartVersionResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CreateHillChartVersionResponseContent"]>(
       {
         service: "HillCharts",
         operation: "CreateHillChartVersion",
@@ -269,7 +269,7 @@ export class HillChartsService extends BaseService {
    * ```
    */
   async getVersion(todosetId: number, versionId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetHillChartVersionResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetHillChartVersionResponseContent"]>(
       {
         service: "HillCharts",
         operation: "GetHillChartVersion",

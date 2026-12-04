@@ -82,7 +82,7 @@ export class DocumentsService extends BaseService {
    * ```
    */
   async get(documentId: number, requestOptions?: RequestOptions): Promise<Document> {
-    const response = await this.request(
+    const response = await this.request<Document>(
       {
         service: "Documents",
         operation: "GetDocument",
@@ -116,7 +116,7 @@ export class DocumentsService extends BaseService {
    * ```
    */
   async replace(documentId: number, req: ReplaceDocumentRequest, requestOptions?: RequestOptions): Promise<Document> {
-    const response = await this.request(
+    const response = await this.request<Document>(
       {
         service: "Documents",
         operation: "ReplaceDocument",
@@ -156,7 +156,7 @@ export class DocumentsService extends BaseService {
    * ```
    */
   async list(vaultId: number, options?: ListDocumentOptions, requestOptions?: RequestOptions): Promise<ListResult<Document>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Document>(
       {
         service: "Documents",
         operation: "ListDocuments",
@@ -238,7 +238,7 @@ export class DocumentsService extends BaseService {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
-    const response = await this.request(
+    const response = await this.request<Document>(
       {
         service: "Documents",
         operation: "CreateDocument",

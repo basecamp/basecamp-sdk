@@ -74,7 +74,7 @@ export class MessageTypesService extends BaseService {
    * ```
    */
   async list(bucketId: number, options?: ListMessageTypeOptions, requestOptions?: RequestOptions): Promise<ListResult<MessageType>> {
-    return this.requestPaginated(
+    return this.requestPaginated<MessageType>(
       {
         service: "MessageTypes",
         operation: "ListMessageTypes",
@@ -157,7 +157,7 @@ export class MessageTypesService extends BaseService {
     if (!req.icon) {
       throw Errors.validation("Icon is required");
     }
-    const response = await this.request(
+    const response = await this.request<MessageType>(
       {
         service: "MessageTypes",
         operation: "CreateMessageType",
@@ -195,7 +195,7 @@ export class MessageTypesService extends BaseService {
    * ```
    */
   async get(bucketId: number, typeId: number, requestOptions?: RequestOptions): Promise<MessageType> {
-    const response = await this.request(
+    const response = await this.request<MessageType>(
       {
         service: "MessageTypes",
         operation: "GetMessageType",
@@ -231,7 +231,7 @@ export class MessageTypesService extends BaseService {
    * ```
    */
   async update(bucketId: number, typeId: number, req: UpdateMessageTypeRequest, requestOptions?: RequestOptions): Promise<MessageType> {
-    const response = await this.request(
+    const response = await this.request<MessageType>(
       {
         service: "MessageTypes",
         operation: "UpdateMessageType",

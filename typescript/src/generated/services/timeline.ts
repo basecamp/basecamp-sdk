@@ -55,7 +55,7 @@ export class TimelineService extends BaseService {
    * ```
    */
   async projectTimeline(projectId: number, options?: ProjectTimelineTimelineOptions, requestOptions?: RequestOptions): Promise<ListResult<TimelineEvent>> {
-    return this.requestPaginated(
+    return this.requestPaginated<TimelineEvent>(
       {
         service: "Timeline",
         operation: "GetProjectTimeline",

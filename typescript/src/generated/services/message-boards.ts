@@ -37,7 +37,7 @@ export class MessageBoardsService extends BaseService {
    * ```
    */
   async get(boardId: number, requestOptions?: RequestOptions): Promise<MessageBoard> {
-    const response = await this.request(
+    const response = await this.request<MessageBoard>(
       {
         service: "MessageBoards",
         operation: "GetMessageBoard",
