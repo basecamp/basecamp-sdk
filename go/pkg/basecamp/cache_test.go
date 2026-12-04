@@ -140,14 +140,21 @@ func TestCache_CorruptedEntry(t *testing.T) {
 	c := NewCache(dir)
 
 	// An entry with no ETag line is a miss, not a body
-	if err := os.MkdirAll(filepath.Join(dir, "responses"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(c.entryFile("any-key")), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "responses", "any-key.entry"), []byte("NO NEWLINE"), 0600); err != nil {
+	if err := os.WriteFile(c.entryFile("any-key"), []byte("NO NEWLINE"), 0600); err != nil {
 		t.Fatalf("writing corrupted file: %v", err)
 	}
 	if etag, body := c.GetETag("any-key"), c.GetBody("any-key"); etag != "" || body != nil {
 		t.Errorf("corrupted entry = (%q, %q), want a miss", etag, body)
+	}
+	// An ETag and body without the walk line is a miss too, not a body.
+	if err := os.WriteFile(c.entryFile("any-key"), []byte("\"e\"\n{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if body := c.GetBody("any-key"); body != nil {
+		t.Errorf("entry without its walk line read as body %q", body)
 	}
 
 	// Set should overwrite the corrupted file

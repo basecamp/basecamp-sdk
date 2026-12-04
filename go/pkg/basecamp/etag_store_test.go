@@ -1,10 +1,14 @@
 package basecamp
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -356,7 +360,7 @@ func TestCachePolicy_CacheOnlyMissSendsNothing(t *testing.T) {
 				}
 			}
 			if name == "legacy entry" {
-				// An entry an older SDK wrote: ETag and body, no URL or Link.
+				// An entry Cache.Set wrote: ETag and body, no URL or Link.
 				id := c.credentials.identity(http.Header{"Authorization": {"Bearer t"}})
 				for _, u := range []string{s.URL + "/1/projects/7", s.URL + "/1/projects/7.json"} {
 					if err := c.cache.Set(c.cache.Key(u, "", id), []byte(`{"id":7,"name":"p"}`), `"v1"`); err != nil {
@@ -477,5 +481,161 @@ func TestCachePolicy_ReachesTheExecutor(t *testing.T) {
 	}
 	if write.RequestOptions.CachePolicy != CachePolicyDefault || write.Header.Get("Cache-Control") != "" {
 		t.Fatalf("write: policy %v, Cache-Control %q", write.RequestOptions.CachePolicy, write.Header.Get("Cache-Control"))
+	}
+}
+
+// An older SDK sharing the cache directory reads <key>.entry as ETag, newline,
+// body. Whatever this one writes must read there as a miss or as the JSON
+// body, never as anything else served on a 304.
+func TestCachePolicy_EntriesStayReadableByAnOlderSDK(t *testing.T) {
+	s := newStoreServer(t)
+	dir := t.TempDir()
+	a := NewClient(&Config{BaseURL: s.URL}, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(dir))).ForAccount("1")
+	if _, err := a.Projects().Get(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Get(context.Background(), "/projects/7.json"); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "responses", "*"))
+	if len(files) == 0 {
+		t.Fatal("nothing stored")
+	}
+	for _, name := range files {
+		base := filepath.Base(name)
+		if len(base) != 64+len(".entry") || filepath.Ext(base) != ".entry" {
+			continue // not a name the older SDK reads
+		}
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, body, _ := bytes.Cut(data, []byte("\n"))
+		if !json.Valid(body) {
+			t.Fatalf("%s reads to an older SDK as body %q", base, body)
+		}
+	}
+}
+
+// A 304 brings the stored entry up to date with what a walk reads, so an
+// entry stored without it becomes answerable cache-only after a revalidation.
+func TestCachePolicy_NotModifiedRefreshesTheEntry(t *testing.T) {
+	for _, path := range []string{"typed", "raw"} {
+		t.Run(path, func(t *testing.T) {
+			s := newStoreServer(t)
+			c := NewClient(&Config{BaseURL: s.URL}, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())))
+			a := c.ForAccount("1")
+			id := c.credentials.identity(http.Header{"Authorization": {"Bearer t"}})
+			u := s.URL + "/1/projects/7"
+			if path == "raw" {
+				u += ".json"
+			}
+			if err := c.cache.Set(c.cache.Key(u, "", id), []byte(`{"id":7,"name":"p"}`), `"v1"`); err != nil {
+				t.Fatal(err)
+			}
+			read := func(ctx context.Context) error {
+				if path == "raw" {
+					_, err := a.Get(ctx, "/projects/7.json")
+					return err
+				}
+				_, err := a.Projects().Get(ctx, 7)
+				return err
+			}
+			if err := read(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if s.lastINM() != `"v1"` {
+				t.Fatalf("seeded entry not revalidated: %q", s.lastINM())
+			}
+			before := s.gets()
+			if err := read(policyCtx(CachePolicyCacheOnly)); err != nil {
+				t.Fatalf("cache-only after a 304: %v", err)
+			}
+			if n := s.gets() - before; n != 0 {
+				t.Fatalf("sent %d", n)
+			}
+		})
+	}
+}
+
+// An executor wrapping the default one may hand it a context of its own; the
+// call's options still govern it, from the request.
+func TestCachePolicy_WrappedDefaultExecutorReadsTheRequestOptions(t *testing.T) {
+	s := newStoreServer(t)
+	cfg := &Config{BaseURL: s.URL}
+	inner := NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())))
+	wrapper := ExecutorFunc(func(_ context.Context, req *ExecutorRequest) (*http.Response, error) {
+		return inner.Execute(context.Background(), req) //nolint:contextcheck // the wrapper drops the call's context on purpose
+	})
+	a := NewClient(cfg, nil, WithExecutor(wrapper)).ForAccount("1")
+	if _, err := a.Projects().Get(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	before := s.gets()
+	if _, err := a.Projects().Get(policyCtx(CachePolicyCacheOnly), 7); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.gets() - before; n != 0 {
+		t.Fatalf("cache-only through a wrapper sent %d requests", n)
+	}
+	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"Accept-Language": {"fr"}}})
+	if _, err := a.Projects().Get(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.lastINM(); got != "" {
+		t.Fatalf("a caller header through a wrapper still sent the stored validator %q", got)
+	}
+}
+
+// With a store, an undeclared policy is Default and a write is untouched.
+func TestCachePolicy_UnknownAndWritesWithAStore(t *testing.T) {
+	s := newStoreServer(t)
+	a := NewClient(&Config{BaseURL: s.URL}, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir()))).ForAccount("1")
+	if _, err := a.Projects().Get(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Projects().Get(policyCtx(CachePolicy(99)), 7); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	inm, cc := s.inm[1], s.cc[1]
+	s.mu.Unlock()
+	if inm != `"v1"` || cc != "" {
+		t.Fatalf("undeclared policy sent If-None-Match %q, Cache-Control %q; want the Default revalidation", inm, cc)
+	}
+	before := s.gets()
+	_, err := a.Projects().Update(policyCtx(CachePolicyCacheOnly), 7, &UpdateProjectRequest{Name: "p"})
+	if err != nil {
+		t.Fatalf("a write under cache-only: %v", err)
+	}
+	if s.gets() != before {
+		t.Fatal("the write was counted as a GET")
+	}
+}
+
+// A cache-only read sends nothing, so no request hook fires for it, and every
+// request start a client sees still has its end.
+func TestCachePolicy_CacheOnlyKeepsRequestHooksPaired(t *testing.T) {
+	s := newStoreServer(t)
+	var starts, ends atomic.Int64
+	hooks := &testHooks{
+		onRequestStart: func(ctx context.Context, _ RequestInfo) context.Context { starts.Add(1); return ctx },
+		onRequestEnd:   func(context.Context, RequestInfo, RequestResult) { ends.Add(1) },
+	}
+	a := NewClient(&Config{BaseURL: s.URL}, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())), WithHooks(hooks)).ForAccount("1")
+	if _, err := a.Projects().Get(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Get(context.Background(), "/projects/7.json"); err != nil {
+		t.Fatal(err)
+	}
+	warm := starts.Load()
+	ctx := policyCtx(CachePolicyCacheOnly)
+	_, _ = a.Projects().Get(ctx, 7)       // hit
+	_, _ = a.Get(ctx, "/projects/7.json") // hit
+	_, _ = a.Projects().Get(ctx, 8)       // miss
+	_, _ = a.Get(ctx, "/projects/8.json") // miss
+	if starts.Load() != warm || starts.Load() != ends.Load() {
+		t.Fatalf("request hooks: %d starts (%d before the cache-only reads), %d ends", starts.Load(), warm, ends.Load())
 	}
 }

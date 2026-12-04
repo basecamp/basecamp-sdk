@@ -63,6 +63,7 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 		d.client.logger.Debug("cache hit", "status", http.StatusNotModified)
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxErrorBodyBytes))
 		_ = resp.Body.Close()
+		d.client.refreshEntry(key, entry, resp)
 		return notModifiedAsCached(resp, cached), nil
 
 	case resp.StatusCode == http.StatusOK && resp.Header.Get("ETag") != "" && isJSONResponse(resp):
@@ -129,6 +130,16 @@ func (c *Client) conditionalGET(req *http.Request) (key string, entry *storedEnt
 		c.logger.Debug("cache conditional request", "etag", entry.etag)
 	}
 	return key, entry
+}
+
+// refreshEntry brings a revalidated entry's walk fields up to date with the
+// 304 that confirmed it: bc3 sends Link and X-Total-Count on a 304 too, and a
+// cache-only walk should read what the network walk last did. The entry is
+// rewritten only when they changed.
+func (c *Client) refreshEntry(key string, entry *storedEntry, resp *http.Response) {
+	if meta := metaOf(resp); meta != entry.meta {
+		_ = c.cache.set(key, entry.body, entry.etag, meta) // Ignore cache write errors
+	}
 }
 
 // metaOf is what a stored response keeps for a walk answered from the store.

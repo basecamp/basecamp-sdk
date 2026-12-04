@@ -38,8 +38,9 @@ func (c *Cache) Key(url, accountID, token string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// Each entry is one file, responses/<key>.entry, holding the ETag, a newline,
-// and the body. It is written to a uniquely named temporary file and renamed
+// Each entry is one file, responses/v2/<key>.entry, holding the ETag, a
+// newline, a JSON line of what a cache-only walk reads (the final URL, Link
+// and X-Total-Count), and the body. It is written to a uniquely named temporary file and renamed
 // into place, so a reader in any process sees a whole entry or none, and two
 // writers racing on one key leave one of their entries intact rather than one
 // response's ETag beside another's body. That pairing would be persistent: the
@@ -48,9 +49,11 @@ func (c *Cache) Key(url, accountID, token string) string {
 // atomic, and a rename that fails just leaves the previous entry in place.)
 //
 // Before #1030 the ETags lived together in etags.json and the bodies in
-// responses/<key>.body, published separately. Those files read as misses
-// here, and only Clear removes them: an older SDK sharing the directory still
-// uses them, and deleting one half would leave it an ETag without its body.
+// responses/<key>.body, published separately; after it, until the cache
+// policy, each entry was responses/<key>.entry, ETag and body. Those files
+// read as misses here, and only Clear removes them: an older SDK sharing the
+// directory still uses them, and reads any file it knows the name of as its
+// own layout, so the new layout must never be written under an old name.
 
 // GetETag returns the cached ETag for a key, or empty string if not found.
 func (c *Cache) GetETag(key string) string {
@@ -100,10 +103,6 @@ type entryMeta struct {
 	URL        string `json:"url,omitempty"`
 }
 
-// metaPrefix opens an entry's optional second line. No body starts with a
-// NUL, so an entry written without it reads as ETag and body.
-const metaPrefix = "\x00meta "
-
 // stored returns a key's entry, or nil.
 func (c *Cache) stored(key string) *storedEntry {
 	c.mu.RLock()
@@ -117,13 +116,10 @@ func (c *Cache) stored(key string) *storedEntry {
 	if i < 1 {
 		return nil
 	}
-	e := &storedEntry{etag: string(data[:i]), body: data[i+1:]}
-	if bytes.HasPrefix(e.body, []byte(metaPrefix)) {
-		j := bytes.IndexByte(e.body, '\n')
-		if j < 0 || json.Unmarshal(e.body[len(metaPrefix):j], &e.meta) != nil {
-			return nil
-		}
-		e.body = e.body[j+1:]
+	meta, body, ok := bytes.Cut(data[i+1:], []byte("\n"))
+	e := &storedEntry{etag: string(data[:i]), body: body}
+	if !ok || json.Unmarshal(meta, &e.meta) != nil {
+		return nil
 	}
 	return e
 }
@@ -142,7 +138,7 @@ func (c *Cache) set(key string, body []byte, etag string, meta entryMeta) error 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	responsesDir := filepath.Join(c.dir, "responses")
+	responsesDir := filepath.Dir(c.entryFile(key))
 	if err := os.MkdirAll(responsesDir, 0700); err != nil { // #nosec G703 -- cache dir is caller-configured
 		return err
 	}
@@ -151,12 +147,9 @@ func (c *Cache) set(key string, body []byte, etag string, meta entryMeta) error 
 	if err != nil {
 		return err
 	}
-	_, err = tmp.WriteString(etag + "\n")
-	if err == nil && meta != (entryMeta{}) {
-		var m []byte
-		if m, err = json.Marshal(meta); err == nil {
-			_, err = tmp.WriteString(metaPrefix + string(m) + "\n")
-		}
+	m, err := json.Marshal(meta)
+	if err == nil {
+		_, err = tmp.WriteString(etag + "\n" + string(m) + "\n")
 	}
 	if err == nil {
 		_, err = tmp.Write(body)
@@ -207,5 +200,5 @@ func (c *Cache) remove(key string) {
 }
 
 func (c *Cache) entryFile(key string) string {
-	return filepath.Join(c.dir, "responses", key+".entry")
+	return filepath.Join(c.dir, "responses", "v2", key+".entry")
 }

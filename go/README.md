@@ -1184,7 +1184,7 @@ projects, err := client.ForAccount(accountID).Projects().List(ctx, nil)
 | `CachePolicyCacheOnly` | Answered from the store with nothing sent; a `cache_miss` error when nothing is stored, or when a caller header turns the store off | `Cache-Control: only-if-cached` |
 | `CachePolicyNetworkOnly` | `Cache-Control: no-cache` with the stored validator; the answer is stored | `Cache-Control: no-cache` |
 
-The directive is the SDK's, set before the caller's headers, so it does not turn the store off and a caller's own `Cache-Control` wins. It applies to GETs only: an executor is handed `CachePolicyDefault` for any other method. The merge-safe composites read under `CachePolicyNetworkOnly` whatever the call's policy. A cache-only list walk follows the `Link` each stored page kept; an entry an older SDK version stored, without it, is a miss.
+The directive is the SDK's, set before the caller's headers, so it does not turn the store off and a caller's own `Cache-Control` wins. It applies to GETs only: an executor is handed `CachePolicyDefault` for any other method. The merge-safe composites read under `CachePolicyNetworkOnly` whatever the call's policy. A cache-only list walk follows the `Link` each stored page kept, refreshed by every 304. Entries live in `responses/v2/`, so an older SDK version sharing the cache directory never reads them, and this one starts with none of the older entries; an entry `Cache.Set` stored, without a URL, is a cache-only miss. The store's key needs the call's credential, so a cache-only read still runs the auth strategy, and a token provider that refreshes an expired token does so over the wire.
 
 ## Bring your own executor
 

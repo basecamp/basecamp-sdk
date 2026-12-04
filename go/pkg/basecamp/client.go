@@ -887,6 +887,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		resp     *http.Response
 		cacheKey string
 		cached   []byte
+		entry    *storedEntry
 	)
 	if c.executor != nil {
 		// SPEC §13 "Request Executor": no auth, no cache; one execute.
@@ -914,7 +915,6 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 
 		// Make cached GETs conditional (see conditionalGET). A cache-only
 		// read is answered from the store, or is a miss, without sending.
-		var entry *storedEntry
 		cacheKey, entry = c.conditionalGET(req)
 		if c.cache != nil && cachePolicyOf(req) == CachePolicyCacheOnly {
 			if !entry.answerable() {
@@ -955,6 +955,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 	case http.StatusNotModified: // 304
 		if cached != nil && validatorReached(resp) {
 			c.logger.Debug("cache hit", "status", 304)
+			c.refreshEntry(cacheKey, entry, resp)
 			return &Response{
 				Data:       cached,
 				StatusCode: http.StatusOK,
