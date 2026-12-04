@@ -146,7 +146,7 @@ impl AccountClient {
             url: shown,
             attempt: 1,
         };
-        crate::hooks::guarded(|| hooks.on_request_start(&info));
+        let mut pending = crate::hooks::RequestEnd::start(hooks.as_ref(), &info);
         let started = Instant::now();
         let sent = deadline
             .bound(async {
@@ -158,7 +158,7 @@ impl AccountClient {
             .await;
         let duration = started.elapsed();
         let (status, outcome) = match sent {
-            Err(error) => (None, Err(error)),
+            Err(error) => (None, Err(projected(&error, url))),
             Ok(answer) => {
                 let status = answer.status;
                 let outcome = if status.is_success() {
@@ -179,16 +179,11 @@ impl AccountClient {
                 (Some(status), outcome)
             }
         };
-        crate::hooks::guarded(|| {
-            hooks.on_request_end(
-                &info,
-                &RequestResult {
-                    status,
-                    duration,
-                    error: outcome.as_ref().err(),
-                    retry_after: outcome.as_ref().err().and_then(Error::retry_after),
-                },
-            );
+        pending.end(&RequestResult {
+            status,
+            duration,
+            error: outcome.as_ref().err(),
+            retry_after: outcome.as_ref().err().and_then(Error::retry_after),
         });
         outcome
     }
@@ -224,7 +219,7 @@ impl AccountClient {
                 url: shown.clone(),
                 attempt,
             };
-            crate::hooks::guarded(|| hooks.on_request_start(&info));
+            let mut pending = crate::hooks::RequestEnd::start(hooks.as_ref(), &info);
             let started = Instant::now();
             let sent = deadline.bound(self.shared().http.send(request)).await;
             let duration = started.elapsed();
@@ -267,17 +262,12 @@ impl AccountClient {
                     parse_retry_after_header(response.headers(), jiff::Timestamp::now()),
                 ),
             };
-            let ended = |error: Option<&Error>| {
-                crate::hooks::guarded(|| {
-                    hooks.on_request_end(
-                        &info,
-                        &RequestResult {
-                            status,
-                            duration,
-                            error,
-                            retry_after,
-                        },
-                    );
+            let mut ended = |error: Option<&Error>| {
+                pending.end(&RequestResult {
+                    status,
+                    duration,
+                    error,
+                    retry_after,
                 });
             };
 
@@ -484,6 +474,23 @@ fn filename_of(url: &Url) -> String {
         percent_encoding::percent_decode_str(last)
             .decode_utf8()
             .map_or_else(|_| last.to_string(), std::borrow::Cow::into_owned)
+    }
+}
+
+/// Hop 1's URL may carry a credential in its query (SPEC §9), and an executor's failure can
+/// render it in its message, hint or cause. A transport failure is projected to the URL's
+/// origin, keeping only whether it timed out; any other failure keeps its record and drops
+/// its cause, as the default stack's hop 1 does.
+fn projected(error: &Error, url: &Url) -> Error {
+    if error.code() == ErrorCode::Network && !error.is_deadline_exceeded() {
+        let at = Error::network_at(&origin_of(url.as_str()));
+        if error.is_timeout() {
+            at.timed_out()
+        } else {
+            at
+        }
+    } else {
+        error.duplicate()
     }
 }
 

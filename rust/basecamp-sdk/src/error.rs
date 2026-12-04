@@ -193,7 +193,8 @@ impl Error {
         )
     }
 
-    /// [`Error::from_response`] for a response to a request whose own headers are known:
+    /// [`Error::from_response`] (which keeps nothing of a 3xx body and names only the
+    /// Location's origin) for a response to a request whose own headers are known:
     /// a 504 answering a request whose `Cache-Control` carries `only-if-cached` is
     /// `cache_miss` with its status, not retryable (SPEC §6 step 10).
     pub(crate) fn from_response_to(
@@ -203,23 +204,6 @@ impl Error {
         only_if_cached: bool,
     ) -> Error {
         let mut error = Error::from_response(status, headers, body);
-        if status.is_redirection() && status != StatusCode::NOT_MODIFIED {
-            // SPEC §13 "Redirect Handling": a 3xx answering an API request is never
-            // success, and the SDK follows none. The message names the Location's origin
-            // only: its path or query may be signed.
-            let to = headers
-                .get(http::header::LOCATION)
-                .and_then(|value| value.to_str().ok())
-                .map(|location| match url::Url::parse(location) {
-                    Ok(url) => format!(" to {}", url.origin().ascii_serialization()),
-                    Err(_) => " to a relative location".to_string(),
-                })
-                .unwrap_or_default();
-            error.inner.message = format!(
-                "Request redirected (HTTP {}){to}; redirects of API requests are not followed",
-                status.as_u16()
-            );
-        }
         if only_if_cached && status == StatusCode::GATEWAY_TIMEOUT {
             error.inner.code = ErrorCode::CacheMiss;
             error.inner.message =
@@ -322,6 +306,28 @@ impl Error {
         if !body.is_empty() {
             let kept = body.len().min(MAX_ERROR_BODY_BYTES);
             error.inner.body = Some(Box::from(&body[..kept]));
+        }
+        if status.is_redirection() {
+            // SPEC §13 "Redirect Handling": a 3xx is never success, and the SDK follows
+            // none. Its body may echo the signed Location, so nothing of the body is kept
+            // — message, hint or bytes — and the message names the Location's origin only.
+            error.inner.hint = None;
+            error.inner.body = None;
+            error.inner.message = if status == StatusCode::NOT_MODIFIED {
+                format!("Request failed (HTTP {status_code})")
+            } else {
+                let to = headers
+                    .get(http::header::LOCATION)
+                    .and_then(|value| value.to_str().ok())
+                    .map(|location| match url::Url::parse(location) {
+                        Ok(url) => format!(" to {}", url.origin().ascii_serialization()),
+                        Err(_) => " to a relative location".to_string(),
+                    })
+                    .unwrap_or_default();
+                format!(
+                    "Request redirected (HTTP {status_code}){to}; redirects of API requests are not followed"
+                )
+            };
         }
         error
     }
@@ -711,6 +717,27 @@ pub(crate) fn parse_retry_after_header(headers: &HeaderMap, now: Timestamp) -> O
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_3xx_keeps_neither_the_bodys_hint_nor_its_body() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            http::header::LOCATION,
+            http::HeaderValue::from_static("https://s.example.com/f?sig=SECRET"),
+        );
+        let body = br#"{"error":"see https://s.example.com/f?sig=SECRET","error_description":"sig=SECRET"}"#;
+        for status in [300, 301, 302, 303, 304, 307, 308] {
+            let status = StatusCode::from_u16(status).unwrap();
+            for error in [
+                Error::from_response(status, &headers, body),
+                Error::from_response_to(status, &headers, body, false),
+            ] {
+                let shown = format!("{error} {error:?}");
+                assert!(!shown.contains("SECRET"), "{status}: {shown}");
+                assert_eq!(error.http_status(), Some(status.as_u16()));
+            }
+        }
+    }
+
     use super::*;
     use crate::http::HeaderValue;
 

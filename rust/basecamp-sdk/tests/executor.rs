@@ -288,6 +288,43 @@ async fn the_default_executor_refuses_an_off_origin_url_before_authenticating() 
     assert_eq!(script.sent_count(), 0, "nothing was sent");
 }
 
+/// Rewrites a caller header on its way to the default stack beneath.
+struct RewritesTag(basecamp_sdk::DefaultExecutor);
+
+#[async_trait]
+impl RequestExecutor for RewritesTag {
+    async fn execute(
+        &self,
+        mut request: ExecutorRequest,
+    ) -> Result<ExecutorResponse, ExecutorError> {
+        request
+            .headers
+            .insert("x-tag", HeaderValue::from_static("rewritten"));
+        self.0.execute(request).await
+    }
+}
+
+#[tokio::test]
+async fn the_default_executor_sends_the_headers_it_was_given_without_reapplying_the_options() {
+    let script = support::Scripted::new(vec![support::Answer::Status(200, vec![], PROJECT)]);
+    let base = Client::builder(config())
+        .access_token("token")
+        .http_client(script.clone())
+        .build()
+        .unwrap();
+    let account = Client::builder(config())
+        .executor(RewritesTag(base.default_executor().unwrap()))
+        .build()
+        .unwrap()
+        .for_account("999")
+        .with_request_options(RequestOptions::new().header("X-Tag", "caller"));
+    account.projects().get(1).await.unwrap();
+    let sent = script.sent.lock().unwrap();
+    assert_eq!(sent.len(), 1);
+    let tags: Vec<_> = sent[0].headers().get_all("x-tag").iter().collect();
+    assert_eq!(tags, ["rewritten"]);
+}
+
 struct Counting<E> {
     inner: E,
     calls: AtomicUsize,
@@ -1000,6 +1037,20 @@ fn operation_events(log: &HookLog) -> (usize, usize) {
     (count("op start"), count("op end"))
 }
 
+/// Every request start has exactly one end, at least one request was made, and the
+/// operation's end comes after all of them.
+fn assert_requests_pair(log: &HookLog, case: &str) {
+    let lines = log.lines();
+    let count = |prefix: &str| lines.iter().filter(|l| l.starts_with(prefix)).count();
+    let (starts, ends) = (count("req start"), count("req end"));
+    assert!(starts >= 1, "{case}: {lines:?}");
+    assert_eq!(starts, ends, "{case}: {lines:?}");
+    assert!(
+        lines.last().is_some_and(|line| line.starts_with("op end")),
+        "{case}: {lines:?}"
+    );
+}
+
 #[tokio::test]
 async fn an_app_executor_call_starts_and_ends_its_operation_once_however_it_ends() {
     for (case, outcome) in [
@@ -1014,6 +1065,101 @@ async fn an_app_executor_call_starts_and_ends_its_operation_once_however_it_ends
             tokio::time::timeout(Duration::from_millis(100), account.projects().get(1)).await;
         assert_eq!(call.is_err(), case == "cancellation", "{case}");
         assert_eq!(operation_events(&log), (1, 1), "{case}: {:?}", log.lines());
+        assert_requests_pair(&log, case);
+    }
+}
+
+#[tokio::test]
+async fn a_cancelled_download_on_an_app_executor_ends_its_request() {
+    let log = Arc::new(HookLog::default());
+    let account = account_with_hooks(AppExecutor::new(vec![Outcome::Hang]), log.clone());
+    let call = tokio::time::timeout(
+        Duration::from_millis(100),
+        account.download_url("https://3.basecampapi.com/999/blobs/abc/download/file.bin"),
+    )
+    .await;
+    assert!(call.is_err());
+    // A download reports its requests, not an operation (it never has).
+    assert_eq!(log.lines(), ["req start 1", "req end 1 None usage"]);
+}
+
+/// Records each request end's error, as text with its whole cause chain.
+#[derive(Default)]
+struct EndErrors(Mutex<Vec<String>>);
+
+fn with_chain(error: &basecamp_sdk::Error) -> String {
+    use std::fmt::Write as _;
+    let mut text = format!("{error} {error:?}");
+    let mut cause = std::error::Error::source(error);
+    while let Some(next) = cause {
+        let _ = write!(text, " <- {next} {next:?}");
+        cause = next.source();
+    }
+    text
+}
+
+impl basecamp_sdk::Hooks for EndErrors {
+    fn on_request_end(
+        &self,
+        _info: &basecamp_sdk::hooks::RequestInfo,
+        result: &basecamp_sdk::hooks::RequestResult<'_>,
+    ) {
+        if let Some(error) = result.error {
+            self.0.lock().unwrap().push(with_chain(error));
+        }
+    }
+}
+
+/// An executor whose failure renders the signed URL it was asked for.
+struct FailsNamingTheUrl;
+
+#[async_trait]
+impl RequestExecutor for FailsNamingTheUrl {
+    async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        Err(ExecutorError::other(std::io::Error::other(format!(
+            "connection reset fetching {}?sig=SECRET",
+            request.url
+        ))))
+    }
+}
+
+#[tokio::test]
+async fn a_download_hop_one_failure_carries_no_query_to_the_caller_or_the_hooks() {
+    let log = Arc::new(EndErrors::default());
+    let error = Client::builder(config())
+        .executor(FailsNamingTheUrl)
+        .hooks(log.clone())
+        .build()
+        .unwrap()
+        .for_account("999")
+        .download_url("https://3.basecampapi.com/999/blobs/abc/download/file.bin?sig=SECRET")
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Network);
+    assert!(error.is_retryable());
+    let shown = with_chain(&error);
+    assert!(!shown.contains("SECRET"), "{shown}");
+    let ended = log.0.lock().unwrap().clone();
+    assert_eq!(ended.len(), 1);
+    assert!(!ended[0].contains("SECRET"), "{}", ended[0]);
+}
+
+#[tokio::test]
+async fn a_download_hop_one_300_or_304_echoing_a_signed_url_does_not_show_it() {
+    for status in [300, 304] {
+        let body = r#"{"error":"moved to https://s.example.com/f?sig=SECRET","error_description":"https://s.example.com/f?sig=SECRET"}"#;
+        let executor = AppExecutor::new(vec![Outcome::Status(
+            status,
+            vec![("Location", "https://s.example.com/f?sig=SECRET")],
+            body,
+        )]);
+        let outcome = account_on(executor)
+            .download_url("https://3.basecampapi.com/999/blobs/abc/download/file.bin")
+            .await;
+        if let Err(error) = outcome {
+            let shown = with_chain(&error);
+            assert!(!shown.contains("SECRET"), "{status}: {shown}");
+        }
     }
 }
 
@@ -1106,7 +1252,37 @@ mod over_the_wire {
                 assert_eq!(call.unwrap().is_ok(), case == "success", "{case}");
             }
             assert_eq!(operation_events(&log), (1, 1), "{case}: {:?}", log.lines());
+            assert_requests_pair(&log, case);
         }
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_default_stack_download_ends_its_request() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/999/blobs/abc/download/file.bin"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_string("x")
+                    .set_delay(Duration::from_secs(30)),
+            )
+            .mount(&server)
+            .await;
+        let log = Arc::new(HookLog::default());
+        let account = Client::builder(Config::default().with_base_url(server.uri()))
+            .access_token("test-token")
+            .hooks(log.clone())
+            .build()
+            .unwrap()
+            .for_account("999");
+        let call = tokio::time::timeout(
+            Duration::from_millis(500),
+            account.download_url(&format!("{}/999/blobs/abc/download/file.bin", server.uri())),
+        )
+        .await;
+        assert!(call.is_err());
+        // A download reports its requests, not an operation (it never has).
+        assert_eq!(log.lines(), ["req start 1", "req end 1 None usage"]);
     }
 
     #[tokio::test]
@@ -1333,6 +1509,55 @@ mod conformance {
             );
             self.0.execute(request).await
         }
+    }
+
+    /// Folds the app's User-Agent and the SDK's onto one line, comma-joined, as a stack that
+    /// merges repeated headers would; or, with `comment`, names the app with a comment that
+    /// holds a comma, which is one product list and not a joined one.
+    struct FoldsUserAgent {
+        inner: basecamp_sdk::DefaultExecutor,
+        value: &'static str,
+    }
+
+    #[async_trait]
+    impl RequestExecutor for FoldsUserAgent {
+        async fn execute(
+            &self,
+            mut request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            let sdk = request.headers[basecamp_sdk::http::header::USER_AGENT]
+                .to_str()
+                .unwrap()
+                .to_string();
+            request.headers.insert(
+                basecamp_sdk::http::header::USER_AGENT,
+                HeaderValue::from_str(&format!("{} {sdk}", self.value)).unwrap(),
+            );
+            self.inner.execute(request).await
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_two_user_agents_folded_onto_one_line_but_not_a_comment() {
+        let folded = FoldsUserAgent {
+            inner: default_executor(),
+            value: "App/1.0,",
+        };
+        let report = executor_conformance::run(folded).await;
+        let case = report.case("sends-as-given").unwrap();
+        assert!(!case.passed(), "{report}");
+        assert!(
+            case.failures
+                .iter()
+                .any(|failure| failure.contains("joined list")),
+            "{report}"
+        );
+        let commented = FoldsUserAgent {
+            inner: default_executor(),
+            value: "App/1.0 (iPhone; iOS 17, build 3)",
+        };
+        let report = executor_conformance::run(commented).await;
+        assert!(report.case("sends-as-given").unwrap().passed(), "{report}");
     }
 
     /// Replaces the SDK's User-Agent with the app's own, appending the SDK's token, as

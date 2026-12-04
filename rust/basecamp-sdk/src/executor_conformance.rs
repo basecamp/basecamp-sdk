@@ -252,12 +252,34 @@ async fn sends_as_given(server: &Server, executor: &Arc<dyn RequestExecutor>) ->
                     failures.push(format!("{name} arrived {count} times, not once"));
                 }
             }
+            // Two User-Agents folded onto one comma-joined line are still two: a comma
+            // outside a (comment) joins list members, where one inside a comment is text.
+            if let Some(agent) = seen.header("user-agent")
+                && is_joined_list(agent)
+            {
+                failures.push(format!("User-Agent arrived as a joined list: {agent:?}"));
+            }
             if seen.body != body {
                 failures.push("the body did not arrive unchanged".into());
             }
         }
     }
     report("sends-as-given", failures)
+}
+
+/// Whether a header value is a comma-joined list: a comma at comment depth zero. Comments
+/// (RFC 9110 §5.6.5) nest, and a comma inside one is part of its text.
+fn is_joined_list(value: &str) -> bool {
+    let mut depth = 0_usize;
+    for character in value.chars() {
+        match character {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 const STATUSES: [(u16, ErrorCode); 8] = [

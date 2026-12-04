@@ -591,6 +591,9 @@ impl AccountClient {
             started,
             armed: true,
         };
+        // Moved here so a dropped call drops the work — ending its request — before the
+        // guard ends the operation: locals drop in reverse order.
+        let work = std::pin::pin!(work);
         let outcome = work.await;
         cancelled.armed = false;
         let result = OperationResult {
@@ -828,7 +831,7 @@ impl Shared {
             url: plan.url.clone(),
             attempt: 1,
         };
-        crate::hooks::guarded(|| hooks.on_request_start(&info));
+        let mut pending = crate::hooks::RequestEnd::start(hooks.as_ref(), &info);
         let sent_at = Instant::now();
         let sent = deadline
             .bound(async {
@@ -841,16 +844,11 @@ impl Shared {
         let duration = sent_at.elapsed();
         match sent {
             Err(error) => {
-                crate::hooks::guarded(|| {
-                    hooks.on_request_end(
-                        &info,
-                        &RequestResult {
-                            status: None,
-                            duration,
-                            error: Some(&error),
-                            retry_after: None,
-                        },
-                    );
+                pending.end(&RequestResult {
+                    status: None,
+                    duration,
+                    error: Some(&error),
+                    retry_after: None,
                 });
                 Err(error)
             }
@@ -871,16 +869,11 @@ impl Shared {
                     }
                 }
                 let finished = self.finish_answer(plan, response, only_if_cached);
-                crate::hooks::guarded(|| {
-                    hooks.on_request_end(
-                        &info,
-                        &RequestResult {
-                            status: Some(status),
-                            duration,
-                            error: finished.as_ref().err(),
-                            retry_after,
-                        },
-                    );
+                pending.end(&RequestResult {
+                    status: Some(status),
+                    duration,
+                    error: finished.as_ref().err(),
+                    retry_after,
                 });
                 finished
             }
@@ -970,7 +963,7 @@ impl Shared {
                 url: url.clone(),
                 attempt,
             };
-            crate::hooks::guarded(|| hooks.on_request_start(&info));
+            let mut pending = crate::hooks::RequestEnd::start(hooks.as_ref(), &info);
             let sent_at = Instant::now();
             let sent = match deadline.bound(self.transmit(plan, request)).await {
                 Ok(sent) => sent,
@@ -980,16 +973,11 @@ impl Shared {
                 // started: every on_request_start has its on_request_end.
                 Err(error) => {
                     let duration = sent_at.elapsed();
-                    crate::hooks::guarded(|| {
-                        hooks.on_request_end(
-                            &info,
-                            &RequestResult {
-                                status: None,
-                                duration,
-                                error: Some(&error),
-                                retry_after: None,
-                            },
-                        );
+                    pending.end(&RequestResult {
+                        status: None,
+                        duration,
+                        error: Some(&error),
+                        retry_after: None,
                     });
                     return Err(error);
                 }
@@ -998,16 +986,11 @@ impl Shared {
 
             match sent {
                 Err(error) => {
-                    crate::hooks::guarded(|| {
-                        hooks.on_request_end(
-                            &info,
-                            &RequestResult {
-                                status: None,
-                                duration,
-                                error: Some(&error),
-                                retry_after: None,
-                            },
-                        );
+                    pending.end(&RequestResult {
+                        status: None,
+                        duration,
+                        error: Some(&error),
+                        retry_after: None,
                     });
                     // A timed-out attempt spent its whole per-attempt budget; another
                     // would spend another on the same slowness (SPEC §14).
@@ -1047,16 +1030,11 @@ impl Shared {
                         && self.auth.refreshable()
                     {
                         let cause = Error::from_response(status, response.headers(), &[]);
-                        crate::hooks::guarded(|| {
-                            hooks.on_request_end(
-                                &info,
-                                &RequestResult {
-                                    status: Some(status),
-                                    duration,
-                                    error: Some(&cause),
-                                    retry_after,
-                                },
-                            );
+                        pending.end(&RequestResult {
+                            status: Some(status),
+                            duration,
+                            error: Some(&cause),
+                            retry_after,
                         });
                         refreshed = true;
                         let renewed = match deadline.bound(self.auth.refresh(generation)).await {
@@ -1093,16 +1071,11 @@ impl Shared {
                         && !(only_if_cached && status == StatusCode::GATEWAY_TIMEOUT)
                     {
                         let cause = Error::from_response(status, response.headers(), &[]);
-                        crate::hooks::guarded(|| {
-                            hooks.on_request_end(
-                                &info,
-                                &RequestResult {
-                                    status: Some(status),
-                                    duration,
-                                    error: Some(&cause),
-                                    retry_after,
-                                },
-                            );
+                        pending.end(&RequestResult {
+                            status: Some(status),
+                            duration,
+                            error: Some(&cause),
+                            retry_after,
                         });
                         let delay = match retry_after {
                             Some(seconds) => Duration::from_secs(u64::from(seconds)),
@@ -1117,16 +1090,11 @@ impl Shared {
                     let finished = self
                         .finish(plan, url.clone(), response, deadline, only_if_cached)
                         .await;
-                    crate::hooks::guarded(|| {
-                        hooks.on_request_end(
-                            &info,
-                            &RequestResult {
-                                status: Some(status),
-                                duration,
-                                error: finished.as_ref().err(),
-                                retry_after,
-                            },
-                        );
+                    pending.end(&RequestResult {
+                        status: Some(status),
+                        duration,
+                        error: finished.as_ref().err(),
+                        retry_after,
                     });
                     // A connection that broke while the body was streaming is the same
                     // transport failure as one that broke before the status arrived, and
