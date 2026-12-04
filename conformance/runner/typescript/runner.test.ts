@@ -1610,6 +1610,38 @@ async function executeOperation(
         });
         break;
 
+      case "UngroupTodolistGroup":
+        await client.todolistGroups.ungroupTodolistGroup(
+          Number(params.todolistId),
+          Number(params.groupId),
+        );
+        break;
+
+      case "GetNavigationPings":
+        await client.internal.navigationPings();
+        break;
+
+      case "GetNavigationAssignments":
+        await client.internal.navigationAssignments();
+        break;
+
+      case "ListProjectsDirectory":
+        await client.projects.listProjectsDirectory();
+        break;
+
+      case "GetHome":
+        await client.projects.home();
+        break;
+
+      case "ListPingAutocompletables":
+        await client.pings.listPingAutocompletables();
+        break;
+
+      // Same fixed window as GetUpcomingSchedule, for the same reason.
+      case "GetMyUpcomingSchedule":
+        await client.reports.myUpcomingSchedule(UPCOMING_WINDOW_START, UPCOMING_WINDOW_END);
+        break;
+
       case "RecordingsSummarize": {
         // The pointer is the whole input: bucket, recording, and whichever of
         // the two type spellings the fixture carries. An absent one stays

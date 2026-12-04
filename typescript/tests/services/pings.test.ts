@@ -161,3 +161,97 @@ describe("PingsService", () => {
     });
   });
 });
+
+// The Pings people-picker. `value` is what the picker sends back, and its JSON
+// type follows `type`: an integer person id, a "1,2,3" id list for a group,
+// "circle:<id>" for an existing Ping.
+describe("PingsService.listPingAutocompletables", () => {
+  let client: BasecampClient;
+
+  beforeEach(() => {
+    client = createBasecampClient({
+      accountId: "12345",
+      accessToken: "test-token",
+      enableRetry: false,
+    });
+  });
+
+  const autocompletables = [
+    {
+      type: "person",
+      value: 1049715915,
+      name: "Annie Bryan",
+      avatar_url: "https://3.basecamp-static.com/195539477/people/1049715915/avatar",
+      rank: 0,
+      client: false,
+      agent: false,
+      employee: true,
+      company_id: 1033447817,
+      company_name: "Honcho Design",
+      mentionable: {
+        sgid: "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL1BlcnNvbi8xMDQ5NzE1OTE1--aabbccdd",
+        gid: "gid://bc3/Person/1049715915",
+        name: "Annie Bryan",
+        type: "Person",
+      },
+      status: "Heads down on launch",
+      out_of_office: { start_date: "2026-12-10", end_date: "2026-12-12", back_on_date: "2026-12-15" },
+    },
+    {
+      type: "group",
+      value: "1049715915,1049715916",
+      name: "Annie Bryan and Cheryl Walters",
+      avatar_url: "https://3.basecamp-static.com/195539477/groups/avatar",
+      rank: 1,
+    },
+    {
+      type: "circle",
+      value: "circle:2085958600",
+      name: "Launch crew",
+      avatar_url: "https://3.basecamp-static.com/195539477/circles/2085958600/avatar",
+      rank: 2,
+      url: "https://3.basecamp.com/195539477/circles/2085958600",
+    },
+  ];
+
+  it("returns every entry with its type-dependent value, forwarding the flags", async () => {
+    let params: [string, string][] = [];
+    server.use(
+      http.get(`${BASE_URL}/autocompletables/circles/people.json`, ({ request }) => {
+        params = [...new URL(request.url).searchParams.entries()];
+        return HttpResponse.json(autocompletables);
+      })
+    );
+
+    const result = await client.pings.listPingAutocompletables({
+      includeCircleEntries: true,
+      includeUnnamedCircles: true,
+    });
+
+    expect(params).toEqual([
+      ["include_circle_entries", "true"],
+      ["include_unnamed_circles", "true"],
+    ]);
+    expect(result.map((e) => e.type)).toEqual(["person", "group", "circle"]);
+    const [person, group, circle] = result;
+    expect(person!.value).toBe(1049715915);
+    expect(typeof person!.value).toBe("number");
+    expect(person!.mentionable!.gid).toBe("gid://bc3/Person/1049715915");
+    expect(person!.out_of_office!.back_on_date).toBe("2026-12-15");
+    expect(group!.value).toBe("1049715915,1049715916");
+    expect(circle!.value).toBe("circle:2085958600");
+    expect(circle!.rank).toBe(2);
+  });
+
+  it("throws forbidden when Pings are disabled", async () => {
+    server.use(
+      http.get(`${BASE_URL}/autocompletables/circles/people.json`, () =>
+        HttpResponse.json({ error: "Pings have been disabled" }, { status: 403 })
+      )
+    );
+
+    const err = await client.pings.listPingAutocompletables({ peopleOnly: true }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("forbidden");
+  });
+});

@@ -226,4 +226,33 @@ class ReportsServiceTest < Minitest::Test
 
   # Note: Timesheet methods (timesheet, project_timesheet, recording_timesheet) moved to TimesheetsService
   # Note: assignable_people moved to PeopleService.list_assignable
+
+  # The current user's own upcoming schedule: the same three arrays, in the same
+  # reduced calendar shapes, as upcoming.
+  def test_get_my_upcoming_schedule
+    stub_request(:get, "#{BASE_URL}/12345/my/schedules/upcoming.json")
+      .with(query: { window_starts_on: "2026-06-01", window_ends_on: "2026-06-30" })
+      .to_return(status: 200, body: load_fixture("schedules/upcoming.json").to_json, headers: { "Content-Type" => "application/json" })
+
+    result = @account.reports.get_my_upcoming_schedule(window_starts_on: "2026-06-01", window_ends_on: "2026-06-30")
+
+    assert_equal %w[assignables recurring_schedule_entry_occurrences schedule_entries], result.keys.sort
+    assert_equal "Team Meeting", result["schedule_entries"].first["summary"]
+    assert_equal "Ship the hardware", result["assignables"].first["content"]
+  end
+
+  def test_get_my_upcoming_schedule_requires_both_window_bounds
+    assert_raises(ArgumentError) { @account.reports.get_my_upcoming_schedule(window_starts_on: "2026-06-01") }
+  end
+
+  # BC3 answers a malformed window with a bodiless 400.
+  def test_get_my_upcoming_schedule_bad_window
+    stub_request(:get, "#{BASE_URL}/12345/my/schedules/upcoming.json")
+      .with(query: { window_starts_on: "nope", window_ends_on: "2026-06-30" })
+      .to_return(status: 400, body: "")
+
+    assert_raises(Basecamp::ValidationError) do
+      @account.reports.get_my_upcoming_schedule(window_starts_on: "nope", window_ends_on: "2026-06-30")
+    end
+  end
 end

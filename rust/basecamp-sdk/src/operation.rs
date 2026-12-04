@@ -306,6 +306,23 @@ mod tests {
     }
 
     #[test]
+    fn a_query_literal_in_the_route_becomes_query_pairs_not_path() {
+        let operation = Operation::for_route(
+            &crate::generated::routes::UNGROUP_TODOLIST_GROUP,
+            &[&100, &200],
+        );
+        assert_eq!(operation.path(), "/todolists/100/groups/200");
+        assert_eq!(
+            operation.query,
+            vec![("ungroup".to_string(), "true".to_string())]
+        );
+
+        let plain = Operation::for_route(&crate::generated::routes::GET_PROJECT, &[&12]);
+        assert!(!plain.path().contains('?'), "{}", plain.path());
+        assert!(plain.query.is_empty());
+    }
+
+    #[test]
     fn compaction_strips_nulls_but_not_empty_strings() {
         let compacted =
             compact(json!({"a": null, "b": "", "c": {"d": null, "e": 1}, "f": [null, 1]}));

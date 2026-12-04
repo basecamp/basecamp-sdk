@@ -2221,6 +2221,37 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		err := account.TodolistGroups().Reposition(ctx, groupID, int(position))
 		return operationResult{err: err}
 
+	case "UngroupTodolistGroup":
+		todolistID := getInt64Param(tc.PathParams, "todolistId")
+		groupID := getInt64Param(tc.PathParams, "groupId")
+		err := account.TodolistGroups().Ungroup(ctx, todolistID, groupID)
+		return operationResult{err: err}
+
+	case "GetNavigationPings":
+		_, err := account.Internal().NavigationPings(ctx, nil)
+		return operationResult{err: err}
+
+	case "GetNavigationAssignments":
+		_, err := account.Internal().NavigationAssignments(ctx)
+		return operationResult{err: err}
+
+	case "ListProjectsDirectory":
+		_, err := account.Projects().Directory(ctx, nil)
+		return operationResult{err: err}
+
+	case "GetHome":
+		_, err := account.Projects().Home(ctx)
+		return operationResult{err: err}
+
+	case "ListPingAutocompletables":
+		_, err := account.Pings().Autocompletables(ctx, nil)
+		return operationResult{err: err}
+
+	// Same fixed window as GetUpcomingSchedule, for the same reason.
+	case "GetMyUpcomingSchedule":
+		_, err := account.Reports().MyUpcomingSchedule(ctx, upcomingWindowStart, upcomingWindowEnd)
+		return operationResult{err: err}
+
 	default:
 		return operationResult{
 			err: fmt.Errorf("unknown operation: %s", tc.Operation),

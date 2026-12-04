@@ -7,11 +7,13 @@
  * - No domain-specific trash() (use recordings.trash())
  * - Client-side check: create() rejects a missing name; the API validates the rest
  * - reposition() takes a request object, not bare number
+ * - ungroupTodolistGroup() is a DELETE whose URI carries a literal ungroup=true
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import { http, HttpResponse } from "msw";
 import { server } from "../setup.js";
 import { createBasecampClient } from "../../src/client.js";
+import { BasecampError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
 
 const BASE_URL = "https://3.basecampapi.com/12345";
@@ -167,6 +169,40 @@ describe("TodolistGroupsService", () => {
       ).resolves.toBeUndefined();
     });
 
+  });
+
+  // The URI literal ?ungroup=true is what makes this an ungroup: the same route
+  // without it archives the group. So the query must reach the wire as a real
+  // parameter, and the path must not carry it percent-encoded as %3F.
+  describe("ungroupTodolistGroup", () => {
+    it("sends DELETE with ungroup=true as a query parameter", async () => {
+      let seen = "";
+      server.use(
+        http.delete(`${BASE_URL}/todolists/222/groups/333`, ({ request }) => {
+          seen = request.url;
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+
+      await expect(client.todolistGroups.ungroupTodolistGroup(222, 333)).resolves.toBeUndefined();
+
+      const url = new URL(seen);
+      expect(url.pathname).toBe("/12345/todolists/222/groups/333");
+      expect([...url.searchParams.entries()]).toEqual([["ungroup", "true"]]);
+      expect(seen).not.toContain("%3F");
+    });
+
+    it("throws not_found for a missing group", async () => {
+      server.use(
+        http.delete(`${BASE_URL}/todolists/222/groups/999`, () =>
+          HttpResponse.json({ error: "Not found" }, { status: 404 })
+        )
+      );
+
+      const err = await client.todolistGroups.ungroupTodolistGroup(222, 999).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BasecampError);
+      expect((err as BasecampError).code).toBe("not_found");
+    });
   });
 
   // Note: trash() is on RecordingsService, not TodolistGroupsService (spec-conformant)

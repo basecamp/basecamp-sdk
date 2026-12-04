@@ -170,4 +170,38 @@ final class UpcomingScheduleDecodeTests: XCTestCase {
         XCTAssertTrue(url.contains("window_starts_on=2026-06-01"), url)
         XCTAssertTrue(url.contains("window_ends_on=2026-06-30"), url)
     }
+
+    // MARK: - GetMyUpcomingSchedule
+
+    /// The caller-scoped variant answers the same envelope from
+    /// `/my/schedules/upcoming.json`, both bounds required.
+    func testMyUpcomingScheduleDecodesTheSharedFixtureAndSendsBothBounds() async throws {
+        let transport = MockTransport(
+            statusCode: 200,
+            data: try sharedFixture(),
+            headers: ["Content-Type": "application/json"]
+        )
+        let account = makeTestAccountClient(transport: transport)
+
+        let result = try await account.reports.myUpcomingSchedule(
+            windowStartsOn: "2026-06-01", windowEndsOn: "2026-06-30")
+
+        XCTAssertFalse(result.scheduleEntries.isEmpty)
+        let url = try XCTUnwrap(transport.lastRequest?.request.url)
+        XCTAssertEqual(url.path, "/999999999/my/schedules/upcoming.json")
+        XCTAssertTrue(url.absoluteString.contains("window_starts_on=2026-06-01"), url.absoluteString)
+        XCTAssertTrue(url.absoluteString.contains("window_ends_on=2026-06-30"), url.absoluteString)
+    }
+
+    func testMyUpcomingScheduleBadRequest() async throws {
+        let transport = MockTransport(statusCode: 400, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            _ = try await account.reports.myUpcomingSchedule(windowStartsOn: "2026-06-30", windowEndsOn: "2026-06-01")
+            XCTFail("Expected error")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 400)
+        }
+    }
 }

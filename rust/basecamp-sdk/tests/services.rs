@@ -1813,6 +1813,185 @@ async fn an_account_id_is_one_path_segment_or_a_usage_error() {
     );
 }
 
+#[tokio::test]
+async fn internal_navigation_pings_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/my/navigation/pings.json"))
+        .and(wiremock::matchers::query_param("limit", "5"))
+        .and(header("Authorization", "Bearer test-token"))
+        .and(header("Accept", "application/json"))
+        .and(header(
+            "User-Agent",
+            basecamp_sdk::version::default_user_agent().as_str(),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"unreads": []})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let pings = account(&server)
+        .internal()
+        .navigation_pings(
+            &basecamp_sdk::services::internal::GetNavigationPingsParams { limit: Some(5) },
+        )
+        .await
+        .unwrap();
+    assert!(pings.unreads.is_empty());
+    assert!(
+        pings.recents.is_none(),
+        "recents is absent when there are none"
+    );
+}
+
+#[tokio::test]
+async fn internal_navigation_assignments_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/my/navigation/assignment.json"))
+        .and(header("Authorization", "Bearer test-token"))
+        .and(header("Accept", "application/json"))
+        .and(header(
+            "User-Agent",
+            basecamp_sdk::version::default_user_agent().as_str(),
+        ))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({"priorities": [], "non_priorities": []})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .internal()
+        .navigation_assignments()
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn projects_list_projects_directory_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/projects/directory.json"))
+        .and(wiremock::matchers::query_param("name_filter", "Launch"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .projects()
+        .list_projects_directory(
+            &basecamp_sdk::services::projects::ListProjectsDirectoryParams {
+                name_filter: Some("Launch".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn projects_home_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/home.json"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"projects": [], "stacks": [], "ordered_root_bucket_ids": [300_i64]}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let home = account(&server).projects().home().await.unwrap();
+    assert_eq!(home.ordered_root_bucket_ids, vec![300]);
+}
+
+#[tokio::test]
+async fn pings_list_ping_autocompletables_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/autocompletables/circles/people.json"))
+        .and(wiremock::matchers::query_param("people_only", "true"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
+            {"type": "person", "value": 400_i64, "name": "Victor Cooper", "avatar_url": "https://example.com/a"},
+            {"type": "circle", "value": "circle:500", "name": "Launch crew (3)", "avatar_url": "https://example.com/b"}
+        ])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let choices = account(&server)
+        .pings()
+        .list_ping_autocompletables(
+            &basecamp_sdk::services::pings::ListPingAutocompletablesParams {
+                people_only: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(choices.len(), 2);
+    assert_eq!(choices[0].value, serde_json::json!(400_i64));
+    assert_eq!(choices[1].value, serde_json::json!("circle:500"));
+}
+
+#[tokio::test]
+async fn reports_my_upcoming_schedule_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/my/schedules/upcoming.json"))
+        .and(wiremock::matchers::query_param(
+            "window_starts_on",
+            "2026-12-01",
+        ))
+        .and(wiremock::matchers::query_param(
+            "window_ends_on",
+            "2026-12-31",
+        ))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "schedule_entries": [], "recurring_schedule_entry_occurrences": [], "assignables": []
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .reports()
+        .my_upcoming_schedule("2026-12-01", "2026-12-31")
+        .await
+        .unwrap();
+}
+
+/// The route's URI fixes `?ungroup=true`. It has to reach the wire as a real query parameter:
+/// set as part of the path, `Url::set_path` would encode the `?` as `%3F` and BC3 would read
+/// the request as the plain DELETE that archives the group with its to-dos still in it.
+#[tokio::test]
+async fn todolist_groups_ungroup_sends_its_query_literal_as_a_query_parameter() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/todolists/100/groups/200"))
+        .and(wiremock::matchers::query_param("ungroup", "true"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .todolist_groups()
+        .ungroup_todolist_group(100, 200)
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let url = &requests[0].url;
+    assert_eq!(url.path(), "/999/todolists/100/groups/200");
+    assert!(
+        !url.as_str().contains("%3F"),
+        "the literal leaked into the path: {url}"
+    );
+    assert_eq!(url.query(), Some("ungroup=true"));
+}
+
 /// Every service maps a rejected call the same way: the error path per service AGENTS.md
 /// asks for, driven through the same call as its happy case.
 macro_rules! error_case {
@@ -2250,4 +2429,24 @@ error_case!(
 error_case!(
     wormholes_delete_maps_a_rejection,
     |account: basecamp_sdk::AccountClient| async move { account.wormholes().delete(100, 101).await }
+);
+
+error_case!(
+    internal_navigation_pings_maps_a_rejection,
+    |account: basecamp_sdk::AccountClient| async move {
+        account
+            .internal()
+            .navigation_pings(&Default::default())
+            .await
+    }
+);
+
+error_case!(
+    todolist_groups_ungroup_todolist_group_maps_a_rejection,
+    |account: basecamp_sdk::AccountClient| async move {
+        account
+            .todolist_groups()
+            .ungroup_todolist_group(100, 200)
+            .await
+    }
 );

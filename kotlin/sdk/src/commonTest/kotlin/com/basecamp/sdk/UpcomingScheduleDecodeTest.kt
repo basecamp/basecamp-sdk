@@ -201,4 +201,53 @@ class UpcomingScheduleDecodeTest {
             "the absent required array must still be named by the cause, got ${error.cause}",
         )
     }
+
+    /**
+     * `GetMyUpcomingSchedule` answers the same envelope, scoped to the
+     * caller, from `/my/schedules/upcoming.json` with both bounds required.
+     */
+    @Test
+    fun myUpcomingScheduleSendsBothBoundsAndDecodesTheSameProjection() = runTest {
+        val client = testBasecampClient {
+            accessToken("test-token")
+            engine = MockEngine { request ->
+                assertEquals(HttpMethod.Get, request.method)
+                assertEquals("/999/my/schedules/upcoming.json", request.url.encodedPath)
+                assertEquals("2026-06-01", request.url.parameters["window_starts_on"])
+                assertEquals("2026-06-30", request.url.parameters["window_ends_on"])
+                respond(
+                    content = populatedWindow,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+        }
+
+        val result = client.forAccount("999").reports.myUpcomingSchedule("2026-06-01", "2026-06-30")
+
+        assertEquals(1069479523L, result.scheduleEntries.single().id)
+        assertEquals(1, result.recurringScheduleEntryOccurrences.size)
+        assertEquals(2, result.assignables.size)
+        client.close()
+    }
+
+    @Test
+    fun myUpcomingScheduleBadRequestThrows() = runTest {
+        val client = testBasecampClient {
+            accessToken("test-token")
+            engine = MockEngine {
+                respond(
+                    content = """{"error":"window_starts_on and window_ends_on are required"}""",
+                    status = HttpStatusCode.BadRequest,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+        }
+
+        val error = assertFailsWith<BasecampException> {
+            client.forAccount("999").reports.myUpcomingSchedule("2026-06-30", "2026-06-01")
+        }
+        assertEquals(400, error.httpStatus)
+        client.close()
+    }
 }

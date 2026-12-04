@@ -2775,5 +2775,507 @@
       "people",
       "project-clients"
     ]
+  },
+  {
+    "name": "GetNavigationPings constructs /my/navigation/pings.json",
+    "description": "Verifies the internal GetNavigationPings constructs the personal /my/navigation/pings.json path. The mock carries one unread and one recent Ping, each the full Ping projection flattened together with its extra keys (unread_count/unread_at/read_at/unread_url and the text excerpt with its author), so every SDK that decodes the envelope decodes both entry shapes. The optional limit query is not sent: no mock runner consumes queryParams.",
+    "operation": "GetNavigationPings",
+    "method": "GET",
+    "path": "/my/navigation/pings.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "unreads": [
+            {
+              "id": 2085958600,
+              "created_at": "2026-11-21T16:30:12.231Z",
+              "updated_at": "2026-12-01T09:12:44.118Z",
+              "title": "Launch crew",
+              "named": true,
+              "avatar_url": "https://3.basecamp-static.com/999/circles/2085958600/avatar",
+              "url": "https://3.basecampapi.com/999/circles/2085958600.json",
+              "app_url": "https://3.basecamp.com/999/circles/2085958600",
+              "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/BAh7BkkiC19yYWlscwY6BkVU--2085958600.json",
+              "room_url": "https://3.basecampapi.com/999/buckets/2085958600/chats/1069479600.json",
+              "links": {
+                "lines": "https://3.basecampapi.com/999/buckets/2085958600/chats/1069479600/lines.json",
+                "files": "https://3.basecampapi.com/999/buckets/2085958600/chats/1069479600/uploads.json"
+              },
+              "people": [
+                {
+                  "id": 1049715915,
+                  "name": "Annie Bryan",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
+                },
+                {
+                  "id": 1049715916,
+                  "name": "Cheryl Walters",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715916/avatar"
+                }
+              ],
+              "unread_count": 2,
+              "unread_at": "2026-12-01T09:12:44.118Z",
+              "read_at": "2026-11-30T17:02:10.000Z",
+              "unread_url": "https://3.basecamp.com/999/buckets/2085958600/chats/1069479600@1069479700",
+              "text_excerpt": "Shipping the laptop page Thursday?",
+              "text_excerpt_author": {
+                "id": 1049715916,
+                "name": "Cheryl Walters",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715916/avatar"
+              }
+            }
+          ],
+          "recents": [
+            {
+              "id": 2085958601,
+              "created_at": "2026-11-20T10:01:02.000Z",
+              "updated_at": "2026-11-29T08:00:00.000Z",
+              "title": "Annie Bryan",
+              "named": false,
+              "avatar_url": "https://3.basecamp-static.com/999/circles/2085958601/avatar",
+              "url": "https://3.basecampapi.com/999/circles/2085958601.json",
+              "app_url": "https://3.basecamp.com/999/circles/2085958601",
+              "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/BAh7BkkiC19yYWlscwY6BkVU--2085958601.json",
+              "room_url": "https://3.basecampapi.com/999/buckets/2085958601/chats/1069479601.json",
+              "links": {
+                "lines": "https://3.basecampapi.com/999/buckets/2085958601/chats/1069479601/lines.json",
+                "files": "https://3.basecampapi.com/999/buckets/2085958601/chats/1069479601/uploads.json"
+              },
+              "people": [
+                {
+                  "id": 1049715915,
+                  "name": "Annie Bryan",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
+                }
+              ],
+              "text_excerpt": "Thanks!",
+              "text_excerpt_author": {
+                "id": 1049715915,
+                "name": "Annie Bryan",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
+              },
+              "unread_url": "https://3.basecamp.com/999/buckets/2085958601/chats/1069479601@1069479690"
+            }
+          ]
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/my/navigation/pings.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "internal",
+      "pings"
+    ]
+  },
+  {
+    "name": "GetNavigationAssignments constructs /my/navigation/assignment.json",
+    "description": "Verifies the internal GetNavigationAssignments constructs the singular /my/navigation/assignment.json path (not assignments.json). Entries are the MyAssignment shape GetMyAssignments returns: one priority to-do and one non-priority card.",
+    "operation": "GetNavigationAssignments",
+    "method": "GET",
+    "path": "/my/navigation/assignment.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "priorities": [
+            {
+              "id": 1069479400,
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/todos/1069479400",
+              "content": "Draft the launch email",
+              "starts_on": "2026-12-01",
+              "due_on": "2026-12-04",
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop",
+                "app_url": "https://3.basecamp.com/999/projects/2085958499"
+              },
+              "completed": false,
+              "type": "todo",
+              "assignees": [
+                {
+                  "id": 1049715915,
+                  "name": "Annie Bryan",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
+                }
+              ],
+              "comments_count": 1,
+              "has_description": false,
+              "priority_recording_id": 1069479900,
+              "parent": {
+                "id": 1069479399,
+                "title": "Launch",
+                "app_url": "https://3.basecamp.com/999/buckets/2085958499/todolists/1069479399"
+              },
+              "children": []
+            }
+          ],
+          "non_priorities": [
+            {
+              "id": 1069479410,
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/card_tables/cards/1069479410",
+              "content": "Photo shoot",
+              "due_on": "2026-12-08",
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop",
+                "app_url": "https://3.basecamp.com/999/projects/2085958499"
+              },
+              "completed": false,
+              "type": "kanban_card",
+              "assignees": [
+                {
+                  "id": 1049715915,
+                  "name": "Annie Bryan",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
+                }
+              ],
+              "comments_count": 0,
+              "has_description": true,
+              "parent": {
+                "id": 1069479405,
+                "title": "In progress",
+                "app_url": "https://3.basecamp.com/999/buckets/2085958499/card_tables/columns/1069479405"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/my/navigation/assignment.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "internal",
+      "my-assignments"
+    ]
+  },
+  {
+    "name": "ListProjectsDirectory constructs /projects/directory.json",
+    "description": "Verifies ListProjectsDirectory constructs /projects/directory.json. The entry is the directory projection, not Project: color is present-but-null (required-nullable) and can_join is set, pinning the decode in every SDK. No Link header, so one page.",
+    "operation": "ListProjectsDirectory",
+    "method": "GET",
+    "path": "/projects/directory.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 2085958499,
+            "status": "active",
+            "name": "The Leto Laptop",
+            "description": "Laptop product launch.",
+            "purpose": "topic",
+            "clients_enabled": false,
+            "app_url": "https://3.basecamp.com/999/projects/2085958499",
+            "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/BAh7CEkiCGdpZAY6BkVU--2085958499.json",
+            "star_url": "https://3.basecampapi.com/999/buckets/2085958499/stars.json",
+            "bookmarked": false,
+            "color": null,
+            "can_join": true
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/projects/directory.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "projects"
+    ]
+  },
+  {
+    "name": "GetHome constructs /home.json",
+    "description": "Verifies GetHome constructs /home.json and decodes its three keys: projects (Project), stacks (Folder, here with the optional bookmarked flag and its nullable members present-but-null) and ordered_root_bucket_ids.",
+    "operation": "GetHome",
+    "method": "GET",
+    "path": "/home.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "projects": [
+            {
+              "id": 2085958499,
+              "status": "active",
+              "created_at": "2026-10-28T08:23:58.169Z",
+              "updated_at": "2026-11-22T17:56:27.363Z",
+              "name": "The Leto Laptop",
+              "url": "https://3.basecampapi.com/999/projects/2085958499.json",
+              "app_url": "https://3.basecamp.com/999/projects/2085958499"
+            }
+          ],
+          "stacks": [
+            {
+              "id": 2085958513,
+              "name": "Client work",
+              "type": "Stack",
+              "created_at": "2026-07-27T10:16:49.312Z",
+              "updated_at": "2026-07-27T10:16:49.325Z",
+              "bucket_ids": [
+                2085958499
+              ],
+              "is_emoji_only_name": false,
+              "star_url": "https://3.basecampapi.com/999/buckets/2085958513/stars.json",
+              "gauges_url": null,
+              "color": null,
+              "image_url": null,
+              "url": "https://3.basecampapi.com/999/stacks/2085958513.json",
+              "bookmarked": true
+            }
+          ],
+          "ordered_root_bucket_ids": [
+            2085958513,
+            2085958499
+          ]
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/home.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "projects",
+      "folders"
+    ]
+  },
+  {
+    "name": "UngroupTodolistGroup sends ungroup=true as a query, not in the path",
+    "description": "UngroupTodolistGroup's URI carries the literal query ?ungroup=true. Every runner records the request path with the query stripped, so the exact requestPath below fails an SDK that percent-encodes the ? into the path (/groups/1069479527%3Fungroup=true) or splices the literal anywhere but the query. It does NOT prove ungroup=true reached the query: no assertion type can pin a query string, so a dropped literal passes here and is left to the per-SDK service tests.",
+    "operation": "UngroupTodolistGroup",
+    "method": "DELETE",
+    "path": "/todolists/{todolistId}/groups/{groupId}",
+    "pathParams": {
+      "todolistId": 1069479520,
+      "groupId": 1069479527
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/todolists/1069479520/groups/1069479527"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "DELETE"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "todolist-groups"
+    ]
+  },
+  {
+    "name": "ListPingAutocompletables constructs /autocompletables/circles/people.json",
+    "description": "Verifies ListPingAutocompletables constructs /autocompletables/circles/people.json. value is raw JSON whose type follows type: the person entry carries an integer and the circle entry a string, so an SDK that typed it as either one fails to decode the other.",
+    "operation": "ListPingAutocompletables",
+    "method": "GET",
+    "path": "/autocompletables/circles/people.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "type": "person",
+            "value": 1049715915,
+            "name": "Annie Bryan",
+            "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar",
+            "rank": 1,
+            "client": false,
+            "agent": false,
+            "employee": true,
+            "company_id": 1033447817,
+            "company_name": "Honcho Design",
+            "mentionable": {
+              "sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL1BlcnNvbi8xMDQ5NzE1OTE1--aabbccdd",
+              "gid": "gid://bc3/Person/1049715915",
+              "name": "Annie Bryan",
+              "type": "Person"
+            }
+          },
+          {
+            "type": "circle",
+            "value": "circle:2085958600",
+            "name": "Launch crew (3)",
+            "avatar_url": "https://3.basecamp-static.com/999/circles/2085958600/avatar",
+            "rank": 2,
+            "description": "Annie Bryan, Cheryl Walters",
+            "url": "/999/circles/2085958600"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/autocompletables/circles/people.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "pings"
+    ]
+  },
+  {
+    "name": "GetMyUpcomingSchedule constructs /my/schedules/upcoming.json",
+    "description": "Verifies GetMyUpcomingSchedule constructs the personal /my/schedules/upcoming.json path (not GetUpcomingSchedule's /reports/schedules/upcoming.json). The body is the same reduced calendar projection upcoming_schedule.json pins. The dispatch fixes the window at 2026-06-01..2026-06-30, as GetUpcomingSchedule's does: both bounds are required and no mock runner consumes queryParams.",
+    "operation": "GetMyUpcomingSchedule",
+    "method": "GET",
+    "path": "/my/schedules/upcoming.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "schedule_entries": [
+            {
+              "id": 1069479523,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/1069479523.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/1069479523",
+              "type": "ScheduleEntry",
+              "summary": "Team Meeting",
+              "all_day": false,
+              "recurring": false,
+              "starts_at": "2026-06-05T06:00:00.000Z",
+              "ends_at": "2026-06-05T08:30:00.000Z",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [
+                {
+                  "id": 1049715914,
+                  "name": "Victor Cooper",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+                },
+                {
+                  "id": 1049715915,
+                  "name": "Steve Marsh",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
+                }
+              ],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 2
+            }
+          ],
+          "recurring_schedule_entry_occurrences": [],
+          "assignables": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/my/schedules/upcoming.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "reports",
+      "schedules"
+    ]
   }
 ]

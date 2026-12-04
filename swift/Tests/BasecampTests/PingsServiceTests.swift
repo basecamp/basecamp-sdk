@@ -174,4 +174,54 @@ final class PingsServiceTests: XCTestCase {
             guard case .forbidden = error else { return XCTFail("Expected .forbidden, got \(error)") }
         }
     }
+
+    // MARK: - Autocompletables
+
+    func testAutocompletablesDecodesEachValueShape() async throws {
+        let body = """
+            [
+                {"type": "person", "value": 1049715914, "name": "Victor Cooper",
+                 "avatar_url": "https://3.basecamp-static.com/195539477/people/BAh7/avatar", "rank": 1,
+                 "employee": true, "company_id": null, "company_name": null,
+                 "mentionable": {"sgid": "BAh7CEkiCGdpZAY6BkVU", "gid": "gid://bc3/Person/1049715914",
+                                 "name": "Victor Cooper", "type": "person"}},
+                {"type": "group", "value": "1049715914,1049715915", "name": "Design (2)",
+                 "avatar_url": "https://3.basecamp-static.com/assets/icons/group.svg", "rank": 2},
+                {"type": "circle", "value": "circle:2085958600", "name": "Launch crew (3)",
+                 "avatar_url": "https://3.basecamp-static.com/assets/icons/ping.svg", "rank": 2,
+                 "url": "/195539477/circles/2085958600"}
+            ]
+            """
+        let transport = MockTransport(statusCode: 200, data: Data(body.utf8))
+        let account = makeTestAccountClient(transport: transport)
+
+        let choices = try await account.pings.listPingAutocompletables(
+            options: ListPingAutocompletablesPingOptions(includeCircleEntries: true))
+
+        XCTAssertEqual(transport.lastRequest?.request.httpMethod, "GET")
+        XCTAssertEqual(path(transport), "/999999999/autocompletables/circles/people.json")
+        let query = transport.lastRequest?.request.url
+            .flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems
+        XCTAssertEqual(query, [URLQueryItem(name: "include_circle_entries", value: "true")])
+        XCTAssertEqual(choices.map(\.type), ["person", "group", "circle"])
+        XCTAssertEqual(choices[0].value, .number(1049715914))
+        XCTAssertEqual(choices[0].mentionable?.gid, "gid://bc3/Person/1049715914")
+        XCTAssertNil(choices[0].companyId)
+        XCTAssertEqual(choices[1].value, .string("1049715914,1049715915"))
+        XCTAssertEqual(choices[2].value, .string("circle:2085958600"))
+        XCTAssertEqual(choices[2].url, "/195539477/circles/2085958600")
+    }
+
+    func testAutocompletablesForbiddenWhenPingsAreDisabled() async throws {
+        let transport = MockTransport(
+            statusCode: 403, data: Data(#"{"error":"Pings have been disabled"}"#.utf8))
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            _ = try await account.pings.listPingAutocompletables()
+            XCTFail("Expected error")
+        } catch let error as BasecampError {
+            guard case .forbidden = error else { return XCTFail("Expected .forbidden, got \(error)") }
+        }
+    }
 }
