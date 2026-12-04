@@ -30,9 +30,9 @@ private func reply(_ request: URLRequest, _ status: Int, _ headers: [String: Str
     (body, HTTPURLResponse(url: url ?? request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!)
 }
 
-/// Review round 6 findings on DefaultExecutor and the default stack beneath it.
+/// DefaultExecutor and the default stack beneath it, used directly or wrapped.
 final class DefaultExecutorHardeningTests: XCTestCase {
-    // A1: download hop 1 is origin-checked before the strategy runs.
+    // download hop 1 is origin-checked before the strategy runs.
     func testADownloadOffTheExecutorsOriginIsRefusedBeforeAuth() async throws {
         let auth = SpyAuth()
         let transport = MockTransport { reply($0, 302, ["Location": "https://storage.example.com/x"]) }
@@ -53,7 +53,7 @@ final class DefaultExecutorHardeningTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 0)
     }
 
-    // H2: credentials never go over plain HTTP to a non-localhost base URL.
+    // credentials never go over plain HTTP to a non-localhost base URL.
     func testADefaultExecutorOnAPlainHTTPBaseURLRefusesToSend() async throws {
         let auth = SpyAuth()
         let transport = MockTransport { reply($0, 200) }
@@ -82,7 +82,7 @@ final class DefaultExecutorHardeningTests: XCTestCase {
         XCTAssertEqual(response.status, 200)
     }
 
-    // H6: a hand-built request with no policy carries the default stack's own.
+    // a hand-built request with no policy carries the default stack's own.
     func testAHandBuiltRequestWithNoPolicyCarriesTheOperationsPolicy() {
         let embed = ExecutorRequest(
             operation: op("CreateEmbed"), method: "POST", url: URL(string: "https://3.basecampapi.com/1/x.json")!,
@@ -105,7 +105,7 @@ final class DefaultExecutorHardeningTests: XCTestCase {
         XCTAssertEqual(transport.requests.map(\.followsRedirects), [false])
     }
 
-    // H7: the strategy's headers win over the request's, on every attempt.
+    // the strategy's headers win over the request's, on every attempt.
     func testTheStrategysCredentialWinsOverARequestHeaderOnEveryAttempt() async throws {
         let counter = HitCounter()
         let transport = MockTransport { request in
@@ -121,7 +121,7 @@ final class DefaultExecutorHardeningTests: XCTestCase {
             transport.requests.map { $0.request.value(forHTTPHeaderField: "Authorization") }, ["Bearer real", "Bearer real"])
     }
 
-    // M8: a download hop 1 answered 504 to only-if-cached is a cache miss, sent once.
+    // a download hop 1 answered 504 to only-if-cached is a cache miss, sent once.
     func testADownloadsOnlyIfCached504IsACacheMissNotRetried() async throws {
         let transport = MockTransport { reply($0, 504) }
         let client = HTTPClient(
@@ -139,7 +139,7 @@ final class DefaultExecutorHardeningTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 1)
     }
 
-    // M9: a wrapped DefaultExecutor's 304 is an app executor's response, so
+    // a wrapped DefaultExecutor's 304 is an app executor's response, so
     // observe does not count it toward notModified.
     func testAWrappedDefaultExecutorsRevalidationDoesNotSetNotModified() async throws {
         let body = Data(#"{"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "P", "url": "https://3.basecampapi.com/1/projects/1.json", "app_url": "https://3.basecamp.com/1/projects/1"}"#.utf8)
@@ -163,7 +163,7 @@ final class DefaultExecutorHardeningTests: XCTestCase {
     }
 }
 
-/// A4: a 304 that answered at another URL stores that URL with its Link, so
+/// A 304 that answered at another URL stores that URL with its Link, so
 /// a later cache-only read resolves the continuation the same way.
 final class ETagRevalidatedURLTests: XCTestCase {
     func testARevalidationStoresThe304sFinalURL() async throws {
@@ -191,7 +191,7 @@ final class ETagRevalidatedURLTests: XCTestCase {
     }
 }
 
-/// A8: non-idempotent-once's client half must see the 503 come back.
+/// non-idempotent-once's client half must see the 503 come back.
 final class ExecutorConformanceOnceTests: XCTestCase {
     private struct GetAnswers200: RequestExecutor {
         let inner = DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")
