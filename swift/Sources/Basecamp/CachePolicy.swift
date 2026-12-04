@@ -1,0 +1,143 @@
+import Foundation
+
+/// How one call uses the response cache (SPEC §17 "Cache Policy").
+///
+/// Set it under ``CachePolicy/Key``, the one ``RequestOptions`` value key the
+/// SDK reads:
+///
+/// ```swift
+/// let todo = try await account.todos.get(
+///     todoId: 1, requestOptions: .init().with(CachePolicy.Key.self, .cacheOnly))
+/// ```
+///
+/// Each value means what the matching HTTP request directive means (RFC 9111
+/// §5.2.1), one request wide, and affects only GETs. Cached-then-fresh is not a
+/// policy: it is two reads, which ``BasecampClient/observe(requestOptions:_:)``
+/// composes.
+///
+/// With no store configured, the SDK sends the directive as
+/// `Cache-Control` (before the caller's headers, so a caller `Cache-Control`
+/// replaces it), and the transport receives the key with the rest of the
+/// options, so an HTTP cache underneath (URLCache, say) can honour it.
+public enum CachePolicy: Sendable, Equatable {
+    /// Revalidate: send the stored validators; a 304 is answered from the store.
+    case `default`
+    /// Answer from the store without sending anything; nothing stored throws
+    /// `BasecampError.cacheMiss`. HTTP's `only-if-cached`.
+    case cacheOnly
+    /// Send no validators and store what comes back. HTTP's `no-cache`.
+    case networkOnly
+
+    /// The request-options key the SDK reads the policy from.
+    public enum Key: RequestOptionKey {
+        public typealias Value = CachePolicy
+    }
+
+    /// The `Cache-Control` request directive this policy means, if any.
+    var directive: String? {
+        switch self {
+        case .default: nil
+        case .cacheOnly: "only-if-cached"
+        case .networkOnly: "no-cache"
+        }
+    }
+}
+
+/// One emission of ``BasecampClient/observe(requestOptions:_:)`` (SPEC §17
+/// "Reactive Reads").
+public struct Observed<Value: Sendable>: Sendable {
+    /// Where the value came from.
+    public enum Source: Sendable, Equatable {
+        /// Read from the store without a request.
+        case cache
+        /// Read over the network (possibly revalidated by a 304).
+        case network
+    }
+
+    /// The value the read returned.
+    public let value: Value
+    /// Where it came from.
+    public let source: Source
+    /// For a network emission: every request of the read was a 304 answered
+    /// from the store, so `value` equals the cached emission's and a redraw
+    /// can be skipped. Always false for a cache emission.
+    public let notModified: Bool
+
+    public init(value: Value, source: Source, notModified: Bool) {
+        self.value = value
+        self.source = source
+        self.notModified = notModified
+    }
+}
+
+extension BasecampClient {
+    /// Reads cached-then-fresh: yields what the store holds, then what the
+    /// server says (SPEC §17 "Reactive Reads").
+    ///
+    /// `read` is any read — a generated operation, a composite — that passes
+    /// the options it is handed to every call it makes. A read that drops them
+    /// (a composite taking no request options, such as `recordings.summarize`)
+    /// sends its cache pass over the network, so don't observe one:
+    ///
+    /// ```swift
+    /// for try await update in client.observe({ options in
+    ///     try await account.todos.list(todolistId: 1, requestOptions: options)
+    /// }) {
+    ///     todos = update.value
+    /// }
+    /// ```
+    ///
+    /// With an app executor (SPEC §13 "Request Executor"), the first pass runs
+    /// under `.cacheOnly` — one `execute` per request, carrying the policy in
+    /// its options and `Cache-Control: only-if-cached` — and emits only if it
+    /// succeeds: the executor's `ExecutorError.cacheMiss` or a 504 means
+    /// nothing was stored. The second runs under `.default` and always emits,
+    /// or ends the stream with its error after the cached emission. Under the
+    /// default executor there is no SDK store yet, so there is one network
+    /// emission: an `only-if-cached` sent to the origin could come back fresh
+    /// and be labelled `.cache`. The options handed to `read` are
+    /// `requestOptions` with the policy key replaced. Cancelling the iterating
+    /// task, or dropping the stream, cancels the read in flight. Each pass is an
+    /// ordinary call, so it fires the hooks any call does and nothing more.
+    public func observe<T: Sendable>(
+        requestOptions: RequestOptions = .init(),
+        _ read: @escaping @Sendable (RequestOptions) async throws -> T
+    ) -> AsyncThrowingStream<Observed<T>, any Error> {
+        let hasCache = httpClient.appExecutor != nil
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    if hasCache {
+                        do {
+                            let cached = try await read(requestOptions.with(CachePolicy.Key.self, .cacheOnly))
+                            continuation.yield(Observed(value: cached, source: .cache, notModified: false))
+                        } catch {
+                            // A miss, a corrupt entry, anything: no cache
+                            // emission. Cancellation is still cancellation.
+                            try Task.checkCancellation()
+                        }
+                    }
+                    try Task.checkCancellation()
+                    let fresh = try await read(requestOptions.with(CachePolicy.Key.self, .default))
+                    // No SDK store answers a 304 yet, so a network emission is
+                    // never `notModified` here.
+                    continuation.yield(Observed(value: fresh, source: .network, notModified: false))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+extension AccountClient {
+    /// Same as ``BasecampClient/observe(requestOptions:_:)``.
+    public func observe<T: Sendable>(
+        requestOptions: RequestOptions = .init(),
+        _ read: @escaping @Sendable (RequestOptions) async throws -> T
+    ) -> AsyncThrowingStream<Observed<T>, any Error> {
+        client.observe(requestOptions: requestOptions, read)
+    }
+}

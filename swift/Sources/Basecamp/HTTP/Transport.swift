@@ -30,9 +30,36 @@ public protocol Transport: Sendable {
     /// redirect itself, and the signed second, where a redirect is refused
     /// (SPEC §14 "Hop-2 Redirect Policy").
     func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse)
+
+    /// Loads an API request whose body is a `RequestBody` the caller built —
+    /// a file, a stream, or bytes whose upload progress it wants (SPEC §13
+    /// "Bodies"). Called once per attempt, so a retry re-opens the body.
+    /// `Content-Type` and, when the length is known, `Content-Length` are
+    /// already set on `request`.
+    ///
+    /// The default implementation sets the body as `httpBody` (bytes) or
+    /// `httpBodyStream` (a file or stream, opened here), forwards to
+    /// `data(for:requestOptions:)`, and reports the whole length as sent once
+    /// a response arrives.
+    func data(for request: URLRequest, body: RequestBody, requestOptions: RequestOptions) async throws -> (Data, URLResponse)
 }
 
 extension Transport {
+    /// Sends the body through `data(for:requestOptions:)`; see the requirement.
+    public func data(
+        for request: URLRequest, body: RequestBody, requestOptions: RequestOptions
+    ) async throws -> (Data, URLResponse) {
+        var outgoing = request
+        if case .data(let data) = body.source {
+            outgoing.httpBody = data
+        } else {
+            outgoing.httpBodyStream = try body.makeStream()
+        }
+        let result = try await data(for: outgoing, requestOptions: requestOptions)
+        if let length = body.length { body.onProgress?(length, length) }
+        return result
+    }
+
     /// Ignores the options and forwards to `data(for:)`.
     public func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
         try await data(for: request)
@@ -75,6 +102,32 @@ public struct URLSessionTransport: Transport, Sendable {
             callerHeaderNames: Array(requestOptions.headers.keys),
             refusesCrossOrigin: requestOptions.configure != nil)
         return try await session.data(for: request, delegate: delegate)
+    }
+
+    /// Sends a `RequestBody` (SPEC §13 "Bodies"): bytes as `httpBody`, a file
+    /// or stream as `httpBodyStream`, opened here — so once per attempt — and
+    /// again if URLSession asks for a fresh stream (a same-origin redirect, an
+    /// auth challenge). Progress comes from the task delegate's
+    /// `didSendBodyData` where the platform reports it (Apple platforms; on
+    /// Linux FoundationNetworking, as far as it does), and a final report of
+    /// the whole length is made once the response arrives if the last one
+    /// fell short. The redirect policy is the same as `data(for:requestOptions:)`.
+    public func data(
+        for request: URLRequest, body: RequestBody, requestOptions: RequestOptions
+    ) async throws -> (Data, URLResponse) {
+        var outgoing = request
+        if case .data(let data) = body.source {
+            outgoing.httpBody = data
+        } else {
+            outgoing.httpBodyStream = try body.makeStream()
+        }
+        let delegate = CredentialSanitizingRedirectDelegate(
+            callerHeaderNames: Array(requestOptions.headers.keys),
+            refusesCrossOrigin: requestOptions.configure != nil,
+            body: body)
+        let result = try await session.data(for: outgoing, delegate: delegate)
+        delegate.finishProgress()
+        return result
     }
 
     public func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {
@@ -135,10 +188,47 @@ private func isSameOriginRedirect(_ request: URLRequest, originalURL: URL?) -> B
 private final class CredentialSanitizingRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let callerHeaderNames: [String]
     private let refusesCrossOrigin: Bool
+    /// The upload body, for progress and for a fresh stream on demand.
+    private let body: RequestBody?
+    private let lock = NSLock()
+    // Guarded by `lock`.
+    private var lastReported: Int64 = -1
 
-    init(callerHeaderNames: [String] = [], refusesCrossOrigin: Bool = false) {
+    init(callerHeaderNames: [String] = [], refusesCrossOrigin: Bool = false, body: RequestBody? = nil) {
         self.callerHeaderNames = callerHeaderNames
         self.refusesCrossOrigin = refusesCrossOrigin
+        self.body = body
+    }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask,
+        didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64
+    ) {
+        report(totalBytesSent)
+    }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask,
+        needNewBodyStream completionHandler: @escaping (InputStream?) -> Void
+    ) {
+        completionHandler(try? body?.makeStream())
+    }
+
+    /// Reports the whole length once the response is in, unless the delegate
+    /// already reported it.
+    func finishProgress() {
+        guard let length = body?.length else { return }
+        report(length)
+    }
+
+    private func report(_ sent: Int64) {
+        guard let body, let onProgress = body.onProgress else { return }
+        let shouldReport = lock.withLock { () -> Bool in
+            guard sent > lastReported else { return false }
+            lastReported = sent
+            return true
+        }
+        if shouldReport { onProgress(sent, body.length) }
     }
 
     func urlSession(

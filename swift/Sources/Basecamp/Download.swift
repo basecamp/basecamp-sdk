@@ -92,7 +92,14 @@ extension AccountClient {
             }
 
             // Hop 1: Authenticated API request (capture redirect)
-            let (data, httpResponse) = try await httpClient.performDownloadRequest(url: rewrittenURL)
+            // Through the client's executor, as the API request it is (SPEC
+            // §13 "Downloads"): the default stack's hop-1 retry, or one
+            // execute on the app's. If an app executor followed the redirect
+            // itself, its final response is the file.
+            let hop1 = try httpClient.makeRequest(
+                op, method: "GET", url: rewrittenURL, idempotent: true,
+                requestOptions: RequestOptions(), kind: .download)
+            let (data, httpResponse) = try await httpClient.send(hop1)
 
             let statusCode = httpResponse.statusCode
 
@@ -114,7 +121,8 @@ extension AccountClient {
                 // Resolve relative Location against the rewritten API URL
                 let resolvedLocation = resolveURL(base: rewrittenURL, target: location)
 
-                // Hop 2: fetch from signed URL (no auth, no hooks)
+                // Hop 2: fetch from signed URL (no auth, no hooks), always on the
+                // bare transport — never through an executor.
                 let (signedData, signedResponse) = try await httpClient.fetchSignedDownload(url: resolvedLocation)
 
                 // The transport's no-redirect entry point hands a redirect back: the
