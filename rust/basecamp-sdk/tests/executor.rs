@@ -588,10 +588,13 @@ impl RequestExecutor for CachingExecutor {
             ))
         };
         if request.method == "GET" {
-            if cache_control.as_deref() != Some("no-cache") {
-                if let Some(body) = self.cache.lock().unwrap().get(&url) {
-                    return ok(body.clone());
-                }
+            let cached = if cache_control.as_deref() == Some("no-cache") {
+                None
+            } else {
+                self.cache.lock().unwrap().get(&url).cloned()
+            };
+            if let Some(body) = cached {
+                return ok(body);
             }
             self.origin
                 .lock()
