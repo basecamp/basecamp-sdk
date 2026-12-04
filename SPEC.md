@@ -2083,7 +2083,8 @@ For cross-origin redirects, strip the `Authorization` header to prevent credenti
 ### Per-Call Request Options `[conformance]`
 
 An app that brings its own transport (§13 above; Swift `Transport`, an injected Ktor
-`HttpClient`, an httpx transport, a Faraday adapter, a custom `http.RoundTripper`)
+`HttpClient`, a TypeScript `fetch` client option, an httpx transport, Faraday middleware
+or an adapter, a custom `http.RoundTripper`)
 often needs to tell that transport something about one call: a cache policy chosen by
 its repository layer, a tracing tag, a timeout, an idempotency key it mints itself. The
 SDK cannot know what those mean and must not try. **Request options** are the per-call
@@ -2109,11 +2110,19 @@ a Ktor `AttributeKey<T>`; Rust: the value's own type in an `http::Extensions` ma
 TypeScript, Python, Ruby: any key the caller owns, ideally a symbol or object it
 exported). The SDK never reads, copies into the request, logs, serializes or hashes a
 value — it only hands the whole set to the transport. A value therefore never reaches
-the wire except by the transport's own act.
+the wire except by the transport's own act. The SDK never reads a value under a key the
+caller defined; the only key it reads is its own cache-policy key (§17).
 
 **Headers and `configure` are the only fields the SDK interprets**, because they are the
 only two that mean the same thing to every transport. Nothing else joins them without
-a section here saying why it is universal.
+a section here saying why it is universal. One such section: **cancellation.** Where the
+language's per-call cancellation idiom is an argument rather than ambient (TypeScript's
+`AbortSignal`), RequestOptions carries it as `signal`, and it cancels every attempt, the
+backoff between them, and every page. Go's `ctx`, Swift's task cancellation, Kotlin's
+coroutine scope and Python's asyncio cancellation already are this.
+
+An SDK whose stack refuses more header values than CR, LF and NUL (Kotlin's Ktor refuses
+any control character but HTAB) refuses those too, still as `usage` before sending.
 
 **Every generated operation takes them.** Each generated operation accepts a trailing,
 optional request-options argument that defaults to empty, in the language's idiom (table
@@ -2128,7 +2137,7 @@ single-request, walking, and single-page — gets them the same way.
 the call makes:
 
 1. every retry attempt (§7), including a network-error retry;
-2. the replay after a 401 token refresh (§4);
+2. the replay after a 401 token refresh (§4), in the SDKs that replay (Go, Ruby, Python, Rust);
 3. every page a walk fetches (§8), each of which is same-origin by §8's validation.
 
 A hand-written composite (§18) that forwards its options does so to each constituent
@@ -2163,11 +2172,11 @@ them at the transport.
 | SDK | Argument | Values | What the transport receives |
 |-----|----------|--------|-----------------------------|
 | Go | none — `ctx`; `basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Header: …})`; no `configure`, since the `http.RoundTripper` given to `WithTransport` already is one | `context.WithValue` | `req.Context()` on every attempt; `basecamp.RequestOptionsFromContext` |
-| TypeScript | trailing `requestOptions?: RequestOptions` | `values` keyed by the caller's symbol or string | `requestOptionsFor(request)` inside the configured `fetch` |
-| Ruby | `request_options:` keyword | `values` hash | Faraday `env.request.context[:basecamp_request_options]` |
-| Python | `request_options=` keyword | `values` mapping | httpx `request.extensions["basecamp.request_options"]` |
+| TypeScript | trailing `requestOptions?: RequestOptions` | `values` keyed by the caller's symbol or string | `requestOptionsFor(request)` inside the `fetch` client option (defaults to `globalThis.fetch`), on every attempt, page and multipart upload |
+| Ruby | `request_options:` keyword (`Basecamp::RequestOptions` or nil) | `values` hash | `env.request.context[:basecamp_request_options]` (the `RequestOptions`; read `.values`) in middleware or an adapter installed with `Client.new(faraday: ->(conn) { … })`; `configure` receives the `Faraday::Request` before the middleware stack |
+| Python | keyword-only `request_options: RequestOptions \| None = None` | `values` mapping | httpx `request.extensions["basecamp.request_options"]` in the transport given to `Client(transport=…)` / `AsyncClient(transport=…)` |
 | Swift | `requestOptions: RequestOptions = .init()` | `RequestOptionKey`, `.with(Key.self, value)` | `Transport.data(for:requestOptions:)`, defaulting to `data(for:)` |
-| Kotlin | `requestOptions: RequestOptions = RequestOptions.Default` | Ktor `AttributeKey<T>` | each value copied into `HttpRequestBuilder.attributes`, readable from any Ktor plugin |
+| Kotlin | `requestOptions: RequestOptions = RequestOptions.Default` | Ktor `AttributeKey<T>`, `RequestOptions.with(key, value)` | each value copied into `HttpRequestBuilder.attributes` (the whole set under `RequestOptions.Key`), readable from any Ktor plugin on the injected `HttpClient` |
 | Rust | trailing `RequestOptions` via the service's `with_request_options` | `http::Extensions` | the `HttpClient` trait's request-options argument |
 
 The conformance cases are `conformance/tests/request_options.json`. The mock server sees
