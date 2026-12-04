@@ -666,6 +666,63 @@ final class ExecutorTests: XCTestCase {
         }
     }
 
+    // MARK: - Download hop 1 retries by its own set (SPEC §14) through a wrapper
+
+    private static let downloadSource = "https://3.basecampapi.com/999999999/blobs/abc/download/report.txt"
+
+    private static func wrappedDefaultExecutorClient(
+        _ hop1: MockTransport, storage: MockTransport
+    ) throws -> BasecampClient {
+        let inner = DefaultExecutor(
+            accessToken: "t", userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com"), transport: hop1)
+        return try makeExecutorClient(Forwards(inner: inner), signedDownloadTransport: storage)
+    }
+
+    func testAWrappedDefaultExecutorDoesNotRetryAHop1500() async throws {
+        let hop1 = MockTransport { request in
+            (Data("{}".utf8), makeHTTPResponse(url: request.url!.absoluteString, statusCode: 500))
+        }
+        let storage = MockTransport(statusCode: 200, data: Data("file".utf8))
+        let client = try Self.wrappedDefaultExecutorClient(hop1, storage: storage)
+        do {
+            _ = try await client.forAccount("999999999").downloadURL(Self.downloadSource)
+            XCTFail("a 500 on hop 1 is an error")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 500, "got \(error)")
+        }
+        XCTAssertEqual(hop1.requests.count, 1, "500 is outside the download set: sent once")
+        XCTAssertEqual(storage.requests.count, 0)
+    }
+
+    func testAWrappedDefaultExecutorRetriesAHop1503ThenFollowsTheRedirect() async throws {
+        let signed = "https://storage.example.com/blob?sig=secret-signature"
+        let sends = Counter()
+        let hop1 = MockTransport { request in
+            let url = request.url!.absoluteString
+            sends.increment()
+            return sends.value == 1
+                ? (Data(), makeHTTPResponse(url: url, statusCode: 503, headers: ["Retry-After": "0"]))
+                : (Data(), makeHTTPResponse(url: url, statusCode: 302, headers: ["Location": signed]))
+        }
+        let storage = MockTransport(statusCode: 200, data: Data("file".utf8), headers: ["Content-Type": "text/plain"])
+        let client = try Self.wrappedDefaultExecutorClient(hop1, storage: storage)
+
+        let result = try await client.forAccount("999999999").downloadURL(Self.downloadSource)
+
+        XCTAssertEqual(result.body, Data("file".utf8))
+        XCTAssertEqual(hop1.requests.count, 2, "503 is in the download set: retried once")
+        XCTAssertEqual(storage.requests.map { $0.request.url?.absoluteString }, [signed], "then hop 2 is fetched")
+    }
+
+    func testAnAppExecutorSeesTheDownloadRetrySetOnHop1() async throws {
+        let executor = TestExecutor { _ in ExecutorResponse(status: 200, body: Data("file".utf8)) }
+        _ = try await makeExecutorClient(executor).forAccount("999999999").downloadURL(Self.downloadSource)
+        let hop1 = try XCTUnwrap(executor.requests.first)
+        XCTAssertEqual(hop1.retryPolicy.retryOn, [429, 502, 503, 504])
+        XCTAssertEqual(hop1.retryPolicy.maxAttempts, 3)
+    }
+
     func testDefaultExecutorKeepsThe504OfACacheMiss() async throws {
         let inner = DefaultExecutor(
             accessToken: "t", userAgent: "test-suite",
@@ -963,4 +1020,10 @@ private struct Sloppy: RequestExecutor {
             ? ExecutorResponse(status: 200, headers: ["Content-Type": "application/json"], body: Data("[]".utf8))
             : response
     }
+}
+
+/// Hands every request to the executor it wraps, unchanged.
+private struct Forwards: RequestExecutor {
+    let inner: any RequestExecutor
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse { try await inner.execute(request) }
 }
