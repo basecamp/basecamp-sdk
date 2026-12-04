@@ -52,7 +52,8 @@ export type ErrorCode =
   | "network"
   | "api_error"
   | "usage"
-  | "limit_exceeded";
+  | "limit_exceeded"
+  | "cache_miss";
 
 /** A person whose destination-project access requires confirmation. */
 export interface TemplateLibraryConfirmationPerson {
@@ -96,7 +97,40 @@ const EXIT_CODES: Record<ErrorCode, number> = {
   ambiguous: 8, // Multiple matches found
   validation: 9, // Validation error (HTTP 400/422)
   limit_exceeded: 10, // Account limit reached (HTTP 507)
+  cache_miss: 11, // A cache-only read found nothing (SPEC §6, §13); not retryable
 };
+
+/**
+ * Responses that answered a request carrying `Cache-Control: only-if-cached`,
+ * marked at the send boundary from the headers actually sent (after caller
+ * headers and configure). A 504 among them is RFC 9111's "nothing stored"
+ * answer, which SPEC §6 step 10 maps to `cache_miss` and no loop retries.
+ */
+const onlyIfCachedResponses = new WeakSet<Response>();
+
+/** True when `headers` carries the `only-if-cached` request directive. */
+export function carriesOnlyIfCached(headers: Headers): boolean {
+  const value = headers.get("Cache-Control");
+  if (!value) return false;
+  return value
+    .split(",")
+    .some((directive) => directive.split("=")[0]!.trim().toLowerCase() === "only-if-cached");
+}
+
+/**
+ * Records that `response` answered a request whose headers were `sent`, so
+ * the status mapper and the retry loops can tell an only-if-cached 504 apart.
+ * Returns the response.
+ */
+export function noteCacheDirective(sent: Headers, response: Response): Response {
+  if (carriesOnlyIfCached(sent)) onlyIfCachedResponses.add(response);
+  return response;
+}
+
+/** A 504 answering an only-if-cached request: a cache miss, never retried. */
+export function isOnlyIfCachedMiss(response: Response): boolean {
+  return response.status === 504 && onlyIfCachedResponses.has(response);
+}
 
 /**
  * Structured error class for Basecamp API errors.
@@ -426,6 +460,20 @@ export function errorFromParsedBody(
         requestId,
         retryAfter,
       });
+    case 504:
+      // SPEC §6 step 10: a 504 answering only-if-cached is RFC 9111's "nothing
+      // stored", not a gateway failure. The request asked not to reach the
+      // origin, so a resend cannot change the answer.
+      if (onlyIfCachedResponses.has(response)) {
+        return new BasecampError("cache_miss", message, {
+          httpStatus,
+          retryable: false,
+          hint: "Nothing is cached for this request; read it with the default cache policy to fetch it.",
+          requestId,
+          retryAfter,
+        });
+      }
+      return new BasecampError("api_error", message, { httpStatus, retryable: true, hint, requestId, retryAfter });
     default:
       // 5xx errors are retryable
       const retryable = httpStatus >= 500 && httpStatus < 600;

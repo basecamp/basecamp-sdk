@@ -11,7 +11,7 @@ import type { paths } from "./generated/schema.js";
 import metadata from "./generated/metadata.js";
 import { PATH_TO_OPERATION } from "./generated/path-mapping.js";
 import type { BasecampHooks, RequestResult } from "./hooks.js";
-import { BasecampError } from "./errors.js";
+import { BasecampError, noteCacheDirective } from "./errors.js";
 import { isLocalhost, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
@@ -451,8 +451,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       Accept: "application/json",
     });
     await authStrategy.authenticate(headers);
-    const request = new Request(url, { headers, signal: requestOptions?.signal });
-    return transport(applyRequestOptions(request, requestOptions));
+    const request = applyRequestOptions(new Request(url, { headers, signal: requestOptions?.signal }), requestOptions);
+    return noteCacheDirective(request.headers, await transport(request));
   };
 
   // Authenticated fetch for multipart uploads — adds auth + User-Agent, caller controls body/method
@@ -471,8 +471,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       ? AbortSignal.any([requestOptions.signal, controller.signal])
       : controller.signal;
     try {
-      const request = new Request(url, { ...init, headers, signal });
-      return await transport(applyRequestOptions(request, requestOptions));
+      const request = applyRequestOptions(new Request(url, { ...init, headers, signal }), requestOptions);
+      return noteCacheDirective(request.headers, await transport(request));
     } finally {
       clearTimeout(timeoutId);
     }
@@ -1177,7 +1177,7 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      return transport(prepared);
+      return noteCacheDirective(prepared.headers, await transport(prepared));
     };
 
     const emit: RetryEmit = {
