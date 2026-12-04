@@ -372,7 +372,9 @@ class BasecampClient internal constructor(
             }
             if (cached != null) emit(cached)
         }
-        val fresh = read(options.with(CachePolicy.Key, CachePolicy.Default))
+        // networkOnly, not default (SPEC §13 step 2): the pass exists for the
+        // origin's answer, stored for the next observe's cache pass.
+        val fresh = read(options.with(CachePolicy.Key, CachePolicy.NetworkOnly))
         emit(Observed(fresh, ObservedSource.Network))
     }
 }

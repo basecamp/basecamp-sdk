@@ -26,7 +26,11 @@ enum class CachePolicy {
     /** `only-if-cached`: answer from the store and send nothing; nothing stored is [BasecampException.CacheMiss]. */
     CacheOnly,
 
-    /** `no-cache`: send no validators, and store what comes back. */
+    /**
+     * `no-cache` (RFC 9111 §5.2.1.4): go to the origin before using anything
+     * stored; validators may be sent and a 304 confirms what is stored; store
+     * what comes back.
+     */
     NetworkOnly,
     ;
 

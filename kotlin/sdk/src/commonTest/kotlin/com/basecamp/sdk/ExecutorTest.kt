@@ -459,7 +459,31 @@ class ExecutorTest {
         assertEquals(listOf(ObservedSource.Cache, ObservedSource.Network), seen.map { it.source })
         assertEquals(listOf(1, 2), seen.map { it.value.size })
         assertEquals(2, ex.requests.size)
-        assertEquals(CachePolicy.Default, ex.requests[1].requestOptions[CachePolicy.Key])
+        assertEquals(CachePolicy.NetworkOnly, ex.requests[1].requestOptions[CachePolicy.Key])
+        assertEquals("no-cache", ex.requests[1].headers[HttpHeaders.CacheControl])
+    }
+
+    @Test
+    fun theNetworkPassFillsAnExecutorCacheForTheNextObserve() = runTest {
+        // A cache that stores only what a networkOnly read brings back, and
+        // answers cacheOnly from storage; a default read stores nothing.
+        val store = mutableMapOf<String, String>()
+        val ex = Recording { r, _ ->
+            when (r.requestOptions[CachePolicy.Key]) {
+                CachePolicy.CacheOnly -> store[r.url]?.let { status(200, it) }
+                    ?: throw ExecutorException.CacheMiss("nothing stored")
+                CachePolicy.NetworkOnly -> "[$project]".also { store[r.url] = it }.let { status(200, it) }
+                else -> status(200, "[$project]")
+            }
+        }
+        val c = client(ex)
+        val read: suspend (RequestOptions) -> List<*> = { o -> c.forAccount("12345").projects.list(requestOptions = o) }
+
+        assertEquals(listOf(ObservedSource.Network), c.observe(read = read).toList().map { it.source })
+        assertEquals(
+            listOf(ObservedSource.Cache, ObservedSource.Network),
+            c.observe(read = read).toList().map { it.source },
+        )
     }
 
     @Test

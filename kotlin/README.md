@@ -851,8 +851,10 @@ options unchanged.
 
 `client.observe { options -> … }` reads twice under an executor: once with
 `CachePolicy.CacheOnly` in the options (and `Cache-Control: only-if-cached`), emitting
-`Observed(value, ObservedSource.Cache)` unless that read is a cache miss, then once normally, emitting
-`ObservedSource.Network`. A failure of the network read ends the flow with that error after any cached
+`Observed(value, ObservedSource.Cache)` unless that read is a cache miss, then once with
+`CachePolicy.NetworkOnly` (`Cache-Control: no-cache`: go to the origin, store the answer), emitting
+`ObservedSource.Network`. Store what a `NetworkOnly` read brings back and the next observe of the same
+URL emits the cached value first. A failure of the network read ends the flow with that error after any cached
 emission. Without an executor it makes only the network read.
 
 ```kotlin
