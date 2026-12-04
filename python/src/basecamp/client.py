@@ -198,7 +198,7 @@ class AccountClient:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self.hooks.on_operation_end, op, OperationResult(duration_ms=duration_ms))
             return result
-        except Exception as e:
+        except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self.hooks.on_operation_end, op, OperationResult(duration_ms=duration_ms, error=e))
             raise

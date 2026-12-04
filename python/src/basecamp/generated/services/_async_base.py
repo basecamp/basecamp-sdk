@@ -109,7 +109,7 @@ class AsyncBaseService:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return result
-        except Exception as e:
+        except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
             raise
@@ -157,7 +157,7 @@ class AsyncBaseService:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return ListResult(items, ListMeta(total_count=total_count, truncated=False))
-        except Exception as e:
+        except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
             raise
@@ -199,7 +199,7 @@ class AsyncBaseService:
                 raise ValueError(f"Unsupported method: {method}")
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
-        except Exception as e:
+        except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
             raise
@@ -235,7 +235,7 @@ class AsyncBaseService:
             )
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
-        except Exception as e:
+        except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
             raise
@@ -271,7 +271,7 @@ class AsyncBaseService:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return result
-        except Exception as e:
+        except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
             raise
@@ -300,7 +300,7 @@ class AsyncBaseService:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return result
-        except Exception as e:
+        except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
             raise
@@ -331,7 +331,7 @@ class AsyncBaseService:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return result
-        except Exception as e:
+        except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
             raise
@@ -362,7 +362,7 @@ class AsyncBaseService:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return result
-        except Exception as e:
+        except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
             raise
