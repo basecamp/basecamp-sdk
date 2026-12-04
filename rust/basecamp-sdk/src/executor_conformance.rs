@@ -138,6 +138,10 @@ impl RequestExecutor for Counted {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.inner.execute(request).await
     }
+
+    fn supports_upload_progress(&self) -> bool {
+        self.inner.supports_upload_progress()
+    }
 }
 
 fn request(
@@ -225,7 +229,9 @@ async fn sends_as_given(server: &Server, executor: &Arc<dyn RequestExecutor>) ->
             if seen.target != "/999/given.json?a=1&b=two%20words" {
                 failures.push(format!("the URL arrived as {}", seen.target));
             }
-            for (name, value) in &expected {
+            // User-Agent is the one header the executor may replace with the app's own
+            // (SPEC §13); it must still arrive exactly once, which the count below checks.
+            for (name, value) in expected.iter().filter(|(name, _)| name != "user-agent") {
                 if seen.header(name) != Some(value.as_str()) {
                     failures.push(format!(
                         "header {name}: {value:?} arrived as {:?}",
@@ -503,8 +509,9 @@ async fn streaming_body(server: &Server, executor: &Arc<dyn RequestExecutor>) ->
             }
         }
     }
+    // Progress is a declared capability: checked only when the executor declares it.
     let last = progress.lock().ok().and_then(|seen| seen.last().copied());
-    if last != Some(STREAM_LENGTH as u64) {
+    if executor.supports_upload_progress() && last != Some(STREAM_LENGTH as u64) {
         failures.push(format!(
             "the last progress report was {last:?}, not {STREAM_LENGTH}"
         ));

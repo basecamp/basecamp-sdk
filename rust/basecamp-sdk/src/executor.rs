@@ -462,12 +462,25 @@ pub(crate) fn map_executor_error(error: ExecutorError) -> Error {
 pub trait RequestExecutor: Send + Sync {
     /// Sends the request.
     async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError>;
+
+    /// Whether this executor calls a body's progress callback as its bytes go out (SPEC
+    /// §13 "Upload progress is a declared capability"). `false` unless the executor says
+    /// otherwise. The SDK never depends on progress firing: a caller that shows progress
+    /// reads [`Client::supports_upload_progress`](crate::Client::supports_upload_progress)
+    /// and shows an indeterminate state when it is `false`.
+    fn supports_upload_progress(&self) -> bool {
+        false
+    }
 }
 
 #[async_trait]
 impl<E: RequestExecutor + ?Sized> RequestExecutor for Arc<E> {
     async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
         (**self).execute(request).await
+    }
+
+    fn supports_upload_progress(&self) -> bool {
+        (**self).supports_upload_progress()
     }
 }
 
@@ -500,6 +513,12 @@ impl RequestExecutor for DefaultExecutor {
         crate::client::execute_default(&self.shared, request)
             .await
             .map_err(ExecutorError::from)
+    }
+
+    /// The default stack reports a stream or file body's progress as its transport pulls
+    /// each piece, and a bytes body's once it has been sent.
+    fn supports_upload_progress(&self) -> bool {
+        true
     }
 }
 

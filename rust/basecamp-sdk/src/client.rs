@@ -329,6 +329,13 @@ impl Client {
         &self.shared.base_url
     }
 
+    /// Whether upload progress reports as bytes go out (SPEC §13): the executor's
+    /// declaration on a client built with one, `true` for the default stack. When it is
+    /// `false`, a body's progress callback may never fire; show an indeterminate state.
+    pub fn supports_upload_progress(&self) -> bool {
+        self.shared.supports_upload_progress()
+    }
+
     /// This client's own stack as a [`DefaultExecutor`] — its credentials, retries and
     /// HTTP client — to wrap and hand to another client's [`ClientBuilder::executor`].
     /// It fires none of this client's hooks. `None` for a client built on an executor,
@@ -427,6 +434,12 @@ impl AccountClient {
             account_id: self.account_id.clone(),
             options: (!options.is_empty()).then(|| Arc::new(options)),
         }
+    }
+
+    /// Whether upload progress reports as bytes go out; see
+    /// [`Client::supports_upload_progress`].
+    pub fn supports_upload_progress(&self) -> bool {
+        self.shared.supports_upload_progress()
     }
 
     /// The request options this client's calls carry, when it carries any.
@@ -733,6 +746,12 @@ pub(crate) async fn execute_default(
 }
 
 impl Shared {
+    fn supports_upload_progress(&self) -> bool {
+        self.executor
+            .as_ref()
+            .is_none_or(|executor| executor.supports_upload_progress())
+    }
+
     /// SPEC §13's app-executor path: one `execute`, hooks around it, the answer mapped.
     async fn once(
         &self,

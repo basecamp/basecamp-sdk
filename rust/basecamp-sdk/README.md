@@ -162,7 +162,9 @@ given transport) as an executor, from [`Client::default_executor`].
 The request's `headers` are the complete set the SDK means it to carry: set each one,
 replacing whatever your own stack would add under the same name (an interceptor that
 appends a `User-Agent` or an `Accept` doubles it), and add your own, such as
-`Authorization`. [`ExecutorRequest::retry_policy`] is the operation's own SPEC §7 policy
+`Authorization`. `Accept` and `Content-Type` must go out unchanged. `User-Agent` is the one
+you may replace with your app's own; append the SDK's token to it
+(`ExampleApp/5.0 basecamp-sdk-rust/x.y`) so the API can still tell which SDK sent it. [`ExecutorRequest::retry_policy`] is the operation's own SPEC §7 policy
 (attempts, retried statuses, base delay, backoff; one attempt when the request is not
 idempotent), so an executor that retries can honour exactly what the default stack would
 do; the SDK never checks it.
@@ -236,6 +238,12 @@ and [`CampfiresService::create_upload_with_body`](crate::services::campfires::Ca
 take a [`RequestBody`]: bytes, a file, or a stream factory, with an optional length and a
 progress callback. The default stack streams it without holding it whole and reopens it for
 each attempt.
+
+Upload progress is a declared capability: an executor that calls a body's progress
+callback as bytes go out overrides [`RequestExecutor::supports_upload_progress`] to say so
+(the default is `false`); [`DefaultExecutor`] declares it. The SDK never depends on progress
+firing. Read [`Client::supports_upload_progress`] (or the account client's) and show an
+indeterminate state when it is `false`.
 
 With the `executor-conformance` feature, [`executor_conformance::run`](crate::executor_conformance::run)
 checks an executor against SPEC §13's six cases over a loopback server and returns a

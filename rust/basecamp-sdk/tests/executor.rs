@@ -442,6 +442,43 @@ fn construction_refuses_an_http_client_beside_an_executor_and_needs_no_token() {
     assert!(client.default_executor().is_none());
 }
 
+/// Declares upload progress.
+struct DeclaresProgress;
+
+#[async_trait]
+impl RequestExecutor for DeclaresProgress {
+    async fn execute(&self, _request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        Err(ExecutorError::Timeout)
+    }
+
+    fn supports_upload_progress(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn upload_progress_is_the_executors_declaration_and_the_default_stacks_true() {
+    let on_app = Client::builder(config())
+        .executor(AppExecutor::new(vec![]))
+        .build()
+        .unwrap();
+    assert!(!on_app.supports_upload_progress());
+    assert!(!on_app.for_account("999").supports_upload_progress());
+    let declaring = Client::builder(config())
+        .executor(DeclaresProgress)
+        .build()
+        .unwrap();
+    assert!(declaring.supports_upload_progress());
+    let default = Client::builder(config()).access_token("t").build().unwrap();
+    assert!(default.supports_upload_progress());
+    assert!(
+        default
+            .default_executor()
+            .unwrap()
+            .supports_upload_progress()
+    );
+}
+
 #[tokio::test]
 async fn hooks_fire_once_around_each_execute_with_attempt_one_and_never_retry() {
     let hooks = Arc::new(HookLog::default());
@@ -945,6 +982,36 @@ mod conformance {
             );
             self.0.execute(request).await
         }
+    }
+
+    /// Replaces the SDK's User-Agent with the app's own, appending the SDK's token, as
+    /// SPEC §13 recommends. Declares no upload progress (the trait's default).
+    struct ReplacesUserAgent(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for ReplacesUserAgent {
+        async fn execute(
+            &self,
+            mut request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            let sdk = request.headers[basecamp_sdk::http::header::USER_AGENT]
+                .to_str()
+                .unwrap()
+                .to_string();
+            request.headers.insert(
+                basecamp_sdk::http::header::USER_AGENT,
+                HeaderValue::from_str(&format!("ExampleApp/5.0 {sdk}")).unwrap(),
+            );
+            self.0.execute(request).await
+        }
+    }
+
+    #[tokio::test]
+    async fn an_executor_that_replaces_the_user_agent_and_declares_no_progress_passes() {
+        let executor = ReplacesUserAgent(default_executor());
+        assert!(!executor.supports_upload_progress());
+        let report = executor_conformance::run(executor).await;
+        assert!(report.passed(), "{report}");
     }
 
     #[tokio::test]
