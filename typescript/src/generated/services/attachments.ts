@@ -7,6 +7,7 @@
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import type { RequestOptions } from "../../request-options.js";
+import type { RequestBody } from "../../executor.js";
 
 // =============================================================================
 // Types
@@ -24,7 +25,7 @@ export class AttachmentsService extends BaseService {
 
   /**
    * Create an attachment (upload a file for embedding)
-   * @param data - Binary file data to upload
+   * @param data - Binary file data to upload: bytes, a string, or a RequestBody (a Blob or a stream factory, with optional length and onProgress)
    * @param contentType - MIME type of the file (e.g., "image/png", "application/pdf")
    * @param name - name
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -36,7 +37,7 @@ export class AttachmentsService extends BaseService {
    * const result = await client.attachments.create(fileData, "image/png", "name");
    * ```
    */
-  async create(data: ArrayBuffer | Uint8Array | string, contentType: string, name: string, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateAttachmentResponseContent"]> {
+  async create(data: ArrayBuffer | Uint8Array | string | RequestBody, contentType: string, name: string, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateAttachmentResponseContent"]> {
     const response = await this.request(
       {
         service: "Attachments",
@@ -46,15 +47,12 @@ export class AttachmentsService extends BaseService {
       },
       (init) =>
         this.client.POST("/attachments.json", {
-          ...init,
+          ...this.rawBody(init, data),
           params: {
             query: { name: name },
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             header: { "Content-Type": contentType } as any,
           },
-          body: data as unknown as string,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          bodySerializer: (body: unknown) => body as any,
         })
       , requestOptions
     );

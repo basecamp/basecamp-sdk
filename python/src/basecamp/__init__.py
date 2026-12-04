@@ -46,6 +46,7 @@ from basecamp.executor import (
     RequestBody,
     RequestExecutor,
     RetryPolicy,
+    supports_upload_progress,
 )
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, RequestInfo, RequestResult
 from basecamp.mentions import mention_markup, mentioned_person_ids, person_id_from_sgid, with_mentions
@@ -69,6 +70,7 @@ __all__ = [
     "ExecutorCacheMiss",
     "ExecutorTimeout",
     "RetryPolicy",
+    "supports_upload_progress",
     "RequestBody",
     "CacheMissError",
     "AccountClient",

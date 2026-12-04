@@ -1,0 +1,186 @@
+/**
+ * The default transport's redirect policy (SPEC §13 "Never across an origin").
+ *
+ * A transport the app injects (the `fetch` client option) follows its own
+ * redirect policy. The SDK's default transport, the platform `fetch`, does
+ * not get to: left to itself it carries every header but `Authorization`
+ * across an origin, so a caller header (an API key, a tenant tag) would follow
+ * a redirect to wherever it points.
+ *
+ * - **Outside a browser** every request goes out with `redirect: "manual"`
+ *   and the SDK follows at most {@link MAX_REDIRECTS} hops itself. A
+ *   same-origin hop keeps every header. A hop that leaves the request's origin
+ *   loses `Authorization` and the caller's headers, and is not followed at all
+ *   when the call set `configure` (a `usage` error, as in Swift and Kotlin),
+ *   since the SDK cannot tell what `configure` added.
+ * - **In a browser** a manual redirect is opaque (status 0, no Location), so
+ *   its target cannot be checked. A request carrying caller headers or a
+ *   `configure` is sent with `redirect: "error"`, failing closed as a network
+ *   error; an uncustomized request follows the browser's own policy, which
+ *   drops `Authorization` across origins.
+ */
+
+import { BasecampError } from "./errors.js";
+import { requestOptionsFor, type RequestOptions } from "./request-options.js";
+
+/** Most hops the default transport follows outside a browser (fetch's own limit is 20). */
+export const MAX_REDIRECTS = 10;
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/** Headers that describe a request body, dropped when a redirect turns the request into a GET. */
+const BODY_HEADERS = ["content-type", "content-encoding", "content-language", "content-location"];
+
+type RequestBodyInit = RequestInit["body"];
+
+type FetchLike = (request: Request, init?: RequestInit) => Promise<Response>;
+
+/** The shape of `globalThis` the detector reads; every member optional. */
+export interface RuntimeGlobals {
+  process?: { versions?: { node?: string; electron?: string }; type?: string };
+  Deno?: unknown;
+  Bun?: unknown;
+  window?: unknown;
+  document?: unknown;
+  WorkerGlobalScope?: unknown;
+}
+
+/**
+ * True when fetch here is a browser's: one whose `redirect: "manual"` answer
+ * is an opaque redirect the SDK cannot read.
+ *
+ * Decided from what the runtime declares, in this order:
+ *
+ * 1. A server runtime names itself: Node (`process.versions.node`, which a
+ *    test DOM such as jsdom or happy-dom does not remove), Deno, Bun. Not a
+ *    browser — except an Electron renderer (`process.type === "renderer"`),
+ *    whose fetch is Chromium's.
+ * 2. A window with a document is a browser's main thread.
+ * 3. A global scope that is a `WorkerGlobalScope` is a dedicated, shared or
+ *    service worker.
+ * 4. Anything else (Cloudflare Workers and other server-side edge runtimes)
+ *    is not a browser.
+ *
+ * Getting it wrong fails closed either way: a browser taken for a server gets
+ * an opaque redirect back, which {@link createDefaultTransport} refuses as a
+ * network error; a server taken for a browser sends customized requests with
+ * `redirect: "error"`.
+ */
+export function isBrowserRuntime(g: RuntimeGlobals = globalThis as RuntimeGlobals): boolean {
+  const proc = g.process;
+  if (proc?.versions?.electron && proc.type === "renderer") return true;
+  if (proc?.versions?.node || g.Deno !== undefined || g.Bun !== undefined) return false;
+  if (g.window !== undefined && g.document !== undefined) return true;
+  const scope = g.WorkerGlobalScope;
+  if (typeof scope === "function" && (g as object) instanceof (scope as new () => object)) return true;
+  return false;
+}
+
+/** Whether a call's options customize its requests (caller headers or configure). */
+function customizes(options: RequestOptions | undefined): boolean {
+  if (!options) return false;
+  return options.configure !== undefined || Object.keys(options.headers ?? {}).length > 0;
+}
+
+/**
+ * Request bodies that can be opened again for a resend without buffering:
+ * the stream bodies of `RequestBody` uploads. Anything else is replayed from
+ * a clone taken before the first send.
+ */
+const reopeners = new WeakMap<Request, () => RequestBodyInit>();
+
+/** Registers how to re-open `request`'s body for a redirect resend. */
+export function setBodyReopener(request: Request, reopen: () => RequestBodyInit): void {
+  reopeners.set(request, reopen);
+}
+
+/**
+ * The SDK's default transport: the platform `fetch` (resolved per request, so
+ * test interceptors that patch `globalThis.fetch` are honoured) under the
+ * redirect policy above.
+ */
+export function createDefaultTransport(
+  fetchImpl: FetchLike = (request, init) => globalThis.fetch(request, init),
+  browser: () => boolean = () => isBrowserRuntime(),
+): (request: Request) => Promise<Response> {
+  return async (request) => {
+    const options = requestOptionsFor(request);
+    if (browser()) {
+      return customizes(options) ? fetchImpl(request, { redirect: "error" }) : fetchImpl(request);
+    }
+    return followManually(request, options, fetchImpl);
+  };
+}
+
+async function followManually(
+  request: Request,
+  options: RequestOptions | undefined,
+  fetchImpl: FetchLike,
+): Promise<Response> {
+  const origin = new URL(request.url).origin;
+  const reopen = reopeners.get(request);
+  // A replay source for 307/308, which resend the body. A stream body the
+  // caller can re-open is opened again instead; any other is cloned before the
+  // first send consumes it.
+  const source = !reopen && request.body !== null ? request.clone() : undefined;
+  const callerHeaderNames = Object.keys(options?.headers ?? {});
+
+  let current = request;
+  let left = false;
+  for (let hops = 0; ; hops++) {
+    const response = await fetchImpl(current, { redirect: "manual" });
+    if (response.type === "opaqueredirect") {
+      // A runtime taken for a server whose fetch answers like a browser's.
+      throw new TypeError("redirect could not be followed: the platform returned an opaque redirect");
+    }
+    const location = response.headers.get("Location");
+    if (!REDIRECT_STATUSES.has(response.status) || location === null) return response;
+
+    void response.body?.cancel().catch(() => {});
+    if (hops + 1 > MAX_REDIRECTS) {
+      throw new TypeError(`redirect count exceeded (${MAX_REDIRECTS})`);
+    }
+    let next: URL;
+    try {
+      next = new URL(location, current.url);
+    } catch {
+      throw new TypeError("redirect Location is not a valid URL");
+    }
+    if (next.protocol !== "http:" && next.protocol !== "https:") {
+      throw new TypeError(`redirect to an unsupported scheme: ${next.protocol}`);
+    }
+
+    const crossOrigin = next.origin !== origin;
+    if (crossOrigin && options?.configure) {
+      throw new BasecampError(
+        "usage",
+        "A redirect off the API origin is not followed for a call whose request options set configure",
+        { hint: "configure may have added a credential the SDK cannot see by name." },
+      );
+    }
+
+    const status = response.status;
+    const method = current.method.toUpperCase();
+    const toGet = (status === 303 && method !== "HEAD") || ((status === 301 || status === 302) && method === "POST");
+    const headers = new Headers(current.headers);
+    let body: RequestBodyInit = null;
+    if (toGet) {
+      for (const name of BODY_HEADERS) headers.delete(name);
+    } else if (current.body !== null || source || reopen) {
+      body = reopen ? reopen() : source ? source.clone().body : null;
+    }
+    if (crossOrigin || left) {
+      headers.delete("Authorization");
+      for (const name of callerHeaderNames) headers.delete(name);
+      left = true;
+    }
+
+    current = new Request(next, {
+      method: toGet ? "GET" : current.method,
+      headers,
+      body,
+      signal: request.signal,
+      ...(body !== null ? { duplex: "half" } : {}),
+    } as RequestInit);
+  }
+}

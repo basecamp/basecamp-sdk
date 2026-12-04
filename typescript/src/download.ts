@@ -2,6 +2,7 @@ import type { AuthStrategy } from "./auth-strategy.js";
 import type { BasecampHooks, OperationInfo, RequestInfo } from "./hooks.js";
 import { BasecampError, Errors, errorFromResponse } from "./errors.js";
 import { safeInvoke } from "./hooks.js";
+import { applyRequestOptions, bindOperation, bindRequestOptions, type RequestOptions } from "./request-options.js";
 import {
   TerminalRetryError,
   executeWithRetry,
@@ -93,6 +94,11 @@ interface DownloadDeps {
    * option — production callers omit it and get the 1-second base.
    */
   retryBaseDelayMs?: number;
+  /**
+   * Under an app executor: sends hop 1 through it, exactly once (SPEC §13
+   * "Downloads"). Hop 2 stays on the bare transport.
+   */
+  execute?: (request: Request) => Promise<Response>;
 }
 
 /**
@@ -106,10 +112,12 @@ interface DownloadDeps {
  * a redirect on its own: hop 1's is the dispatch to hop 2, and a redirect on
  * hop 2 is an error (SPEC §14 "Hop-2 Redirect Policy").
  */
-export function createDownloadURL(deps: DownloadDeps): (rawURL: string) => Promise<DownloadResult> {
-  const { authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry, retryBaseDelayMs } = deps;
+export function createDownloadURL(
+  deps: DownloadDeps,
+): (rawURL: string, requestOptions?: RequestOptions) => Promise<DownloadResult> {
+  const { authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry, retryBaseDelayMs, execute } = deps;
 
-  return async (rawURL: string): Promise<DownloadResult> => {
+  return async (rawURL: string, requestOptions?: RequestOptions): Promise<DownloadResult> => {
     // Validation
     if (!rawURL) {
       throw new BasecampError("usage", "download URL is required");
@@ -148,7 +156,7 @@ export function createDownloadURL(deps: DownloadDeps): (rawURL: string) => Promi
       const headers = new Headers({
         "User-Agent": userAgent,
       });
-      await authStrategy.authenticate(headers);
+      if (!execute) await authStrategy.authenticate(headers);
 
       const downloadRetryConfig: RetryConfig = {
         maxAttempts: enableRetry ? DOWNLOAD_MAX_ATTEMPTS : 1,
@@ -228,6 +236,19 @@ export function createDownloadURL(deps: DownloadDeps): (rawURL: string) => Promi
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), requestTimeoutMs);
         try {
+          if (requestOptions) {
+            // The call's options: its headers, configure and cancellation.
+            const signal = requestOptions.signal
+              ? AbortSignal.any([requestOptions.signal, controller.signal])
+              : controller.signal;
+            const request = new Request(rewrittenURL, {
+              method: "GET",
+              headers: new Headers(headers),
+              redirect: "manual",
+              signal,
+            });
+            return await fetch(applyRequestOptions(request, requestOptions), { redirect: "manual" });
+          }
           return await fetch(rewrittenURL, {
             method: "GET",
             headers,
@@ -240,7 +261,28 @@ export function createDownloadURL(deps: DownloadDeps): (rawURL: string) => Promi
       };
 
       let response: Response;
-      try {
+      if (execute) {
+        // Hop 1 is one execute (SPEC §13 "Downloads"): no auth, no retry.
+        // A classified refusal (configure, cache_miss) and a cancellation pass
+        // as they are; any other failure is projected as above (SPEC §9).
+        const request = new Request(rewrittenURL, {
+          method: "GET",
+          headers,
+          redirect: "manual",
+          ...(requestOptions?.signal ? { signal: requestOptions.signal } : {}),
+        });
+        if (requestOptions) bindRequestOptions(request, requestOptions);
+        bindOperation(request, op);
+        emit.begin(1);
+        try {
+          response = await execute(request);
+        } catch (err) {
+          const passes = requestOptions?.signal?.aborted || (err instanceof BasecampError && err.code !== "network");
+          const surfaced = passes ? err : Errors.network("Network error", abortSentinel(err));
+          endAttempt(0, surfaced instanceof Error ? surfaced : projectedNetworkError());
+          throw surfaced;
+        }
+      } else try {
         response = await executeWithRetry(makeAttempt, downloadRetryConfig, emit);
       } catch (err) {
         if (err instanceof TerminalRetryError) {

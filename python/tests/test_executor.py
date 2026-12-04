@@ -675,7 +675,7 @@ class TestExecutorConformance:
         assert report.case("non-idempotent-once").status == FAILED
         assert report.case("sends-as-given").status == PASSED
 
-    def _raw(self, double_user_agent):
+    def _raw(self, double_user_agent=False, replace_user_agent=False):
         class Raw:
             """An executor on its own httpx client, as an app would write one."""
 
@@ -684,6 +684,11 @@ class TestExecutorConformance:
 
             def execute(self, request):
                 headers = list(request.headers.items())
+                if replace_user_agent:
+                    # The app's own User-Agent with the SDK's token appended, as SPEC section 13 recommends.
+                    sdk = request.headers["User-Agent"]
+                    headers = [(k, v) for k, v in headers if k.lower() != "user-agent"]
+                    headers.append(("User-Agent", f"MyApp/2.1 {sdk}"))
                 if double_user_agent:
                     # An interceptor that APPENDS its own User-Agent rather than setting.
                     headers.append(("User-Agent", "app-interceptor/1.0"))
@@ -697,6 +702,20 @@ class TestExecutorConformance:
         # The control for the next test: the same executor, setting not appending.
         report = run_executor_conformance(self._raw(double_user_agent=False))
         assert report.case("sends-as-given").status == PASSED, str(report)
+
+    def test_an_executor_that_replaces_the_user_agent_passes(self):
+        report = run_executor_conformance(self._raw(replace_user_agent=True))
+        assert report.case("sends-as-given").status == PASSED, str(report)
+
+    def test_an_executor_that_changes_accept_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Rewriting:
+            def execute(self, request):
+                headers = {**request.headers, "Accept": "*/*"}
+                return inner.execute(ExecutorRequest(**{**request.__dict__, "headers": headers}))
+
+        assert run_executor_conformance(Rewriting()).case("sends-as-given").status == FAILED
 
     def test_an_executor_that_appends_a_second_user_agent_fails(self):
         report = run_executor_conformance(self._raw(double_user_agent=True))
@@ -732,6 +751,8 @@ class TestExecutorConformance:
         inner = DefaultExecutor(access_token="t", config=LOOPBACK)
 
         class NoProgress:
+            supports_upload_progress = True  # declared, and not done
+
             def execute(self, request):
                 if request.body is not None and request.body.kind == "stream":
                     data = request.body.read()
@@ -740,6 +761,39 @@ class TestExecutorConformance:
 
         report = run_executor_conformance(NoProgress())
         assert report.case("streaming-body").status == FAILED
+
+    def test_an_executor_that_does_not_declare_progress_owes_only_the_bytes(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Buffering:
+            def execute(self, request):
+                if request.body is not None and request.body.kind == "stream":
+                    data = request.body.read()
+                    request = ExecutorRequest(**{**request.__dict__, "body": RequestBody.from_bytes(data)})
+                return inner.execute(request)
+
+        report = run_executor_conformance(Buffering())
+        assert report.case("streaming-body").status == PASSED, str(report)
+        assert Client(executor=Buffering()).supports_upload_progress is False
+
+    def test_an_executor_that_corrupts_a_stream_fails_whatever_it_declares(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Truncating:
+            def execute(self, request):
+                if request.body is not None and request.body.kind == "stream":
+                    data = request.body.read()[:-1]
+                    request = ExecutorRequest(**{**request.__dict__, "body": RequestBody.from_bytes(data)})
+                return inner.execute(request)
+
+        assert run_executor_conformance(Truncating()).case("streaming-body").status == FAILED
+
+    def test_upload_progress_capability(self):
+        assert DefaultExecutor.supports_upload_progress is True
+        assert AsyncDefaultExecutor.supports_upload_progress is True
+        assert Client(access_token="t").supports_upload_progress is True
+        assert Client(executor=DefaultExecutor(access_token="t")).supports_upload_progress is True
+        assert AsyncClient(executor=AsyncRecording(ok())).supports_upload_progress is False
 
     @pytest.mark.asyncio
     async def test_an_async_executor_that_swallows_cancellation_fails(self):

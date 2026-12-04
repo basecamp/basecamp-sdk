@@ -66,6 +66,9 @@ def _response(response: httpx.Response) -> ExecutorResponse:
 class DefaultExecutor:
     """Sync: auth, 401 refresh-and-replay, retry and the httpx transport."""
 
+    #: It streams a RequestBody chunk by chunk and calls on_progress after each.
+    supports_upload_progress = True
+
     def __init__(
         self,
         *,
@@ -107,6 +110,9 @@ class DefaultExecutor:
 
 class AsyncDefaultExecutor:
     """Async: auth, 401 refresh-and-replay, retry and the httpx transport."""
+
+    #: It streams a RequestBody chunk by chunk and calls on_progress after each.
+    supports_upload_progress = True
 
     def __init__(
         self,

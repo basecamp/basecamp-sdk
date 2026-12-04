@@ -1202,7 +1202,7 @@ async function executeOperation(
 
       case "UpdateTodo":
         // Merge-safe update: GET then full PUT; only fixture-present keys are passed.
-        await client.todos.update(Number(params.todoId), mapTodoWireFields(body));
+        await client.todos.update(Number(params.todoId), mapTodoWireFields(body), requestOptionsOf(tc));
         break;
 
       case "UpdateTodolist":
