@@ -8,7 +8,7 @@
  */
 
 // errors.ts imports nothing, so this edge introduces no cycle.
-import { errorFromParsedBody, isOnlyIfCachedMiss, parseRetryAfter } from "./errors.js";
+import { BasecampError, errorFromParsedBody, isOnlyIfCachedMiss, parseRetryAfter } from "./errors.js";
 
 /**
  * Retry configuration matching x-basecamp-retry extension schema.
@@ -152,7 +152,11 @@ export async function executeWithRetry(
         signal?.aborted === true ||
         (error instanceof DOMException &&
           (error.name === "AbortError" || error.name === "TimeoutError"));
-      if (isAbort || attempt >= config.maxAttempts) {
+      // A classified, non-retryable refusal from beneath (the default
+      // transport refusing a cross-origin redirect under configure, a
+      // cache_miss) is an answer, not a blip.
+      const refused = error instanceof BasecampError && !error.retryable;
+      if (isAbort || refused || attempt >= config.maxAttempts) {
         throw error;
       }
 

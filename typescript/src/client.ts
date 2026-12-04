@@ -16,6 +16,7 @@ import { isLocalhost, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
+import { createDefaultTransport } from "./redirect.js";
 import {
   applyRequestOptions,
   callerSetsHeader,
@@ -384,8 +385,10 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
 
   // The transport. globalThis.fetch is resolved per request rather than
   // captured here, so test interceptors that patch it (MSW) are honored.
+  // The default transport follows redirects itself, under the SDK's origin
+  // policy (SPEC §13 "Never across an origin"); an injected one keeps its own.
   const transport: (request: Request) => Promise<Response> =
-    customFetch ?? ((request) => globalThis.fetch(request));
+    customFetch ?? createDefaultTransport();
 
   // Validate configuration (skip HTTPS check for localhost in dev/test)
   if (baseUrl) {
