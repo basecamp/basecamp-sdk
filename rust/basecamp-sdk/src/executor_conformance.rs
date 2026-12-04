@@ -450,7 +450,12 @@ async fn cache_miss(
     // origin; one that does reach it must carry the directive, or the 504 above is the
     // origin's answer to some other request.
     for path in ["/999/projects/3000", "/999/projects/3001"] {
-        for seen in server.received(path) {
+        let arrived = server.received(path);
+        // One cache-only call is at most one request: a miss is not retried.
+        if arrived.len() > 1 {
+            failures.push(format!("{path} reached the origin {} times", arrived.len()));
+        }
+        for seen in arrived {
             let carried = seen.header("cache-control").is_some_and(|value| {
                 value
                     .split(',')

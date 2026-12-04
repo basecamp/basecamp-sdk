@@ -27,7 +27,6 @@ pub struct Page<T> {
     /// What the hooks were told about the read, path parameters included, so a follow-on
     /// page is reported as the same operation on the same record.
     info: OperationInfo,
-    origin: Url,
     /// The request asked for exactly this page (SPEC §8's positive `page`): the cursor is
     /// reported, never followed.
     pinned: bool,
@@ -56,7 +55,6 @@ impl<T> Page<T> {
             total_count,
             route,
             info,
-            origin: response.url.clone(),
             pinned,
             options: Carried::default(),
         }
@@ -78,10 +76,6 @@ impl<T> Page<T> {
 
     pub(crate) fn info(&self) -> &OperationInfo {
         &self.info
-    }
-
-    pub(crate) fn origin(&self) -> &Url {
-        &self.origin
     }
 
     /// The page's contents, owned.
@@ -188,8 +182,9 @@ pub struct ListMeta {
 impl AccountClient {
     /// Reads the page after the given one, or `None` when Basecamp named no next page or
     /// the page was pinned. The read is the same operation as the first page — same hooks
-    /// identity, same retry policy — and a `Link` header pointing off the origin the walk
-    /// started on, or downgrading it to plain HTTP, is refused rather than followed.
+    /// identity, same retry policy — and a `Link` header pointing off the API origin (the
+    /// configured base URL's), or downgrading it to plain HTTP, is refused rather than
+    /// followed, even when an executor answered the page from another origin.
     pub fn next_page<T: DeserializeOwned>(
         &self,
         page: &Page<T>,
@@ -221,7 +216,6 @@ impl AccountClient {
         let mut items = Vec::new();
         let route = page.route();
         let info = page.info().clone();
-        let origin = page.origin().clone();
         let options = page.options().cloned();
         loop {
             // The successor is resolved and validated only once it is about to be
@@ -264,7 +258,7 @@ impl AccountClient {
                     },
                 });
             }
-            let operation = self.follow_up_at(route, &info, &origin, &next, options.as_ref())?;
+            let operation = self.follow_up_at(route, &info, &next, options.as_ref())?;
             page = self.send_page(operation).await?;
             pages += 1;
         }
