@@ -18,6 +18,7 @@ use basecamp_sdk::{
     RequestBody, RequestExecutor, RequestOptions, TokenProvider,
 };
 use bytes::Bytes;
+use futures_util::StreamExt;
 use support::{HookLog, PROJECT};
 
 /// One scripted outcome of `execute`.
@@ -486,12 +487,12 @@ async fn each_page_of_a_walk_is_one_execute() {
 #[tokio::test]
 async fn a_composite_carries_the_options_to_every_constituent_execute() {
     const TODO: &str = include_str!("../../../spec/fixtures/todos/get.json");
+    #[derive(Clone)]
+    struct Tag;
     let executor = AppExecutor::new(vec![
         Outcome::Status(200, vec![], TODO),
         Outcome::Status(200, vec![], TODO),
     ]);
-    #[derive(Clone)]
-    struct Tag;
     let account = account_on(executor.clone()).with_request_options(
         RequestOptions::new()
             .header("X-Tag", "composite")
@@ -522,6 +523,166 @@ async fn a_composite_carries_the_options_to_every_constituent_execute() {
 }
 
 #[tokio::test]
+async fn the_request_carries_the_operations_own_retry_policy() {
+    let executor = AppExecutor::new(vec![
+        Outcome::Status(200, vec![], PROJECT),
+        Outcome::Status(201, vec![], PROJECT),
+    ]);
+    let account = account_on(executor.clone());
+    account.projects().get(12345).await.unwrap();
+    account
+        .projects()
+        .create(&basecamp_sdk::models::CreateProjectRequestContent {
+            name: "New".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let get = executor.seen(0);
+    assert_eq!(
+        get.retry_policy(),
+        &basecamp_sdk::routes::GET_PROJECT.metadata.retry
+    );
+    assert_eq!(get.retry_policy().max_attempts, 3);
+    assert_eq!(get.retry_policy().retry_on, &[429, 503]);
+    assert_eq!(get.retry_policy().base_delay_ms, 1000);
+    assert_eq!(
+        get.retry_policy().backoff,
+        basecamp_sdk::routes::Backoff::Exponential
+    );
+    let create = executor.seen(1);
+    assert_eq!(
+        create.retry_policy().max_attempts,
+        1,
+        "a POST that is not idempotent"
+    );
+    assert_eq!(executor.calls(), 2, "the SDK still never retries");
+}
+
+/// An app executor with a cache of its own: a GET it has answered before is served from
+/// the cache unless the request says `Cache-Control: no-cache`.
+struct CachingExecutor {
+    cache: Mutex<std::collections::HashMap<String, String>>,
+    origin: Mutex<Vec<(String, String)>>,
+    stored: Mutex<String>,
+    seen_cache_control: Mutex<Vec<Option<String>>>,
+}
+
+#[async_trait]
+impl RequestExecutor for CachingExecutor {
+    async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        let cache_control = request
+            .headers
+            .get("cache-control")
+            .map(|value| value.to_str().unwrap().to_string());
+        self.seen_cache_control
+            .lock()
+            .unwrap()
+            .push(cache_control.clone());
+        let url = request.url.to_string();
+        let ok = |body: String| {
+            Ok(ExecutorResponse::new(
+                StatusCode::OK,
+                HeaderMap::new(),
+                body,
+            ))
+        };
+        if request.method == "GET" {
+            if cache_control.as_deref() != Some("no-cache") {
+                if let Some(body) = self.cache.lock().unwrap().get(&url) {
+                    return ok(body.clone());
+                }
+            }
+            self.origin
+                .lock()
+                .unwrap()
+                .push(("GET".into(), url.clone()));
+            let body = self.stored.lock().unwrap().clone();
+            self.cache.lock().unwrap().insert(url, body.clone());
+            return ok(body);
+        }
+        self.origin
+            .lock()
+            .unwrap()
+            .push((request.method.to_string(), url));
+        let sent = request.body.unwrap().as_bytes().unwrap().clone();
+        let mut stored: serde_json::Value =
+            serde_json::from_str(&self.stored.lock().unwrap()).unwrap();
+        for (key, value) in
+            serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&sent).unwrap()
+        {
+            stored[key.as_str()] = value;
+        }
+        *self.stored.lock().unwrap() = stored.to_string();
+        ok(stored.to_string())
+    }
+}
+
+#[tokio::test]
+async fn a_merge_safe_updates_read_revalidates_past_an_app_cache() {
+    const TODO: &str = include_str!("../../../spec/fixtures/todos/get.json");
+    let executor = Arc::new(CachingExecutor {
+        cache: Mutex::default(),
+        origin: Mutex::default(),
+        stored: Mutex::new(TODO.to_string()),
+        seen_cache_control: Mutex::default(),
+    });
+    let account = Client::builder(config())
+        .executor(executor.clone())
+        .build()
+        .unwrap()
+        .for_account("999")
+        .with_request_options(
+            RequestOptions::new()
+                .header("Cache-Control", "max-age=600")
+                .header("X-Tag", "merge"),
+        );
+    let id = serde_json::from_str::<serde_json::Value>(TODO).unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    // The app reads the to-do once, which fills its cache.
+    account.todos().get(id).await.unwrap();
+    // Another client changes it at the origin.
+    {
+        let mut stored: serde_json::Value =
+            serde_json::from_str(&executor.stored.lock().unwrap()).unwrap();
+        stored["description"] = serde_json::Value::from("<p>Changed elsewhere</p>");
+        *executor.stored.lock().unwrap() = stored.to_string();
+    }
+    account
+        .todos()
+        .update(
+            id,
+            &basecamp_sdk::services::todos::UpdateTodoRequest {
+                content: Some("Renamed".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let origin = executor.origin.lock().unwrap().clone();
+    assert_eq!(origin.len(), 3, "{origin:?}");
+    assert_eq!(origin[1].0, "GET", "the merge read reached the origin");
+    assert_eq!(origin[2].0, "PUT");
+    let stored: serde_json::Value = serde_json::from_str(&executor.stored.lock().unwrap()).unwrap();
+    assert_eq!(
+        stored["description"], "<p>Changed elsewhere</p>",
+        "no stale write-back"
+    );
+    assert_eq!(stored["content"], "Renamed");
+    let seen = executor.seen_cache_control.lock().unwrap().clone();
+    assert_eq!(
+        seen,
+        [
+            Some("max-age=600".to_string()),
+            Some("no-cache".to_string()),
+            Some("max-age=600".to_string()),
+        ],
+        "the caller's policy on the plain read and the write; no-cache on the merge read"
+    );
+}
+
+#[tokio::test]
 async fn a_streamed_upload_reaches_the_executor_as_its_stream() {
     let executor = AppExecutor::new(vec![Outcome::Status(
         200,
@@ -549,7 +710,6 @@ async fn a_streamed_upload_reaches_the_executor_as_its_stream() {
     );
     let body = seen.body.unwrap();
     assert_eq!(body.length(), Some(6));
-    use futures_util::StreamExt;
     let chunks: Vec<_> = body.open().await.unwrap().collect().await;
     let joined: Vec<u8> = chunks
         .into_iter()
@@ -742,6 +902,36 @@ mod conformance {
             }
             self.0.execute(request).await
         }
+    }
+
+    /// Appends a second User-Agent to the SDK's, as an interceptor stack might.
+    struct AppendsUserAgent(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for AppendsUserAgent {
+        async fn execute(
+            &self,
+            mut request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            request.headers.append(
+                basecamp_sdk::http::header::USER_AGENT,
+                HeaderValue::from_static("app-stack/1.0"),
+            );
+            self.0.execute(request).await
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_appends_a_second_user_agent() {
+        let report = executor_conformance::run(AppendsUserAgent(default_executor())).await;
+        let case = report.case("sends-as-given").unwrap();
+        assert!(!case.passed(), "{report}");
+        assert!(
+            case.failures
+                .iter()
+                .any(|failure| failure.contains("User-Agent arrived 2 times")),
+            "{report}"
+        );
     }
 
     #[tokio::test]

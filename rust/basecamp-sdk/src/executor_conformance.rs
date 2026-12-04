@@ -233,6 +233,18 @@ async fn sends_as_given(server: &Server, executor: &Arc<dyn RequestExecutor>) ->
                     ));
                 }
             }
+            // The request's headers are the complete set (SPEC §13): the executor sets
+            // them, never appends to what its own stack adds.
+            for name in ["User-Agent", "Accept", "Content-Type"] {
+                let count = seen
+                    .headers
+                    .iter()
+                    .filter(|(candidate, _)| candidate.eq_ignore_ascii_case(name))
+                    .count();
+                if count != 1 {
+                    failures.push(format!("{name} arrived {count} times, not once"));
+                }
+            }
             if seen.body != body {
                 failures.push("the body did not arrive unchanged".into());
             }

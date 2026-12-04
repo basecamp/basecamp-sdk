@@ -137,7 +137,8 @@ impl TodosService<'_> {
     ///
     /// Not atomic — see the module docs for the GET→PUT race.
     pub async fn update(&self, todo_id: i64, request: &UpdateTodoRequest) -> Result<Todo, Error> {
-        let mut fields = TodoFields::from_todo(&self.get(todo_id).await?);
+        let mut fields =
+            TodoFields::from_todo(&self.client().revalidating().todos().get(todo_id).await?);
         fields.apply(request);
         self.replace(todo_id, &fields.into_body()).await
     }
@@ -166,7 +167,8 @@ impl TodosService<'_> {
     where
         F: FnOnce(&mut TodoFields) -> Result<(), Error>,
     {
-        let mut fields = TodoFields::from_todo(&self.get(todo_id).await?);
+        let mut fields =
+            TodoFields::from_todo(&self.client().revalidating().todos().get(todo_id).await?);
         mutate(&mut fields)?;
         self.replace(todo_id, &fields.into_body()).await
     }

@@ -25,7 +25,8 @@ use crate::error::{Error, ErrorCode};
 use crate::hooks::OperationInfo;
 use crate::http::{HeaderMap, Method, StatusCode};
 use crate::request_options::RequestOptions;
-use crate::route::Route;
+use crate::retry::DEFAULT_RETRY_CONFIG;
+use crate::route::{RetryConfig, Route};
 
 /// The bytes of a [`RequestBody`] as they are read, one chunk at a time.
 pub type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, std::io::Error>> + Send>>;
@@ -275,6 +276,8 @@ pub struct ExecutorRequest {
     pub idempotent: bool,
     /// The call's request options, values untouched.
     pub request_options: RequestOptions,
+    /// The operation's own SPEC §7 policy, read through [`ExecutorRequest::retry_policy`].
+    retry_policy: RetryConfig,
     /// The route the request was built from, when it was: the default executor reads its
     /// retry policy from it.
     pub(crate) route: Option<&'static Route>,
@@ -296,7 +299,37 @@ impl ExecutorRequest {
             body: None,
             idempotent,
             request_options: RequestOptions::new(),
+            retry_policy: retry_policy_for(None, idempotent),
             route: None,
+        }
+    }
+
+    /// The operation's own SPEC §7 retry policy, read-only: what the default executor
+    /// would do with this request. `max_attempts` is 1 when the request is not
+    /// retry-eligible (not idempotent). The SDK never retries under an app executor and
+    /// does not check what the executor did with this; an executor that wants the SDK's
+    /// retry behaviour honours it, with §7's rule that a `Retry-After` at a retried status
+    /// replaces the computed delay.
+    pub fn retry_policy(&self) -> &RetryConfig {
+        &self.retry_policy
+    }
+
+    pub(crate) fn with_retry_policy(mut self, retry_policy: RetryConfig) -> ExecutorRequest {
+        self.retry_policy = retry_policy;
+        self
+    }
+}
+
+/// SPEC §13's `retryPolicy`: the route's own §7 values (the default policy for a request
+/// built without one), with a single attempt when the request is not retry-eligible.
+pub(crate) fn retry_policy_for(route: Option<&Route>, idempotent: bool) -> RetryConfig {
+    let policy = route.map_or(DEFAULT_RETRY_CONFIG, |route| route.metadata.retry);
+    if idempotent {
+        policy
+    } else {
+        RetryConfig {
+            max_attempts: 1,
+            ..policy
         }
     }
 }
@@ -311,6 +344,7 @@ impl fmt::Debug for ExecutorRequest {
             .field("headers", &crate::security::redact_headers(&self.headers))
             .field("body", &self.body)
             .field("idempotent", &self.idempotent)
+            .field("retry_policy", &self.retry_policy)
             .field("request_options", &self.request_options)
             .finish_non_exhaustive()
     }

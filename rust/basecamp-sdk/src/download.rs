@@ -126,11 +126,18 @@ impl AccountClient {
     ) -> Result<HopOne, Error> {
         let shown = Url::parse(&redact_url(url)).unwrap_or_else(|_| url.clone());
         let hooks = self.shared().hooks.clone();
-        let mut request = ExecutorRequest::new(
+        let request = ExecutorRequest::new(
             OperationInfo::new("Downloads", "DownloadURL"),
             crate::http::Method::GET,
             url.clone(),
         );
+        // The download flow's own policy (SPEC §14): network errors and these statuses,
+        // up to the client's cap.
+        let mut request = request.with_retry_policy(crate::route::RetryConfig {
+            max_attempts: effective_attempts(self.config().max_retries, u32::MAX),
+            retry_on: DOWNLOAD_RETRY_ON,
+            ..DEFAULT_RETRY_CONFIG
+        });
         request
             .headers
             .insert(USER_AGENT, header_value(&self.shared().user_agent)?);

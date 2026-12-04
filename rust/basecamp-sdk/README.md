@@ -159,6 +159,21 @@ fire once per call with attempt 1. An executor that wants the SDK's own behaviou
 requests wraps [`DefaultExecutor`], which is the default stack (auth, retry, the shipped or
 given transport) as an executor, from [`Client::default_executor`].
 
+The request's `headers` are the complete set the SDK means it to carry: set each one,
+replacing whatever your own stack would add under the same name (an interceptor that
+appends a `User-Agent` or an `Accept` doubles it), and add your own, such as
+`Authorization`. [`ExecutorRequest::retry_policy`] is the operation's own SPEC §7 policy
+(attempts, retried statuses, base delay, backoff; one attempt when the request is not
+idempotent), so an executor that retries can honour exactly what the default stack would
+do; the SDK never checks it.
+
+The read a merge-safe update makes before its write (`todos().update`/`edit` and the
+todolist, document and schedule-entry equivalents) carries the call's options but always
+sends `Cache-Control: no-cache`, replacing the caller's: an executor with a cache of its own
+must let that read through to the origin, or it hands back a body the write puts back over
+a concurrent change. Every other read, read-only composites included, keeps the caller's
+`Cache-Control`.
+
 ```rust,no_run
 use async_trait::async_trait;
 use basecamp_sdk::{
