@@ -193,9 +193,10 @@ func (c *Cache) write(key string, e cacheEntry) error {
 }
 
 // cachedPageHeaders captures the headers a page read needs that a 304 may
-// omit. Several Link fields are joined as one, as RFC 9110 allows.
+// omit. Of several Link fields it keeps the first, the one page reads and walks
+// read (Header.Get), so a revalidated page reads the next link its 200 did.
 func cachedPageHeaders(e cacheEntry, h http.Header) cacheEntry {
-	e.link = strings.Join(h.Values("Link"), ", ")
+	e.link = h.Get("Link")
 	e.totalCount = h.Get("X-Total-Count")
 	return e
 }

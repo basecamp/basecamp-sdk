@@ -33,6 +33,14 @@ package final class ETagCache: Sendable {
         }
     }
 
+    /// Returns the whole cached entry for a URL, or nil if not cached: the
+    /// snapshot a conditional GET revalidates.
+    package func entry(for url: String) -> Entry? {
+        lock.withLock {
+            entries[url]
+        }
+    }
+
     /// Returns the cached response data for a URL, or nil if not cached.
     package func data(for url: String) -> Data? {
         lock.withLock {
@@ -40,32 +48,36 @@ package final class ETagCache: Sendable {
         }
     }
 
-    /// Revalidates the entry for a URL on a 304, under one lock: each of
-    /// `headerNames` takes the 304's value when it sent one, else keeps the
-    /// cached one; the ETag likewise. A merge that changed anything is stored
-    /// back, so a later 304 restores the latest continuation rather than the
-    /// first 200's. Returns the merged entry, or nil if nothing is cached.
+    /// Revalidates `snapshot`, the entry a conditional GET sent the ETag of,
+    /// on its 304: each of `headerNames` takes the 304's value when it sent
+    /// one, else keeps the snapshot's; a non-empty ETag likewise. Returns the
+    /// merge, which answers the request. A merge that changed anything is
+    /// stored back, so a later 304 restores the latest continuation rather
+    /// than the first 200's, but only over the snapshot itself: an entry a
+    /// concurrent 200 stored since is newer than this 304 and keeps its place.
     ///
     /// - Parameter notModifiedValue: the 304's own value for a header name
     ///   (looked up case-insensitively by the caller), or nil.
     package func revalidate(
-        url: String, etag: String?, headerNames: [String],
+        url: String, snapshot: Entry, etag: String?, headerNames: [String],
         notModifiedValue: (String) -> String?
-    ) -> Entry? {
-        lock.withLock {
-            guard let cached = entries[url] else { return nil }
-            var headers: [String: String] = [:]
-            for name in headerNames {
-                if let value = notModifiedValue(name) ?? cached.headers[name] {
-                    headers[name] = value
+    ) -> Entry {
+        var headers: [String: String] = [:]
+        for name in headerNames {
+            if let value = notModifiedValue(name) ?? snapshot.headers[name] {
+                headers[name] = value
+            }
+        }
+        let freshETag = etag.flatMap { $0.isEmpty ? nil : $0 }
+        let merged = Entry(etag: freshETag ?? snapshot.etag, data: snapshot.data, headers: headers)
+        if merged != snapshot {
+            lock.withLock {
+                if entries[url]?.etag == snapshot.etag {
+                    entries[url] = merged
                 }
             }
-            let merged = Entry(etag: etag ?? cached.etag, data: cached.data, headers: headers)
-            if merged != cached {
-                entries[url] = merged
-            }
-            return merged
         }
+        return merged
     }
 
     /// Stores a response with its ETag for a URL, plus the headers that

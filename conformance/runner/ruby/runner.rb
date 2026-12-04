@@ -1956,6 +1956,11 @@ class TestRunner
         failures << message if message
 
       when "requestQueryParam"
+        # WebMock records a normalized URI: its query is sorted and a repeated
+        # scalar key collapses to one value. So here the assertion sees the
+        # parameters as WebMock parsed them, not the raw query string. No case
+        # pins the order of a repeated key or a duplicated scalar; one that did
+        # would need the raw request target captured below Faraday.
         name = assertion["path"]
         idx = assertion["index"] || 0
         request = request_at(idx)

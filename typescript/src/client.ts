@@ -781,7 +781,9 @@ function createCacheMiddleware(): Middleware {
   const cache = new Map<string, CacheEntry>();
 
   // Store cache keys per-request without leaking them onto the wire.
-  const cacheKeyStore = new WeakMap<Request, string>();
+  // Each GET's cache key and the entry its If-None-Match came from: a 304
+  // answers that entry, not whatever a concurrent 200 stored since.
+  const cacheKeyStore = new WeakMap<Request, { cacheKey: string; entry: CacheEntry | undefined }>();
 
   // Derive a short token hash from the Authorization header for cache key isolation.
   // Different auth contexts must not share cached responses.
@@ -854,8 +856,8 @@ function createCacheMiddleware(): Middleware {
         request.headers.set("If-None-Match", entry.etag);
       }
 
-      // Store cache key internally — not on the wire
-      cacheKeyStore.set(request, cacheKey);
+      // Store cache key and entry internally — not on the wire
+      cacheKeyStore.set(request, { cacheKey, entry });
 
       return request;
     },
@@ -865,24 +867,34 @@ function createCacheMiddleware(): Middleware {
 
       // Prefer stored key; fall back to recomputing from the Authorization header
       // (handles cases where middleware clones the Request, breaking WeakMap identity).
+      const stored = cacheKeyStore.get(request);
       const cacheKey =
-        cacheKeyStore.get(request) ??
+        stored?.cacheKey ??
         getCacheKey(request.url, await getTokenHash(request.headers.get("Authorization")));
 
       // Handle 304 Not Modified - return cached body with cache indicator
       if (response.status === 304) {
-        const entry = cache.get(cacheKey);
+        // The entry the request revalidated. A cloned Request lost the stored
+        // one, so take the current entry only while it still carries the ETag
+        // the request sent.
+        const current = cache.get(cacheKey);
+        const entry = stored
+          ? stored.entry
+          : current && current.etag === request.headers.get("If-None-Match") ? current : undefined;
         if (entry) {
           // A 304 need not repeat Link or X-Total-Count: its own value wins,
           // else the cached one, so an unchanged page doesn't read as the
           // last one. A merge that changed anything is stored back, so a
           // later 304 restores the latest continuation, not the first 200's.
           const pageHeaders = { ...entry.headers, ...pageHeadersOf(response.headers) };
-          const etag = response.headers.get("ETag") ?? entry.etag;
+          const etag = response.headers.get("ETag") || entry.etag;
+          // Store back only over the entry revalidated: a 200 stored since is
+          // newer than this 304 and keeps its place.
           if (
-            etag !== entry.etag ||
-            pageHeaders.link !== entry.headers.link ||
-            pageHeaders.totalCount !== entry.headers.totalCount
+            cache.get(cacheKey)?.etag === entry.etag &&
+            (etag !== entry.etag ||
+              pageHeaders.link !== entry.headers.link ||
+              pageHeaders.totalCount !== entry.headers.totalCount)
           ) {
             cache.set(cacheKey, Object.freeze({ etag, body: entry.body, headers: Object.freeze(pageHeaders) }));
           }

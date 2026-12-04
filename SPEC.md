@@ -5583,7 +5583,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `pagination.json` | Page read: continuation for another path, operation or account refused | §8 |
 | `pagination.json` | Page read: cross-origin Link and continuation refused | §8, §9 |
 | `pagination.json` | Page read: wrapped response | §8 |
-| `pagination.json` | Page read: a walk-required query argument absent beside a continuation (sent as the continuation carries it), and absent with none (usage error, no request) | §8 |
+| `pagination.json` | Page read: a walk-required query argument sent on the first page and carried on by its next link, absent beside a continuation (sent as the continuation carries it), and absent with none (usage error, no request) | §8 |
 | `status-codes.json` | GET → 200 | §11 |
 | `status-codes.json` | PUT → 200 | §11 |
 | `status-codes.json` | POST create → 201 | §11 |

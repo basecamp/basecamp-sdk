@@ -40,7 +40,7 @@ module Basecamp
       # One not on the configured base URL's origin, or whose path is not the one
       # this call's path parameters build, raises UsageError before any request.
       # q may be nil when a continuation is given: it carries the query.
-      # @param q [String] q
+      # @param q [String, nil] q
       # @param type_names [Array, nil] Recording types to include. Use `key` values from the metadata
       #   endpoint's `recording_search_types`. Available since Basecamp 5.
       # @param bucket_ids [Array, nil] Project IDs to filter by. Available since Basecamp 5.

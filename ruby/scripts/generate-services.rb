@@ -966,7 +966,11 @@ class ServiceGenerator
     if required_query.any?
       lines << "      # #{required_query.join(', ')} may be nil when a continuation is given: it carries the query."
     end
-    lines.concat(param_doc_lines(op))
+    # A walk-required query param is optional here, so its type admits nil.
+    lines.concat(param_doc_lines(op).map do |line|
+      name = required_query.find { |n| line.start_with?("      # @param #{n} [") }
+      name ? line.sub(/\A(      # @param #{name} \[)([^\]]+)\]/) { "#{::Regexp.last_match(1)}#{::Regexp.last_match(2)}, nil]" } : line
+    end)
     lines << '      # @param continuation [String, nil] a previous page\'s #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page'
     lines << if op[:pagination_key]
       "      # @return [Hash] this response's wrapper fields merged with a Basecamp::Page of its #{op[:pagination_key].inspect}"

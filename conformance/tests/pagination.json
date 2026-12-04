@@ -1503,12 +1503,78 @@
         "type": "requestQueryParam",
         "index": 0,
         "path": "q",
-        "expected": "hello"
+        "expected": [
+          "hello"
+        ]
       },
       {
         "type": "requestQueryParam",
         "path": "page",
-        "expected": "2"
+        "expected": [
+          "2"
+        ]
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "continuation"
+    ]
+  },
+  {
+    "name": "A page read sends a required query argument on its first page, and its next link carries it on",
+    "description": "Search's page read takes q for its first page and sends it as the walk would. The next link it hands out carries q, so following it sends q again with no q argument (SPEC section 8, Single-Page Reads).",
+    "operation": "SearchPage",
+    "method": "GET",
+    "path": "/search.json",
+    "queryParams": {
+      "q": "hello"
+    },
+    "followNext": 1,
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</999/search.json?q=hello&page=2>; rel=\"next\""
+        },
+        "body": []
+      },
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestQueryParam",
+        "index": 0,
+        "path": "q",
+        "expected": [
+          "hello"
+        ]
+      },
+      {
+        "type": "requestQueryParam",
+        "index": 1,
+        "path": "q",
+        "expected": [
+          "hello"
+        ]
+      },
+      {
+        "type": "requestQueryParam",
+        "index": 1,
+        "path": "page",
+        "expected": [
+          "2"
+        ]
       },
       {
         "type": "noError"

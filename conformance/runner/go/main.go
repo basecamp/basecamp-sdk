@@ -133,7 +133,7 @@ func requestHeadersAt(requestHeaders []http.Header, index int) (http.Header, boo
 // answer "" for it, which an expected "" would wrongly accept.
 func checkQueryParam(values url.Values, name string, expected interface{}) string {
 	actual, present := values[name]
-	if !present {
+	if !present || len(actual) == 0 {
 		return fmt.Sprintf("Expected query parameter %q, but the request did not carry it", name)
 	}
 	if arr, ok := expected.([]interface{}); ok {
