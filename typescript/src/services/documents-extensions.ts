@@ -1,6 +1,7 @@
 import { DocumentsService as GeneratedDocumentsService } from "../generated/services/documents.js";
+import type { RequestOptions } from "../request-options.js";
 import type { Document } from "../generated/services/documents.js";
-import { requireRecord, requiredWritableString, writableString } from "./merge-safe.js";
+import { mergeReadOptions, requireRecord, requiredWritableString, writableString } from "./merge-safe.js";
 
 /** The deliberate-overwrite escape hatch named in this composite's error hints. */
 const ESCAPE = "replace()";
@@ -65,6 +66,7 @@ export class DocumentsService extends GeneratedDocumentsService {
    *
    * @param documentId - The document ID
    * @param req - Fields to set; omitted fields are preserved
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every generated call this makes
    * @returns The updated Document
    * @throws {BasecampError} If the request fails
    *
@@ -74,11 +76,11 @@ export class DocumentsService extends GeneratedDocumentsService {
    * await client.documents.update(123, { title: "Q3 Plan" });
    * ```
    */
-  async update(documentId: number, req: UpdateDocumentRequest): Promise<Document> {
-    const fields = await this.currentFields(documentId);
+  async update(documentId: number, req: UpdateDocumentRequest, requestOptions?: RequestOptions): Promise<Document> {
+    const fields = await this.currentFields(documentId, requestOptions);
     if (req.title !== undefined) fields.title = req.title;
     if (req.content !== undefined) fields.content = req.content;
-    return this.putFields(documentId, fields);
+    return this.putFields(documentId, fields, requestOptions);
   }
 
   /**
@@ -95,6 +97,7 @@ export class DocumentsService extends GeneratedDocumentsService {
    *
    * @param documentId - The document ID
    * @param fn - Callback that mutates the document's writable fields in place
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every generated call this makes
    * @returns The updated Document
    * @throws {BasecampError} If the request fails
    *
@@ -108,11 +111,12 @@ export class DocumentsService extends GeneratedDocumentsService {
    */
   async edit(
     documentId: number,
-    fn: (d: DocumentFields) => void | Promise<void>
+    fn: (d: DocumentFields) => void | Promise<void>,
+    requestOptions?: RequestOptions,
   ): Promise<Document> {
-    const fields = await this.currentFields(documentId);
+    const fields = await this.currentFields(documentId, requestOptions);
     await fn(fields);
-    return this.putFields(documentId, fields);
+    return this.putFields(documentId, fields, requestOptions);
   }
 
   /**
@@ -130,8 +134,8 @@ export class DocumentsService extends GeneratedDocumentsService {
    * differently: `title` is `@required`, so absent or null is malformed;
    * `content` is optional, so absent or null is a genuinely empty body.
    */
-  private async currentFields(documentId: number): Promise<DocumentFields> {
-    const current = requireRecord(await this.get(documentId), {
+  private async currentFields(documentId: number, requestOptions?: RequestOptions): Promise<DocumentFields> {
+    const current = requireRecord(await this.get(documentId, mergeReadOptions(requestOptions)), {
       record: "Document",
       operation: "GetDocument",
       escape: ESCAPE,
@@ -150,7 +154,7 @@ export class DocumentsService extends GeneratedDocumentsService {
    * omission, which would leave the field to the server's own clear-by-default
    * and read as an accident rather than an intent.
    */
-  private putFields(documentId: number, f: DocumentFields): Promise<Document> {
-    return this.replace(documentId, { title: f.title, content: f.content });
+  private putFields(documentId: number, f: DocumentFields, requestOptions?: RequestOptions): Promise<Document> {
+    return this.replace(documentId, { title: f.title, content: f.content }, requestOptions);
   }
 }

@@ -1,4 +1,5 @@
 import { CardsService as GeneratedCardsService } from "../generated/services/cards.js";
+import type { RequestOptions } from "../request-options.js";
 import type { Card } from "../generated/services/cards.js";
 
 /**
@@ -73,6 +74,7 @@ export class CardsService extends GeneratedCardsService {
    *
    * @param cardId - The card ID
    * @param req - Fields to set; omitted fields are left unchanged
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every generated call this makes
    * @returns The updated Card
    * @throws {BasecampError} If the request fails
    *
@@ -88,7 +90,7 @@ export class CardsService extends GeneratedCardsService {
    * await client.cards.update(123, { assigneeIds: [456], notify: true });
    * ```
    */
-  async update(cardId: number, req: UpdateCardRequest): Promise<Card> {
+  async update(cardId: number, req: UpdateCardRequest, requestOptions?: RequestOptions): Promise<Card> {
     const body: {
       title?: string;
       content?: string;
@@ -110,6 +112,6 @@ export class CardsService extends GeneratedCardsService {
     // compaction (SPEC §18) and omission would now be silently ignored.
     if (req.dueOn !== undefined) body.dueOn = req.dueOn ?? "";
 
-    return this.updateVerbatim(cardId, body);
+    return this.updateVerbatim(cardId, body, requestOptions);
   }
 }
