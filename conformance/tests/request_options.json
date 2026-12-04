@@ -479,5 +479,52 @@
       "request-options",
       "security"
     ]
+  },
+  {
+    "name": "A 504 answering an only-if-cached request is cache_miss and is not retried",
+    "description": "SPEC §13 Request Executor and §6 step 10. A GET carrying Cache-Control: only-if-cached asked not to reach the origin; a 504 is RFC 9111's answer when nothing is stored. It maps to cache_miss, not retryable, and the default executor sends it once rather than retrying the 504.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "requestOptions": {
+      "headers": {
+        "Cache-Control": "only-if-cached"
+      }
+    },
+    "mockResponses": [
+      {
+        "status": 504
+      },
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorCode",
+        "expected": "cache_miss"
+      },
+      {
+        "type": "errorField",
+        "path": "httpStatus",
+        "expected": 504
+      },
+      {
+        "type": "errorField",
+        "path": "retryable",
+        "expected": false
+      }
+    ],
+    "tags": [
+      "request-options",
+      "executor",
+      "cache-miss",
+      "error-mapping"
+    ]
   }
 ]

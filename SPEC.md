@@ -566,6 +566,7 @@ Status-mapped codes are verified per the Verification column and are `[conforman
 | `validation` | 9 | 422 | false | Request validation failed | `[conformance]` |
 | `validation` | 9 | 400 | false | Request validation failed | `[conformance]` |
 | `limit_exceeded` | 10 | 507 | false | An account limit blocks the request (file storage, webhooks) | `[conformance]` |
+| `cache_miss` | 11 | — (or 504) | false | A cache-only read found nothing: a request executor's typed miss, or a 504 answering a request that carried `Cache-Control: only-if-cached` (§13 "Request Executor") | `[conformance]` |
 
 ### HTTP Status Mapping Algorithm
 
@@ -582,7 +583,7 @@ Given an HTTP response with status code `status` and body `body`:
 7. If `status == 500` → `BasecampError(code: "api_error", http_status: 500, retryable: true)`.
 8. If `status == 502` → `BasecampError(code: "api_error", http_status: 502, retryable: true)`.
 9. If `status == 503` → `BasecampError(code: "api_error", http_status: 503, retryable: true)`.
-10. If `status == 504` → `BasecampError(code: "api_error", http_status: 504, retryable: true)`.
+10. If `status == 504` → `BasecampError(code: "api_error", http_status: 504, retryable: true)`, unless the request carried `Cache-Control: only-if-cached`: then `BasecampError(code: "cache_miss", http_status: 504, retryable: false)`, never retried (§13 "Request Executor").
 11. If `status == 507` → `BasecampError(code: "limit_exceeded", http_status: 507, retryable: false)`.
 12. If `status >= 500` → `BasecampError(code: "api_error", http_status: status, retryable: true)`. `[static]`
 13. Otherwise → `BasecampError(code: "api_error", http_status: status, retryable: false)`. `[static]`
@@ -2198,9 +2199,15 @@ hop that leaves the API origin loses the caller's headers as it loses `Authoriza
 (Redirect Handling above), and Swift and Kotlin do not follow such a hop at all when
 `configure` is set, since they cannot tell what `configure` changed. A transport or client the app injects
 (a Swift `Transport`, a Ktor `HttpClient`, a TypeScript `fetch`) follows its own redirect
-policy. TypeScript's default transport is the platform `fetch`, which drops only
-`Authorization` on a cross-origin redirect: a caller header follows it. (The
-download helpers are hand-written and do not take request options yet.)
+policy. TypeScript's default transport, outside a browser, sends every API request with
+`redirect: "manual"` and follows a redirect itself, at most 10 hops: a same-origin hop
+keeps every header, and a cross-origin hop loses `Authorization` and the caller's headers,
+and is not followed at all when `configure` is set, as in Swift and Kotlin. In a browser,
+where a manual redirect is opaque and its target cannot be checked, a request carrying
+caller headers or a `configure` is sent with `redirect: "error"`, so a redirect fails
+closed as a `network` error; an uncustomized request follows the browser's own policy,
+which drops `Authorization` across origins. (The download helpers are hand-written and do
+not take request options yet.)
 
 **Hooks are unchanged.** §12's records carry no options; an observer that needs them reads
 them at the transport.
@@ -2222,6 +2229,148 @@ string under a key of its own, and its probe transport — standing in for an ap
 reads that key and sets the `X-Conformance-Probe` header from it. A `headerInjected`
 assertion on that header at each `index` is then the proof that the value reached the
 transport on that request.
+
+### Request Executor `[conformance]`
+
+An app with a sophisticated network runtime of its own (a disk cache answering
+stale-while-revalidate reads, an auth layer that refreshes a token and replays, a
+retry policy tuned per method, several signed-in identities) cannot hand that runtime
+to the SDK as a **Transport**: a Transport sits *below* the SDK's own retry, auth and
+cache loop (§4, §7, §17), so the two policies stack. Retries multiply (the app's three
+under the SDK's three), a 401 is never replayed by the app because the SDK answers it
+first, a PUT the app deliberately does not retry is retried by the SDK, and the app's
+cache-only miss reaches the SDK as a retryable 504. The **request executor** is the seam
+above that loop: generated operations describe the request, and the executor decides how
+to send it.
+
+```
+RECORD ExecutorRequest
+  operation      : OperationInfo      -- §12; what the call is
+  method         : String             -- the method the SDK built; never changed after this point
+  url            : URL                -- absolute, on the API origin (a walk's next page: same-origin by §8)
+  headers        : Headers            -- User-Agent, Accept, Content-Type and the caller's validated headers; no Authorization
+  body           : RequestBody?       -- see "Bodies" below
+  idempotent     : Boolean            -- whether resending it after a lost answer is safe (§7's method set or the operation's idempotent trait)
+  requestOptions : RequestOptions     -- the call's options, values untouched (Per-Call Request Options above)
+END
+
+RECORD RequestBody
+  contentType    : String
+  length         : Integer?           -- bytes, when known
+  source         : bytes | file(path) | stream(open: () → ByteStream)   -- `open` may be called again for a resend
+  onProgress     : ((sent: Integer, total: Integer?) → void)?           -- upload progress, reported by whoever sends it
+END
+
+RECORD ExecutorResponse
+  status         : Integer            -- the final response's status, whatever it is
+  headers        : Headers
+  body           : Bytes
+  url            : URL?               -- where the final response came from, when a redirect was followed
+END
+
+INTERFACE RequestExecutor
+  execute(request: ExecutorRequest) → ExecutorResponse
+      | ⊥ CacheMiss                    -- an only-if-cached request the executor cannot answer
+      | ⊥ Timeout                      -- the executor gave up waiting
+      | ⊥ Cancelled                    -- the language's own cancellation
+      | ⊥ any other error              -- a failure to send (connection, DNS, TLS)
+END
+```
+
+**Two executors, one at a time.** The SDK ships a **default executor**: today's stack,
+unchanged (auth injection and 401 refresh-and-replay §4, retry §7, the ETag cache §17,
+caller headers and `configure` above, the Transport or HTTP client beneath it). A client
+built with no executor uses it, and behaves exactly as it did before this section
+existed. A client built with an **app executor** sends every API request through it, and
+the SDK's own policy steps aside entirely:
+
+1. **No auth.** The SDK never calls its AuthStrategy and sets no `Authorization`; the
+   executor authenticates. A client given an executor needs no token or token provider.
+2. **No retry.** Each call (each page of a walk) is exactly one `execute`. The SDK never
+   resends, whatever comes back: a 429, a 503, a network error and a 401 are all
+   answered once. `idempotent` tells the executor whether a resend of its own is safe.
+3. **No cache.** Neither the ETag cache nor a response cache (§17) is consulted or
+   written. The executor owns caching, and reads the call's cache policy from its options.
+4. **No redirect policy.** The executor follows redirects by its own rules and returns the
+   final response; `url` says where it came from. A 3xx it returns is mapped as any status.
+
+A client given an executor together with a Transport, an injected HTTP client, a fetch
+function, or the ETag or response cache is refused with `usage` at construction: those
+belong to the default executor, and silently ignoring one would leave a caller believing
+it applied. The default executor is public, so an app can wrap it (to log, or to route
+some operations to its own runtime) rather than replace it.
+
+**What still happens under either executor.** The SDK builds the request (path and query
+from the operation, body compaction §18, the three descriptive headers), validates and
+applies the caller's headers (Per-Call Request Options above: refusals are still `usage`
+before `execute`), maps the response (§6, §11), decodes it, follows a walk's next links
+(§8, with its same-origin validation and page caps against `url` when the executor sets
+it) and fires the hooks (§12): `onOperationStart`/`onOperationEnd` around the call, and
+`onRequestStart`/`onRequestEnd` once around each `execute`, with attempt 1.
+`onRetry` never fires under an app executor. Composites (§18) call generated operations, so
+each of their constituent requests is one `execute`.
+
+**`configure` under an app executor** is refused with `usage` before `execute`: it
+mutates the default executor's native request, which an app executor never builds. The
+executor has the whole typed request and the call's options; what it does with a value is
+its own. Headers and values still flow.
+
+**Responses are mapped as today.** A status the executor returns is mapped by §6's
+algorithm, `Retry-After` and `X-Request-Id` included, so a 401 the executor could not
+cure surfaces as `auth_required`, a 429 as `rate_limit` with its `retry_after`, and so
+on. The typed outcomes map as:
+
+| Executor outcome | BasecampError |
+|---|---|
+| `CacheMiss` | `cache_miss` (§6), not retryable, no `http_status` |
+| a 504 answering a request whose `Cache-Control` carries `only-if-cached` | `cache_miss`, not retryable, `http_status` 504 |
+| `Timeout` | `network`, retryable (the caller's to decide; the SDK never resends) |
+| `Cancelled` | none: the language's cancellation propagates unwrapped |
+| any other error | `network`, retryable, the error as its cause (§9: rendered without credentials) |
+
+The 504 row is RFC 9111 §5.2.1.7's answer to `only-if-cached` when nothing is stored, and
+it holds under the default executor too: such a 504 is `cache_miss` and is never retried,
+since the request asked not to reach the origin and a resend cannot change the answer.
+
+**Bodies.** Every operation with a JSON body hands the executor `bytes`. The raw-body
+operations (`CreateAttachment` and `CreateCampfireUpload`, `application/octet-stream`)
+also take a RequestBody the caller builds, from a file or a stream, with `onProgress`, so
+a large upload is never held in memory and its progress reaches the caller's UI. The
+default executor reads a stream body by calling `open` once per attempt, and reports
+progress where its HTTP stack can (Swift, Kotlin). An app executor must deliver every byte
+`open`'s stream yields, and report progress when `onProgress` is set. The multipart
+operations (logos, avatar, wallpaper) still take bytes.
+
+**Downloads.** The download helpers (§14) send hop 1 through the executor, as the API
+request it is; if the executor returns the 3xx, the SDK reads `Location` and fetches
+hop 2 itself through its bare Transport, unauthenticated, as §14 says; if the executor
+followed the redirect, its final response is the file. OAuth and token endpoints (§16)
+never go through an executor: they are not API operations.
+
+**Executor conformance `[conformance]`.** Each SDK ships an executor conformance suite an
+app runs against its own executor, without this repository: a public, test-framework-free
+entry point that starts a loopback HTTP server, runs the cases below through the given
+executor (and through a client built on it, for the mapping cases), and returns a report
+of each case's pass or failure. The default executor passes it in the SDK's own tests.
+
+| Case | Proves |
+|---|---|
+| `sends-as-given` | Method, URL with query, every header (caller headers included) and the body reach the server unchanged, and the response's status, headers and body come back unchanged. |
+| `statuses-pass-through` | 304, 401, 403, 404, 422, 429 (with `Retry-After`), 500 and 503 come back as responses, not errors, and a client on the executor maps each as §6 does. |
+| `non-idempotent-once` | A request with `idempotent: false` answered 503 reaches the server exactly once; a client on the executor makes exactly one `execute` per call even for an idempotent 503. |
+| `cache-miss` | A GET carrying `Cache-Control: only-if-cached` for a URL never fetched ends in `CacheMiss` or a 504, and a client on the executor surfaces `cache_miss`. |
+| `streaming-body` | A stream body of 1 MiB arrives whole and in order; where `onProgress` is set, the last report's `sent` equals the length. |
+| `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`. |
+
+| SDK | Executor | Default | Typed outcomes | Conformance entry point |
+|-----|----------|---------|----------------|-------------------------|
+| Go | `basecamp.WithExecutor(e)`; `type Executor interface { Execute(req *ExecutorRequest) (*http.Response, error) }` | `basecamp.NewDefaultExecutor` | `basecamp.ErrCacheMiss`, `basecamp.ErrExecutorTimeout` (`errors.Is`); `ctx` cancellation | `executortest.Run(t, e)` (package `basecamp/executortest`) |
+| TypeScript | `createBasecampClient({ executor })`; `(request: ExecutorRequest) => Promise<Response>` | `defaultExecutor(options)` | `throw new CacheMissError()`, `TimeoutError`; `AbortError` | `runExecutorConformance(executor)` from `@37signals/basecamp/executor-conformance` |
+| Ruby | `Basecamp::Client.new(executor:)`; any object responding to `call(request) → Basecamp::ExecutorResponse` | `Basecamp::DefaultExecutor` | `raise Basecamp::Executor::CacheMiss`, `Basecamp::Executor::Timeout` | `Basecamp::ExecutorConformance.run(executor)` |
+| Python | `Client(executor=…)` / `AsyncClient(executor=…)`; `execute(request) → ExecutorResponse` (async on `AsyncClient`) | `basecamp.DefaultExecutor` | `raise basecamp.ExecutorCacheMiss`, `basecamp.ExecutorTimeout`; `asyncio.CancelledError` | `basecamp.testing.run_executor_conformance(executor)` |
+| Swift | `BasecampClient(executor:…)`; `protocol RequestExecutor { func execute(_:) async throws -> ExecutorResponse }` | `DefaultExecutor` | `throw ExecutorError.cacheMiss`, `.timedOut`; `CancellationError` | `ExecutorConformance.run(_:)` in the `BasecampExecutorConformance` product |
+| Kotlin | `BasecampConfig(executor = …)`; `fun interface RequestExecutor { suspend fun execute(request: ExecutorRequest): ExecutorResponse }` | `DefaultExecutor` | `throw ExecutorException.CacheMiss()`, `ExecutorException.Timeout()`; `CancellationException` | `ExecutorConformance.run(executor)` (`com.basecamp.sdk.testing`, JVM) |
+| Rust | `Client::builder().executor(e)`; `trait RequestExecutor { async fn execute(&self, ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> }` | `DefaultExecutor` | `ExecutorError::CacheMiss`, `::Timeout`; a dropped future | `basecamp_sdk::executor_conformance::run(executor)` (feature `executor-conformance`) |
 
 ---
 
