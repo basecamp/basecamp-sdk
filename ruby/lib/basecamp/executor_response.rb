@@ -5,8 +5,10 @@ module Basecamp
   # whatever its status. A 4xx or 5xx is a response, not an error: the SDK maps
   # it (SPEC §6), Retry-After and X-Request-Id included.
   #
-  # - +status+: Integer HTTP status.
-  # - +headers+: a Hash of header names to values; looked up case-insensitively.
+  # - +status+: the final Integer HTTP status, 200 to 599 (anything else is a
+  #   UsageError).
+  # - +headers+: a Hash (or nil) of header names to values; looked up
+  #   case-insensitively. Anything else is a UsageError.
   # - +body+: the response body as a String (binary is fine).
   # - +url+: where the final response came from when the executor followed a
   #   redirect, or nil. A walk resolves its next link against it. A blank

@@ -119,7 +119,7 @@ module Basecamp
 
         begin
           result = within_operation(info) { yield } # paginate_wrapped fetches page 1 here
-        rescue => e
+        rescue Exception => e # rubocop:disable Lint/RescueException -- a cancellation on page 1 ends it too
           duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
           safe_hook { hooks.on_operation_end(info, OperationResult.new(duration_ms: duration, error: e)) }
           raise
@@ -131,7 +131,7 @@ module Basecamp
           error = nil
           begin
             inner_enum.each { |item| yielder.yield(item) }
-          rescue => e
+          rescue Exception => e # rubocop:disable Lint/RescueException -- recorded and re-raised
             error = e
             raise
           ensure

@@ -12,6 +12,40 @@ module Basecamp
     # Default User-Agent header
     USER_AGENT = "basecamp-sdk-ruby/#{VERSION} (api:#{API_VERSION})".freeze
 
+    # One request's on_request_start and on_request_end, paired: the end fires
+    # at most once, and only for a request whose start fired. A send path
+    # reports its own outcomes through #on_request_end; #abandon ends one an
+    # exception cut short that no rescue reported (a cancellation:
+    # Timeout.timeout, Thread#raise of a non-StandardError; or anything else).
+    # @api private
+    class RequestPair
+      def initialize(hooks)
+        @hooks = hooks
+        @info = nil
+        @ended = false
+      end
+
+      def start(info)
+        @hooks.on_request_start(info)
+        @info = info
+        @started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      end
+
+      def on_request_end(info, result)
+        unless @ended
+          @ended = true
+          @hooks.on_request_end(info, result)
+        end
+      end
+
+      def abandon(error)
+        if @info
+          duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - @started_at
+          on_request_end(@info, RequestResult.new(duration: duration, error: error))
+        end
+      end
+    end
+
     # Faraday's :json request middleware, except that a body that reads (a
     # RequestBody's stream, an IO) passes through as its bytes: :json would
     # otherwise encode the IO object itself whenever the Content-Type is JSON.
@@ -808,6 +842,7 @@ module Basecamp
     # around the execute, with attempt 1.
     def execute_app(method, url, params: {}, json_body: nil, raw_body: nil, content_type: nil,
       accept: "application/json", download: false, operation: nil, operation_info: nil, request_options: nil)
+      pair = RequestPair.new(@hooks)
       RequestOptions.check!(request_options)
       options = request_options || RequestOptions::EMPTY
       if options.configure
@@ -836,13 +871,13 @@ module Basecamp
         request_options: options
       )
       info = RequestInfo.new(method: request.method, url: download ? Security.display_url(url) : url, attempt: 1)
-      @hooks.on_request_start(info)
+      pair.start(info)
       start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
       reply, error = call_executor(request, download: download)
       response, error = executor_reply(reply, url, request, download: download) unless error
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
-      @hooks.on_request_end(info, RequestResult.new(
+      pair.on_request_end(info, RequestResult.new(
         status_code: response&.status || (error&.http_status if reply), duration: duration, error: error,
         retry_after: error.respond_to?(:retry_after) ? error.retry_after : nil
       ))
@@ -850,6 +885,9 @@ module Basecamp
       raise error if error
 
       response
+    rescue Exception => e # rubocop:disable Lint/RescueException -- ends the request, then re-raised
+      pair&.abandon(e)
+      raise
     end
 
     # The executor's outcome as [reply, error]. Only StandardError is
@@ -874,9 +912,15 @@ module Basecamp
     # stored 200), except the download's hop-1 redirect, which comes back as
     # the response.
     def executor_reply(reply, url, request, download:)
-      if !(reply.respond_to?(:status) && reply.respond_to?(:headers) && reply.respond_to?(:body)) || \
-          !reply.status.is_a?(Integer)
+      if !(reply.respond_to?(:status) && reply.respond_to?(:headers) && reply.respond_to?(:body))
         [ nil, Basecamp::UsageError.new("executor must return a Basecamp::ExecutorResponse, got #{reply.class}") ]
+      elsif !(reply.status.is_a?(Integer) && reply.status.between?(200, 599))
+        # A final response: an informational 1xx, 0 or anything past 599 is
+        # no status the SDK can map, and must not read as a success or a 5xx.
+        [ nil, Basecamp::UsageError.new("executor returned status #{reply.status.inspect}; " \
+          "a final HTTP status from 200 to 599 is expected") ]
+      elsif !(reply.headers.nil? || reply.headers.is_a?(Hash))
+        [ nil, Basecamp::UsageError.new("executor returned headers as a #{reply.headers.class}; a Hash is expected") ]
       elsif reply.status >= 400
         headers = Faraday::Utils::Headers.new.update(reply.headers || {})
         cache_only = Http.only_if_cached?(request.header("Cache-Control"))
@@ -1037,13 +1081,14 @@ module Basecamp
 
     def single_request(method, url, params:, body:, attempt:, retry_count: 0, allow_cross_origin: false,
       accept: "application/json", refresh_replay: true, download: false, request_options: nil, base_headers: nil)
+      pair = RequestPair.new(@hooks)
       assert_credential_origin!(url, allow_cross_origin)
       # download: the SPEC §9 projection for a URL whose query can carry a
       # credential (download hop 1) — hooks see origin+path, and a transport
       # error is severed below; the wire request keeps url.
       info = RequestInfo.new(method: method.to_s.upcase, url: download ? Security.display_url(url) : url,
                              attempt: attempt)
-      @hooks.on_request_start(info)
+      pair.start(info)
 
       start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
@@ -1058,7 +1103,7 @@ module Basecamp
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
         redirect = api_redirect(response, url, download: download)
         result = RequestResult.new(status_code: response.status, duration: duration, error: redirect)
-        @hooks.on_request_end(info, result)
+        pair.on_request_end(info, result)
         raise redirect if redirect
 
         Response.new(
@@ -1070,7 +1115,7 @@ module Basecamp
       rescue Faraday::TimeoutError => e
         # Faraday::TimeoutError < Faraday::ServerError: named before the status
         # clause, or a stalled read classifies as a status-less api_error.
-        severed = transport_failure(e, info: info, start_time: start_time, download: download)
+        severed = transport_failure(e, info: info, hooks: pair, start_time: start_time, download: download)
       rescue Faraday::ServerError, Faraday::ClientError => e
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
         error = handle_error(e, refresh_on_401: refresh_replay)
@@ -1080,7 +1125,7 @@ module Basecamp
           error: error,
           retry_after: error.respond_to?(:retry_after) ? error.retry_after : nil
         )
-        @hooks.on_request_end(info, result)
+        pair.on_request_end(info, result)
 
         # 401 replay for callers that come here directly (mutations), which
         # have no retry loop to own it. request_with_retry passes
@@ -1101,19 +1146,22 @@ module Basecamp
 
         severed = error
       rescue Faraday::Error => e
-        severed = transport_failure(e, info: info, start_time: start_time, download: download)
+        severed = transport_failure(e, info: info, hooks: pair, start_time: start_time, download: download)
       rescue Basecamp::UsageError => e
-        refused(e, info: info, start_time: start_time)
+        refused(e, info: info, hooks: pair, start_time: start_time)
       end
 
       severed ? raise(severed, cause: nil) : result
+    rescue Exception => e # rubocop:disable Lint/RescueException -- ends the request, then re-raised
+      pair&.abandon(e)
+      raise
     end
 
     # A request refused before it was sent (configure moved its origin or
     # method): it started, so the hooks see it end, with the refusal.
-    def refused(error, info:, start_time:)
+    def refused(error, info:, hooks:, start_time:)
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
-      @hooks.on_request_end(info, RequestResult.new(status_code: nil, duration: duration, error: error))
+      hooks.on_request_end(info, RequestResult.new(status_code: nil, duration: duration, error: error))
       raise error
     end
 
@@ -1125,14 +1173,14 @@ module Basecamp
     # for the caller to raise outside its rescue with cause: nil, so MRI's
     # implicit cause is severed too. Every other request keeps its diagnostic
     # and raises here.
-    def transport_failure(exception, info:, start_time:, download: false)
+    def transport_failure(exception, info:, hooks:, start_time:, download: false)
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
       error = if download
         Basecamp::NetworkError.new
       else
         Basecamp::NetworkError.new(transport_failure_message(exception), cause: exception)
       end
-      @hooks.on_request_end(info, RequestResult.new(duration: duration, error: error))
+      hooks.on_request_end(info, RequestResult.new(duration: duration, error: error))
       download ? error : raise(error)
     end
 
@@ -1207,12 +1255,13 @@ module Basecamp
 
     def single_request_raw(method, url, body:, content_type:, attempt:, request_options: nil, base_headers: nil,
       retry_count: 0)
+      pair = RequestPair.new(@hooks)
       assert_credential_origin!(url, false)
       # Coerced once, so the replay after a refreshed 401 reopens the same body
       # (an IO seeks back to where it stood) rather than coercing a spent one.
       body = RequestBody.coerce(body) if !body.is_a?(String) && (body.is_a?(RequestBody) || body.respond_to?(:read))
       info = RequestInfo.new(method: method.to_s.upcase, url: url, attempt: attempt)
-      @hooks.on_request_start(info)
+      pair.start(info)
 
       start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       stream = nil
@@ -1230,7 +1279,7 @@ module Basecamp
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
         redirect = api_redirect(response, url, download: false)
         result = RequestResult.new(status_code: response.status, duration: duration, error: redirect)
-        @hooks.on_request_end(info, result)
+        pair.on_request_end(info, result)
         raise redirect if redirect
 
         Response.new(
@@ -1240,7 +1289,7 @@ module Basecamp
           embedded_people: Http.embedded_people_url?(url)
         )
       rescue Faraday::TimeoutError => e
-        transport_failure(e, info: info, start_time: start_time)
+        transport_failure(e, info: info, hooks: pair, start_time: start_time)
       rescue Faraday::ServerError, Faraday::ClientError => e
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
         error = handle_error(e)
@@ -1250,7 +1299,7 @@ module Basecamp
           error: error,
           retry_after: error.respond_to?(:retry_after) ? error.retry_after : nil
         )
-        @hooks.on_request_end(info, result)
+        pair.on_request_end(info, result)
         # SPEC §4: the token handle_error just refreshed is used, once, as
         # single_request's mutation path does; refreshing and then raising
         # would spend a rotation for nothing.
@@ -1262,13 +1311,16 @@ module Basecamp
 
         raise error
       rescue Faraday::Error => e
-        transport_failure(e, info: info, start_time: start_time)
+        transport_failure(e, info: info, hooks: pair, start_time: start_time)
       rescue Basecamp::UsageError => e
-        refused(e, info: info, start_time: start_time)
+        refused(e, info: info, hooks: pair, start_time: start_time)
       ensure
         # A stream factory may hand back anything that reads; close it when it can.
         stream.close if stream.respond_to?(:close)
       end
+    rescue Exception => e # rubocop:disable Lint/RescueException -- ends the request, then re-raised
+      pair&.abandon(e)
+      raise
     end
 
     # A RequestBody as Faraday's payload for one attempt: bytes as a String
