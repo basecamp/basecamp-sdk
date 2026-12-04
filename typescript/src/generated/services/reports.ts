@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 
 // =============================================================================
 // Types
@@ -25,6 +26,12 @@ export interface ProgressReportOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for progressPage: those of progress without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ProgressPageReportOptions extends Omit<ProgressReportOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Options for assigned.
@@ -51,6 +58,12 @@ export interface PersonProgressReportOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for personProgressPage: those of personProgress without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface PersonProgressPageReportOptions extends Omit<PersonProgressReportOptions, "maxItems">, PageReadOptions {}
 
 
 // =============================================================================
@@ -83,10 +96,51 @@ export class ReportsService extends BaseService {
       () =>
         this.client.GET("/reports/progress.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Get account-wide activity feed (progress report) — one page.
+   *
+   * The single-page read of {@link progress}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.reports.progressPage();
+   * if (first.next) {
+   *   const second = await client.reports.progressPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async progressPage(options?: ProgressPageReportOptions): Promise<Page<TimelineEvent>> {
+    return this.requestPage(
+      {
+        service: "Reports",
+        operation: "GetProgressReport",
+        resourceType: "progress_report",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/reports/progress.json", {
+          params: {
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/reports/progress.json", params: {} }
     );
   }
 
@@ -202,10 +256,54 @@ export class ReportsService extends BaseService {
         this.client.GET("/reports/users/progress/{personId}.json", {
           params: {
             path: { personId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , "events", options
     ) as unknown as { person: Person; events: ListResult<TimelineEvent> };
+  }
+
+  /**
+   * Get a person's activity timeline — one page.
+   *
+   * The single-page read of {@link personProgress}: exactly one request, no
+   * Link following. Pass the returned `events.next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param personId - The person ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns Wrapper with events as a Page of this page's items
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.reports.personProgressPage(123);
+   * if (first.events.next) {
+   *   const second = await client.reports.personProgressPage(123, { continuation: first.events.next });
+   * }
+   * ```
+   */
+  async personProgressPage(personId: number, options?: PersonProgressPageReportOptions): Promise<{ person: Person; events: Page<TimelineEvent> }> {
+    return this.requestPageWrapped<"events", TimelineEvent>(
+      {
+        service: "Reports",
+        operation: "GetPersonProgress",
+        resourceType: "person_progress",
+        isMutation: false,
+        resourceId: personId,
+      },
+      () =>
+        this.client.GET("/reports/users/progress/{personId}.json", {
+          params: {
+            path: { personId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , "events", options?.continuation, { path: "/reports/users/progress/{personId}.json", params: { personId } }
+    ) as unknown as { person: Person; events: Page<TimelineEvent> };
   }
 }

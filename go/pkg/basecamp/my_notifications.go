@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -231,16 +232,9 @@ func (s *MyNotificationsService) BubbleUps(ctx context.Context, page int32) (res
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.GetBubbleUpsParams
-	if page > 0 {
-		params = &generated.GetBubbleUpsParams{Page: &page}
-	}
-
-	resp, err := s.client.parent.gen.GetBubbleUpsWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request BubbleUpsPage sends.
+	resp, err := s.bubbleUpsFirst(ctx, page)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -272,6 +266,54 @@ func (s *MyNotificationsService) BubbleUps(ctx context.Context, page int32) (res
 	}
 
 	return &BubbleUpsResult{BubbleUps: items, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// BubbleUpsPage returns one page of what BubbleUps walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: BubbleUps's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *MyNotificationsService) BubbleUpsPage(ctx context.Context, page int32, continuation string) (result *Page[Notification], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "MyNotifications", Operation: "BubbleUps",
+		ResourceType: "bubble_up", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Notification, error) {
+		resp, err := s.bubbleUpsFirst(ctx, page)
+		if err != nil {
+			return nil, nil, err
+		}
+		items, err := decodeBubbleUpPage(resp.Body)
+		return resp.HTTPResponse, items, err
+	}, decodeBubbleUpPage)
+}
+
+// bubbleUpsFirst sends the first request BubbleUps and BubbleUpsPage share and
+// checks its status.
+func (s *MyNotificationsService) bubbleUpsFirst(ctx context.Context, page int32) (*generated.GetBubbleUpsResponse, error) {
+	var params *generated.GetBubbleUpsParams
+	if page > 0 {
+		params = &generated.GetBubbleUpsParams{Page: &page}
+	}
+
+	resp, err := s.client.parent.gen.GetBubbleUpsWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // decodeBubbleUpPage decodes a bubble-ups page (a bare JSON array of

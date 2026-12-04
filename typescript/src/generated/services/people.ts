@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -22,6 +23,12 @@ export type Person = components["schemas"]["Person"];
  */
 export interface ListPingablePeopleOptions extends PaginationOptions {
 }
+
+/**
+ * Options for listPingablePage: those of listPingable without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPingablePagePeopleOptions extends Omit<ListPingablePeopleOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for updateMyPreferences.
@@ -62,6 +69,12 @@ export interface ListPeopleOptions extends PaginationOptions {
 }
 
 /**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPagePeopleOptions extends Omit<ListPeopleOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for enableOutOfOffice.
  */
 export interface EnableOutOfOfficePeopleRequest {
@@ -76,6 +89,12 @@ export interface ListForProjectPeopleOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listForProjectPage: those of listForProject without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListForProjectPagePeopleOptions extends Omit<ListForProjectPeopleOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for updateProjectClientAccess.
@@ -133,6 +152,44 @@ export class PeopleService extends BaseService {
         this.client.GET("/circles/people.json", {
         })
       , options
+    );
+  }
+
+  /**
+   * List all account users who can be pinged — one page.
+   *
+   * The single-page read of {@link listPingable}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.people.listPingablePage();
+   * if (first.next) {
+   *   const second = await client.people.listPingablePage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async listPingablePage(options?: ListPingablePagePeopleOptions): Promise<Page<Person>> {
+    return this.requestPage(
+      {
+        service: "People",
+        operation: "ListPingablePeople",
+        resourceType: "pingable_people",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/circles/people.json", {
+        })
+      , options?.continuation, { path: "/circles/people.json", params: {} }
     );
   }
 
@@ -330,10 +387,51 @@ export class PeopleService extends BaseService {
       () =>
         this.client.GET("/people.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List all people visible to the current user — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.people.listPage();
+   * if (first.next) {
+   *   const second = await client.people.listPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(options?: ListPagePeopleOptions): Promise<Page<Person>> {
+    return this.requestPage(
+      {
+        service: "People",
+        operation: "ListPeople",
+        resourceType: "people",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/people.json", {
+          params: {
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/people.json", params: {} }
     );
   }
 
@@ -549,10 +647,54 @@ export class PeopleService extends BaseService {
         this.client.GET("/projects/{projectId}/people.json", {
           params: {
             path: { projectId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List all active people on a project — one page.
+   *
+   * The single-page read of {@link listForProject}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param projectId - The project ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.people.listForProjectPage(123);
+   * if (first.next) {
+   *   const second = await client.people.listForProjectPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listForProjectPage(projectId: number, options?: ListForProjectPagePeopleOptions): Promise<Page<Person>> {
+    return this.requestPage(
+      {
+        service: "People",
+        operation: "ListProjectPeople",
+        resourceType: "project_people",
+        isMutation: false,
+        projectId,
+      },
+      () =>
+        this.client.GET("/projects/{projectId}/people.json", {
+          params: {
+            path: { projectId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/projects/{projectId}/people.json", params: { projectId } }
     );
   }
 

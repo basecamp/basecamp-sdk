@@ -70,7 +70,7 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
             resourceId = recordingId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/recordings/${recordingId}/comments.json" + qs, operationName = info.operation)
@@ -91,6 +91,42 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
      */
     suspend fun list(recordingId: Long, options: PaginationOptions? = null): ListResult<Comment> =
         list(recordingId, ListCommentsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * List comments on a recording — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param recordingId The recording ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    suspend fun listPage(recordingId: Long, options: ListCommentsPageOptions? = null, continuation: String? = null): Page<Comment> {
+        val info = OperationInfo(
+            service = "Comments",
+            operation = "ListComments",
+            resourceType = "comment",
+            isMutation = false,
+            projectId = null,
+            resourceId = recordingId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page?.takeIf { it > 0 },
+        )
+        return requestPage(info, continuation, "/recordings/${recordingId}/comments.json", {
+            httpGet("/recordings/${recordingId}/comments.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Comment>>(body)
+        }
+    }
 
     /**
      * Create a new comment on a recording

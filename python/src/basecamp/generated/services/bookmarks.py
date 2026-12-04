@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -28,6 +28,35 @@ class BookmarksService(BaseService):
             "/my/bookmarks.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="ListMyBookmarks",
+        )
+
+    def list_my_bookmarks_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """List the current user's bookmarks, most recently bookmarked first (paginated).
+        A bookmark is a personal link between the current user and a single recording,
+        visible only to its creator; each entry wraps the shared recording projection.
+
+        Single-page read of ``list_my_bookmarks``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="bookmarks", operation="list_my_bookmarks", is_mutation=False),
+            "/my/bookmarks.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="ListMyBookmarks",
         )
 
@@ -91,6 +120,35 @@ class AsyncBookmarksService(AsyncBaseService):
             "/my/bookmarks.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="ListMyBookmarks",
+        )
+
+    async def list_my_bookmarks_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """List the current user's bookmarks, most recently bookmarked first (paginated).
+        A bookmark is a personal link between the current user and a single recording,
+        visible only to its creator; each entry wraps the shared recording projection.
+
+        Single-page read of ``list_my_bookmarks``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="bookmarks", operation="list_my_bookmarks", is_mutation=False),
+            "/my/bookmarks.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="ListMyBookmarks",
         )
 

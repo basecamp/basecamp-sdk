@@ -60,6 +60,12 @@ describe("requestCountApplies", () => {
     expect(requestCountApplies(["pagination", "link-header"])).toBe(false);
   });
 
+  it("applies to page-read fixtures even when they carry link-header", () => {
+    // A page sibling sends one request and never follows the Link it reports,
+    // so the count is exactly what those cases check.
+    expect(requestCountApplies(["pagination", "page-read", "link-header", "continuation"])).toBe(true);
+  });
+
   it("applies to every other fixture", () => {
     for (const tags of [undefined, [], ["pagination"], ["retry", "idempotent"]]) {
       expect(requestCountApplies(tags)).toBe(true);

@@ -18,6 +18,24 @@ module Basecamp
         end
       end
 
+      # Get account-wide activity feed (progress report)
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def progress_page(page: nil, continuation: nil)
+        with_operation(service: "reports", operation: "progress", is_mutation: false) do
+          params = compact_query_params(page: page)
+          read_page("/reports/progress.json", params: params, operation: "GetProgressReport", continuation: continuation)
+        end
+      end
+
       # Get upcoming schedule entries and assignable items within a date window.
       # @param window_starts_on [String] Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
       # @param window_ends_on [String] Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
@@ -58,6 +76,25 @@ module Basecamp
         wrap_paginated_wrapped(key: "events", service: "reports", operation: "person_progress", is_mutation: false, resource_id: person_id) do
           params = compact_query_params(page: page)
           paginate_wrapped("/reports/users/progress/#{person_id}.json", key: "events", params: params, operation: "GetPersonProgress", max_items: max_items)
+        end
+      end
+
+      # Get a person's activity timeline
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param person_id [Integer] person id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @return [Hash] this response's wrapper fields merged with a Basecamp::Page of its "events"
+      def person_progress_page(person_id:, page: nil, continuation: nil)
+        with_operation(service: "reports", operation: "person_progress", is_mutation: false, resource_id: person_id) do
+          params = compact_query_params(page: page)
+          read_page_wrapped("/reports/users/progress/#{person_id}.json", key: "events", params: params, operation: "GetPersonProgress", continuation: continuation)
         end
       end
     end

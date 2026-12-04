@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 
 
@@ -53,6 +53,30 @@ class UploadsService(BaseService):
             OperationInfo(service="uploads", operation="list_versions", is_mutation=False, resource_id=upload_id),
             f"/uploads/{upload_id}/versions.json",
             max_items=max_items,
+            operation="ListUploadVersions",
+        )
+
+    def list_versions_page(self, *, upload_id: int, continuation: str | None = None) -> Page[Any]:
+        """List versions of an upload.
+
+        Single-page read of ``list_versions``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters given here are ignored
+        and the continuation's own query is used. None or an empty string reads the first page.
+
+        Args:
+            upload_id: The upload id.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters given here are ignored. None or an empty
+                string reads the first page. One that is not an absolute URL on the configured base
+                URL's origin, or whose path is not the one this call's path parameters build, raises
+                UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="uploads", operation="list_versions", is_mutation=False, resource_id=upload_id),
+            f"/uploads/{upload_id}/versions.json",
+            continuation=continuation,
             operation="ListUploadVersions",
         )
 
@@ -113,6 +137,34 @@ class UploadsService(BaseService):
             f"/vaults/{vault_id}/uploads.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="ListUploads",
+        )
+
+    def list_page(self, *, vault_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """List uploads in a vault.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            vault_id: The vault id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="uploads", operation="list", is_mutation=False, resource_id=vault_id),
+            f"/vaults/{vault_id}/uploads.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="ListUploads",
         )
 
@@ -199,6 +251,30 @@ class AsyncUploadsService(AsyncBaseService):
             operation="ListUploadVersions",
         )
 
+    async def list_versions_page(self, *, upload_id: int, continuation: str | None = None) -> Page[Any]:
+        """List versions of an upload.
+
+        Single-page read of ``list_versions``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters given here are ignored
+        and the continuation's own query is used. None or an empty string reads the first page.
+
+        Args:
+            upload_id: The upload id.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters given here are ignored. None or an empty
+                string reads the first page. One that is not an absolute URL on the configured base
+                URL's origin, or whose path is not the one this call's path parameters build, raises
+                UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="uploads", operation="list_versions", is_mutation=False, resource_id=upload_id),
+            f"/uploads/{upload_id}/versions.json",
+            continuation=continuation,
+            operation="ListUploadVersions",
+        )
+
     async def create_version(
         self,
         *,
@@ -256,6 +332,34 @@ class AsyncUploadsService(AsyncBaseService):
             f"/vaults/{vault_id}/uploads.json",
             params=self._compact(page=page),
             max_items=max_items,
+            operation="ListUploads",
+        )
+
+    async def list_page(self, *, vault_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """List uploads in a vault.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            vault_id: The vault id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="uploads", operation="list", is_mutation=False, resource_id=vault_id),
+            f"/vaults/{vault_id}/uploads.json",
+            params=self._compact(page=page),
+            continuation=continuation,
             operation="ListUploads",
         )
 

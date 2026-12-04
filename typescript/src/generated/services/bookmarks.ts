@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 
 // =============================================================================
 // Types
@@ -25,6 +26,12 @@ export interface ListMyBookmarksBookmarkOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listMyBookmarksPage: those of listMyBookmarks without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListMyBookmarksPageBookmarkOptions extends Omit<ListMyBookmarksBookmarkOptions, "maxItems">, PageReadOptions {}
 
 
 // =============================================================================
@@ -60,10 +67,51 @@ export class BookmarksService extends BaseService {
       () =>
         this.client.GET("/my/bookmarks.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List the current user's bookmarks, most recently bookmarked first (paginated). — one page.
+   *
+   * The single-page read of {@link listMyBookmarks}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.bookmarks.listMyBookmarksPage();
+   * if (first.next) {
+   *   const second = await client.bookmarks.listMyBookmarksPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async listMyBookmarksPage(options?: ListMyBookmarksPageBookmarkOptions): Promise<Page<Bookmark>> {
+    return this.requestPage(
+      {
+        service: "Bookmarks",
+        operation: "ListMyBookmarks",
+        resourceType: "bookmark",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/my/bookmarks.json", {
+          params: {
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/my/bookmarks.json", params: {} }
     );
   }
 

@@ -2,8 +2,10 @@ use std::fmt::Write;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::emit::{HEADER, check_cursor_key, doc_comment, string_literal, wrapped_items};
-use crate::model::{Field, FieldType, Model, Response, Role, Schema, Shape};
+use crate::emit::{
+    HEADER, check_cursor_key, doc_comment, string_literal, wrapped_items, wrapped_page_type,
+};
+use crate::model::{Field, FieldType, Model, Operation, Response, Role, Schema, Shape};
 use crate::naming::{field_ident, variant_name};
 
 /// The envelopes that paginated reads gather over, by response type: the member that holds
@@ -63,7 +65,80 @@ pub(crate) fn render(model: &Model) -> Result<String, String> {
             .unwrap();
         }
     }
+    for operation in model.operations() {
+        render_wrapped_page(&mut out, operation, model, &people)?;
+    }
     Ok(out)
+}
+
+/// The page sibling's answer for a wrapped read (SPEC §8, Single-Page Reads): the envelope's
+/// members as this one response carried them, its collection member a
+/// [`PageRead`](crate::pagination::PageRead) of this page's items in place of the list.
+fn render_wrapped_page(
+    out: &mut String,
+    operation: &Operation,
+    model: &Model,
+    people: &BTreeSet<String>,
+) -> Result<(), String> {
+    let Some((key, item)) = wrapped_items(operation, model)? else {
+        return Ok(());
+    };
+    let Response::Json(response) = &operation.response else {
+        return Ok(());
+    };
+    let name = wrapped_page_type(operation);
+    if model.schemas.iter().any(|schema| schema.name == name) {
+        return Err(format!(
+            "{}'s page type {name} collides with the schema of the same name",
+            operation.id
+        ));
+    }
+    let Some(Shape::Struct(fields)) = model
+        .schemas
+        .iter()
+        .find(|schema| &schema.name == response)
+        .map(|schema| &schema.shape)
+    else {
+        return Err(format!("{}: {response} is not a struct", operation.id));
+    };
+    writeln!(
+        out,
+        "/// One page of `{}` (SPEC §8, Single-Page Reads): the members of\n/// `{response}` as this one response carried them, its `{key}` member a\n/// [`PageRead`](crate::pagination::PageRead) of this page's items and the continuation\n/// for the next.",
+        operation.id
+    )
+    .unwrap();
+    out.push_str(
+        "#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+",
+    );
+    writeln!(out, "pub struct {name} {{").unwrap();
+    for field in fields {
+        let ident = field_ident(&field.wire_name);
+        if field.wire_name == key {
+            writeln!(
+                out,
+                "    /// This page of `{key}`, with the continuation for the next.\n    pub {ident}: crate::pagination::PageRead<{item}>,"
+            )
+            .unwrap();
+            continue;
+        }
+        match &field.description {
+            Some(description) => out.push_str(&doc_comment(Some(description), "    ")),
+            None => writeln!(out, "    /// `{}`.", field.wire_name).unwrap(),
+        }
+        if let Some(note) = &field.deprecated {
+            writeln!(out, "    #[deprecated(note = {})]", string_literal(note)).unwrap();
+        }
+        let (declared, _) = declared_type(field, people);
+        writeln!(out, "    pub {ident}: {declared},").unwrap();
+    }
+    out.push_str(
+        "}
+
+",
+    );
+    Ok(())
 }
 
 /// The shapes Go decodes as a person: a struct whose id is a required `FlexibleInt64`
@@ -139,88 +214,91 @@ fn render_struct(out: &mut String, schema: &Schema, fields: &[Field], people: &B
         if ident.trim_start_matches("r#") != field.wire_name {
             attributes.push(format!("rename = {}", string_literal(&field.wire_name)));
         }
-        let kind = rust_type(&field.kind, field.recursive);
-        // A list of people reads a `null` element as the zero person, as Go's decoder does
-        // for a `[]Person` element; see `crate::types::person_list`.
-        let people_list = matches!(&field.kind, FieldType::List(item)
-            if matches!(item.as_ref(), FieldType::Named(name) if people.contains(name)));
-        let declared = match (field.required, field.nullable, &field.kind) {
-            (true, true, FieldType::List(_)) if people_list => {
-                attributes.push(
-                    "deserialize_with = \"crate::types::person_list::deserialize_optional\"".into(),
-                );
-                format!("Option<{kind}>")
-            }
-            (true, false, FieldType::List(_)) if people_list => {
-                attributes
-                    .push("deserialize_with = \"crate::types::person_list::deserialize\"".into());
-                kind
-            }
-            (false, _, FieldType::List(_)) if people_list => {
-                attributes.push("default".into());
-                attributes.push(
-                    "deserialize_with = \"crate::types::person_list::deserialize_optional\"".into(),
-                );
-                attributes.push("skip_serializing_if = \"Option::is_none\"".into());
-                format!("Option<{kind}>")
-            }
-            // Present-and-nullable: the key must be there, the value may be null. Serde's
-            // missing-means-None shortcut is switched off so an absent key still fails.
-            (true, true, FieldType::FlexInt) => {
-                attributes
-                    .push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
-                format!("Option<{kind}>")
-            }
-            (true, true, _) => {
-                attributes.push("deserialize_with = \"serde::Deserialize::deserialize\"".into());
-                format!("Option<{kind}>")
-            }
-            (true, false, FieldType::FlexInt) => {
-                attributes.push("default".into());
-                attributes
-                    .push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
-                format!("Option<{kind}>")
-            }
-            // An absent id is Go's zero value, `0`, and no error: `FlexibleInt64`'s reader is
-            // only called for a key that is there. An explicit `null` still reaches the reader
-            // and fails, as `ParseInt("")` fails it in the reference.
-            (true, false, FieldType::FlexibleInt64) => {
-                attributes.push("default".into());
-                attributes
-                    .push("deserialize_with = \"crate::types::flexible_i64::deserialize\"".into());
-                kind
-            }
-            // A required member is always present (SPEC §10): an absent key is a malformed
-            // body, never a zero value read in its place.
-            (true, false, _) => kind,
-            (false, _, FieldType::FlexInt) => {
-                attributes.push("default".into());
-                attributes
-                    .push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
-                attributes.push("skip_serializing_if = \"Option::is_none\"".into());
-                format!("Option<{kind}>")
-            }
-            (false, _, FieldType::FlexibleInt64) => {
-                attributes.push("default".into());
-                attributes.push(
-                    "deserialize_with = \"crate::types::flexible_i64::deserialize_optional\""
-                        .into(),
-                );
-                attributes.push("skip_serializing_if = \"Option::is_none\"".into());
-                format!("Option<{kind}>")
-            }
-            (false, _, _) => {
-                attributes.push("default".into());
-                attributes.push("skip_serializing_if = \"Option::is_none\"".into());
-                format!("Option<{kind}>")
-            }
-        };
+        let (declared, mut extra) = declared_type(field, people);
+        attributes.append(&mut extra);
         if !attributes.is_empty() {
             writeln!(out, "    #[serde({})]", attributes.join(", ")).unwrap();
         }
         writeln!(out, "    pub {ident}: {declared},").unwrap();
     }
     out.push_str("}\n\n");
+}
+
+/// A struct member's declared Rust type, with the serde attributes its wire reading needs.
+fn declared_type(field: &Field, people: &BTreeSet<String>) -> (String, Vec<String>) {
+    let kind = rust_type(&field.kind, field.recursive);
+    // A list of people reads a `null` element as the zero person, as Go's decoder does
+    // for a `[]Person` element; see `crate::types::person_list`.
+    let people_list = matches!(&field.kind, FieldType::List(item)
+        if matches!(item.as_ref(), FieldType::Named(name) if people.contains(name)));
+    let mut attributes = Vec::new();
+    let declared = match (field.required, field.nullable, &field.kind) {
+        (true, true, FieldType::List(_)) if people_list => {
+            attributes.push(
+                "deserialize_with = \"crate::types::person_list::deserialize_optional\"".into(),
+            );
+            format!("Option<{kind}>")
+        }
+        (true, false, FieldType::List(_)) if people_list => {
+            attributes.push("deserialize_with = \"crate::types::person_list::deserialize\"".into());
+            kind
+        }
+        (false, _, FieldType::List(_)) if people_list => {
+            attributes.push("default".into());
+            attributes.push(
+                "deserialize_with = \"crate::types::person_list::deserialize_optional\"".into(),
+            );
+            attributes.push("skip_serializing_if = \"Option::is_none\"".into());
+            format!("Option<{kind}>")
+        }
+        // Present-and-nullable: the key must be there, the value may be null. Serde's
+        // missing-means-None shortcut is switched off so an absent key still fails.
+        (true, true, FieldType::FlexInt) => {
+            attributes.push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
+            format!("Option<{kind}>")
+        }
+        (true, true, _) => {
+            attributes.push("deserialize_with = \"serde::Deserialize::deserialize\"".into());
+            format!("Option<{kind}>")
+        }
+        (true, false, FieldType::FlexInt) => {
+            attributes.push("default".into());
+            attributes.push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
+            format!("Option<{kind}>")
+        }
+        // An absent id is Go's zero value, `0`, and no error: `FlexibleInt64`'s reader is
+        // only called for a key that is there. An explicit `null` still reaches the reader
+        // and fails, as `ParseInt("")` fails it in the reference.
+        (true, false, FieldType::FlexibleInt64) => {
+            attributes.push("default".into());
+            attributes
+                .push("deserialize_with = \"crate::types::flexible_i64::deserialize\"".into());
+            kind
+        }
+        // A required member is always present (SPEC §10): an absent key is a malformed
+        // body, never a zero value read in its place.
+        (true, false, _) => kind,
+        (false, _, FieldType::FlexInt) => {
+            attributes.push("default".into());
+            attributes.push("deserialize_with = \"crate::types::flex_int::deserialize\"".into());
+            attributes.push("skip_serializing_if = \"Option::is_none\"".into());
+            format!("Option<{kind}>")
+        }
+        (false, _, FieldType::FlexibleInt64) => {
+            attributes.push("default".into());
+            attributes.push(
+                "deserialize_with = \"crate::types::flexible_i64::deserialize_optional\"".into(),
+            );
+            attributes.push("skip_serializing_if = \"Option::is_none\"".into());
+            format!("Option<{kind}>")
+        }
+        (false, _, _) => {
+            attributes.push("default".into());
+            attributes.push("skip_serializing_if = \"Option::is_none\"".into());
+            format!("Option<{kind}>")
+        }
+    };
+    (declared, attributes)
 }
 
 fn render_enum(out: &mut String, schema: &Schema, values: &[String]) {

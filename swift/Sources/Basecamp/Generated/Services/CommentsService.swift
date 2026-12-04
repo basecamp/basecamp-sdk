@@ -12,6 +12,15 @@ public struct ListCommentOptions: Sendable {
     }
 }
 
+public struct ListPageCommentOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 
 public final class CommentsService: BaseService, @unchecked Sendable {
     public func create(recordingId: Int, req: CreateCommentRequest) async throws -> Comment {
@@ -35,7 +44,7 @@ public final class CommentsService: BaseService, @unchecked Sendable {
 
     public func list(recordingId: Int, options: ListCommentOptions? = nil) async throws -> ListResult<Comment> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -43,6 +52,27 @@ public final class CommentsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/comments.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListComments")
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(recordingId: Int, options: ListPageCommentOptions? = nil, continuation: String? = nil) async throws -> Page<Comment> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Comments", operation: "ListComments", resourceType: "comment", isMutation: false, resourceId: recordingId),
+            path: "/recordings/\(recordingId)/comments.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListComments")
         )
     }

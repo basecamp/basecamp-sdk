@@ -261,6 +261,26 @@ module Basecamp
         max_items: max_items)
     end
 
+    # Reads one page of a paginated resource with one request (SPEC §8).
+    # @param path [String] URL path (without account prefix)
+    # @param params [Hash] query parameters of the first request
+    # @param continuation [String, nil] a previous page's continuation
+    # @return [Page]
+    def read_page(path, params: {}, operation: nil, continuation: nil)
+      @parent.http.read_page(account_path(path), params: params, operation: operation, continuation: continuation)
+    end
+
+    # Reads one page of a wrapped paginated resource with one request (SPEC §8).
+    # @param path [String] URL path (without account prefix)
+    # @param key [String] the key containing the array of paginated items
+    # @param params [Hash] query parameters of the first request
+    # @param continuation [String, nil] a previous page's continuation
+    # @return [Hash] wrapper fields merged with key => Page
+    def read_page_wrapped(path, key:, params: {}, operation: nil, continuation: nil)
+      @parent.http.read_page_wrapped(account_path(path), key: key, params: params, operation: operation, \
+        continuation: continuation)
+    end
+
     # Downloads file content from any API-routable download URL.
     #
     # Handles the full download flow: URL rewriting to the configured API host,

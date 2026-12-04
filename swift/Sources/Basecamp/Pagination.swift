@@ -81,6 +81,58 @@ extension ListResult: RandomAccessCollection {
     }
 }
 
+// MARK: - Single-Page Reads
+
+/// One page of a link-paginated list, read with a page sibling such as
+/// `projects.listPage()` (SPEC section 8, "Single-Page Reads").
+///
+/// A page read sends exactly one request and returns that page's items with a
+/// continuation for the page after it. The continuation is a plain string: a
+/// caller can persist it (a cache, a scroll position) and pass the same string
+/// back to the same page sibling later. Treat it as opaque; its form may change.
+///
+/// `Page` is a `RandomAccessCollection` over its items, so it supports
+/// `for-in`, `.count`, subscripting and `.map()` like `ListResult`.
+///
+/// ```swift
+/// let first = try await account.projects.listPage()
+/// let saved: String? = first.next            // persist as a plain string
+/// let second = try await account.projects.listPage(continuation: saved)
+/// ```
+public struct Page<Item: Sendable>: Sendable {
+    /// This page's items, decoded exactly as the walking method decodes them.
+    public let items: [Item]
+    /// The continuation for the page after this one: the absolute URL of the
+    /// response's `Link: rel="next"` target. Nil on the last page.
+    public let next: String?
+    /// The `X-Total-Count` header, or nil when the response did not carry one.
+    /// Unlike `ListMeta.totalCount`, absent is not reported as 0.
+    public let totalCount: Int?
+
+    /// True when a further page exists (`next` is not nil).
+    public var hasNext: Bool { next != nil }
+
+    /// Creates a page.
+    public init(_ items: [Item], next: String?, totalCount: Int?) {
+        self.items = items
+        self.next = next
+        self.totalCount = totalCount
+    }
+}
+
+extension Page: RandomAccessCollection {
+    public typealias Index = Int
+
+    public var startIndex: Int { items.startIndex }
+    public var endIndex: Int { items.endIndex }
+
+    public subscript(position: Int) -> Item {
+        items[position]
+    }
+}
+
+extension Page: Equatable where Item: Equatable {}
+
 // MARK: - Pagination Utilities
 
 /// Parses the next URL from a Link header.
@@ -164,6 +216,26 @@ func parseTotalCount(_ response: HTTPURLResponse) -> Int {
           let count = Int(header)
     else { return 0 }
     return count
+}
+
+/// Parses the `X-Total-Count` header for `Page.totalCount` (SPEC section 8,
+/// Single-Page Reads, step 6): a non-negative decimal integer, digits only,
+/// optionally surrounded by whitespace. Returns nil when the header is absent
+/// or holds anything else (a sign, a separator, a negative or non-numeric
+/// value, or a number too large for `Int`), so a `Page` can tell "no count"
+/// from 0. `parseTotalCount`, which `ListMeta` uses, reports both as 0.
+func parseTotalCountIfPresent(_ response: HTTPURLResponse) -> Int? {
+    response.value(forHTTPHeaderField: "X-Total-Count").flatMap(parseNonNegativeCount)
+}
+
+/// The digits-only reading behind `parseTotalCountIfPresent`. `Int(_:)` alone
+/// would accept a leading `+` or `-`, and reject surrounding whitespace.
+func parseNonNegativeCount(_ value: String) -> Int? {
+    let trimmed = value.trimmingCharacters(in: .whitespaces)
+    guard !trimmed.isEmpty, trimmed.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) }) else {
+        return nil
+    }
+    return Int(trimmed)
 }
 
 private func defaultPort(for scheme: String?) -> Int? {
