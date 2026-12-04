@@ -10,16 +10,22 @@
  * - **Outside a browser** every request goes out with `redirect: "manual"`
  *   and the SDK follows at most {@link MAX_REDIRECTS} hops itself. A
  *   same-origin hop keeps every header. A hop that leaves the request's origin
- *   loses `Authorization` and the caller's headers, and is not followed at all
+ *   carries no credential (SPEC §13 "Redirect Handling"): it loses
+ *   `Authorization`, `Cookie`, `Proxy-Authorization`, every header the
+ *   auth strategy set (see {@link recordCredentialHeaders}) and the caller's
+ *   headers, and is not followed at all
  *   when the call set `configure` (a `usage` error, as in Swift and Kotlin),
  *   since the SDK cannot tell what `configure` added.
  * - **In a browser** a manual redirect is opaque (status 0, no Location), so
  *   its target cannot be checked. A request carrying caller headers or a
- *   `configure` is sent with `redirect: "error"`, failing closed as a network
- *   error; an uncustomized request follows the browser's own policy, which
- *   drops `Authorization` across origins.
+ *   `configure`, or a header the auth strategy set other than `Authorization`,
+ *   is sent with `redirect: "error"`, failing closed as a network error; any
+ *   other request follows the browser's own policy, which drops
+ *   `Authorization` across origins (and a browser never lets script set
+ *   `Cookie`).
  */
 
+import type { AuthStrategy } from "./auth-strategy.js";
 import { BasecampError } from "./errors.js";
 import { requestOptionsFor, type RequestOptions } from "./request-options.js";
 
@@ -27,6 +33,9 @@ import { requestOptionsFor, type RequestOptions } from "./request-options.js";
 export const MAX_REDIRECTS = 10;
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/** Credential headers a cross-origin hop always loses, whoever set them. */
+const CREDENTIAL_HEADERS = ["authorization", "cookie", "proxy-authorization"];
 
 /** Headers that describe a request body, dropped when a redirect turns the request into a GET. */
 const BODY_HEADERS = ["content-type", "content-encoding", "content-language", "content-location"];
@@ -83,6 +92,29 @@ function customizes(options: RequestOptions | undefined): boolean {
 }
 
 /**
+ * Wraps `strategy` so every header name it adds or changes is recorded in
+ * `names` (lower-cased). The strategy is caller code: a cookie or a signed
+ * header it adds is as much a credential as a bearer token, and the transport
+ * strips every name recorded here from a hop that leaves the API origin. The
+ * set only grows, so it names at least what the strategy set on any request
+ * before that request reaches the transport.
+ */
+export function recordCredentialHeaders(strategy: AuthStrategy, names: Set<string>): AuthStrategy {
+  return {
+    async authenticate(headers: Headers): Promise<void> {
+      const before = new Map(headers);
+      try {
+        await strategy.authenticate(headers);
+      } finally {
+        for (const [name, value] of headers) {
+          if (before.get(name) !== value) names.add(name.toLowerCase());
+        }
+      }
+    },
+  };
+}
+
+/**
  * Request bodies that can be opened again for a resend without buffering:
  * the stream bodies of `RequestBody` uploads. Anything else is replayed from
  * a clone taken before the first send.
@@ -102,13 +134,15 @@ export function setBodyReopener(request: Request, reopen: () => RequestBodyInit)
 export function createDefaultTransport(
   fetchImpl: FetchLike = (request, init) => globalThis.fetch(request, init),
   browser: () => boolean = () => isBrowserRuntime(),
+  credentialHeaders: ReadonlySet<string> = new Set(),
 ): (request: Request) => Promise<Response> {
   return async (request) => {
     const options = requestOptionsFor(request);
     if (browser()) {
-      return customizes(options) ? fetchImpl(request, { redirect: "error" }) : fetchImpl(request);
+      const credentialed = [...credentialHeaders].some((name) => name !== "authorization" && request.headers.has(name));
+      return customizes(options) || credentialed ? fetchImpl(request, { redirect: "error" }) : fetchImpl(request);
     }
-    return followManually(request, options, fetchImpl);
+    return followManually(request, options, fetchImpl, credentialHeaders);
   };
 }
 
@@ -116,6 +150,7 @@ async function followManually(
   request: Request,
   options: RequestOptions | undefined,
   fetchImpl: FetchLike,
+  credentialHeaders: ReadonlySet<string>,
 ): Promise<Response> {
   const origin = new URL(request.url).origin;
   const reopen = reopeners.get(request);
@@ -170,7 +205,8 @@ async function followManually(
       body = reopen ? reopen() : source ? source.clone().body : null;
     }
     if (crossOrigin || left) {
-      headers.delete("Authorization");
+      for (const name of CREDENTIAL_HEADERS) headers.delete(name);
+      for (const name of credentialHeaders) headers.delete(name);
       for (const name of callerHeaderNames) headers.delete(name);
       left = true;
     }
