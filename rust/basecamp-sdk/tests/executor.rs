@@ -504,10 +504,7 @@ async fn a_put_answered_503_is_one_execute() {
         .projects()
         .update(
             5,
-            &basecamp_sdk::models::UpdateProjectRequestContent {
-                name: "Renamed".into(),
-                ..Default::default()
-            },
+            &basecamp_sdk::models::UpdateProjectRequestContent::new("Renamed"),
         )
         .await
         .unwrap_err();
@@ -526,10 +523,9 @@ async fn a_post_answered_503_is_one_execute_and_marked_not_idempotent() {
     let executor = AppExecutor::new(vec![Outcome::Status(503, vec![], "")]);
     let error = account_on(executor.clone())
         .projects()
-        .create(&basecamp_sdk::models::CreateProjectRequestContent {
-            name: "New".into(),
-            ..Default::default()
-        })
+        .create(&basecamp_sdk::models::CreateProjectRequestContent::new(
+            "New",
+        ))
         .await
         .unwrap_err();
     assert_eq!(executor.calls(), 1);
@@ -628,10 +624,9 @@ async fn a_json_body_reaches_the_executor_as_bytes() {
     let executor = AppExecutor::new(vec![Outcome::Status(201, vec![], PROJECT)]);
     account_on(executor.clone())
         .projects()
-        .create(&basecamp_sdk::models::CreateProjectRequestContent {
-            name: "New".into(),
-            ..Default::default()
-        })
+        .create(&basecamp_sdk::models::CreateProjectRequestContent::new(
+            "New",
+        ))
         .await
         .unwrap();
     let seen = executor.seen(0);
@@ -977,10 +972,9 @@ async fn the_request_carries_the_operations_own_retry_policy() {
     account.projects().get(12345).await.unwrap();
     account
         .projects()
-        .create(&basecamp_sdk::models::CreateProjectRequestContent {
-            name: "New".into(),
-            ..Default::default()
-        })
+        .create(&basecamp_sdk::models::CreateProjectRequestContent::new(
+            "New",
+        ))
         .await
         .unwrap();
     let get = executor.seen(0);

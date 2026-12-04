@@ -234,7 +234,7 @@ async fn owned_headers_are_refused_before_any_request() {
         let error = account(transport.clone())
             .with_request_options(RequestOptions::new().header(name, "x"))
             .projects()
-            .create(&Default::default())
+            .create(&basecamp_sdk::models::CreateProjectRequestContent::new("x"))
             .await
             .unwrap_err();
         assert_eq!(error.code(), ErrorCode::Usage, "{name}");
