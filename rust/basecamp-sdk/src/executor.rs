@@ -277,7 +277,7 @@ pub struct ExecutorRequest {
     /// The call's request options, values untouched.
     pub request_options: RequestOptions,
     /// The operation's own SPEC §7 policy, read through [`ExecutorRequest::retry_policy`].
-    retry_policy: RetryConfig,
+    pub(crate) retry_policy: RetryConfig,
     /// The route the request was built from, when it was: the default executor reads its
     /// retry policy from it.
     pub(crate) route: Option<&'static Route>,
