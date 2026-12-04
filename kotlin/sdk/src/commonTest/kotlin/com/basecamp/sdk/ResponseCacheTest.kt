@@ -753,15 +753,16 @@ class ResponseCacheTest {
     }
 
     @Test
-    fun aConfigureThatChangesTheMethodIsNotStoredAsTheGet() = runTest {
+    fun aConfigureThatChangesTheMethodIsRefusedAndTheEntryStays() = runTest {
         val store = InMemoryCache()
-        val server = Server(ok(project("One"), "ETag" to "\"one\""), ok(project("Other"), "ETag" to "\"other\""))
+        val server = Server(ok(project("One"), "ETag" to "\"one\""))
         val client = client(server, store = store)
         val account = client.forAccount("12345")
         account.projects.get(1L)
-        account.projects.get(1L, requestOptions = RequestOptions().withConfigure { method = HttpMethod.Put })
-        assertEquals(HttpMethod.Put, server.requests[1].method)
-        assertNull(server.requests[1].headers[HttpHeaders.IfNoneMatch])
+        assertFailsWith<BasecampException.Usage> {
+            account.projects.get(1L, requestOptions = RequestOptions().withConfigure { method = HttpMethod.Put })
+        }
+        assertEquals(1, server.requests.size)
         assertEquals("One", account.projects.get(1L, requestOptions = cacheOnly).name)
     }
 

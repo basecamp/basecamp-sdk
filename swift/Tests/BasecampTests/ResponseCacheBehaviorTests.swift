@@ -790,16 +790,18 @@ final class ResponseCacheBehaviorTests: XCTestCase {
         XCTAssertEqual(store.count, 0)
     }
 
-    func testAConfigureThatChangesTheMethodIsNotStoredAsTheGet() async throws {
-        let transport = server { n, _ in
-            n == 1 ? (200, Self.project("one"), ["ETag": "\"one\""]) : (200, Self.project("other"), ["ETag": "\"other\""])
-        }
+    func testAConfigureThatChangesTheMethodIsRefusedAndTheEntryStays() async throws {
+        let transport = server { _, _ in (200, Self.project("one"), ["ETag": "\"one\""]) }
         let store = InMemoryCache()
         let account = client(transport, store: store)
         _ = try await account.projects.get(projectId: 1)
-        _ = try await account.projects.get(projectId: 1, requestOptions: RequestOptions(configure: { $0.httpMethod = "PUT" }))
-        XCTAssertEqual(transport.requests[1].request.httpMethod, "PUT")
-        XCTAssertNil(header(transport, 1, "If-None-Match"))
+        do {
+            _ = try await account.projects.get(projectId: 1, requestOptions: RequestOptions(configure: { $0.httpMethod = "PUT" }))
+            XCTFail("expected usage")
+        } catch let error as BasecampError {
+            guard case .usage = error else { return XCTFail("expected usage, got \(error)") }
+        }
+        XCTAssertEqual(transport.requests.count, 1)
         let cached = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
         XCTAssertEqual(cached.name, "one")
     }

@@ -64,6 +64,22 @@ var ownedRequestHeaders = map[string]bool{
 	"Content-Type":  true,
 }
 
+// transportRequestHeaders are SPEC §13's transport headers, keyed by canonical
+// name: framing and routing are the transport's. One list in every SDK,
+// whatever net/http would let through: a caller Host would reroute the request
+// and a caller Transfer-Encoding or Content-Length would reframe it.
+var transportRequestHeaders = map[string]bool{
+	"Host":              true,
+	"Content-Length":    true,
+	"Transfer-Encoding": true,
+	"Connection":        true,
+	"Keep-Alive":        true,
+	"Upgrade":           true,
+	"Expect":            true,
+	"Te":                true,
+	"Trailer":           true,
+}
+
 // callerHeaders returns the caller's validated headers from ctx, keyed by
 // canonical name, or nil when there are none. The request paths call it before
 // authenticating, so a refused call sends nothing, not even a token refresh.
@@ -117,6 +133,9 @@ func validateRequestHeaders(h http.Header) error {
 		}
 		if ownedRequestHeaders[http.CanonicalHeaderKey(name)] {
 			return ErrUsage("request options: header " + http.CanonicalHeaderKey(name) + " is set by the SDK and cannot be supplied per call")
+		}
+		if transportRequestHeaders[canonical] {
+			return ErrUsage("request options: header " + canonical + " is managed by the HTTP transport (framing or routing) and cannot be set per call")
 		}
 		for _, v := range values {
 			if strings.ContainsAny(v, "\r\n\x00") {

@@ -603,14 +603,14 @@ describe("response cache (SPEC §17)", () => {
       expect(store.size).toBe(0);
     });
 
-    it("a changed method is not stored as the GET", async () => {
+    it("a changed method is refused before sending (§13), and the entry stays", async () => {
       const store = new InMemoryCache();
-      const t = scripted([json(project(1, "one"), { ETag: '"one"' }), json(project(1, "other"), { ETag: '"other"' })]);
+      const t = scripted([json(project(1, "one"), { ETag: '"one"' })]);
       const c = client(t.fetch, { cache: store });
       await c.projects.get(1);
-      await c.projects.get(1, { configure: (r) => new Request(r, { method: "PUT", body: "{}" }) });
-      expect(t.seen[1]!.request.method).toBe("PUT");
-      expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+      await expect(c.projects.get(1, { configure: (r) => new Request(r, { method: "PUT", body: "{}" }) }))
+        .rejects.toMatchObject({ code: "usage" });
+      expect(t.seen).toHaveLength(1);
       expect((await c.projects.get(1, cacheOnly)).name).toBe("one");
     });
 

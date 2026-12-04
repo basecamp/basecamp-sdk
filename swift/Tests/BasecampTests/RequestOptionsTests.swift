@@ -207,6 +207,18 @@ final class RequestOptionsTests: XCTestCase {
         }
     }
 
+    func testTransportHeadersRefusedBeforeAnyRequest() async {
+        for name in ["Host", "content-length", "Transfer-Encoding", "connection", "Keep-Alive", "upgrade", "Expect", "te", "Trailer"] {
+            let transport = MockTransport { _ in (Self.projectData, makeHTTPResponse()) }
+            let account = makeTestAccountClient(transport: transport)
+            await assertUsage(name) {
+                _ = try await account.projects.get(
+                    projectId: 1, requestOptions: RequestOptions(headers: [name: "x"]))
+            }
+            XCTAssertEqual(transport.requests.count, 0, name)
+        }
+    }
+
     func testUnsafeHeadersRefusedBeforeAnyRequest() async {
         let cases: [(String, String)] = [
             ("X-Tag", "a\r\nX-Injected: 1"),
@@ -254,6 +266,16 @@ final class RequestOptionsTests: XCTestCase {
             }
             XCTAssertEqual(transport.requests.count, 0, label)
         }
+    }
+
+    func testConfigureChangingTheMethodIsRefusedBeforeSending() async {
+        let transport = MockTransport { _ in (Self.projectData, makeHTTPResponse()) }
+        let account = makeTestAccountClient(transport: transport)
+        await assertUsage("method") {
+            _ = try await account.projects.get(
+                projectId: 1, requestOptions: RequestOptions(configure: { $0.httpMethod = "DELETE" }))
+        }
+        XCTAssertEqual(transport.requests.count, 0)
     }
 
     func testConfigureMayChangeEverythingButTheOrigin() async throws {

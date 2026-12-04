@@ -368,8 +368,8 @@ describe("per-call request options (SPEC §13)", () => {
     expect(walked.seen).toHaveLength(2);
   });
 
-  it.each(["Transfer-Encoding", "Connection", "Keep-Alive", "Upgrade", "Expect"])(
-    "refuses %s, which fetch manages, with a usage error before any request",
+  it.each(["Host","content-length","Transfer-Encoding","connection","Keep-Alive","upgrade","Expect","te","Trailer"])(
+    "refuses %s, a transport header, with a usage error before any request",
     async (name) => {
       const t = scripted([json(project(1))]);
       const err = await client(t.fetch).projects.get(1, { headers: { [name]: "x" } }).catch((e) => e);
@@ -423,6 +423,16 @@ describe("per-call request options (SPEC §13)", () => {
     expect(err).toBeInstanceOf(BasecampError);
     expect((err as BasecampError).code).toBe("usage");
     expect((err as BasecampError).message).toMatch(/origin/);
+    expect(t.seen).toHaveLength(0);
+  });
+
+  it("refuses a configure that changes the request's method, sending nothing", async () => {
+    const t = scripted([json(project(1)), json(project(1)), json(project(1))]);
+    const err = await client(t.fetch).projects
+      .get(1, { configure: (r) => new Request(r, { method: "DELETE" }) })
+      .catch((e) => e);
+    expect((err as BasecampError).code).toBe("usage");
+    expect((err as BasecampError).message).toMatch(/method/);
     expect(t.seen).toHaveLength(0);
   });
 

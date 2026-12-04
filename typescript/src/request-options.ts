@@ -92,10 +92,13 @@ const OWNED_HEADERS = new Set(["authorization", "user-agent", "accept", "content
 // RFC 9110 §5.6.2 token.
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const UNSAFE_VALUE = /[\r\n\0]/;
-// Framing and connection headers fetch manages itself: undici refuses them
-// from inside the send, where the failure would read as a network error and be
-// retried, so they are refused here, before anything is sent.
-const STACK_HEADERS = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade", "expect"]);
+// SPEC §13 "Transport headers": framing and routing are the transport's. One
+// list in every SDK, whatever a given stack would let through: a stack that
+// refuses one mid-send fails as a network error that is retried, and one that
+// sends it lets a caller reframe or reroute the request.
+const TRANSPORT_HEADERS = new Set([
+  "host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "expect", "te", "trailer",
+]);
 
 // The headers each options object was last validated with, copied and frozen,
 // so a caller who mutates options.headers mid-call (between retries, or
@@ -132,8 +135,8 @@ export function validateRequestOptions(options: RequestOptions | undefined): voi
       throw new BasecampError("usage", `Request option header ${name} is given more than once (header names are case-insensitive)`);
     }
     seen.add(lower);
-    if (STACK_HEADERS.has(lower)) {
-      throw new BasecampError("usage", `Request option header ${name} is managed by the HTTP stack and cannot be set per call`);
+    if (TRANSPORT_HEADERS.has(lower)) {
+      throw new BasecampError("usage", `Request option header ${name} is managed by the HTTP transport (framing or routing) and cannot be set per call`);
     }
     if (typeof value !== "string") {
       throw new BasecampError("usage", `Request option header ${name} has a non-string value (${value === null ? "null" : typeof value})`);
@@ -199,7 +202,8 @@ export function bindRequestOptions(request: Request, options: RequestOptions): v
  * transport: caller headers (replacing same-named non-owned headers), then
  * `configure`, then binds the request actually sent. Returns that request.
  *
- * `configure` may change anything but the request's origin: a replacement
+ * `configure` may change anything but the request's origin and method (a
+ * different method is refused as `usage`, nothing sent): a replacement
  * Request pointed at another scheme, host or port would carry the
  * Authorization the SDK set there, so it is refused as `usage` and nothing is
  * sent. So is a return that is neither undefined nor a Request.
@@ -220,6 +224,7 @@ export function applyRequestOptions(request: Request, options: RequestOptions | 
 /** Runs `configure` and returns the request to send, refusing a bad return. */
 function runConfigure(request: Request, configure: (request: Request) => Request | void): Request {
   const origin = new URL(request.url).origin;
+  const method = request.method.toUpperCase();
   const replaced: unknown = configure(request);
   if (replaced !== undefined && !(replaced instanceof Request)) {
     throw new BasecampError(
@@ -231,6 +236,11 @@ function runConfigure(request: Request, configure: (request: Request) => Request
   const final = (replaced as Request | undefined) ?? request;
   if (new URL(final.url).origin !== origin) {
     throw new BasecampError("usage", "Request option configure may not change the request's origin (scheme, host or port)");
+  }
+  // Retry eligibility and the cache were decided for this method: a GET's
+  // retries applied to a write would repeat it when a response is lost.
+  if (final.method.toUpperCase() !== method) {
+    throw new BasecampError("usage", "Request option configure may not change the request's method");
   }
   return final;
 }

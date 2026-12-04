@@ -330,6 +330,28 @@ class TestRefusal:
         assert exc.value.code == "usage"
         assert transport.requests == []
 
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Host",
+            "content-length",
+            "Transfer-Encoding",
+            "connection",
+            "Keep-Alive",
+            "upgrade",
+            "Expect",
+            "te",
+            "Trailer",
+        ],
+    )
+    def test_transport_header_is_refused_before_any_request(self, name):
+        transport = RecordingTransport(httpx.Response(200, json=[]))
+        account = _account(transport)
+        with pytest.raises(UsageError) as exc:
+            account.projects.list(request_options=RequestOptions(headers={name: "x"}))
+        assert exc.value.code == "usage"
+        assert transport.requests == []
+
     @pytest.mark.parametrize("value", ["a\r\nX-Injected: 1", "a\nb", "a\rb", "a\x00b"])
     def test_unsafe_value_is_refused(self, value):
         with pytest.raises(UsageError):
@@ -345,7 +367,7 @@ class TestRefusal:
         assert exc.value.code == "usage"
         assert transport.requests == []
 
-    @pytest.mark.parametrize("value", ["", "a b\tc", "W/\"etag\""])
+    @pytest.mark.parametrize("value", ["", "a b\tc", 'W/"etag"'])
     def test_a_value_the_stack_sends_is_accepted(self, value):
         assert dict(RequestOptions(headers={"X-Request-Tag": value}).headers) == {"X-Request-Tag": value}
 
@@ -412,6 +434,17 @@ class TestRefusal:
         with pytest.raises(UsageError) as exc:
             _account(transport).projects.get(project_id=1, request_options=RequestOptions(configure=configure))
         assert exc.value.code == "usage"
+        assert transport.requests == []
+
+    def test_configure_that_changes_the_method_is_refused_and_nothing_is_sent(self):
+        def configure(request: httpx.Request) -> None:
+            request.method = "DELETE"
+
+        transport = RecordingTransport(httpx.Response(200, json=PROJECT))
+        with pytest.raises(UsageError) as exc:
+            _account(transport).projects.get(project_id=1, request_options=RequestOptions(configure=configure))
+        assert exc.value.code == "usage"
+        assert "method" in str(exc.value)
         assert transport.requests == []
 
     def test_configure_that_moves_the_origin_on_a_later_page_is_refused(self):
