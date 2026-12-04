@@ -96,6 +96,7 @@ export function observe<T>(
       });
       let phase: "cache" | "network" | "done" = hasCache ? "cache" : "network";
       const done = (): IteratorResult<Observed<T>> => ({ done: true, value: undefined });
+      let returned = false;
 
       return {
         async next(): Promise<IteratorResult<Observed<T>>> {
@@ -103,21 +104,30 @@ export function observe<T>(
             phase = "network";
             try {
               const value = await read(withPolicy("cache-only"));
-              if ((phase as string) === "done") return done();
+              if (returned) return done();
               return { done: false, value: { value, source: "cache", notModified: false } };
-            } catch {
+            } catch (error) {
+              if (returned) return done();
+              // The caller cancelled: the stream ends with the cancellation,
+              // and no network pass starts.
+              if (options?.signal?.aborted) {
+                phase = "done";
+                throw error;
+              }
               // Nothing stored, or nothing usable: no cache emission.
-              if ((phase as string) === "done") return done();
             }
           }
           if (phase === "network") {
             phase = "done";
             const value = await read(withPolicy("network-only"));
+            // An answer that lands after return() is not emitted.
+            if (returned) return done();
             return { done: false, value: { value, source: "network", notModified: false } };
           }
           return done();
         },
         async return(): Promise<IteratorResult<Observed<T>>> {
+          returned = true;
           phase = "done";
           controller.abort();
           return done();

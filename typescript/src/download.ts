@@ -1,8 +1,8 @@
 import type { AuthStrategy } from "./auth-strategy.js";
 import type { BasecampHooks, OperationInfo, RequestInfo } from "./hooks.js";
-import { BasecampError, Errors, errorFromResponse } from "./errors.js";
+import { BasecampError, Errors, errorFromResponse, noteCacheDirective } from "./errors.js";
 import { safeInvoke } from "./hooks.js";
-import { applyRequestOptions, bindOperation, bindRequestOptions, type RequestOptions } from "./request-options.js";
+import { applyRequestOptions, bindOperation, bindRequestOptions, validateRequestOptions, type RequestOptions } from "./request-options.js";
 import {
   TerminalRetryError,
   executeWithRetry,
@@ -131,6 +131,8 @@ export function createDownloadURL(
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       throw new BasecampError("usage", "download URL must be an absolute URL");
     }
+    // The call's options are refused as usage before anything is sent.
+    validateRequestOptions(requestOptions);
 
     // Operation hooks
     const op: OperationInfo = {
@@ -247,7 +249,16 @@ export function createDownloadURL(
               redirect: "manual",
               signal,
             });
-            return await fetch(applyRequestOptions(request, requestOptions), { redirect: "manual" });
+            // Applying them is attempt preparation: a refusal (a configure that
+            // leaves the origin) is terminal, surfaced as it is, never retried.
+            let prepared: Request;
+            try {
+              prepared = applyRequestOptions(request, requestOptions);
+            } catch (error) {
+              throw new TerminalRetryError(error);
+            }
+            // Marks a 504 answering only-if-cached: a cache miss, never retried.
+            return noteCacheDirective(prepared.headers, await fetch(prepared, { redirect: "manual" }));
           }
           return await fetch(rewrittenURL, {
             method: "GET",
@@ -283,7 +294,7 @@ export function createDownloadURL(
           throw surfaced;
         }
       } else try {
-        response = await executeWithRetry(makeAttempt, downloadRetryConfig, emit);
+        response = await executeWithRetry(makeAttempt, downloadRetryConfig, emit, requestOptions?.signal);
       } catch (err) {
         if (err instanceof TerminalRetryError) {
           // A retry's auth refresh failed: finalize the live attempt, then

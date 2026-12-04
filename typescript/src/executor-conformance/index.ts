@@ -21,6 +21,7 @@ import { CacheMissError, retryPolicyFor, type ExecutorRequest, type ExecutorRequ
 import { createBasecampClient } from "../client.js";
 import { BasecampError } from "../errors.js";
 import { CACHE_POLICY } from "../cache.js";
+import type { RequestOptions } from "../request-options.js";
 
 /** The case names, in the order they run. */
 export const EXECUTOR_CONFORMANCE_CASES = [
@@ -113,7 +114,15 @@ function check(condition: unknown, detail: string): asserts condition {
 
 function request(
   loopback: Loopback,
-  init: { method: string; path: string; headers?: Record<string, string>; body?: ExecutorRequestBody | null; idempotent?: boolean; signal?: AbortSignal },
+  init: {
+    method: string;
+    path: string;
+    headers?: Record<string, string>;
+    body?: ExecutorRequestBody | null;
+    idempotent?: boolean;
+    signal?: AbortSignal;
+    values?: RequestOptions["values"];
+  },
 ): ExecutorRequest {
   const method = init.method;
   const idempotent = init.idempotent ?? (method === "GET" || method === "PUT" || method === "DELETE");
@@ -125,7 +134,7 @@ function request(
     body: init.body ?? null,
     idempotent,
     retryPolicy: retryPolicyFor(`Conformance${method}`, idempotent),
-    requestOptions: init.signal ? { signal: init.signal } : {},
+    requestOptions: { ...(init.signal ? { signal: init.signal } : {}), ...(init.values ? { values: init.values } : {}) },
     signal: init.signal,
   };
 }
@@ -273,11 +282,26 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
 
   /** An only-if-cached request the executor cannot answer ends in CacheMissError or a 504, sent at most once. */
   async "cache-miss"(executor, loopback) {
-    loopback.reset(reply(504, { error: "not cached" }));
+    // The server answers 504 only to a request carrying only-if-cached, so an
+    // executor that drops the directive gets a 200 back and fails.
+    const onlyIfCachedMiss: Handler = (received, res) => {
+      const directives = String(received.headers["cache-control"] ?? "").toLowerCase();
+      if (directives.split(",").some((d) => d.trim() === "only-if-cached")) {
+        reply(504, { error: "not cached" })(received, res);
+      } else {
+        reply(200, { id: 1, name: "sent without only-if-cached", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" })(received, res);
+      }
+    };
+    loopback.reset(onlyIfCachedMiss);
     let outcome: string;
     try {
       const response = await executor(
-        request(loopback, { method: "GET", path: `/conformance/uncached/${Date.now()}`, headers: { "Cache-Control": "only-if-cached" } }),
+        request(loopback, {
+          method: "GET",
+          path: `/conformance/uncached/${Date.now()}`,
+          headers: { "Cache-Control": "only-if-cached" },
+          values: { [CACHE_POLICY]: "cache-only" },
+        }),
       );
       outcome = `returned ${response.status}`;
       check(response.status === 504, `an uncached only-if-cached request ${outcome}, expected 504 or CacheMissError`);
@@ -290,7 +314,7 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     }
     check(loopback.received.length <= 1, `an only-if-cached request reached the server ${loopback.received.length} times`);
 
-    loopback.reset(reply(504, { error: "not cached" }));
+    loopback.reset(onlyIfCachedMiss);
     const error = await rejection(
       clientOn(executor, loopback).projects.get(Date.now(), { values: { [CACHE_POLICY]: "cache-only" } }),
     );
@@ -396,6 +420,7 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       `the aborted call rejected with ${outcome.detail}, not the platform's cancellation`,
     );
     const mapped = await rejection(clientOn(executor, loopback).projects.get(1, { signal: AbortSignal.abort() }));
+    check(mapped !== undefined, "a client on the executor resolved a call whose signal was already aborted");
     check(!(mapped instanceof BasecampError), `a client on the executor wrapped a cancellation as ${describe(mapped)}`);
   },
 };

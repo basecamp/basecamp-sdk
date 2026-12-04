@@ -99,6 +99,19 @@ describe("runExecutorConformance", () => {
       if (response.status === 504) throw new Error("gateway timeout");
       return response;
     }],
+    ["cache-miss", (r) => {
+      // Drops the only-if-cached directive and the policy: the server answers as for any read.
+      const headers = new Headers(r.headers);
+      headers.delete("Cache-Control");
+      return base({ ...r, headers, requestOptions: { ...r.requestOptions, values: {} } });
+    }],
+    ["cancellation", async (r) => {
+      // Resolves a call whose signal was already aborted, instead of rejecting.
+      if (r.signal?.aborted) {
+        return new Response(JSON.stringify({ id: 1, name: "P", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return base(r);
+    }],
     ["streaming-body", (r) => base({ ...r, body: r.body && { ...r.body, source: new Uint8Array([1]) } })],
     ["cancellation", (r) => base({ ...r, signal: undefined, requestOptions: {} })],
   ];

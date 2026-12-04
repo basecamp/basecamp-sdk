@@ -554,3 +554,14 @@ describe("the SDK's ETag cache and the call's options (review of #1143)", () => 
     expect(t.seen[1]!.headers["if-none-match"]).toBe('"a"');
   });
 });
+
+describe("a merge-safe update validates the caller's options before its read (review of #1143)", () => {
+  it("two Cache-Control names differing by case are refused as usage, nothing sent", async () => {
+    const t = scripted([]);
+    const c = client(t.fetch);
+    const err = await c.todos.update(1, { content: "x" }, { headers: { "Cache-Control": "max-age=0", "cache-control": "no-store" } }).catch((e) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("usage");
+    expect(t.seen).toHaveLength(0);
+  });
+});

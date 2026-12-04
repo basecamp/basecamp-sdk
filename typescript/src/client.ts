@@ -277,13 +277,15 @@ export interface BasecampClient extends RawClient {
    * Cached-then-fresh over any read (SPEC "Reactive reads"): pass a closure
    * that hands the options it is given to every call it makes.
    *
-   * On a client built with an app executor the first pass is one read with
-   * the cache-only policy (`CACHE_POLICY`, and `Cache-Control:
-   * only-if-cached`): its success is emitted with `source: "cache"`, and any
-   * error (a `cache_miss`, say) emits nothing. The network pass always runs,
-   * with the default policy; its error ends the stream after any cache
-   * emission. Without an executor there is nothing local to ask, so the
-   * stream is the network emission alone.
+   * On a client built with an app executor, or with the SDK's ETag cache on
+   * (`enableCache`), the first pass is one read with the cache-only policy
+   * (`CACHE_POLICY`, and `Cache-Control: only-if-cached`): its success is
+   * emitted with `source: "cache"`, and any error (a `cache_miss`, say)
+   * emits nothing, except a cancellation of the caller's signal, which ends
+   * the stream. The network pass always runs after it, with the network-only
+   * policy (`Cache-Control: no-cache`: revalidate with the origin); its error
+   * ends the stream after any cache emission. With neither there is nothing
+   * local to ask, so the stream is the network emission alone.
    *
    * Leaving a `for await` loop early (or calling the iterator's `return()`)
    * aborts the request in flight; to cancel an iterator that is merely
