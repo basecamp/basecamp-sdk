@@ -148,6 +148,20 @@ impl RequestOptions {
     }
 }
 
+/// A call's request options as an [`Operation`](crate::Operation) or a
+/// [`Page`](crate::Page) carries them: `None` is the empty default.
+///
+/// It asserts unwind safety so the types carrying it keep the `UnwindSafe` and
+/// `RefUnwindSafe` they had before options existed. That is sound for what the SDK does
+/// with them: the options sit behind an `Arc` and are never mutated after the caller built
+/// them, so a panic cannot leave them half-changed; the `configure` hook and the opaque
+/// values are the caller's own code and data, as unwind-safe as the caller made them.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Carried(pub(crate) Option<Arc<RequestOptions>>);
+
+impl std::panic::UnwindSafe for Carried {}
+impl std::panic::RefUnwindSafe for Carried {}
+
 /// The headers SPEC §13 requires the SDK to set, and so refuses from a caller.
 const OWNED: [&str; 4] = ["authorization", "user-agent", "accept", "content-type"];
 

@@ -19,7 +19,7 @@ use crate::http::{
 };
 use crate::operation::Operation;
 use crate::pagination::Page;
-use crate::request_options::RequestOptions;
+use crate::request_options::{Carried, RequestOptions};
 use crate::retry::{backoff_with_jitter, effective_attempts};
 use crate::route::{Representation, Route};
 use crate::security::{is_same_origin, require_secure_endpoint};
@@ -353,7 +353,7 @@ impl AccountClient {
     /// this; reach for it directly only to add a query parameter they do not expose.
     pub fn operation(&self, route: &'static Route, params: &[&dyn fmt::Display]) -> Operation {
         let mut operation = Operation::for_route(route, params);
-        operation.options.clone_from(&self.options);
+        operation.options = Carried(self.options.clone());
         operation
     }
 
@@ -380,7 +380,7 @@ impl AccountClient {
         let route = operation.route;
         let info = operation.info.clone();
         let pinned = operation.pins_a_page();
-        let options = operation.options.clone();
+        let options = operation.options.0.clone();
         self.run(operation, |response| {
             Ok(Page::<T>::new(response.json()?, &response, route, info, pinned).carrying(options))
         })
@@ -520,7 +520,7 @@ impl AccountClient {
         };
         let url = self.url_for(operation)?;
         // Checked once, before anything is sent (SPEC §13 "Owned headers").
-        let caller_headers = match &operation.options {
+        let caller_headers = match &operation.options.0 {
             Some(options) => options.validated_headers()?,
             None => Vec::new(),
         };
@@ -537,7 +537,7 @@ impl AccountClient {
             let mut request = deadline.bound(self.prepare(operation, &url)).await?;
             // SPEC §13's order: the SDK's request, credentials included, then the caller's
             // headers, then `configure`, then the transport with the options.
-            if let Some(options) = &operation.options {
+            if let Some(options) = &operation.options.0 {
                 options.apply(&caller_headers, &mut request);
             }
             let info = RequestInfo {
@@ -548,7 +548,7 @@ impl AccountClient {
             crate::hooks::guarded(|| hooks.on_request_start(&info));
             let sent_at = Instant::now();
             // Empty options take the transport entry point the call always took.
-            let sent = match &operation.options {
+            let sent = match &operation.options.0 {
                 Some(options) => {
                     deadline
                         .bound(self.shared.http.send_with_options(request, options))
