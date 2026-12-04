@@ -29,6 +29,7 @@ public enum ExecutorConformance {
         "statuses-pass-through",
         "non-idempotent-once",
         "cache-miss",
+        "revalidation",
         "streaming-body",
         "cancellation",
     ]
@@ -50,6 +51,7 @@ public enum ExecutorConformance {
         cases.append(.init(name: "statuses-pass-through", failures: await suite.statusesPassThrough()))
         cases.append(.init(name: "non-idempotent-once", failures: await suite.nonIdempotentOnce()))
         cases.append(.init(name: "cache-miss", failures: await suite.cacheMiss()))
+        cases.append(.init(name: "revalidation", failures: await suite.revalidation()))
         cases.append(.init(name: "streaming-body", failures: await suite.streamingBody()))
         cases.append(.init(name: "cancellation", failures: await suite.cancellation()))
         return ExecutorConformanceReport(cases: cases)
@@ -97,6 +99,16 @@ public enum ExecutorConformance {
         if segments.first == "hold" || segments.first == "7777" {
             return .hold(seconds: holdSeconds)
         }
+        // The revalidation read: 200 with an ETag, or 304 to a request
+        // carrying that ETag as If-None-Match.
+        if segments.count == 3, segments[1] == "projects", ["\(revalidationProjectId)", "\(revalidationProjectId).json"].contains(segments[2]) {
+            if request.header("If-None-Match") == revalidationETag {
+                return .respond(status: 304, headers: [("ETag", revalidationETag)], body: Data())
+            }
+            return .respond(
+                status: 200, headers: [("Content-Type", "application/json"), ("ETag", revalidationETag)],
+                body: Data(revalidationBody.utf8))
+        }
         // A client call: /{account}/projects.json, the account naming the status.
         if segments.count == 2, segments[1] == "projects.json", let account = Int(segments[0]) {
             if passThroughStatuses.contains(account) { return statusReply(account) }
@@ -104,6 +116,16 @@ public enum ExecutorConformance {
         }
         return .respond(status: 404, headers: [], body: Data())
     }
+
+    static let revalidationProjectId = 7
+    static let revalidationETag = #""v1""#
+    static let revalidationName = "Revalidated"
+    static let revalidationBody = """
+        {"id": 7, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
+        "updated_at": "2025-01-01T00:00:00Z", "name": "Revalidated", \
+        "url": "https://3.basecampapi.com/1/projects/7.json", \
+        "app_url": "https://3.basecamp.com/1/projects/7"}
+        """
 
     static func statusReply(_ status: Int) -> LoopbackServer.Reply {
         var headers: [(String, String)] = [("X-Request-Id", "req-\(status)")]
@@ -296,6 +318,32 @@ private struct Suite {
                 }
             } catch {
                 failures.append("client \(status): threw \(error), not a BasecampError")
+            }
+        }
+        return failures
+    }
+
+    // revalidation
+
+    /// Two reads of one resource. The server answers 200 with an ETag, and
+    /// 304 to a request carrying it. An executor that sends no validators gets
+    /// two 200s; one that sends them must resolve the 304 from its own cache.
+    /// A raw 304 handed back is `api_error` (statuses-pass-through) and fails.
+    func revalidation() async -> [String] {
+        var failures: [String] = []
+        let client: BasecampClient
+        do { client = try self.client(executor) } catch { return ["client construction threw \(error)"] }
+        let projects = client.forAccount("1").projects
+        for read in 1...2 {
+            do {
+                let project = try await projects.get(projectId: ExecutorConformance.revalidationProjectId)
+                if project.name != ExecutorConformance.revalidationName {
+                    failures.append("read \(read): body came back as \(project.name)")
+                }
+            } catch let error as BasecampError {
+                failures.append("read \(read): \(conformanceCode(error)) (HTTP \(error.httpStatusCode.map(String.init) ?? "none")); an executor that sends If-None-Match must answer the 304 from its stored 200")
+            } catch {
+                failures.append("read \(read): threw \(error)")
             }
         }
         return failures

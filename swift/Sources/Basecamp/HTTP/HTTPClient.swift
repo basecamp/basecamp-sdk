@@ -188,7 +188,7 @@ package final class HTTPClient: Sendable {
     /// from a successful parse — scheme, host and any non-default port, with
     /// an IPv6 host bracketed — or the fixed token when no complete origin
     /// exists.
-    private static func urlOriginForDisplay(_ url: String) -> String {
+    static func urlOriginForDisplay(_ url: String) -> String {
         guard let components = URLComponents(string: url),
               let scheme = components.scheme,
               let host = components.host, !host.isEmpty

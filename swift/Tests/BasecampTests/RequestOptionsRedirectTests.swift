@@ -135,6 +135,42 @@ final class RequestOptionsRedirectTests: XCTestCase {
         }
     }
 
+    func testAnUnfollowed302OnADecodingGetIsAnApiErrorNamingOnlyTheOrigin() async throws {
+        let transport = MockTransport { request in
+            (Data("<html>moved to /private/path?sig=SIGNED-SECRET</html>".utf8), HTTPURLResponse(
+                url: request.url!, statusCode: 302, httpVersion: "HTTP/1.1",
+                headerFields: ["Location": "https://storage.example/private/path?sig=SIGNED-SECRET"])!)
+        }
+        let account = makeTestClient(transport: transport).forAccount("999999999")
+
+        do {
+            _ = try await account.projects.get(projectId: 1)
+            XCTFail("a 3xx is never success")
+        } catch let error as BasecampError {
+            guard case .api(let message, let status, _, _, _, _) = error else { return XCTFail("expected api, got \(error)") }
+            XCTAssertEqual(status, 302)
+            XCTAssertEqual(error.httpStatusCode, 302)
+            XCTAssertTrue(message.contains("https://storage.example"), message)
+            XCTAssertFalse(message.contains("/private"), message)
+            XCTAssertFalse(message.contains("SIGNED-SECRET"), message)
+            XCTAssertFalse(String(describing: error).contains("SIGNED-SECRET"))
+        }
+    }
+
+    func testA3xxWithNoLocationIsAnApiError() async throws {
+        let transport = MockTransport { request in
+            (Data(), HTTPURLResponse(url: request.url!, statusCode: 301, httpVersion: "HTTP/1.1", headerFields: [:])!)
+        }
+        let account = makeTestClient(transport: transport).forAccount("999999999")
+        do {
+            _ = try await account.projects.get(projectId: 1)
+            XCTFail("a 3xx is never success")
+        } catch let error as BasecampError {
+            guard case .api(_, let status, _, _, _, _) = error else { return XCTFail("expected api, got \(error)") }
+            XCTAssertEqual(status, 301)
+        }
+    }
+
     func testSameOriginRedirectKeepsTheCallerHeader() async throws {
         let (api, foreign) = try await makeOrigins(redirectToForeign: false)
         defer { api.stop(); foreign.stop() }
@@ -163,8 +199,14 @@ final class RequestOptionsRedirectTests: XCTestCase {
                 requestOptions: RequestOptions { $0.setValue("from-configure", forHTTPHeaderField: "X-Configured") })
             XCTFail("the 302 should surface instead of being followed")
         } catch {
-            // The unfollowed 302 reaches the caller as an error.
-            XCTAssertTrue(String(describing: error).contains("302"), "\(error)")
+            // The unfollowed 302 reaches the caller as api_error naming the
+            // Location's origin, not its path.
+            guard case .api(let message, let status, _, _, _, _)? = error as? BasecampError else {
+                return XCTFail("expected api, got \(error)")
+            }
+            XCTAssertEqual(status, 302)
+            XCTAssertTrue(message.contains("http://127.0.0.1:\(foreign.port)"), message)
+            XCTAssertFalse(message.contains("/landed"), message)
         }
 
         XCTAssertEqual(api.requests.first?["x-configured"], "from-configure")

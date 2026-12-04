@@ -707,12 +707,35 @@ open class BaseService: @unchecked Sendable {
 
     /// SPEC §6's mapping of a non-2xx response to the request that got it.
     static func httpError(_ data: Data, _ response: HTTPURLResponse, _ request: ExecutorRequest) -> BasecampError {
-        BasecampError.fromHTTPResponse(
+        if (300..<400).contains(response.statusCode), response.statusCode != 304 {
+            return redirectError(response, request)
+        }
+        return BasecampError.fromHTTPResponse(
             status: response.statusCode, data: data,
             headers: response.allHeaderFields as? [String: String] ?? [:],
             requestId: response.value(forHTTPHeaderField: "X-Request-Id"),
             onlyIfCached: BasecampError.carriesOnlyIfCached(request.headers)
         )
+    }
+
+    /// A 3xx that reached the caller unfollowed (SPEC §13 "Redirect
+    /// Handling"): no Location, a cross-origin hop refused after `configure`,
+    /// an exhausted hop budget, a scheme change, an executor that returned it.
+    /// Never success: `api_error` with the status, its message naming only
+    /// the Location's origin, since the path or query can carry a signed
+    /// credential (SPEC §9). The body is not read for a message for the same
+    /// reason.
+    static func redirectError(_ response: HTTPURLResponse, _ request: ExecutorRequest) -> BasecampError {
+        let status = response.statusCode
+        let location = response.value(forHTTPHeaderField: "Location")
+        let target = location.flatMap { URL(string: $0, relativeTo: response.url ?? request.url)?.absoluteURL }
+        let message = target.map {
+            "Redirect not followed (HTTP \(status)) to \(HTTPClient.urlOriginForDisplay($0.absoluteString))"
+        } ?? "Redirect not followed (HTTP \(status)), no usable Location"
+        return .api(
+            message: message, httpStatus: status, hint: nil,
+            requestId: response.value(forHTTPHeaderField: "X-Request-Id"),
+            decodeFailure: nil, retryAfterSeconds: nil)
     }
 
     // MARK: - Helpers

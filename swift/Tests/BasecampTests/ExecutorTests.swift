@@ -477,6 +477,36 @@ final class ExecutorTests: XCTestCase {
         XCTAssertTrue(report.passed, report.description)
     }
 
+    // MARK: - Revalidation (an executor resolves its own 304)
+
+    func testTheDefaultExecutorWithItsETagCachePassesRevalidation() async throws {
+        let report = await ExecutorConformance.run(DefaultExecutor(
+            accessToken: "conformance-token", userAgent: "conformance", config: BasecampConfig(enableCache: true)))
+        XCTAssertEqual(report["revalidation"]?.passed, true, report.description)
+    }
+
+    func testAPassThroughExecutorThatSendsNoValidatorsPassesRevalidation() async throws {
+        let report = await ExecutorConformance.run(ETagExecutor(mode: .noValidators))
+        XCTAssertEqual(report["revalidation"]?.passed, true, report.description)
+    }
+
+    func testACachingExecutorThatResolvesItsOwn304PassesRevalidation() async throws {
+        let executor = ETagExecutor(mode: .resolves304)
+        let report = await ExecutorConformance.run(executor)
+        XCTAssertEqual(report["revalidation"]?.passed, true, report.description)
+        XCTAssertEqual(executor.notModifiedSeen, 1, "the second read was a real 304, resolved from the store")
+    }
+
+    func testAnExecutorThatHandsBackTheRaw304FailsRevalidation() async throws {
+        let executor = ETagExecutor(mode: .returnsRaw304)
+        let report = await ExecutorConformance.run(executor)
+        XCTAssertEqual(report["revalidation"]?.passed, false, report.description)
+        XCTAssertTrue(
+            report["revalidation"]?.failures.contains { $0.contains("api_error") && $0.contains("304") } ?? false,
+            report.description)
+        XCTAssertEqual(executor.notModifiedSeen, 1)
+    }
+
     func testAnExecutorThatRetriesMutationsFailsTheSuite() async throws {
         let report = await ExecutorConformance.run(RetryingEverything(DefaultExecutor(
             accessToken: "conformance-token", userAgent: "conformance",
@@ -639,6 +669,59 @@ private struct AppendingUserAgent: RequestExecutor {
         var headers: [String: String] = [:]
         for (name, value) in http.allHeaderFields { headers[String(describing: name)] = String(describing: value) }
         return ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
+    }
+}
+
+/// A plain executor over an uncached session that may send validators:
+/// `.noValidators` never does; `.resolves304` adds If-None-Match from its
+/// store and answers a 304 with the stored 200; `.returnsRaw304` adds it and
+/// hands the 304 back, which a client maps to api_error.
+private final class ETagExecutor: RequestExecutor, @unchecked Sendable {
+    enum Mode { case noValidators, resolves304, returnsRaw304 }
+    let mode: Mode
+    private let session: URLSession
+    private let lock = NSLock()
+    private var stored: [URL: (etag: String, response: ExecutorResponse)] = [:]
+    private var notModified = 0
+
+    init(mode: Mode) {
+        self.mode = mode
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        session = URLSession(configuration: configuration)
+    }
+
+    var notModifiedSeen: Int { lock.withLock { notModified } }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method
+        for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+        let entry = lock.withLock { stored[request.url] }
+        if mode != .noValidators, request.method == "GET", let entry {
+            urlRequest.setValue(entry.etag, forHTTPHeaderField: "If-None-Match")
+        }
+        if let body = request.body { urlRequest.httpBody = try body.readAll() }
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await session.data(for: urlRequest)
+        } catch let error as URLError where error.code == .cannotLoadFromNetwork {
+            throw ExecutorError.cacheMiss
+        }
+        let http = response as! HTTPURLResponse
+        var headers: [String: String] = [:]
+        for (name, value) in http.allHeaderFields { headers[String(describing: name)] = String(describing: value) }
+        let result = ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
+        if http.statusCode == 304, urlRequest.value(forHTTPHeaderField: "If-None-Match") != nil {
+            lock.withLock { notModified += 1 }
+            if mode == .resolves304, let entry { return entry.response }
+            return result
+        }
+        if request.method == "GET", http.statusCode == 200, let etag = http.value(forHTTPHeaderField: "ETag") {
+            lock.withLock { stored[request.url] = (etag, result) }
+        }
+        return result
     }
 }
 
