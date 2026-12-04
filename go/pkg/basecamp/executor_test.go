@@ -1235,3 +1235,100 @@ func TestDefaultExecutor_DownloadTransportErrorHidesTheQuery(t *testing.T) {
 		}
 	}
 }
+
+// Operation hooks fire exactly once per call, whatever the outcome, on the
+// default stack and under an app executor.
+func TestOperationHooksFireOncePerCall(t *testing.T) {
+	calls := map[string]func(context.Context, *AccountClient) error{
+		"Get": func(ctx context.Context, a *AccountClient) error {
+			_, err := a.Projects().Get(ctx, 7)
+			return err
+		},
+		"List": func(ctx context.Context, a *AccountClient) error {
+			_, err := a.Projects().List(ctx, nil)
+			return err
+		},
+		"Create": func(ctx context.Context, a *AccountClient) error {
+			_, err := a.Projects().Create(ctx, &CreateProjectRequest{Name: "x"})
+			return err
+		},
+	}
+	bodies := map[string]string{"Get": `{"id":7,"name":"p"}`, "List": `[{"id":7,"name":"p"}]`, "Create": `{"id":7,"name":"p"}`}
+	outcomes := []string{"success", "404", "transport", "canceled"}
+
+	check := func(t *testing.T, h *execRecordingHooks, err error, outcome string) {
+		t.Helper()
+		if (outcome == "success") != (err == nil) {
+			t.Fatalf("err = %v", err)
+		}
+		if outcome == "canceled" && !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.opStart != 1 || h.opEnd != 1 {
+			t.Fatalf("OnOperationStart %d, OnOperationEnd %d, want 1 and 1", h.opStart, h.opEnd)
+		}
+	}
+
+	for name, call := range calls {
+		for _, outcome := range outcomes {
+			t.Run("default/"+name+"/"+outcome, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch outcome {
+					case "success":
+						w.Header().Set("Content-Type", "application/json")
+						if r.Method == http.MethodPost {
+							w.WriteHeader(http.StatusCreated)
+						}
+						_, _ = io.WriteString(w, bodies[name])
+					case "404":
+						w.WriteHeader(http.StatusNotFound)
+					case "transport":
+						if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+							_ = conn.Close()
+						}
+					case "canceled":
+						// Read the body first: the server notices the
+						// client going away only once it has.
+						_, _ = io.Copy(io.Discard, r.Body)
+						cancel()
+						select {
+						case <-r.Context().Done():
+						case <-time.After(5 * time.Second):
+						}
+					}
+				}))
+				defer srv.Close()
+				h := &execRecordingHooks{}
+				c := NewClient(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"}, WithHooks(h), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+				check(t, h, call(ctx, c.ForAccount("1")), outcome)
+			})
+			t.Run("executor/"+name+"/"+outcome, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				f := &fakeExecutor{respond: func(_ int, req *ExecutorRequest) (*http.Response, error) {
+					switch outcome {
+					case "success":
+						status := http.StatusOK
+						if req.Method == http.MethodPost {
+							status = http.StatusCreated
+						}
+						return answer(status, bodies[name]), nil
+					case "404":
+						return answer(http.StatusNotFound, ""), nil
+					case "transport":
+						return nil, errors.New("connection reset")
+					}
+					cancel()
+					return nil, ctx.Err()
+				}}
+				h := &execRecordingHooks{}
+				_, a := executorAccount(t, f, nil, WithHooks(h))
+				check(t, h, call(ctx, a), outcome)
+			})
+		}
+	}
+}
