@@ -165,10 +165,12 @@ And put the credentials in `~/.m2/settings.xml`, where `<id>` must match the rep
 | You have | Depend on | Build the client with |
 |---|---|---|
 | A JVM app with no Ktor engine | `basecamp-sdk-cio` | nothing extra: Ktor finds CIO on the classpath |
-| An Android app on OkHttp | `basecamp-sdk` and `io.ktor:ktor-client-okhttp` | `engine = OkHttp.create { preconfigured = appOkHttpClient }`, to share the app's connection pool and interceptors |
+| An Android app on OkHttp | `basecamp-sdk` and `io.ktor:ktor-client-okhttp` | `engine = OkHttp.create()`, or `OkHttp.create { preconfigured = ... }` to share the app's connection pool (see below) |
 | A configured Ktor `HttpClient` | `basecamp-sdk` | `httpClient = yourClient` (the SDK doesn't close it) |
 
-With no `engine` or `httpClient` set, the SDK takes whichever engine Ktor finds on the classpath. With none there, building the client fails at once with an `IllegalStateException` that says what to add. So do the OAuth helpers (`discover`, `exchangeCode`, the device flow) called without a `client`. With two engines on the classpath, which one Ktor takes depends on classpath order, so set `engine` explicitly.
+With no `engine` or `httpClient` set, the SDK takes the engine Ktor's own lookup picks from the classpath: the highest-priority one (CIO ranks lowest), with classpath order breaking ties. With none there, building the client fails at once with an `IllegalStateException` that says what to add. So do the OAuth helpers (`discover`, `exchangeCode`, the device flow) called without a `client`. With more than one engine on the classpath, set `engine` to say which.
+
+A `preconfigured` OkHttp client brings its interceptors along, and they run on every request the SDK sends through that engine, including a download's second hop to a signed storage URL on another host, which the SDK sends without `Authorization`. An interceptor that adds your app's own credential to every request would add it there too. Share a client whose interceptors only touch their own origin, or give the SDK a client without them (`newBuilder()` copies interceptors, so remove them from its `interceptors()` list).
 
 The JVM artifact is Java 17 bytecode, depends on nothing Android lacks, and works in an Android app unchanged. There is no separate Android artifact. `generatePkce` uses `java.util.Base64`, which needs API 26.
 

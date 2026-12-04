@@ -97,8 +97,8 @@ val jvmTestNoEngine by tasks.registering(Test::class) {
     filter { includeTestsMatching(noEngineTests) }
 }
 
-// basecamp-sdk must reach its consumers without a Ktor engine: two engines on an
-// Android app's classpath leave Ktor's lookup to classpath order. This reads
+// basecamp-sdk must reach its consumers without a Ktor engine, so an Android
+// app on OkHttp doesn't carry CIO as a second HTTP stack beside it. This reads
 // what the published JVM variant would put on a consumer's runtime classpath and
 // fails if any jar on it registers an engine, by the same service entry Ktor
 // looks up, so it holds for an engine of any name, arriving by any path.

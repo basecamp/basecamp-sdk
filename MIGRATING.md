@@ -17,8 +17,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 `com.basecamp:basecamp-sdk` no longer depends on Ktor's CIO engine. It
 depends on the Ktor client API only, so an Android app that uses OkHttp no
-longer gets CIO beside it, with Ktor choosing between the two by classpath
-order. The engine moved to a new artifact, `com.basecamp:basecamp-sdk-cio`,
+longer gets a second engine beside its own. The engine moved to a new artifact, `com.basecamp:basecamp-sdk-cio`,
 published with every release at the same version.
 
 Code that builds a client without `engine` or `httpClient`, or calls an OAuth

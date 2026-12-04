@@ -159,26 +159,30 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "Releasing version: $VERSION"
 
-      # One Gradle invocation per artifact, the SDK first: basecamp-sdk-cio
-      # depends on it. A 409 means that artifact's version is already there,
-      # which a re-run after a partial publish meets on the SDK; it must still
-      # go on to publish the engine module rather than stop at the first 409.
+      # One Gradle invocation per publication: each module publishes a root
+      # artifact and a -jvm one, and the SDK goes before basecamp-sdk-cio, which
+      # depends on it. A 409 means that publication's version is already there,
+      # which a re-run after a partial publish meets; handled per publication,
+      # it can't stand in for one that never went up.
       - name: Publish to GitHub Packages
         shell: bash
         run: |
           for project in basecamp-sdk basecamp-sdk-cio; do
-            set +e
-            output=$(./gradlew ":$project:publish" 2>&1)
-            status=$?
-            set -e
-            echo "$output"
-            if [ "$status" -eq 0 ]; then
-              echo "$project: publish succeeded."
-            elif echo "$output" | grep -q "status code 409"; then
-              echo "$project: version already published — treating as success for idempotency."
-            else
-              exit "$status"
-            fi
+            for publication in Jvm KotlinMultiplatform; do
+              task=":$project:publish${publication}PublicationToGitHubPackagesRepository"
+              set +e
+              output=$(./gradlew "$task" 2>&1)
+              status=$?
+              set -e
+              echo "$output"
+              if [ "$status" -eq 0 ]; then
+                echo "$task: publish succeeded."
+              elif grep -q "status code 409" <<< "$output"; then
+                echo "$task: version already published — treating as success for idempotency."
+              else
+                exit "$status"
+              fi
+            done
           done
         env:
           GITHUB_USER: x-access-token
