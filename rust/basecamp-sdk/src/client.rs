@@ -720,8 +720,8 @@ pub(crate) async fn execute_default(
     shared: &Shared,
     request: ExecutorRequest,
 ) -> Result<ExecutorResponse, Error> {
-    let options = (!request.request_options.is_empty()).then(|| Arc::new(request.request_options));
     let retry = request.retry_policy();
+    let options = (!request.request_options.is_empty()).then(|| Arc::new(request.request_options));
     let plan = Plan {
         info: request.operation,
         route: request.route,
