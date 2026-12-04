@@ -38,6 +38,15 @@ function scripted(responses: Array<(req: Request) => Response>) {
 const redirect = (status: number, location: string) => () => new Response(null, { status, headers: { Location: location } });
 const ok = () => new Response("{}", { status: 200 });
 
+/** A request carrying only headers the SDK itself sets, plus any `extra`. */
+function sdkRequest(options?: RequestOptions, extra: Record<string, string> = {}): Request {
+  const request = new Request(API + "/projects.json", {
+    headers: { Authorization: "Bearer tok", "User-Agent": "ua", Accept: "application/json", ...extra },
+  });
+  if (options) bindRequestOptions(request, options);
+  return request;
+}
+
 function apiRequest(path: string, options?: RequestOptions, init: RequestInit = {}): Request {
   const request = new Request(API + path, {
     ...init,
@@ -134,6 +143,22 @@ describe("default transport outside a browser", () => {
     expect(t.sent).toHaveLength(MAX_REDIRECTS + 1);
   });
 
+  it("a cross-origin hop is an allowlist: User-Agent, Accept, and Content-Type only with a body", async () => {
+    const t = scripted([redirect(307, OTHER + "/put"), ok, redirect(302, OTHER + "/get"), ok]);
+    const headers = { Accept: "application/json", "Content-Type": "application/json", "X-Raw-Key": "k", "If-None-Match": '"e"', "X-Forwarded-For": "10.0.0.1" };
+    await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "PUT", body: '{"a":1}', headers }));
+    expect(Object.keys(t.sent[1]!.headers).sort()).toEqual(["accept", "content-type", "user-agent"]);
+    expect(t.sent[1]!.body).toBe('{"a":1}');
+    await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { headers: { ...headers, "Content-Type": "application/json" } }));
+    expect(Object.keys(t.sent[3]!.headers).sort()).toEqual(["accept", "user-agent"]);
+  });
+
+  it("a cross-origin hop drops an allowlisted header the auth strategy set or changed", async () => {
+    const t = scripted([redirect(302, OTHER + "/file"), ok]);
+    await createDefaultTransport(t.fetchImpl, () => false, new Set(["authorization", "user-agent"]))(sdkRequest());
+    expect(Object.keys(t.sent[1]!.headers).sort()).toEqual(["accept"]);
+  });
+
   it("a 303 turns a POST into a bodiless GET", async () => {
     const t = scripted([redirect(303, "/done"), ok]);
     await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "POST", body: '{"a":1}', headers: { "Content-Type": "application/json" } }));
@@ -177,8 +202,15 @@ describe("default transport in a browser", () => {
 
   it("an uncustomized request follows the browser's own policy", async () => {
     const t = scripted([ok]);
-    await transport(t.fetchImpl)(apiRequest("/projects.json", { values: { k: 1 } }));
+    await transport(t.fetchImpl)(sdkRequest({ values: { k: 1 } }));
     expect(t.sent[0]!.init).toBeUndefined();
+  });
+
+  it("a request carrying any header the SDK does not set (one added through client.raw, say) is sent with redirect: error", async () => {
+    const t = scripted([ok, ok]);
+    await transport(t.fetchImpl)(apiRequest("/projects.json"));
+    await transport(t.fetchImpl)(sdkRequest(undefined, { "X-Raw-Key": "k" }));
+    expect(t.sent.map((s) => s.init?.redirect)).toEqual(["error", "error"]);
   });
 });
 
@@ -247,7 +279,7 @@ describe("a cross-origin redirect carries no credential the auth strategy set (S
     const t = scripted([ok, ok]);
     const transport = createDefaultTransport(t.fetchImpl, () => true, new Set(["authorization", "x-signature"]));
     await transport(apiRequest("/projects.json", undefined, { headers: { "X-Signature": "sig" } }));
-    await transport(apiRequest("/projects.json"));
+    await transport(sdkRequest());
     expect(t.sent[0]!.init?.redirect).toBe("error");
     expect(t.sent[1]!.init).toBeUndefined();
   });
@@ -291,6 +323,18 @@ describe("a cross-origin redirect carries no credential the auth strategy set (S
       expect(seen["x-signature"]).toBeUndefined();
       expect(seen["x-tenant"]).toBeUndefined();
     };
+
+    it("a header set through client.raw never reaches the other origin", async () => {
+      const client = createBasecampClient({ accountId: "999", auth: strategy, baseUrl: apiOrigin + "/999", enableRetry: false });
+      const { data } = await client.raw.GET("/projects/{projectId}", {
+        params: { path: { projectId: 1 } },
+        headers: { "X-Raw-Key": "s3cret-raw" },
+      });
+      expect(data?.id).toBe(1);
+      expect(apiSaw[0]!["x-raw-key"]).toBe("s3cret-raw");
+      expect(foreignSaw[0]!["x-raw-key"]).toBeUndefined();
+      assertClean();
+    });
 
     it("the client's default stack", async () => {
       const client = createBasecampClient({ accountId: "999", auth: strategy, baseUrl: apiOrigin + "/999", enableRetry: false });

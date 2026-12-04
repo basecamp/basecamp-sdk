@@ -684,3 +684,130 @@ describe("a merge-safe update validates the caller's options before its read (re
     expect(t.seen).toHaveLength(0);
   });
 });
+
+describe("the SDK's ETag store steps aside for a customized call, at every site (round 4)", () => {
+  const cacheOnly: RequestOptions = { values: { [SDK_CACHE_POLICY]: "cache-only" } };
+
+  it("a call with any caller header gets no validator, and its answer is not stored", async () => {
+    const t = scripted([
+      json(project(1), { headers: { ETag: '"a"' } }),
+      json(project(1), { headers: { ETag: '"z"' } }),
+      new Response(null, { status: 304 }),
+    ]);
+    const c = client(t.fetch, { enableCache: true });
+    await c.projects.get(1);
+    await c.projects.get(1, { headers: { "X-Tenant": "t1" } });
+    expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+    await c.projects.get(1);
+    expect(t.seen[2]!.headers["if-none-match"]).toBe('"a"');
+  });
+
+  for (const [name, options] of [
+    ["a caller header", { headers: { "X-Tenant": "t1" } }],
+    ["configure", { configure: () => {} }],
+    ["a caller conditional header", { headers: { "If-None-Match": '"a"' } }],
+  ] as Array<[string, RequestOptions]>) {
+    it(`a cache-only call carrying ${name} is cache_miss with no send, warm store or not`, async () => {
+      const t = scripted([json(project(1), { headers: { ETag: '"a"' } })]);
+      const c = client(t.fetch, { enableCache: true });
+      await c.projects.get(1);
+      const err = await c.projects.get(1, { ...options, ...cacheOnly }).catch((e) => e);
+      expect((err as BasecampError).code).toBe("cache_miss");
+      expect(t.seen).toHaveLength(1);
+    });
+
+    it(`a cache-only walk carrying ${name} is cache_miss with no send`, async () => {
+      const t = scripted([json([project(1)], { headers: { ETag: '"p1"' } })]);
+      const c = client(t.fetch, { enableCache: true });
+      await c.projects.list();
+      const err = await c.projects.list(undefined, { ...options, ...cacheOnly }).catch((e) => e);
+      expect((err as BasecampError).code).toBe("cache_miss");
+      expect(t.seen).toHaveLength(1);
+    });
+  }
+
+  it("observe with a caller header: the cache pass sends nothing, the network pass sends once", async () => {
+    const t = scripted([json(project(1), { headers: { ETag: '"a"' } }), json(project(1))]);
+    const c = client(t.fetch, { enableCache: true });
+    await c.projects.get(1);
+    const sources: string[] = [];
+    for await (const e of c.observe((o) => c.projects.get(1, o), { headers: { "X-Tenant": "t1" } })) sources.push(e.source);
+    expect(sources).toEqual(["network"]);
+    expect(t.seen).toHaveLength(2);
+  });
+
+  it("a stored page answers at its final URL, so a cache-only walk resolves relative links as the network walk did", async () => {
+    const seen: string[] = [];
+    const pages: Record<string, Response> = {};
+    const fetch = async (request: Request): Promise<Response> => {
+      seen.push(request.url);
+      const page2 = request.url.endsWith("/v2/page2.json");
+      const response = page2
+        ? json([project(2)], { headers: { ETag: '"p2"' } })
+        : json([project(1)], { headers: { ETag: '"p1"', Link: '<page2.json>; rel="next"' } });
+      Object.defineProperty(response, "url", { value: page2 ? request.url : `${BASE}/v2/projects.json` });
+      pages[request.url] = response;
+      return response;
+    };
+    const c = client(fetch, { enableCache: true });
+    expect((await c.projects.list()).map((p) => p.id)).toEqual([1, 2]);
+    expect(seen[1]).toBe(`${BASE}/v2/page2.json`);
+    expect((await c.projects.list(undefined, cacheOnly)).map((p) => p.id)).toEqual([1, 2]);
+    expect(seen).toHaveLength(2);
+  });
+
+  it("a 304 to a request sent without the store's validator is api_error, even when an entry was stored meanwhile", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let n = 0;
+    const sent: Array<string | null> = [];
+    const fetch = async (request: Request): Promise<Response> => {
+      sent.push(request.headers.get("If-None-Match"));
+      const mine = ++n;
+      if (mine === 1) {
+        await gate;
+        return new Response(null, { status: 304 });
+      }
+      return json(project(1), { headers: { ETag: '"a"' } });
+    };
+    const c = client(fetch, { enableCache: true });
+    const cold = c.projects.get(1).catch((e) => e);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await c.projects.get(1);
+    release();
+    const err = await cold;
+    expect(sent[0]).toBeNull();
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("api_error");
+    expect((err as BasecampError).httpStatus).toBe(304);
+  });
+
+  it("a retry that re-authenticates as another identity recomputes the key and the validator", async () => {
+    let who = "A";
+    const sent: Array<[string | null, string | null]> = [];
+    let step = 0;
+    const script: Array<() => Response> = [
+      () => json({ ...project(1), name: "A" }, { headers: { ETag: '"a"' } }),
+      () => json({ ...project(1), name: "B" }, { headers: { ETag: '"b"' } }),
+      () => { who = "B"; return json({ error: "busy" }, { status: 503, headers: { "Retry-After": "0" } }); },
+      () => new Response(null, { status: 304 }),
+    ];
+    const fetch = async (request: Request): Promise<Response> => {
+      sent.push([request.headers.get("Authorization"), request.headers.get("If-None-Match")]);
+      const response = script[step++]!();
+      Object.defineProperty(response, "url", { value: request.url });
+      return response;
+    };
+    const c = createBasecampClient({
+      accountId: "999", baseUrl: BASE, fetch, enableCache: true,
+      auth: { authenticate: async (headers: Headers) => { headers.set("Authorization", `Bearer ${who}`); } },
+    });
+    await c.projects.get(1);
+    who = "B";
+    await c.projects.get(1);
+    who = "A";
+    const result = await c.projects.get(1);
+    expect(sent.slice(2)).toEqual([["Bearer A", '"a"'], ["Bearer B", '"b"']]);
+    expect(result.name).toBe("B");
+  });
+});
