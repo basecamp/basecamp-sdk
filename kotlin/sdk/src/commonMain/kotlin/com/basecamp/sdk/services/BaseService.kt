@@ -738,10 +738,6 @@ abstract class BaseService(
         )
 
     /**
-     * Converts an HTTP error response to a [BasecampException] via the shared
-     * SPEC §6 parser ([exceptionFromErrorBody]) used by every SDK surface.
-     */
-    /**
      * The next page of a walk (SPEC §8, §13 "What still happens"): the Link
      * header's next, resolved against the page's own URL (an executor's url
      * when it followed a redirect), and on the API origin. A next link off
@@ -763,6 +759,10 @@ abstract class BaseService(
         return next
     }
 
+    /**
+     * Converts an HTTP error response to a [BasecampException] via the shared
+     * SPEC §6 parser ([exceptionFromErrorBody]) used by every SDK surface.
+     */
     private suspend fun errorFromResponse(response: HttpResponse): BasecampException {
         // A 3xx that reached here was not followed (no Location, a scheme
         // change, or an executor that returned it): never success, and its
