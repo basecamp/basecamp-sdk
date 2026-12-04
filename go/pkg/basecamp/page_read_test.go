@@ -508,3 +508,120 @@ func TestTimelinePersonProgressPage_ChecksNextAgainstTheRequestOrigin(t *testing
 		}
 	}
 }
+
+// walkClient is a client whose walks (GetAll and the generated Projects().List
+// with FollowPagination) talk to srv.
+func walkClient(srv *httptest.Server) *Client {
+	return NewClient(&Config{BaseURL: srv.URL, CacheEnabled: false}, &mockTokenProvider{}, WithMaxRetries(1))
+}
+
+// walkBothWays runs a full walk of /12345/projects.json through each walking
+// path: GetAll's doRequestURL loop, and the generated first request followed
+// by followPagination.
+func walkBothWays(t *testing.T, client *Client, check func(t *testing.T, items int, err error)) {
+	t.Helper()
+	t.Run("GetAll", func(t *testing.T) {
+		items, err := client.GetAll(t.Context(), "/12345/projects.json")
+		check(t, len(items), err)
+	})
+	t.Run("FollowPagination", func(t *testing.T) {
+		result, err := client.ForAccount("12345").Projects().List(t.Context(), nil)
+		n := 0
+		if result != nil {
+			n = len(result.Projects)
+		}
+		check(t, n, err)
+	})
+}
+
+// The walks resolve each next link against the URL that answered, after the
+// redirect the transport followed: on the first page and on a later one. Every
+// redirect here is same-origin, so each link is followed.
+func TestWalks_ResolveNextAgainstTheRedirectedURL(t *testing.T) {
+	ps := &pageServer{}
+	ps.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ps.mu.Lock()
+		ps.requests = append(ps.requests, r.URL.RequestURI())
+		ps.mu.Unlock()
+		page := r.URL.Query().Get("page")
+		link := ""
+		switch {
+		case r.URL.Path == "/12345/projects.json" && page == "":
+			http.Redirect(w, r, "/12345/moved/projects.json", http.StatusTemporaryRedirect)
+			return
+		case r.URL.Path == "/12345/old/projects.json" && page == "3":
+			http.Redirect(w, r, "/12345/moved/projects.json?page=3", http.StatusTemporaryRedirect)
+			return
+		case r.URL.Path != "/12345/moved/projects.json":
+			http.NotFound(w, r)
+			return
+		case page == "":
+			link = `<projects.json?page=2>; rel="next"`
+		case page == "2":
+			link = `</12345/old/projects.json?page=3>; rel="next"`
+		case page == "3":
+			link = `<projects.json?page=4>; rel="next"`
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if link != "" {
+			w.Header().Set("Link", link)
+		}
+		_, _ = w.Write([]byte(oneProject))
+	}))
+	t.Cleanup(ps.Close)
+
+	walkBothWays(t, walkClient(ps.Server), func(t *testing.T, items int, err error) {
+		if err != nil {
+			t.Fatalf("walk: %v (requests %v)", err, ps.seen())
+		}
+		if items != 4 {
+			t.Errorf("items = %d, want 4 (requests %v)", items, ps.seen())
+		}
+	})
+}
+
+// The walks check each next link's origin against the URL requested. A
+// redirect to another origin whose Link stays on that other origin is refused,
+// on the first page and on a later one: checking against the post-redirect URL
+// would follow it there.
+func TestWalks_CheckNextAgainstTheRequestOrigin(t *testing.T) {
+	other := redirectServer(t, func(r *http.Request) string {
+		if r.URL.Query().Get("page") == "2" {
+			return `</12345/projects.json?page=3>; rel="next"`
+		}
+		return `</12345/projects.json?page=2>; rel="next"`
+	}, nil)
+
+	t.Run("first page", func(t *testing.T) {
+		ps := redirectServer(t, func(*http.Request) string { return "" }, map[string]func() string{
+			"/12345/projects.json": func() string { return other.URL + "/12345/projects.json" },
+		})
+		walkBothWays(t, walkClient(ps.Server), func(t *testing.T, _ int, err error) {
+			if err == nil || !strings.Contains(err.Error(), "different origin") {
+				t.Errorf("err = %v, want the cross-origin Link error", err)
+			}
+		})
+	})
+
+	t.Run("later page", func(t *testing.T) {
+		ps := redirectServer(t, func(r *http.Request) string {
+			if r.URL.Query().Get("page") == "" {
+				return `</12345/hop/projects.json?page=2>; rel="next"`
+			}
+			return ""
+		}, map[string]func() string{
+			"/12345/hop/projects.json": func() string { return other.URL + "/12345/projects.json?page=2" },
+		})
+		walkBothWays(t, walkClient(ps.Server), func(t *testing.T, _ int, err error) {
+			if err == nil || !strings.Contains(err.Error(), "different origin") {
+				t.Errorf("err = %v, want the cross-origin Link error (requests %v)", err, ps.seen())
+			}
+		})
+	})
+
+	for _, uri := range other.seen() {
+		if strings.Contains(uri, "page=3") {
+			t.Errorf("the other origin's Link was followed: %v", other.seen())
+		}
+	}
+}

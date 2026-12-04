@@ -95,7 +95,7 @@ class PageReadTest {
         assertEquals(listOf(1L, 2L), page.map { it.id }, "a page iterates its items")
         assertEquals("$origin/12345/projects.json?page=2", page.next)
         assertTrue(page.hasNext)
-        assertEquals(75, page.totalCount)
+        assertEquals(75L, page.totalCount)
         client.close()
     }
 
@@ -415,7 +415,7 @@ class PageReadTest {
         assertEquals(listOf(1L, 2L), result.events.items.map { it.id })
         assertEquals("$origin/12345/reports/users/progress/456.json?page=2", result.events.next)
         assertTrue(result.events.hasNext)
-        assertEquals(3, result.events.totalCount)
+        assertEquals(3L, result.events.totalCount)
         client.close()
     }
 
@@ -491,11 +491,14 @@ class PageReadTest {
 
     @Test
     fun pageTotalCountIsANonNegativeDecimalIntegerOrNull() {
-        assertEquals(75, parsePageTotalCount("75"))
-        assertEquals(0, parsePageTotalCount("0"))
-        assertEquals(12, parsePageTotalCount(" 12\t"))
+        assertEquals(75L, parsePageTotalCount("75"))
+        assertEquals(0L, parsePageTotalCount("0"))
+        assertEquals(12L, parsePageTotalCount(" 12\t"))
+        // Past Int.MAX_VALUE, as ListMeta.totalCount reads it.
+        assertEquals(99999999999L, parsePageTotalCount("99999999999"))
+        assertEquals(Long.MAX_VALUE, parsePageTotalCount(Long.MAX_VALUE.toString()))
         assertNull(parsePageTotalCount(null), "absent")
-        for (bad in listOf("-1", "+3", "1_000", "1,000", "abc", "1.5", "", "  ", "99999999999")) {
+        for (bad in listOf("-1", "+3", "1_000", "1,000", "abc", "1.5", "", "  ", "9223372036854775808")) {
             assertNull(parsePageTotalCount(bad), "'$bad'")
         }
     }

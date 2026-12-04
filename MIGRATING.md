@@ -52,6 +52,11 @@ target without a leading slash used to resolve under the origin root, and now
 resolves against the page it came from, as RFC 3986 says. Basecamp's own links
 are absolute, so a walk against Basecamp reads the same pages as before.
 
+A `page` of 0 or less pins nothing, as before, and is now left out of the
+request instead of sent as `page=0` by the TypeScript and Rust walks and Go's
+Everything walks, so the walk's first request is the page sibling's. The other
+SDKs' walks still send it.
+
 # v0.40.0
 
 ### Recordings: reading any recording by id

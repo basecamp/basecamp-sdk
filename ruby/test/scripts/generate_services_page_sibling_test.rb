@@ -64,6 +64,19 @@ class GenerateServicesPageSiblingTest < Minitest::Test
     assert_raises(RuntimeError) { render_service([ clash, walk ]) }
   end
 
+  def test_a_sibling_name_colliding_with_a_hand_written_method_is_refused
+    hand_written = { "Widgets" => [ "        def list_widgets_page(id:)\n          nil\n        end" ] }
+
+    error = with_hand_written_methods(hand_written) do
+      assert_raises(RuntimeError) { render_service([ operation("ListWidgets") ]) }
+    end
+    assert_match(/ListWidgets: page sibling "list_widgets_page" collides with another method on WidgetsService/, error.message)
+
+    # The same service with no hand-written methods emits the sibling.
+    emitted = with_hand_written_methods({}) { render_service([ operation("ListWidgets") ]) }
+    assert_match(/def list_widgets_page\(/, emitted)
+  end
+
   def test_two_walks_whose_siblings_collide_are_refused
     first = operation("ListWidgets")
     second = operation("ListGadgets").merge(method_name: "list_widgets")
@@ -72,6 +85,18 @@ class GenerateServicesPageSiblingTest < Minitest::Test
   end
 
   private
+    # Swaps the generator's hand-written method table for the block, restoring
+    # it after, so a test can stand up a hand-written method on its service.
+    def with_hand_written_methods(table)
+      original = ServiceGenerator::HAND_WRITTEN_METHODS
+      ServiceGenerator.send(:remove_const, :HAND_WRITTEN_METHODS)
+      ServiceGenerator.const_set(:HAND_WRITTEN_METHODS, table.freeze)
+      yield
+    ensure
+      ServiceGenerator.send(:remove_const, :HAND_WRITTEN_METHODS)
+      ServiceGenerator.const_set(:HAND_WRITTEN_METHODS, original)
+    end
+
     def render_service(operations)
       @generator.send(:generate_service, {
         name: "Widgets", class_name: "WidgetsService", description: "Service for Widgets operations",

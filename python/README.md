@@ -681,7 +681,7 @@ Every auto-paginating method has a `_page` sibling (`list_page`,
 `person_progress_page`, ...) that sends exactly one request and returns a
 `Page`: `items`, `next` (the continuation for the following page, or
 `None` on the last), `total_count` (`X-Total-Count`, or `None` when the
-header is absent) and `has_next`. It takes the walking method's arguments
+header is absent or is not a plain non-negative integer) and `has_next`. It takes the walking method's arguments
 except `max_items`, plus `continuation`:
 
 ```python

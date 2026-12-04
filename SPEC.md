@@ -1457,8 +1457,9 @@ apart. `ListMeta` is unchanged.
 
 **The continuation** is the absolute URL of the next page: the `rel="next"`
 target of this response's `Link` header (parsed as above), resolved against
-the URL this response answered. It is required here — the `next_url` that
-`ListMeta` leaves optional is mandatory for this primitive — and it is a
+the URL this response answered. It is set whenever the `Link` header has a
+`rel="next"` target and is null only on the last page; `ListMeta` may leave
+its `next_url` unset, but this primitive always reports the next page. It is a
 plain string, so a caller persists it as is and passes the same string back.
 It is opaque to callers: its form may change, and nothing but the page sibling
 of the operation that produced it should read it.

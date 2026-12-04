@@ -521,8 +521,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     () => new GoogleDocumentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl),
   );
   defineService("uploads", () =>
-    // Positional args mirror BaseService (incl. authenticatedFetch/baseUrl slots the
-    // factory leaves unset), with downloadURLFn appended at the end.
+    // Positional args mirror BaseService (the authenticatedFetch slot the factory
+    // leaves unset, then baseUrl), with downloadURLFn appended at the end.
     new UploadsService(client, hooks, fetchPage, maxPages, undefined, baseUrl, downloadURLFn),
   );
   defineService("schedules", () => new SchedulesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));

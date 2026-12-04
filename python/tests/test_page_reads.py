@@ -76,6 +76,7 @@ class TestTotalCount:
             ("1.5", None),
             ("", None),
             ("\u0661", None),  # ARABIC-INDIC DIGIT ONE: int() takes it, a decimal header does not
+            ("9" * 5000, None),  # past int()'s default 4300-digit string limit, where it raises
         ],
     )
     def test_parses_only_a_non_negative_decimal_integer(self, value, expected):

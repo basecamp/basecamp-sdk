@@ -110,7 +110,8 @@ describe("page option semantics", () => {
 
     const result = await projects.list({ page: 0 });
 
-    // Not on the wire either: the page sibling shares this first request.
+    // A page that pins nothing is not sent: the walk's first request is the
+    // page sibling's (SPEC §8 Single-Page Reads, "One code path").
     expect(requested).toEqual(["(none)", "2"]);
     expect(result.length).toBe(2);
     expect(result.meta.truncated).toBe(false);

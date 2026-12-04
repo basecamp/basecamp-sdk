@@ -209,7 +209,14 @@ def parse_optional_total_count(headers: dict[str, str]) -> int | None:
     if not isinstance(value, str):
         return None
     match = _TOTAL_COUNT.fullmatch(value)
-    return int(match.group(1)) if match else None
+    if not match:
+        return None
+    try:
+        return int(match.group(1))
+    except ValueError:
+        # Past the interpreter's int string-conversion limit
+        # (sys.get_int_max_str_digits): too long to be a count.
+        return None
 
 
 def parse_total_count(headers: dict[str, str]) -> int:

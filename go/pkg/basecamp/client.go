@@ -563,10 +563,11 @@ func (c *Client) GetAllWithLimit(ctx context.Context, path string, limit int) ([
 			break
 		}
 
-		// Check for next page: resolved against the current page URL (handles
-		// path-relative links) and validated same-origin with it, and so with
-		// the initial baseURL, to prevent SSRF / token leakage.
-		nextURL, err := nextPageURL(url, url, resp.Headers.Get("Link"))
+		// Check for next page: resolved against the URL that answered (after
+		// any redirect; handles path-relative links) and validated same-origin
+		// with the URL requested, and so with the initial baseURL, to prevent
+		// SSRF / token leakage.
+		nextURL, err := nextPageURL(url, resp.answeredURLOr(url), resp.Headers.Get("Link"))
 		if err != nil {
 			return nil, err
 		}
@@ -626,9 +627,10 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 		return nil, false, fmt.Errorf("cannot follow pagination: response has no request URL (required for same-origin validation)")
 	}
 
-	// Resolve the Link against the page it came from and validate same-origin
+	// Resolve the Link against the URL that answered (after any redirect) and
+	// validate it same-origin with the URL the first request was sent to,
 	// before making any request (nextPageURL, shared with the page siblings).
-	nextURL, err := nextPageURL(httpResp.Request.URL.String(), httpResp.Request.URL.String(), httpResp.Header.Get("Link"))
+	nextURL, err := nextPageURL(originalRequestURL(httpResp), httpResp.Request.URL.String(), httpResp.Header.Get("Link"))
 	if err != nil {
 		return nil, false, err
 	}
@@ -639,7 +641,8 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 	var page int
 
 	for page = 2; page <= c.httpOpts.MaxPages && nextURL != ""; page++ {
-		// Track current page URL for relative URL resolution in this iteration
+		// The URL this iteration requests: the origin its next link is checked
+		// against.
 		currentPageURL := nextURL
 
 		resp, err := c.doRequestURL(ctx, "GET", nextURL, nil)
@@ -667,9 +670,10 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 			break
 		}
 
-		// Get next page URL, resolved against the current page and validated
-		// same-origin with it (and so, by induction, with the first request).
-		nextURL, err = nextPageURL(currentPageURL, currentPageURL, resp.Headers.Get("Link"))
+		// Get next page URL, resolved against the URL that answered and
+		// validated same-origin with the URL requested (and so, by induction,
+		// with the first request).
+		nextURL, err = nextPageURL(currentPageURL, resp.answeredURLOr(currentPageURL), resp.Headers.Get("Link"))
 		if err != nil {
 			return nil, false, err
 		}
