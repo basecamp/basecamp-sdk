@@ -1,3 +1,5 @@
+@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)
+
 package com.basecamp.sdk.generated.models
 
 import kotlinx.serialization.SerialName

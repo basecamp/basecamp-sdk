@@ -1,3 +1,7 @@
+// Instant members decode through the SDK's serializer, which fails a malformed
+// date-time as a SerializationException (see WireInstantSerializer).
+@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)
+
 package com.basecamp.sdk.services
 
 import com.basecamp.sdk.AccountClient

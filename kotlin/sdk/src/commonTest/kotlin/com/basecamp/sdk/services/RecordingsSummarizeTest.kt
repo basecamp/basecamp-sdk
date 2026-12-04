@@ -836,4 +836,24 @@ class RecordingsSummarizeTest {
             client.close()
         }
     }
+
+    @Test
+    fun anUntypedRecordingWithAMalformedInstantIsAStatuslessApiError() = runTest {
+        // A string that is not an RFC 3339 date-time: the stdlib's own Instant
+        // serializer raises InstantFormatException (an IllegalArgumentException)
+        // here, which decodeOrApiError deliberately does not map. The SDK's
+        // WireInstantSerializer must turn it into a SerializationException.
+        val client = client {
+            ok(
+                """{"id": 7, "status": "active", "type": "CloudFile", "title": "Brand book",
+                    "app_url": "https://3.basecamp.com/999/x", "updated_at": "not-a-date"}""",
+            )
+        }
+        val failure = assertFailsWith<BasecampException.Api> {
+            client.forAccount("999").recordings.summarize(RecordingRef(BUCKET, 7, recordingType = "CloudFile"))
+        }
+        assertNull(failure.httpStatus)
+        assertNotNull(failure.decodeFailure)
+        client.close()
+    }
 }

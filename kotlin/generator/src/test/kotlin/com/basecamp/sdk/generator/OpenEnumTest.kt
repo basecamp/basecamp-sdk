@@ -89,6 +89,9 @@ class OpenEnumTest {
         val src = ModelEmitter(a).generateModel("Dated", "Dated")!!
         assertTrue("import com.basecamp.sdk.CalendarDate" in src, src)
         assertTrue("import kotlin.time.Instant" in src, src)
+        // Instants decode through the SDK's serializer, which fails as a
+        // SerializationException rather than the stdlib's IllegalArgumentException.
+        assertTrue(src.startsWith("@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)\n"), src)
         assertTrue("val on: CalendarDate," in src, src)
         assertTrue("val at: Instant? = null" in src, src)
         // No date library beyond the stdlib (SPEC.md §10).

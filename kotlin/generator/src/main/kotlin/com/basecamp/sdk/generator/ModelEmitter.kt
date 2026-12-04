@@ -64,6 +64,12 @@ class ModelEmitter(private val api: OpenApiParser) {
         val resolvedTypes = properties.map { (name, ps) -> resolvePropertyType(ps.jsonObject, name in requiredFields) }
         if (resolvedTypes.any { Regex("\\bInstant\\b").containsMatchIn(it) }) {
             lines += "import kotlin.time.Instant"
+            // Not the stdlib's own Instant serializer: it throws an
+            // IllegalArgumentException on a malformed value, which the decode
+            // seam does not map. WireInstantSerializer fails as a
+            // SerializationException (SPEC.md §6, malformed body).
+            lines.add(0, "@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)")
+            lines.add(1, "")
         }
         if (resolvedTypes.any { Regex("\\bCalendarDate\\b").containsMatchIn(it) }) {
             lines += "import com.basecamp.sdk.CalendarDate"
