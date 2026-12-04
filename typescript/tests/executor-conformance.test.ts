@@ -16,12 +16,66 @@ beforeEach(() => {
 const base = defaultExecutor({ accessToken: "tok" });
 
 describe("runExecutorConformance", () => {
-  it("the default executor passes all six cases", async () => {
+  it("the default executor passes all seven cases", async () => {
     const report = await runExecutorConformance(base);
     expect(report.cases.map((c) => c.name)).toEqual([...EXECUTOR_CONFORMANCE_CASES]);
     expect(report.cases.filter((c) => !c.passed)).toEqual([]);
-    expect(report.passed).toHaveLength(6);
+    expect(report.passed).toHaveLength(7);
   }, 60_000);
+
+  describe("revalidation", () => {
+    // A cache keyed by URL that sends validators and answers its own 304.
+    let revalidated = 0;
+    beforeEach(() => { revalidated = 0; });
+    const caching = (resolve304: boolean): RequestExecutor => {
+      const stored = new Map<string, { etag: string; status: number; headers: Headers; body: ArrayBuffer }>();
+      return async (r) => {
+        const entry = r.method === "GET" ? stored.get(r.url) : undefined;
+        const headers = new Headers(r.headers);
+        if (entry) headers.set("If-None-Match", entry.etag);
+        const response = await base({ ...r, headers });
+        if (response.status === 304) revalidated++;
+        if (response.status === 304 && entry && resolve304) {
+          return new Response(entry.body.slice(0), { status: entry.status, headers: entry.headers });
+        }
+        const etag = response.headers.get("ETag");
+        if (r.method === "GET" && response.status === 200 && etag) {
+          stored.set(r.url, { etag, status: 200, headers: new Headers(response.headers), body: await response.clone().arrayBuffer() });
+        }
+        return response;
+      };
+    };
+
+    it("the default executor passes", async () => {
+      expect((await runExecutorConformance(base, { only: ["revalidation"] })).failed).toEqual([]);
+    });
+
+    it("a pass-through executor that sends no validators passes", async () => {
+      const passThrough: RequestExecutor = (r) =>
+        fetch(r.url, { method: r.method, headers: r.headers, signal: r.signal });
+      expect((await runExecutorConformance(passThrough, { only: ["revalidation"] })).failed).toEqual([]);
+    });
+
+    it("a caching executor that resolves its 304 to the stored 200 passes", async () => {
+      const seen: number[] = [];
+      const inner = caching(true);
+      const watched: RequestExecutor = async (r) => {
+        const response = await inner(r);
+        seen.push(response.status);
+        return response;
+      };
+      expect((await runExecutorConformance(watched, { only: ["revalidation"] })).failed).toEqual([]);
+      // Both reads came back 200, the second from the cache after a 304 on the wire.
+      expect(seen).toEqual([200, 200]);
+      expect(revalidated).toBe(1);
+    });
+
+    it("a caching executor that hands back the raw 304 fails, as api_error", async () => {
+      const report = await runExecutorConformance(caching(false), { only: ["revalidation"] });
+      expect(report.failed).toEqual(["revalidation"]);
+      expect(report.cases[0]?.detail).toMatch(/second read failed with api_error \(http 304\)/);
+    });
+  });
 
   const broken: Array<[ExecutorConformanceCaseName, RequestExecutor]> = [
     ["sends-as-given", (r) => {
