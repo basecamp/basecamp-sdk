@@ -1665,3 +1665,61 @@ func TestRetryPolicy_Delay(t *testing.T) {
 		}
 	}
 }
+
+// SPEC §13 item 2: a hand-built request with no policy gets its operation's
+// declared one. GetTodo retries {429, 503}: a 502 is answered once, a 503 is
+// retried.
+func TestDefaultExecutor_HandBuiltRequestGetsItsOperationsSet(t *testing.T) {
+	if got, ok := generated.GetOperationRetryOn("GetTodo"); !ok || fmt.Sprint(got) != "[429 503]" {
+		t.Fatalf("GetTodo declares %v (%v); the test needs a set without 502", got, ok)
+	}
+	for _, tc := range []struct {
+		status int
+		want   int64
+	}{{http.StatusBadGateway, 1}, {http.StatusServiceUnavailable, 3}} {
+		var hits atomic.Int64
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits.Add(1)
+			w.WriteHeader(tc.status)
+		}))
+		u, _ := url.Parse(srv.URL + "/1/todos/9")
+		inner := NewDefaultExecutor(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+		resp, err := inner.Execute(context.Background(), &ExecutorRequest{
+			OperationID: "GetTodo", Method: http.MethodGet, URL: u, Header: http.Header{}, Idempotent: true,
+		})
+		srv.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if hits.Load() != tc.want {
+			t.Errorf("hand-built GetTodo answering %d: %d requests, want %d", tc.status, hits.Load(), tc.want)
+		}
+	}
+}
+
+// Its attempts are the operation's ceiling under the client's cap:
+// DeleteMyAvatar declares 2, below the client's 3.
+func TestDefaultExecutor_HandBuiltRequestGetsItsOperationsCeiling(t *testing.T) {
+	if m, ok := generated.GetOperationRetryMax("DeleteMyAvatar"); !ok || m != 2 {
+		t.Fatalf("DeleteMyAvatar declares max %d (%v); the test needs 2", m, ok)
+	}
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/1/my/avatar")
+	inner := NewDefaultExecutor(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"}, WithMaxRetries(3), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+	resp, err := inner.Execute(context.Background(), &ExecutorRequest{
+		OperationID: "DeleteMyAvatar", Method: http.MethodDelete, URL: u, Header: http.Header{}, Idempotent: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if hits.Load() != 2 {
+		t.Fatalf("hand-built DeleteMyAvatar: %d requests, want its ceiling of 2", hits.Load())
+	}
+}
