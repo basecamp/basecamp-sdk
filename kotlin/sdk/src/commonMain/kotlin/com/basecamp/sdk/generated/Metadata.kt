@@ -234,6 +234,7 @@ object Metadata {
         "ListTodolistGroups" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "ListTodolists" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "ListTodos" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListTodosetTodos" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "ListUploadVersions" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "ListUploads" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "ListVaults" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),

@@ -11,6 +11,44 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### To-do lists: the expanded read, to-do set previews and loose to-dos
+
+Three reads Basecamp serves are now modelled, all additive on the wire:
+
+- `GetTodolistOrGroup` takes an optional `expanded` flag. With it, a to-do
+  list also carries `remaining_todos`, `plain_text_description`, its
+  `groups` (each expanded the same way) and `recently_completed_todos`; a
+  group carries `remaining_todos` and `plain_text_description`. Without it
+  the read is unchanged.
+- `GetTodoset` returns `todolists` (a preview of each list: id, title,
+  description, progress and URLs) and, where hill charts are on,
+  `hill_chart_url`.
+- `ListTodosetTodos` lists the to-dos directly under a project's to-do set,
+  outside any list, with the same `status`/`completed` filters as
+  `ListTodos`.
+
+What you may have to change:
+
+- **Rust:** `TodolistsService::get` takes a second argument,
+  `&GetTodolistOrGroupParams`, like every other generated read with query
+  parameters. Pass `&GetTodolistOrGroupParams::default()` for the read you had.
+- **Go:** `TodolistsService.Get` is unchanged; `GetWithOptions` takes
+  `&TodolistGetOptions{Expanded: true}`, and `TodosService.ListInTodoset`
+  lists loose to-dos. Code that implements the generated `ClientInterface` /
+  `ClientWithResponsesInterface` itself must follow two changes:
+  `GetTodolistOrGroup` and `GetTodolistOrGroupWithResponse` take a
+  `*GetTodolistOrGroupParams`, and `ListTodosetTodos` /
+  `ListTodosetTodosWithResponse` are new.
+- **Every SDK:** the to-do set's `app_todolists_url` is deprecated. Basecamp
+  has never sent that key; it spells it `app_todoslists_url`, which is now
+  modelled. Read `app_todoslists_url` (`AppTodoslistsURL` in Go,
+  `appTodoslistsUrl` in Kotlin and Swift). The deprecated member stays, and
+  reads empty as it always has.
+- TypeScript, Ruby, Python, Kotlin and Swift callers need no change: the new
+  parameter is an optional argument.
+
 # v0.40.0
 
 ### Recordings: reading any recording by id

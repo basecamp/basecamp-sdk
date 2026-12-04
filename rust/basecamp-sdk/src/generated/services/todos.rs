@@ -26,6 +26,17 @@ pub struct ListTodosParams {
     pub page: Option<i32>,
 }
 
+/// Optional query parameters for `ListTodosetTodos`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListTodosetTodosParams {
+    /// active|archived|trashed
+    pub status: Option<String>,
+    /// `completed`.
+    pub completed: Option<bool>,
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    pub page: Option<i32>,
+}
+
 /// `Todos` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
 pub struct TodosService<'a> {
@@ -102,6 +113,31 @@ impl<'a> TodosService<'a> {
         params: &ListTodosParams,
     ) -> Result<Page<ListTodosResponseContent>, Error> {
         let mut operation = self.client.operation(&routes::LIST_TODOS, &[&todolist_id]);
+        operation.query_optional("status", params.status.as_ref());
+        operation.query_optional("completed", params.completed.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client.send_page(operation).await
+    }
+
+    /// List the to-dos directly under a project's to-do set, outside any to-do list
+    /// (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+    /// BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+    /// account-scoped variant. Parameters and response match ListTodos, since
+    /// `TodosController#index` serves both.
+    ///
+    /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+    /// to fetch additional pages. X-Total-Count header provides total count.
+    ///
+    /// `GET /buckets/{bucketId}/todosets/{todosetId}/todos.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_todoset_todos(
+        &self,
+        bucket_id: i64,
+        todoset_id: i64,
+        params: &ListTodosetTodosParams,
+    ) -> Result<Page<ListTodosetTodosResponseContent>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_TODOSET_TODOS, &[&bucket_id, &todoset_id]);
         operation.query_optional("status", params.status.as_ref());
         operation.query_optional("completed", params.completed.as_ref());
         operation.query_optional("page", params.page.as_ref());

@@ -248,7 +248,7 @@ const SERVICE_SPLITS: Record<string, Record<string, string[]>> = {
     ClientVisibility: ["SetClientVisibility"],
   },
   Todos: {
-    Todos: ["ListTodos", "CreateTodo", "CreateTodosetTodo", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"],
+    Todos: ["ListTodos", "CreateTodo", "CreateTodosetTodo", "ListTodosetTodos", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"],
     Todolists: ["GetTodolistOrGroup", "UpdateTodolistOrGroup", "ListTodolists", "CreateTodolist", "RepositionTodolist"],
     Todosets: ["GetTodoset"],
     HillCharts: ["GetHillChart", "UpdateHillChartSettings", "ListHillChartVersions", "GetHillChartVersion", "CreateHillChartVersion"],
@@ -317,6 +317,7 @@ const RESOURCE_TYPE_OVERRIDES: Record<string, string> = {
   // Creates and returns a Todo; the inferred "todoset_todo" would split
   // loose-to-do operations into their own telemetry category.
   CreateTodosetTodo: "todo",
+  ListTodosetTodos: "todo",
   // "Destroy" is not a verb pattern, so inference falls through to the generic
   // "resource" and would split this delete away from the get/update siblings
   // that report "timesheet_entry".

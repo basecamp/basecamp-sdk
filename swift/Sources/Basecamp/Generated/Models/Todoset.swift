@@ -15,13 +15,17 @@ public struct Todoset: Codable, Sendable {
     public let updatedAt: String
     public let url: String
     public let visibleToClients: Bool
+    /// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
     public var appTodolistsUrl: String?
     public var appTodosUrl: String?
+    public var appTodoslistsUrl: String?
     public var bookmarkUrl: String?
     public var completed: Bool?
     public var completedLooseTodosCount: Int32?
     public var completedRatio: String?
+    public var hillChartUrl: String?
     public var position: Int32?
+    public var todolists: [TodosetTodolist]?
     public var todolistsCount: Int32?
     public var todolistsUrl: String?
     public var todosCount: Int32?
@@ -43,11 +47,14 @@ public struct Todoset: Codable, Sendable {
         visibleToClients: Bool,
         appTodolistsUrl: String? = nil,
         appTodosUrl: String? = nil,
+        appTodoslistsUrl: String? = nil,
         bookmarkUrl: String? = nil,
         completed: Bool? = nil,
         completedLooseTodosCount: Int32? = nil,
         completedRatio: String? = nil,
+        hillChartUrl: String? = nil,
         position: Int32? = nil,
+        todolists: [TodosetTodolist]? = nil,
         todolistsCount: Int32? = nil,
         todolistsUrl: String? = nil,
         todosCount: Int32? = nil,
@@ -68,11 +75,14 @@ public struct Todoset: Codable, Sendable {
         self.visibleToClients = visibleToClients
         self.appTodolistsUrl = appTodolistsUrl
         self.appTodosUrl = appTodosUrl
+        self.appTodoslistsUrl = appTodoslistsUrl
         self.bookmarkUrl = bookmarkUrl
         self.completed = completed
         self.completedLooseTodosCount = completedLooseTodosCount
         self.completedRatio = completedRatio
+        self.hillChartUrl = hillChartUrl
         self.position = position
+        self.todolists = todolists
         self.todolistsCount = todolistsCount
         self.todolistsUrl = todolistsUrl
         self.todosCount = todosCount

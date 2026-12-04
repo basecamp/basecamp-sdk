@@ -75,6 +75,20 @@ type Todolist struct {
 	// AppTodosURL is the in-app (non-API) URL for this list's todos, alongside
 	// the API-host TodosURL.
 	AppTodosURL string `json:"app_todos_url"`
+	// PlainTextDescription is Description as plain text. Only an expanded read
+	// (GetWithOptions with Expanded) carries it, and only when the list has a
+	// description.
+	PlainTextDescription string `json:"plain_text_description,omitempty"`
+	// RemainingTodos, Groups and RecentlyCompletedTodos are what an expanded
+	// read carries, so one request renders a whole list: the list's own open
+	// to-dos in position order; its groups, each expanded the same way (a to-do
+	// list only, since lists nest one level deep); and up to three of the most
+	// recently completed to-dos in the list and its groups. All three are nil on
+	// a read that was not expanded; Groups and RecentlyCompletedTodos are nil on
+	// a group either way.
+	RemainingTodos         []Todo     `json:"remaining_todos,omitempty"`
+	Groups                 []Todolist `json:"groups,omitempty"`
+	RecentlyCompletedTodos []Todo     `json:"recently_completed_todos,omitempty"`
 	// Color is one of BC3's recording colors (white, red, orange, yellow,
 	// green, blue, aqua, purple, gray, pink, brown). The key is always emitted
 	// but its value is null when unset, which decodes to "".
@@ -351,9 +365,27 @@ func (s *TodolistsService) List(ctx context.Context, todosetID int64, opts *Todo
 	return &TodolistListResult{Todolists: todolists, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
+// TodolistGetOptions specifies options for reading one todolist or group.
+type TodolistGetOptions struct {
+	// Expanded asks for what the list holds as well (expanded=true):
+	// RemainingTodos and PlainTextDescription, and for a to-do list, not a
+	// group, Groups (each expanded) and RecentlyCompletedTodos.
+	Expanded bool
+}
+
 // Get returns a todolist by ID.
 func (s *TodolistsService) Get(ctx context.Context, todolistID int64) (*Todolist, error) {
-	todolist, _, err := s.getWithBody(ctx, todolistID)
+	return s.GetWithOptions(ctx, todolistID, nil)
+}
+
+// GetWithOptions returns a todolist by ID, read as opts asks. A nil opts is Get.
+func (s *TodolistsService) GetWithOptions(ctx context.Context, todolistID int64, opts *TodolistGetOptions) (*Todolist, error) {
+	var params *generated.GetTodolistOrGroupParams
+	if opts != nil && opts.Expanded {
+		expanded := true
+		params = &generated.GetTodolistOrGroupParams{Expanded: &expanded}
+	}
+	todolist, _, err := s.getWithBody(ctx, todolistID, params)
 	return todolist, err
 }
 
@@ -365,7 +397,10 @@ func (s *TodolistsService) Get(ctx context.Context, todolistID int64) (*Todolist
 // "" all arrive as "" — see requireDescription. Get itself drops the bytes,
 // keeping the public read surface unchanged; nothing else about the request
 // differs, so hooks observe one Todolists.Get either way.
-func (s *TodolistsService) getWithBody(ctx context.Context, todolistID int64) (result *Todolist, body []byte, err error) {
+//
+// Update and Edit pass nil params: a merge-safe write reads the list
+// unexpanded, the same representation it writes back.
+func (s *TodolistsService) getWithBody(ctx context.Context, todolistID int64, params *generated.GetTodolistOrGroupParams) (result *Todolist, body []byte, err error) {
 	op := OperationInfo{
 		Service: "Todolists", Operation: "Get",
 		ResourceType: "todolist", IsMutation: false,
@@ -380,7 +415,7 @@ func (s *TodolistsService) getWithBody(ctx context.Context, todolistID int64) (r
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	resp, err := s.client.parent.gen.GetTodolistOrGroupWithResponse(ctx, s.client.accountID, todolistID)
+	resp, err := s.client.parent.gen.GetTodolistOrGroupWithResponse(ctx, s.client.accountID, todolistID, params)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -464,7 +499,7 @@ func (s *TodolistsService) Update(ctx context.Context, todolistID int64, req *Up
 		return nil, ErrUsage("update request is required")
 	}
 
-	current, body, err := s.getWithBody(ctx, todolistID)
+	current, body, err := s.getWithBody(ctx, todolistID, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -502,7 +537,7 @@ func (s *TodolistsService) Edit(ctx context.Context, todolistID int64, fn func(*
 		return nil, ErrUsage("edit function is required")
 	}
 
-	current, body, err := s.getWithBody(ctx, todolistID)
+	current, body, err := s.getWithBody(ctx, todolistID, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -744,5 +779,28 @@ func todolistFromGenerated(gtl generated.Todolist) Todolist {
 
 	tl.DescriptionAttachments = richTextAttachmentsFromGenerated(gtl.DescriptionAttachments)
 
+	// The expanded members keep the wire's nil-versus-empty: absent stays nil,
+	// a sent [] stays a non-nil empty slice.
+	tl.PlainTextDescription = deref(gtl.PlainTextDescription)
+	tl.RemainingTodos = todosFromGenerated(gtl.RemainingTodos)
+	tl.RecentlyCompletedTodos = todosFromGenerated(gtl.RecentlyCompletedTodos)
+	if gtl.Groups != nil {
+		tl.Groups = make([]Todolist, 0, len(gtl.Groups))
+		for _, g := range gtl.Groups {
+			tl.Groups = append(tl.Groups, todolistFromGenerated(g))
+		}
+	}
+
 	return tl
+}
+
+func todosFromGenerated(gts []generated.Todo) []Todo {
+	if gts == nil {
+		return nil
+	}
+	todos := make([]Todo, 0, len(gts))
+	for _, gt := range gts {
+		todos = append(todos, todoFromGenerated(gt))
+	}
+	return todos
 }

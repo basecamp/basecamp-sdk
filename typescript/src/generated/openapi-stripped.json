@@ -3286,6 +3286,135 @@
       }
     },
     "/buckets/{bucketId}/todosets/{todosetId}/todos.json": {
+      "get": {
+        "description": "List the to-dos directly under a project's to-do set, outside any to-do list\n(loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:\nBC3 routes `todosets/:id/todos` inside the bucket scope and has no\naccount-scoped variant. Parameters and response match ListTodos, since\n`TodosController#index` serves both.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages. X-Total-Count header provides total count.",
+        "operationId": "ListTodosetTodos",
+        "parameters": [
+          {
+            "name": "bucketId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "todosetId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "active|archived|trashed",
+            "schema": {
+              "type": "string",
+              "description": "active|archived|trashed"
+            }
+          },
+          {
+            "name": "completed",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+            "schema": {
+              "type": "integer",
+              "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListTodosetTodos 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListTodosetTodosResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Todos"
+        ],
+        "x-basecamp-pagination": {
+          "style": "link",
+          "totalCountHeader": "X-Total-Count",
+          "maxPageSize": 50
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
       "post": {
         "description": "Create a to-do directly under a project's to-do set, outside any to-do list.\nThis form exists only project-scoped (no account-scoped variant); parameters\nand response match the to-do-list create. Find a project's to-do set id via\nGetTodoset.",
         "operationId": "CreateTodosetTodo",
@@ -25160,6 +25289,15 @@
                 "value": 111222
               }
             }
+          },
+          {
+            "name": "expanded",
+            "in": "query",
+            "description": "When true, the response also carries what the list holds, so one request\nrenders a whole list: `remaining_todos`, `plain_text_description` (when the\nlist has a description), and, for a to-do list but not a group, its\n`groups` (each expanded the same way) and `recently_completed_todos`.\nOnly this read honors it: BC3's `todolists#show` casts `expanded` to a\nboolean, and no other route that renders a Todolist passes it.",
+            "schema": {
+              "type": "boolean",
+              "description": "When true, the response also carries what the list holds, so one request\nrenders a whole list: `remaining_todos`, `plain_text_description` (when the\nlist has a description), and, for a to-do list but not a group, its\n`groups` (each expanded the same way) and `recently_completed_todos`.\nOnly this read honors it: BC3's `todolists#show` casts `expanded` to a\nboolean, and no other route that renders a Todolist passes it."
+            }
           }
         ],
         "responses": {
@@ -34745,6 +34883,12 @@
           "$ref": "#/components/schemas/Todo"
         }
       },
+      "ListTodosetTodosResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Todo"
+        }
+      },
       "ListUploadVersionsResponseContent": {
         "type": "array",
         "items": {
@@ -38828,6 +38972,34 @@
             "type": "string",
             "description": "API URL for repositioning this group within its parent list. The group half\nof the structural discriminator: emitted only when `parent` is a Todolist,\nand mutually exclusive with `groups_url`."
           },
+          "plain_text_description": {
+            "type": "string",
+            "description": "The list's description as plain text. Expanded reads only\n(`GetTodolistOrGroup` with `expanded`), and only when the list has a\ndescription."
+          },
+          "remaining_todos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Todo"
+            },
+            "description": "The list's own to-dos that are still open, in position order. Expanded\nreads only; on a group too.",
+            "x-go-type-skip-optional-pointer": true
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Todolist"
+            },
+            "description": "The list's groups, each expanded (it carries its own `remaining_todos`\nand `plain_text_description`). Expanded reads of a to-do list only: a\ngroup has no groups, since BC3 nests lists one level deep.",
+            "x-go-type-skip-optional-pointer": true
+          },
+          "recently_completed_todos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Todo"
+            },
+            "description": "Up to three of the most recently completed to-dos in the list and its\ngroups, most recent first. Expanded reads of a to-do list only.",
+            "x-go-type-skip-optional-pointer": true
+          },
           "app_todos_url": {
             "type": "string",
             "description": "In-app (non-API) URL for this record's to-dos, alongside the API-host\n`todos_url`."
@@ -38945,8 +39117,27 @@
           "completed": {
             "type": "boolean"
           },
+          "app_todoslists_url": {
+            "type": "string",
+            "description": "In-app (non-API) URL for this to-do set's lists. BC3 spells the key\n`app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does\nits API doc); this member models that spelling because it is the one\nthat arrives."
+          },
           "app_todolists_url": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead",
+            "x-deprecated-reason": "This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead"
+          },
+          "todolists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodosetTodolist"
+            },
+            "description": "The to-do set's lists, in position order, as previews: enough to render\na list's row without reading it. Emitted on every read of the to-do set;\nnot an expanded-only field.",
+            "x-go-type-skip-optional-pointer": true
+          },
+          "hill_chart_url": {
+            "type": "string",
+            "description": "API URL of the to-do set's hill chart. Present only when the to-do set\nhas hill charts active or enabled."
           },
           "todos_count": {
             "type": "integer",
@@ -38981,6 +39172,48 @@
           "updated_at",
           "url",
           "visible_to_clients"
+        ]
+      },
+      "TodosetTodolist": {
+        "type": "object",
+        "description": "A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`\nrenders it inside `todolists`. Read the list itself (GetTodolistOrGroup) for\nthe full shape.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The list's description as stored rich text (HTML), not run through the\nAPI's content pipeline. **Required and nullable**: the key is always\npresent and is `null` when the list has no description. Smithy expresses\nneither half natively, so `spec/smithy-build.json` adds both through\n`jsonAdd`, as it does for `Todolist.color`.",
+            "x-go-type": "string"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "completed_ratio": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app_url",
+          "completed",
+          "completed_ratio",
+          "id",
+          "title",
+          "url",
+          "description"
         ]
       },
       "ToggleGaugeRequestContent": {

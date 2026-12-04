@@ -13,6 +13,33 @@ import kotlinx.serialization.json.JsonElement
 open class TodosService(client: AccountClient) : BaseService(client) {
 
     /**
+     * List the to-dos directly under a project's to-do set, outside any to-do list
+     * @param bucketId The bucket ID
+     * @param todosetId The todoset ID
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listTodosetTodos(bucketId: Long, todosetId: Long, options: ListTodosetTodosOptions? = null): ListResult<Todo> {
+        val info = OperationInfo(
+            service = "Todos",
+            operation = "ListTodosetTodos",
+            resourceType = "todo",
+            isMutation = false,
+            projectId = bucketId,
+            resourceId = todosetId,
+        )
+        val qs = buildQueryString(
+            "status" to options?.status,
+            "completed" to options?.completed,
+            "page" to options?.page,
+        )
+        return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/buckets/${bucketId}/todosets/${todosetId}/todos.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Todo>>(body)
+        }
+    }
+
+    /**
      * Create a to-do directly under a project's to-do set, outside any to-do list.
      * @param bucketId The bucket ID
      * @param todosetId The todoset ID

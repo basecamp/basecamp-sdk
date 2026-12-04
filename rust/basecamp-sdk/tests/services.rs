@@ -13,6 +13,7 @@ use basecamp_sdk::models::{
     UpdateCardRequestContent, UpdateCardStepRequestContent, UpdateDoorRequestContent,
     UpdateSubtaskRequestContent,
 };
+use basecamp_sdk::services::todolists::GetTodolistOrGroupParams;
 use basecamp_sdk::{Date, DateChange};
 use support::account;
 use wiremock::matchers::{body_json, header, method, path};
@@ -1633,7 +1634,134 @@ async fn todolists_get_reaches_the_wire() {
         .expect(1)
         .mount(&server)
         .await;
-    account(&server).todolists().get(100).await.unwrap();
+    account(&server)
+        .todolists()
+        .get(100, &GetTodolistOrGroupParams::default())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn todolists_get_expanded_sends_the_param_and_decodes_the_nested_members() {
+    let server = MockServer::start().await;
+    let body: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/todolists/get-expanded.json"))
+            .unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/todolists/1069479519"))
+        .and(wiremock::matchers::query_param("expanded", "true"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let list = account(&server)
+        .todolists()
+        .get(
+            1_069_479_519,
+            &GetTodolistOrGroupParams {
+                expanded: Some(true),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        list.plain_text_description.as_deref(),
+        Some("Parts and wiring for the locator.")
+    );
+    let ids = |todos: &Option<Vec<basecamp_sdk::models::Todo>>| {
+        todos
+            .as_ref()
+            .map(|t| t.iter().map(|t| t.id).collect::<Vec<_>>())
+    };
+    assert_eq!(ids(&list.remaining_todos), Some(vec![1_069_479_520]));
+    assert_eq!(ids(&list.recently_completed_todos), Some(vec![1_069_479_525]));
+    let group = &list.groups.as_ref().unwrap()[0];
+    assert_eq!(group.id, 1_069_479_600);
+    assert_eq!(ids(&group.remaining_todos), Some(vec![1_069_479_601]));
+    assert!(group.groups.is_none());
+}
+
+#[tokio::test]
+async fn todolists_get_sends_no_expanded_param_by_default() {
+    let server = MockServer::start().await;
+    let body: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/todolists/get.json")).unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/todolists/1069479519"))
+        .and(wiremock::matchers::query_param_is_missing("expanded"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let list = account(&server)
+        .todolists()
+        .get(1_069_479_519, &GetTodolistOrGroupParams::default())
+        .await
+        .unwrap();
+    assert!(list.remaining_todos.is_none());
+    assert!(list.groups.is_none());
+}
+
+#[tokio::test]
+async fn todosets_get_decodes_previews_hill_chart_and_app_todoslists_url() {
+    let server = MockServer::start().await;
+    let body: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/todosets/get.json")).unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/todosets/1069479338"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let todoset = account(&server).todosets().get(1_069_479_338).await.unwrap();
+    let previews = todoset.todolists.as_ref().unwrap();
+    assert_eq!(
+        previews.iter().map(|l| l.id).collect::<Vec<_>>(),
+        vec![1_069_479_519, 1_069_479_530]
+    );
+    assert_eq!(previews[0].completed_ratio, "0/3");
+    assert!(previews[1].description.is_none());
+    assert_eq!(
+        todoset.hill_chart_url.as_deref(),
+        Some("https://3.basecampapi.com/195539477/buckets/2085958500/todosets/1069479338/hill.json")
+    );
+    assert_eq!(
+        todoset.app_todoslists_url.as_deref(),
+        Some("https://3.basecamp.com/195539477/buckets/2085958500/todosets/1069479338/todolists")
+    );
+}
+
+#[tokio::test]
+async fn todos_list_todoset_todos_reaches_the_wire() {
+    let server = MockServer::start().await;
+    let todo: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/todos/get.json")).unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/buckets/2/todosets/9/todos.json"))
+        .and(wiremock::matchers::query_param("status", "archived"))
+        .and(wiremock::matchers::query_param("completed", "true"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([todo])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let page = account(&server)
+        .todos()
+        .list_todoset_todos(
+            2,
+            9,
+            &basecamp_sdk::services::todos::ListTodosetTodosParams {
+                status: Some("archived".to_string()),
+                completed: Some(true),
+                page: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        page.value().iter().map(|t| t.id).collect::<Vec<_>>(),
+        vec![1_069_479_520]
+    );
 }
 
 #[tokio::test]
@@ -2212,13 +2340,23 @@ error_case!(
 
 error_case!(
     todolists_get_maps_a_rejection,
-    |account: basecamp_sdk::AccountClient| async move { account.todolists().get(100).await }
+    |account: basecamp_sdk::AccountClient| async move { account.todolists().get(100, &GetTodolistOrGroupParams::default()).await }
 );
 
 error_case!(
     todos_list_maps_a_rejection,
     |account: basecamp_sdk::AccountClient| async move {
         account.todos().list(100, &Default::default()).await
+    }
+);
+
+error_case!(
+    todos_list_todoset_todos_maps_a_rejection,
+    |account: basecamp_sdk::AccountClient| async move {
+        account
+            .todos()
+            .list_todoset_todos(2, 9, &Default::default())
+            .await
     }
 );
 

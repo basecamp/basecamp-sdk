@@ -1,7 +1,7 @@
 {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-11-30T06:32:00Z",
+  "generated": "2026-12-04T06:52:27Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -431,6 +431,22 @@
           429,
           503
         ]
+      }
+    },
+    "ListTodosetTodos": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "totalCountHeader": "X-Total-Count",
+        "maxPageSize": 50
       }
     },
     "CreateTodosetTodo": {
@@ -4069,10 +4085,42 @@
       "destination_card_table.lists.[].subscribers.[]",
       "destination_card_table.subscribers.[]",
       "destination_card_table.wormholes.[].creator",
-      "destination_todolist.creator"
+      "destination_todolist.creator",
+      "destination_todolist.recently_completed_todos.[].assignees.[]",
+      "destination_todolist.recently_completed_todos.[].completion.creator",
+      "destination_todolist.recently_completed_todos.[].completion_subscribers.[]",
+      "destination_todolist.recently_completed_todos.[].creator",
+      "destination_todolist.recently_completed_todos.[].steps.[].assignees.[]",
+      "destination_todolist.recently_completed_todos.[].steps.[].completer",
+      "destination_todolist.recently_completed_todos.[].steps.[].completion.creator",
+      "destination_todolist.recently_completed_todos.[].steps.[].creator",
+      "destination_todolist.remaining_todos.[].assignees.[]",
+      "destination_todolist.remaining_todos.[].completion.creator",
+      "destination_todolist.remaining_todos.[].completion_subscribers.[]",
+      "destination_todolist.remaining_todos.[].creator",
+      "destination_todolist.remaining_todos.[].steps.[].assignees.[]",
+      "destination_todolist.remaining_todos.[].steps.[].completer",
+      "destination_todolist.remaining_todos.[].steps.[].completion.creator",
+      "destination_todolist.remaining_todos.[].steps.[].creator"
     ],
     "CreateTemplateLibraryTodolist": [
-      "creator"
+      "creator",
+      "recently_completed_todos.[].assignees.[]",
+      "recently_completed_todos.[].completion.creator",
+      "recently_completed_todos.[].completion_subscribers.[]",
+      "recently_completed_todos.[].creator",
+      "recently_completed_todos.[].steps.[].assignees.[]",
+      "recently_completed_todos.[].steps.[].completer",
+      "recently_completed_todos.[].steps.[].completion.creator",
+      "recently_completed_todos.[].steps.[].creator",
+      "remaining_todos.[].assignees.[]",
+      "remaining_todos.[].completion.creator",
+      "remaining_todos.[].completion_subscribers.[]",
+      "remaining_todos.[].creator",
+      "remaining_todos.[].steps.[].assignees.[]",
+      "remaining_todos.[].steps.[].completer",
+      "remaining_todos.[].steps.[].completion.creator",
+      "remaining_todos.[].steps.[].creator"
     ],
     "CreateTemplatification": [
       "destination_card_table.creator",
@@ -4080,7 +4128,23 @@
       "destination_card_table.lists.[].subscribers.[]",
       "destination_card_table.subscribers.[]",
       "destination_card_table.wormholes.[].creator",
-      "destination_todolist.creator"
+      "destination_todolist.creator",
+      "destination_todolist.recently_completed_todos.[].assignees.[]",
+      "destination_todolist.recently_completed_todos.[].completion.creator",
+      "destination_todolist.recently_completed_todos.[].completion_subscribers.[]",
+      "destination_todolist.recently_completed_todos.[].creator",
+      "destination_todolist.recently_completed_todos.[].steps.[].assignees.[]",
+      "destination_todolist.recently_completed_todos.[].steps.[].completer",
+      "destination_todolist.recently_completed_todos.[].steps.[].completion.creator",
+      "destination_todolist.recently_completed_todos.[].steps.[].creator",
+      "destination_todolist.remaining_todos.[].assignees.[]",
+      "destination_todolist.remaining_todos.[].completion.creator",
+      "destination_todolist.remaining_todos.[].completion_subscribers.[]",
+      "destination_todolist.remaining_todos.[].creator",
+      "destination_todolist.remaining_todos.[].steps.[].assignees.[]",
+      "destination_todolist.remaining_todos.[].steps.[].completer",
+      "destination_todolist.remaining_todos.[].steps.[].completion.creator",
+      "destination_todolist.remaining_todos.[].steps.[].creator"
     ],
     "CreateTimesheetEntry": [
       "creator",
@@ -4097,10 +4161,42 @@
       "steps.[].creator"
     ],
     "CreateTodolist": [
-      "creator"
+      "creator",
+      "recently_completed_todos.[].assignees.[]",
+      "recently_completed_todos.[].completion.creator",
+      "recently_completed_todos.[].completion_subscribers.[]",
+      "recently_completed_todos.[].creator",
+      "recently_completed_todos.[].steps.[].assignees.[]",
+      "recently_completed_todos.[].steps.[].completer",
+      "recently_completed_todos.[].steps.[].completion.creator",
+      "recently_completed_todos.[].steps.[].creator",
+      "remaining_todos.[].assignees.[]",
+      "remaining_todos.[].completion.creator",
+      "remaining_todos.[].completion_subscribers.[]",
+      "remaining_todos.[].creator",
+      "remaining_todos.[].steps.[].assignees.[]",
+      "remaining_todos.[].steps.[].completer",
+      "remaining_todos.[].steps.[].completion.creator",
+      "remaining_todos.[].steps.[].creator"
     ],
     "CreateTodolistGroup": [
-      "creator"
+      "creator",
+      "recently_completed_todos.[].assignees.[]",
+      "recently_completed_todos.[].completion.creator",
+      "recently_completed_todos.[].completion_subscribers.[]",
+      "recently_completed_todos.[].creator",
+      "recently_completed_todos.[].steps.[].assignees.[]",
+      "recently_completed_todos.[].steps.[].completer",
+      "recently_completed_todos.[].steps.[].completion.creator",
+      "recently_completed_todos.[].steps.[].creator",
+      "remaining_todos.[].assignees.[]",
+      "remaining_todos.[].completion.creator",
+      "remaining_todos.[].completion_subscribers.[]",
+      "remaining_todos.[].creator",
+      "remaining_todos.[].steps.[].assignees.[]",
+      "remaining_todos.[].steps.[].completer",
+      "remaining_todos.[].steps.[].completion.creator",
+      "remaining_todos.[].steps.[].creator"
     ],
     "CreateTodosetTodo": [
       "assignees.[]",
@@ -4493,10 +4589,42 @@
       "destination_card_table.lists.[].subscribers.[]",
       "destination_card_table.subscribers.[]",
       "destination_card_table.wormholes.[].creator",
-      "destination_todolist.creator"
+      "destination_todolist.creator",
+      "destination_todolist.recently_completed_todos.[].assignees.[]",
+      "destination_todolist.recently_completed_todos.[].completion.creator",
+      "destination_todolist.recently_completed_todos.[].completion_subscribers.[]",
+      "destination_todolist.recently_completed_todos.[].creator",
+      "destination_todolist.recently_completed_todos.[].steps.[].assignees.[]",
+      "destination_todolist.recently_completed_todos.[].steps.[].completer",
+      "destination_todolist.recently_completed_todos.[].steps.[].completion.creator",
+      "destination_todolist.recently_completed_todos.[].steps.[].creator",
+      "destination_todolist.remaining_todos.[].assignees.[]",
+      "destination_todolist.remaining_todos.[].completion.creator",
+      "destination_todolist.remaining_todos.[].completion_subscribers.[]",
+      "destination_todolist.remaining_todos.[].creator",
+      "destination_todolist.remaining_todos.[].steps.[].assignees.[]",
+      "destination_todolist.remaining_todos.[].steps.[].completer",
+      "destination_todolist.remaining_todos.[].steps.[].completion.creator",
+      "destination_todolist.remaining_todos.[].steps.[].creator"
     ],
     "GetTemplateLibraryTodolists": [
-      "todolists.[].creator"
+      "todolists.[].creator",
+      "todolists.[].recently_completed_todos.[].assignees.[]",
+      "todolists.[].recently_completed_todos.[].completion.creator",
+      "todolists.[].recently_completed_todos.[].completion_subscribers.[]",
+      "todolists.[].recently_completed_todos.[].creator",
+      "todolists.[].recently_completed_todos.[].steps.[].assignees.[]",
+      "todolists.[].recently_completed_todos.[].steps.[].completer",
+      "todolists.[].recently_completed_todos.[].steps.[].completion.creator",
+      "todolists.[].recently_completed_todos.[].steps.[].creator",
+      "todolists.[].remaining_todos.[].assignees.[]",
+      "todolists.[].remaining_todos.[].completion.creator",
+      "todolists.[].remaining_todos.[].completion_subscribers.[]",
+      "todolists.[].remaining_todos.[].creator",
+      "todolists.[].remaining_todos.[].steps.[].assignees.[]",
+      "todolists.[].remaining_todos.[].steps.[].completer",
+      "todolists.[].remaining_todos.[].steps.[].completion.creator",
+      "todolists.[].remaining_todos.[].steps.[].creator"
     ],
     "GetTemplatification": [
       "destination_card_table.creator",
@@ -4504,7 +4632,23 @@
       "destination_card_table.lists.[].subscribers.[]",
       "destination_card_table.subscribers.[]",
       "destination_card_table.wormholes.[].creator",
-      "destination_todolist.creator"
+      "destination_todolist.creator",
+      "destination_todolist.recently_completed_todos.[].assignees.[]",
+      "destination_todolist.recently_completed_todos.[].completion.creator",
+      "destination_todolist.recently_completed_todos.[].completion_subscribers.[]",
+      "destination_todolist.recently_completed_todos.[].creator",
+      "destination_todolist.recently_completed_todos.[].steps.[].assignees.[]",
+      "destination_todolist.recently_completed_todos.[].steps.[].completer",
+      "destination_todolist.recently_completed_todos.[].steps.[].completion.creator",
+      "destination_todolist.recently_completed_todos.[].steps.[].creator",
+      "destination_todolist.remaining_todos.[].assignees.[]",
+      "destination_todolist.remaining_todos.[].completion.creator",
+      "destination_todolist.remaining_todos.[].completion_subscribers.[]",
+      "destination_todolist.remaining_todos.[].creator",
+      "destination_todolist.remaining_todos.[].steps.[].assignees.[]",
+      "destination_todolist.remaining_todos.[].steps.[].completer",
+      "destination_todolist.remaining_todos.[].steps.[].completion.creator",
+      "destination_todolist.remaining_todos.[].steps.[].creator"
     ],
     "GetTimesheetEntry": [
       "creator",
@@ -4525,7 +4669,23 @@
       "steps.[].creator"
     ],
     "GetTodolistOrGroup": [
-      "creator"
+      "creator",
+      "recently_completed_todos.[].assignees.[]",
+      "recently_completed_todos.[].completion.creator",
+      "recently_completed_todos.[].completion_subscribers.[]",
+      "recently_completed_todos.[].creator",
+      "recently_completed_todos.[].steps.[].assignees.[]",
+      "recently_completed_todos.[].steps.[].completer",
+      "recently_completed_todos.[].steps.[].completion.creator",
+      "recently_completed_todos.[].steps.[].creator",
+      "remaining_todos.[].assignees.[]",
+      "remaining_todos.[].completion.creator",
+      "remaining_todos.[].completion_subscribers.[]",
+      "remaining_todos.[].creator",
+      "remaining_todos.[].steps.[].assignees.[]",
+      "remaining_todos.[].steps.[].completer",
+      "remaining_todos.[].steps.[].completion.creator",
+      "remaining_todos.[].steps.[].creator"
     ],
     "GetTodoset": [
       "creator"
@@ -4653,12 +4813,54 @@
       "[].creator"
     ],
     "ListTodolistGroups": [
-      "[].creator"
+      "[].creator",
+      "[].recently_completed_todos.[].assignees.[]",
+      "[].recently_completed_todos.[].completion.creator",
+      "[].recently_completed_todos.[].completion_subscribers.[]",
+      "[].recently_completed_todos.[].creator",
+      "[].recently_completed_todos.[].steps.[].assignees.[]",
+      "[].recently_completed_todos.[].steps.[].completer",
+      "[].recently_completed_todos.[].steps.[].completion.creator",
+      "[].recently_completed_todos.[].steps.[].creator",
+      "[].remaining_todos.[].assignees.[]",
+      "[].remaining_todos.[].completion.creator",
+      "[].remaining_todos.[].completion_subscribers.[]",
+      "[].remaining_todos.[].creator",
+      "[].remaining_todos.[].steps.[].assignees.[]",
+      "[].remaining_todos.[].steps.[].completer",
+      "[].remaining_todos.[].steps.[].completion.creator",
+      "[].remaining_todos.[].steps.[].creator"
     ],
     "ListTodolists": [
-      "[].creator"
+      "[].creator",
+      "[].recently_completed_todos.[].assignees.[]",
+      "[].recently_completed_todos.[].completion.creator",
+      "[].recently_completed_todos.[].completion_subscribers.[]",
+      "[].recently_completed_todos.[].creator",
+      "[].recently_completed_todos.[].steps.[].assignees.[]",
+      "[].recently_completed_todos.[].steps.[].completer",
+      "[].recently_completed_todos.[].steps.[].completion.creator",
+      "[].recently_completed_todos.[].steps.[].creator",
+      "[].remaining_todos.[].assignees.[]",
+      "[].remaining_todos.[].completion.creator",
+      "[].remaining_todos.[].completion_subscribers.[]",
+      "[].remaining_todos.[].creator",
+      "[].remaining_todos.[].steps.[].assignees.[]",
+      "[].remaining_todos.[].steps.[].completer",
+      "[].remaining_todos.[].steps.[].completion.creator",
+      "[].remaining_todos.[].steps.[].creator"
     ],
     "ListTodos": [
+      "[].assignees.[]",
+      "[].completion.creator",
+      "[].completion_subscribers.[]",
+      "[].creator",
+      "[].steps.[].assignees.[]",
+      "[].steps.[].completer",
+      "[].steps.[].completion.creator",
+      "[].steps.[].creator"
+    ],
+    "ListTodosetTodos": [
       "[].assignees.[]",
       "[].completion.creator",
       "[].completion_subscribers.[]",
@@ -4792,7 +4994,23 @@
       "person"
     ],
     "UpdateTodolistOrGroup": [
-      "creator"
+      "creator",
+      "recently_completed_todos.[].assignees.[]",
+      "recently_completed_todos.[].completion.creator",
+      "recently_completed_todos.[].completion_subscribers.[]",
+      "recently_completed_todos.[].creator",
+      "recently_completed_todos.[].steps.[].assignees.[]",
+      "recently_completed_todos.[].steps.[].completer",
+      "recently_completed_todos.[].steps.[].completion.creator",
+      "recently_completed_todos.[].steps.[].creator",
+      "remaining_todos.[].assignees.[]",
+      "remaining_todos.[].completion.creator",
+      "remaining_todos.[].completion_subscribers.[]",
+      "remaining_todos.[].creator",
+      "remaining_todos.[].steps.[].assignees.[]",
+      "remaining_todos.[].steps.[].completer",
+      "remaining_todos.[].steps.[].completion.creator",
+      "remaining_todos.[].steps.[].creator"
     ],
     "UpdateTool": [
       "creator"

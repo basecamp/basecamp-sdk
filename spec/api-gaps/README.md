@@ -78,6 +78,7 @@ making the absorption journey publicly auditable.
 | [bc5-authorization-document-shape](bc5-authorization-document-shape.md) | covered-outside-spec | master | medium |
 | [subtasks-canonical-rename](subtasks-canonical-rename.md) | absorbed-in-sdk | master | medium |
 | [recent-projects](recent-projects.md) | absorbed-in-sdk | master | medium |
+| [todolist-expanded-read](todolist-expanded-read.md) | absorbed-in-sdk | master | medium |
 | [template-library](template-library.md) | absorbed-in-sdk | master | high |
 | [template-library-card-tables](template-library-card-tables.md) | absorbed-in-sdk | master | high |
 | [delegated-events-performed-by](delegated-events-performed-by.md) | absorbed-in-sdk | master | low |

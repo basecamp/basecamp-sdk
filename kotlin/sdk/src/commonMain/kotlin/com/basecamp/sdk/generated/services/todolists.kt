@@ -15,8 +15,9 @@ open class TodolistsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single todolist or todolist group by id
      * @param id The id
+     * @param options Optional query parameters and pagination control
      */
-    suspend fun get(id: Long): Todolist {
+    suspend fun get(id: Long, options: GetTodolistOrGroupOptions? = null): Todolist {
         val info = OperationInfo(
             service = "Todolists",
             operation = "GetTodolistOrGroup",
@@ -25,8 +26,11 @@ open class TodolistsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = id,
         )
+        val qs = buildQueryString(
+            "expanded" to options?.expanded,
+        )
         return request(info, {
-            httpGet("/todolists/${id}", operationName = info.operation)
+            httpGet("/todolists/${id}" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todolist>(body)
         }

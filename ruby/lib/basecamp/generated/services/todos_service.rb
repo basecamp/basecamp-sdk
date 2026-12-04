@@ -7,6 +7,21 @@ module Basecamp
     # @generated from OpenAPI spec
     class TodosService < BaseService
 
+      # List the to-dos directly under a project's to-do set, outside any to-do list
+      # @param bucket_id [Integer] bucket id ID
+      # @param todoset_id [Integer] todoset id ID
+      # @param status [String, nil] active|archived|trashed
+      # @param completed [Boolean, nil] completed
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
+      def list_todoset_todos(bucket_id:, todoset_id:, status: nil, completed: nil, page: nil, max_items: nil)
+        wrap_paginated(service: "todos", operation: "list_todoset_todos", is_mutation: false, project_id: bucket_id, resource_id: todoset_id) do
+          params = compact_query_params(status: status, completed: completed, page: page)
+          paginate("/buckets/#{bucket_id}/todosets/#{todoset_id}/todos.json", params: params, operation: "ListTodosetTodos", max_items: max_items)
+        end
+      end
+
       # Create a to-do directly under a project's to-do set, outside any to-do list.
       # @param bucket_id [Integer] bucket id ID
       # @param todoset_id [Integer] todoset id ID

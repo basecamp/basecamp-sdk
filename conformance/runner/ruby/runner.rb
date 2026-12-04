@@ -612,6 +612,11 @@ class OperationMapper
       @account.folders.update_folder(folder_id: path_params["folderId"], name: body["name"])
     when "DeleteFolder"
       @account.folders.delete_folder(folder_id: path_params["folderId"])
+    when "ListTodosetTodos"
+      @account.todos.list_todoset_todos(
+        bucket_id: path_params["bucketId"],
+        todoset_id: path_params["todosetId"]
+      ).to_a
     when "CreateTodosetTodo"
       @account.todos.create_todoset_todo(
         bucket_id: path_params["bucketId"],

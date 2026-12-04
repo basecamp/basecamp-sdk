@@ -31,7 +31,11 @@ data class Todoset(
     @SerialName("todolists_url") val todolistsUrl: String? = null,
     @SerialName("completed_ratio") val completedRatio: String? = null,
     val completed: Boolean? = null,
+    @SerialName("app_todoslists_url") val appTodoslistsUrl: String? = null,
+    @Deprecated("This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead")
     @SerialName("app_todolists_url") val appTodolistsUrl: String? = null,
+    val todolists: List<TodosetTodolist>? = null,
+    @SerialName("hill_chart_url") val hillChartUrl: String? = null,
     @SerialName("todos_count") val todosCount: Int? = null,
     @SerialName("completed_loose_todos_count") val completedLooseTodosCount: Int? = null,
     @SerialName("todos_url") val todosUrl: String? = null,

@@ -4458,6 +4458,35 @@ pub static LIST_TODOS: Route = Route {
     metadata: &metadata::LIST_TODOS,
 };
 
+/// `GET /buckets/{bucketId}/todosets/{todosetId}/todos.json`.
+pub static LIST_TODOSET_TODOS: Route = Route {
+    id: "ListTodosetTodos",
+    service: "Todos",
+    method: Method::GET,
+    path: "/buckets/{bucketId}/todosets/{todosetId}/todos.json",
+    pattern: "/buckets/{bucketId}/todosets/{todosetId}/todos",
+    resource_type: "todo",
+    params: &[
+        RouteParam {
+            name: "bucketId",
+            kind: ParamKind::Int64,
+        },
+        RouteParam {
+            name: "todosetId",
+            kind: ParamKind::Int64,
+        },
+    ],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::Link {
+        key: None,
+        total_count_header: Some("X-Total-Count"),
+    },
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_TODOSET_TODOS,
+};
+
 /// `GET /uploads/{uploadId}/versions.json`.
 pub static LIST_UPLOAD_VERSIONS: Route = Route {
     id: "ListUploadVersions",
@@ -6484,6 +6513,7 @@ pub static ROUTES: &[&Route] = &[
     &LIST_TODOLIST_GROUPS,
     &LIST_TODOLISTS,
     &LIST_TODOS,
+    &LIST_TODOSET_TODOS,
     &LIST_UPLOAD_VERSIONS,
     &LIST_UPLOADS,
     &LIST_VAULTS,

@@ -8291,6 +8291,15 @@
             "format": "int64",
             "type": "integer"
           }
+        },
+        {
+          "name": "expanded",
+          "in": "query",
+          "description": "When true, the response also carries what the list holds, so one request\nrenders a whole list: `remaining_todos`, `plain_text_description` (when the\nlist has a description), and, for a to-do list but not a group, its\n`groups` (each expanded the same way) and `recently_completed_todos`.\nOnly this read honors it: BC3's `todolists#show` casts `expanded` to a\nboolean, and no other route that renders a Todolist passes it.",
+          "schema": {
+            "description": "When true, the response also carries what the list holds, so one request\nrenders a whole list: `remaining_todos`, `plain_text_description` (when the\nlist has a description), and, for a to-do list but not a group, its\n`groups` (each expanded the same way) and `recently_completed_todos`.\nOnly this read honors it: BC3's `todolists#show` casts `expanded` to a\nboolean, and no other route that renders a Todolist passes it.",
+            "type": "boolean"
+          }
         }
       ]
     },
@@ -10768,6 +10777,85 @@
         },
         {
           "name": "todolistId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "description": "active|archived|trashed",
+          "schema": {
+            "description": "active|archived|trashed",
+            "type": "string"
+          }
+        },
+        {
+          "name": "completed",
+          "in": "query",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+          "schema": {
+            "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+            "format": "int32",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "ListTodosetTodos",
+      "tag": "Todos",
+      "method": "GET",
+      "path": "/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos.json",
+      "doc": "List the to-dos directly under a project's to-do set, outside any to-do list\n(loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:\nBC3 routes `todosets/:id/todos` inside the bucket scope and has no\naccount-scoped variant. Parameters and response match ListTodos, since\n`TodosController#index` serves both.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages. X-Total-Count header provides total count.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 50
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "bucketId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "todosetId",
           "in": "path",
           "required": true,
           "schema": {

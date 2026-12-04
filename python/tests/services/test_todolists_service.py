@@ -253,6 +253,57 @@ class TestSyncGroupRead:
         assert result["description"] == "<p>Ship the hardware</p>"
 
 
+class TestExpandedRead:
+    """`todolists.get(expanded=True)` asks todolists#show for the list's to-dos,
+    its groups (each expanded too) and its recent completions."""
+
+    def _expanded(self) -> dict:
+        return json.loads((_FIXTURES / "todolists" / "get-expanded.json").read_text(encoding="utf-8"))
+
+    @respx.mock
+    def test_sends_expanded_and_reads_the_nested_members(self):
+        route = respx.get(f"{BASE}/todolists/1069479519").mock(
+            return_value=httpx.Response(200, json=self._expanded())
+        )
+
+        result = _sync_todolists().get(id=1069479519, expanded=True)
+
+        assert route.calls[-1].request.url.params["expanded"] == "true"
+        assert result["plain_text_description"] == "Parts and wiring for the locator."
+        assert [t["id"] for t in result["remaining_todos"]] == [1069479520]
+        assert [t["id"] for t in result["recently_completed_todos"]] == [1069479525]
+        group = result["groups"][0]
+        assert group["id"] == 1069479600
+        assert [t["id"] for t in group["remaining_todos"]] == [1069479601]
+
+    @respx.mock
+    def test_default_read_sends_no_expanded_param(self):
+        route = respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+
+        _sync_todolists().get(id=2)
+
+        assert "expanded" not in route.calls[-1].request.url.params
+
+    @respx.mock
+    def test_not_found_on_an_expanded_read(self):
+        respx.get(f"{BASE}/todolists/999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+
+        with pytest.raises(NotFoundError):
+            _sync_todolists().get(id=999, expanded=True)
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_sends_expanded(self):
+        route = respx.get(f"{BASE}/todolists/1069479519").mock(
+            return_value=httpx.Response(200, json=self._expanded())
+        )
+
+        result = await _async_todolists().get(id=1069479519, expanded=True)
+
+        assert route.calls[-1].request.url.params["expanded"] == "true"
+        assert result["groups"][0]["remaining_todos"][0]["id"] == 1069479601
+
+
 class TestAsyncGroupRead:
     @pytest.mark.asyncio
     @respx.mock

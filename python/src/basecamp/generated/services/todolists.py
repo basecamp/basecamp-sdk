@@ -11,18 +11,25 @@ from basecamp.hooks import OperationInfo
 
 
 class TodolistsService(BaseService):
-    def get(self, *, id: int) -> dict[str, Any]:
+    def get(self, *, id: int, expanded: bool | None = None) -> dict[str, Any]:
         """Get a single todolist or todolist group by id
         The endpoint is polymorphic, but it answers with one shape: BC3 has no group
         model, so both variants come back as a flat Todolist (see the Todolist shape).
 
         Args:
             id: The id.
+            expanded: When true, the response also carries what the list holds, so one request
+                renders a whole list: `remaining_todos`, `plain_text_description` (when the list has
+                a description), and, for a to-do list but not a group, its `groups` (each expanded
+                the same way) and `recently_completed_todos`. Only this read honors it: BC3's
+                `todolists#show` casts `expanded` to a boolean, and no other route that renders a
+                Todolist passes it.
         """
         return self._request(
             OperationInfo(service="todolists", operation="get", is_mutation=False, resource_id=id),
             "GET",
             f"/todolists/{id}",
+            params=self._compact(expanded=expanded),
             operation="GetTodolistOrGroup",
         )
 
@@ -116,18 +123,25 @@ class TodolistsService(BaseService):
 
 
 class AsyncTodolistsService(AsyncBaseService):
-    async def get(self, *, id: int) -> dict[str, Any]:
+    async def get(self, *, id: int, expanded: bool | None = None) -> dict[str, Any]:
         """Get a single todolist or todolist group by id
         The endpoint is polymorphic, but it answers with one shape: BC3 has no group
         model, so both variants come back as a flat Todolist (see the Todolist shape).
 
         Args:
             id: The id.
+            expanded: When true, the response also carries what the list holds, so one request
+                renders a whole list: `remaining_todos`, `plain_text_description` (when the list has
+                a description), and, for a to-do list but not a group, its `groups` (each expanded
+                the same way) and `recently_completed_todos`. Only this read honors it: BC3's
+                `todolists#show` casts `expanded` to a boolean, and no other route that renders a
+                Todolist passes it.
         """
         return await self._request(
             OperationInfo(service="todolists", operation="get", is_mutation=False, resource_id=id),
             "GET",
             f"/todolists/{id}",
+            params=self._compact(expanded=expanded),
             operation="GetTodolistOrGroup",
         )
 

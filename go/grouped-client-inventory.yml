@@ -380,6 +380,7 @@ not_grouped:
   - ListSubtasks
   - ListTodolistGroups
   - ListTodolists
+  - ListTodosetTodos
   - ListUploadVersions
   - MarkAsRead
   - MoveCardColumn

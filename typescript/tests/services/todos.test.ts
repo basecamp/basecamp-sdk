@@ -165,6 +165,35 @@ describe("TodosService", () => {
     });
   });
 
+  describe("listTodosetTodos", () => {
+    it("lists the loose to-dos under a project's to-do set, passing status and completed", async () => {
+      let query: URLSearchParams | undefined;
+      server.use(
+        http.get(`${BASE_URL}/buckets/2/todosets/9/todos.json`, ({ request }) => {
+          query = new URL(request.url).searchParams;
+          return HttpResponse.json([sampleTodo(1), sampleTodo(2)]);
+        })
+      );
+
+      const todos = await client.todos.listTodosetTodos(2, 9, { status: "archived", completed: true });
+      expect(todos.map((t) => t.id)).toEqual([1, 2]);
+      expect(query?.get("status")).toBe("archived");
+      expect(query?.get("completed")).toBe("true");
+    });
+
+    it("surfaces a 404 as BasecampError", async () => {
+      server.use(
+        http.get(`${BASE_URL}/buckets/2/todosets/9/todos.json`, () => {
+          return HttpResponse.json({ error: "Not found" }, { status: 404 });
+        })
+      );
+
+      const error = await client.todos.listTodosetTodos(2, 9).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).httpStatus).toBe(404);
+    });
+  });
+
   describe("createTodosetTodo", () => {
     it("creates a loose to-do directly under the project's to-do set", async () => {
       server.use(

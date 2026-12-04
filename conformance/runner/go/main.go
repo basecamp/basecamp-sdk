@@ -1226,6 +1226,12 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		_, err := account.Todos().Create(ctx, todolistID, &basecamp.CreateTodoRequest{Content: content})
 		return operationResult{err: err}
 
+	case "ListTodosetTodos":
+		bucketID := getInt64Param(tc.PathParams, "bucketId")
+		todosetID := getInt64Param(tc.PathParams, "todosetId")
+		_, err := account.Todos().ListInTodoset(ctx, bucketID, todosetID, nil)
+		return operationResult{err: err}
+
 	case "CreateTodosetTodo":
 		bucketID := getInt64Param(tc.PathParams, "bucketId")
 		todosetID := getInt64Param(tc.PathParams, "todosetId")

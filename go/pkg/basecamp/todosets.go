@@ -30,12 +30,39 @@ type Todoset struct {
 	TodolistsURL     string    `json:"todolists_url"`
 	CompletedRatio   string    `json:"completed_ratio"`
 	Completed        bool      `json:"completed"`
-	AppTodolistsURL  string    `json:"app_todolists_url"`
+	// AppTodolistsURL is never filled: Basecamp sends the key as
+	// app_todoslists_url.
+	//
+	// Deprecated: read AppTodoslistsURL.
+	AppTodolistsURL string `json:"app_todolists_url"`
+	// AppTodoslistsURL is the in-app URL of the to-do set's lists. Basecamp
+	// spells the key app_todoslists_url; this field follows the wire.
+	AppTodoslistsURL string `json:"app_todoslists_url,omitempty"`
+	// Todolists previews the to-do set's lists in position order. Every read
+	// of a to-do set carries it.
+	Todolists []TodosetTodolist `json:"todolists,omitempty"`
+	// HillChartURL is the API URL of the to-do set's hill chart, present only
+	// when hill charts are active or enabled on it.
+	HillChartURL string `json:"hill_chart_url,omitempty"`
 	// BC5 additions: total + completed counts and the top-level todos URLs.
 	TodosCount               int    `json:"todos_count,omitempty"`
 	CompletedLooseTodosCount int    `json:"completed_loose_todos_count,omitempty"`
 	TodosURL                 string `json:"todos_url,omitempty"`
 	AppTodosURL              string `json:"app_todos_url,omitempty"`
+}
+
+// TodosetTodolist is one to-do list as a to-do set previews it. Read the list
+// with TodolistsService.Get for the rest.
+type TodosetTodolist struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	// Description is the list's stored rich text (HTML). Basecamp sends null
+	// when the list has none, which reads as "".
+	Description    string `json:"description"`
+	Completed      bool   `json:"completed"`
+	CompletedRatio string `json:"completed_ratio"`
+	URL            string `json:"url"`
+	AppURL         string `json:"app_url"`
 }
 
 // TodosetsService handles todoset operations.
@@ -97,6 +124,8 @@ func todosetFromGenerated(gts generated.Todoset) Todoset {
 		CompletedRatio:   deref(gts.CompletedRatio),
 		Completed:        deref(gts.Completed),
 		AppTodolistsURL:  deref(gts.AppTodolistsUrl),
+		AppTodoslistsURL: deref(gts.AppTodoslistsUrl),
+		HillChartURL:     deref(gts.HillChartUrl),
 		// BC5 forward-compat fields.
 		TodosCount:               int(deref(gts.TodosCount)),
 		CompletedLooseTodosCount: int(deref(gts.CompletedLooseTodosCount)),
@@ -108,6 +137,21 @@ func todosetFromGenerated(gts generated.Todoset) Todoset {
 
 	if gts.Id != 0 {
 		ts.ID = gts.Id
+	}
+
+	if gts.Todolists != nil {
+		ts.Todolists = make([]TodosetTodolist, 0, len(gts.Todolists))
+		for _, l := range gts.Todolists {
+			ts.Todolists = append(ts.Todolists, TodosetTodolist{
+				ID:             l.Id,
+				Title:          l.Title,
+				Description:    deref(l.Description),
+				Completed:      l.Completed,
+				CompletedRatio: l.CompletedRatio,
+				URL:            l.Url,
+				AppURL:         l.AppUrl,
+			})
+		}
 	}
 
 	if gts.Position != nil {

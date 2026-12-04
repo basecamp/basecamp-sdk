@@ -1,6 +1,15 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 
+public struct GetTodolistOptions: Sendable {
+    /// When true, the response also carries what the list holds, so one request renders a whole list: `remaining_todos`, `plain_text_description` (when the list has a description), and, for a to-do list but not a group, its `groups` (each expanded the same way) and `recently_completed_todos`. Only this read honors it: BC3's `todolists#show` casts `expanded` to a boolean, and no other route that renders a Todolist passes it.
+    public var expanded: Bool?
+
+    public init(expanded: Bool? = nil) {
+        self.expanded = expanded
+    }
+}
+
 public struct ListTodolistOptions: Sendable {
     /// active|archived|trashed
     public var status: String?
@@ -27,11 +36,15 @@ public final class TodolistsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func get(id: Int) async throws -> Todolist {
+    public func get(id: Int, options: GetTodolistOptions? = nil) async throws -> Todolist {
+        var queryItems: [URLQueryItem] = []
+        if let expanded = options?.expanded {
+            queryItems.append(URLQueryItem(name: "expanded", value: String(expanded)))
+        }
         return try await request(
             OperationInfo(service: "Todolists", operation: "GetTodolistOrGroup", resourceType: "todolist_or_group", isMutation: false, resourceId: id),
             method: "GET",
-            path: "/todolists/\(id)",
+            path: "/todolists/\(id)" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetTodolistOrGroup")
         )
     }

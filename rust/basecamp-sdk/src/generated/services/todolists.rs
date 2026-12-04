@@ -15,6 +15,18 @@ use crate::generated::routes;
 use crate::generated::types::*;
 use crate::pagination::Page;
 
+/// Optional query parameters for `GetTodolistOrGroup`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GetTodolistOrGroupParams {
+    /// When true, the response also carries what the list holds, so one request
+    /// renders a whole list: `remaining_todos`, `plain_text_description` (when the
+    /// list has a description), and, for a to-do list but not a group, its
+    /// `groups` (each expanded the same way) and `recently_completed_todos`.
+    /// Only this read honors it: BC3's `todolists#show` casts `expanded` to a
+    /// boolean, and no other route that renders a Todolist passes it.
+    pub expanded: Option<bool>,
+}
+
 /// Optional query parameters for `ListTodolists`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListTodolistsParams {
@@ -60,10 +72,15 @@ impl<'a> TodolistsService<'a> {
     /// model, so both variants come back as a flat Todolist (see the Todolist shape).
     ///
     /// `GET /todolists/{id}` — idempotent; retries up to 3 attempt(s) on 429, 503.
-    pub async fn get(&self, id: i64) -> Result<GetTodolistOrGroupResponseContent, Error> {
-        let operation = self
+    pub async fn get(
+        &self,
+        id: i64,
+        params: &GetTodolistOrGroupParams,
+    ) -> Result<GetTodolistOrGroupResponseContent, Error> {
+        let mut operation = self
             .client
             .operation(&routes::GET_TODOLIST_OR_GROUP, &[&id]);
+        operation.query_optional("expanded", params.expanded.as_ref());
         self.client.send(operation).await
     }
 

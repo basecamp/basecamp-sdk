@@ -3773,6 +3773,9 @@ pub type ListTodolistsResponseContent = Vec<Todolist>;
 /// `ListTodosResponseContent`.
 pub type ListTodosResponseContent = Vec<Todo>;
 
+/// `ListTodosetTodosResponseContent`.
+pub type ListTodosetTodosResponseContent = Vec<Todo>;
+
 /// `ListUploadVersionsResponseContent`.
 pub type ListUploadVersionsResponseContent = Vec<UploadVersion>;
 
@@ -6602,6 +6605,24 @@ pub struct Todolist {
     /// and mutually exclusive with `groups_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_position_url: Option<String>,
+    /// The list's description as plain text. Expanded reads only
+    /// (`GetTodolistOrGroup` with `expanded`), and only when the list has a
+    /// description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plain_text_description: Option<String>,
+    /// The list's own to-dos that are still open, in position order. Expanded
+    /// reads only; on a group too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining_todos: Option<Vec<Todo>>,
+    /// The list's groups, each expanded (it carries its own `remaining_todos`
+    /// and `plain_text_description`). Expanded reads of a to-do list only: a
+    /// group has no groups, since BC3 nests lists one level deep.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<Todolist>>,
+    /// Up to three of the most recently completed to-dos in the list and its
+    /// groups, most recent first. Expanded reads of a to-do list only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recently_completed_todos: Option<Vec<Todo>>,
     /// In-app (non-API) URL for this record's to-dos, alongside the API-host
     /// `todos_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6698,9 +6719,27 @@ pub struct Todoset {
     /// `completed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed: Option<bool>,
-    /// `app_todolists_url`.
+    /// In-app (non-API) URL for this to-do set's lists. BC3 spells the key
+    /// `app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does
+    /// its API doc); this member models that spelling because it is the one
+    /// that arrives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_todoslists_url: Option<String>,
+    /// This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
+    #[deprecated(
+        note = "This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead"
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_todolists_url: Option<String>,
+    /// The to-do set's lists, in position order, as previews: enough to render
+    /// a list's row without reading it. Emitted on every read of the to-do set;
+    /// not an expanded-only field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub todolists: Option<Vec<TodosetTodolist>>,
+    /// API URL of the to-do set's hill chart. Present only when the to-do set
+    /// has hill charts active or enabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hill_chart_url: Option<String>,
     /// Total count of todos across all todolists in this todoset (BC5 addition).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub todos_count: Option<i32>,
@@ -6713,6 +6752,33 @@ pub struct Todoset {
     /// In-app URL for viewing the todoset's todos (BC5 addition).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_todos_url: Option<String>,
+}
+
+/// A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
+/// renders it inside `todolists`. Read the list itself (GetTodolistOrGroup) for
+/// the full shape.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TodosetTodolist {
+    /// `id`.
+    pub id: i64,
+    /// `title`.
+    pub title: String,
+    /// The list's description as stored rich text (HTML), not run through the
+    /// API's content pipeline. **Required and nullable**: the key is always
+    /// present and is `null` when the list has no description. Smithy expresses
+    /// neither half natively, so `spec/smithy-build.json` adds both through
+    /// `jsonAdd`, as it does for `Todolist.color`.
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
+    pub description: Option<String>,
+    /// `completed`.
+    pub completed: bool,
+    /// `completed_ratio`.
+    pub completed_ratio: String,
+    /// `url`.
+    pub url: String,
+    /// `app_url`.
+    pub app_url: String,
 }
 
 /// The `ToggleGaugeRequestContent` shape of the Basecamp API.

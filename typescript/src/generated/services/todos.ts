@@ -18,6 +18,18 @@ import { Errors } from "../../errors.js";
 export type Todo = components["schemas"]["Todo"];
 
 /**
+ * Options for listTodosetTodos.
+ */
+export interface ListTodosetTodosTodoOptions extends PaginationOptions {
+  /** Filter by status */
+  status?: "active" | "archived" | "trashed";
+  /** Completed */
+  completed?: boolean;
+  /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+  page?: number;
+}
+
+/**
  * Request parameters for createTodosetTodo.
  */
 export interface CreateTodosetTodoTodoRequest {
@@ -109,6 +121,42 @@ todo into instead of its current parent. 422 when it is neither. */
  * Service for Todos operations.
  */
 export class TodosService extends BaseService {
+
+  /**
+   * List the to-dos directly under a project's to-do set, outside any to-do list
+   * @param bucketId - The bucket ID
+   * @param todosetId - The todoset ID
+   * @param options - Optional query parameters
+   * @returns Every Todo across all pages, with .meta.totalCount
+   *
+   * @example
+   * ```ts
+   * const result = await client.todos.listTodosetTodos(123, 123);
+   *
+   * // With options
+   * const filtered = await client.todos.listTodosetTodos(123, 123, { status: "active" });
+   * ```
+   */
+  async listTodosetTodos(bucketId: number, todosetId: number, options?: ListTodosetTodosTodoOptions): Promise<ListResult<Todo>> {
+    return this.requestPaginated(
+      {
+        service: "Todos",
+        operation: "ListTodosetTodos",
+        resourceType: "todo",
+        isMutation: false,
+        projectId: bucketId,
+        resourceId: todosetId,
+      },
+      () =>
+        this.client.GET("/buckets/{bucketId}/todosets/{todosetId}/todos.json", {
+          params: {
+            path: { bucketId, todosetId },
+            query: { status: options?.status, completed: options?.completed, page: options?.page },
+          },
+        })
+      , options
+    );
+  }
 
   /**
    * Create a to-do directly under a project's to-do set, outside any to-do list.

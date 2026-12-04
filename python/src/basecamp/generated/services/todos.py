@@ -11,6 +11,47 @@ from basecamp.hooks import OperationInfo
 
 
 class TodosService(BaseService):
+    def list_todoset_todos(
+        self,
+        *,
+        bucket_id: int,
+        todoset_id: int,
+        status: str | None = None,
+        completed: bool | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+    ) -> ListResult:
+        """List the to-dos directly under a project's to-do set, outside any to-do list
+        (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+        BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+        account-scoped variant. Parameters and response match ListTodos, since
+        `TodosController#index` serves both.
+
+        Args:
+            bucket_id: The bucket id.
+            todoset_id: The todoset id.
+            status: active|archived|trashed
+            completed: The completed.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            max_items: Client-side cap on the number of items collected across pages; None or a
+                non-positive value means no item cap. Collection is always bounded by
+                config.max_pages. A positive page argument fetches exactly that one page.
+        """
+        return self._request_paginated(
+            OperationInfo(
+                service="todos",
+                operation="list_todoset_todos",
+                is_mutation=False,
+                project_id=bucket_id,
+                resource_id=todoset_id,
+            ),
+            f"/buckets/{bucket_id}/todosets/{todoset_id}/todos.json",
+            params=self._compact(status=status, completed=completed, page=page),
+            max_items=max_items,
+            operation="ListTodosetTodos",
+        )
+
     def create_todoset_todo(
         self,
         *,
@@ -243,6 +284,47 @@ class TodosService(BaseService):
 
 
 class AsyncTodosService(AsyncBaseService):
+    async def list_todoset_todos(
+        self,
+        *,
+        bucket_id: int,
+        todoset_id: int,
+        status: str | None = None,
+        completed: bool | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+    ) -> ListResult:
+        """List the to-dos directly under a project's to-do set, outside any to-do list
+        (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+        BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+        account-scoped variant. Parameters and response match ListTodos, since
+        `TodosController#index` serves both.
+
+        Args:
+            bucket_id: The bucket id.
+            todoset_id: The todoset id.
+            status: active|archived|trashed
+            completed: The completed.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            max_items: Client-side cap on the number of items collected across pages; None or a
+                non-positive value means no item cap. Collection is always bounded by
+                config.max_pages. A positive page argument fetches exactly that one page.
+        """
+        return await self._request_paginated(
+            OperationInfo(
+                service="todos",
+                operation="list_todoset_todos",
+                is_mutation=False,
+                project_id=bucket_id,
+                resource_id=todoset_id,
+            ),
+            f"/buckets/{bucket_id}/todosets/{todoset_id}/todos.json",
+            params=self._compact(status=status, completed=completed, page=page),
+            max_items=max_items,
+            operation="ListTodosetTodos",
+        )
+
     async def create_todoset_todo(
         self,
         *,

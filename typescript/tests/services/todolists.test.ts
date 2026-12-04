@@ -9,6 +9,7 @@ import { BasecampError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
 import todolistFixture from "../../../spec/fixtures/todolists/get.json" with { type: "json" };
 import groupFixture from "../../../spec/fixtures/todolist_groups/get.json" with { type: "json" };
+import expandedFixture from "../../../spec/fixtures/todolists/get-expanded.json" with { type: "json" };
 import groupListFixture from "../../../spec/fixtures/todolist_groups/list.json" with { type: "json" };
 import type { OperationInfo } from "../../src/hooks.js";
 
@@ -99,6 +100,59 @@ describe("TodolistsService", () => {
   // drift from the validated shape. The list case lives here rather than in
   // todolistGroups.test.ts because what it pins is this one shape serving both
   // routes.
+  describe("get expanded", () => {
+    it("sends expanded=true and reads the list's to-dos, groups and recent completions", async () => {
+      let query: URLSearchParams | undefined;
+      server.use(
+        http.get(`${BASE_URL}/todolists/1069479519`, ({ request }) => {
+          query = new URL(request.url).searchParams;
+          return HttpResponse.json(expandedFixture);
+        })
+      );
+
+      const list = await client.todolists.get(1069479519, { expanded: true });
+
+      expect(query?.get("expanded")).toBe("true");
+      expect(list.plain_text_description).toBe("Parts and wiring for the locator.");
+      expect(list.remaining_todos?.map((t) => t.id)).toEqual([1069479520]);
+      expect(list.recently_completed_todos?.map((t) => t.id)).toEqual([1069479525]);
+      expect(list.recently_completed_todos?.[0]?.completed).toBe(true);
+      const group = list.groups?.[0];
+      expect(group?.id).toBe(1069479600);
+      expect(group?.group_position_url).toBeDefined();
+      expect(group?.remaining_todos?.map((t) => t.id)).toEqual([1069479601]);
+      expect(group?.groups).toBeUndefined();
+    });
+
+    it("sends no expanded param by default, and the read carries none of the expanded fields", async () => {
+      let query: URLSearchParams | undefined;
+      server.use(
+        http.get(`${BASE_URL}/todolists/1069479519`, ({ request }) => {
+          query = new URL(request.url).searchParams;
+          return HttpResponse.json(todolistFixture);
+        })
+      );
+
+      const list = await client.todolists.get(1069479519);
+
+      expect(query?.has("expanded")).toBe(false);
+      expect(list.remaining_todos).toBeUndefined();
+      expect(list.groups).toBeUndefined();
+    });
+
+    it("surfaces a 404 on an expanded read as BasecampError", async () => {
+      server.use(
+        http.get(`${BASE_URL}/todolists/999`, () => {
+          return HttpResponse.json({ error: "Not found" }, { status: 404 });
+        })
+      );
+
+      const error = await client.todolists.get(999, { expanded: true }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).httpStatus).toBe(404);
+    });
+  });
+
   describe("flat todolist/group shape", () => {
     it("get returns a group with its description and group_position_url intact", async () => {
       const id = groupFixture.id;

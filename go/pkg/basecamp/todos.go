@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -406,6 +407,51 @@ func (s *TodosService) List(ctx context.Context, todolistID int64, opts *TodoLis
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
+	return s.listTodos(ctx, opts, func(params *generated.ListTodosParams) (*http.Response, []byte, *[]generated.Todo, error) {
+		resp, err := s.client.parent.gen.ListTodosWithResponse(ctx, s.client.accountID, todolistID, params)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return resp.HTTPResponse, resp.Body, resp.JSON200, nil
+	})
+}
+
+// ListInTodoset returns the to-dos directly under a project's to-do set,
+// outside any to-do list (loose to-dos). Like CreateInTodoset, the endpoint
+// exists only project-scoped. It takes the same options as List and pages the
+// same way.
+func (s *TodosService) ListInTodoset(ctx context.Context, projectID, todosetID int64, opts *TodoListOptions) (result *TodoListResult, err error) {
+	op := OperationInfo{
+		Service: "Todos", Operation: "ListInTodoset",
+		ResourceType: "todo", IsMutation: false,
+		ProjectID: projectID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	return s.listTodos(ctx, opts, func(params *generated.ListTodosParams) (*http.Response, []byte, *[]generated.Todo, error) {
+		var setParams *generated.ListTodosetTodosParams
+		if params != nil {
+			setParams = &generated.ListTodosetTodosParams{Status: params.Status, Completed: params.Completed, Page: params.Page}
+		}
+		resp, err := s.client.parent.gen.ListTodosetTodosWithResponse(ctx, s.client.accountID, projectID, todosetID, setParams)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return resp.HTTPResponse, resp.Body, resp.JSON200, nil
+	})
+}
+
+// listTodos is List and ListInTodoset after their hooks: it validates opts,
+// fetches the first page through fetch, and follows Link pagination up to the
+// limit. fetch receives ListTodosParams, whose members both operations share.
+func (s *TodosService) listTodos(ctx context.Context, opts *TodoListOptions, fetch func(*generated.ListTodosParams) (*http.Response, []byte, *[]generated.Todo, error)) (result *TodoListResult, err error) {
 	if opts != nil && opts.Status != "" && opts.Status != "archived" && opts.Status != "trashed" {
 		err = ErrUsage(fmt.Sprintf("todo list status must be empty, %q, or %q (got %q)", "archived", "trashed", opts.Status))
 		return nil, err
@@ -427,28 +473,28 @@ func (s *TodosService) List(ctx context.Context, todolistID int64, opts *TodoLis
 	}
 
 	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListTodosWithResponse(ctx, s.client.accountID, todolistID, params)
+	httpResp, body, firstPage, err := fetch(params)
 	if err != nil {
 		return nil, err
 	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+	if err = checkResponse(httpResp, body); err != nil {
 		return nil, err
 	}
 
 	// Capture total count from X-Total-Count header (first page only)
-	totalCount := parseTotalCount(resp.HTTPResponse)
+	totalCount := parseTotalCount(httpResp)
 
 	// Parse first page
 	todos := []Todo{}
-	if resp.JSON200 != nil {
-		for _, gt := range *resp.JSON200 {
+	if firstPage != nil {
+		for _, gt := range *firstPage {
 			todos = append(todos, todoFromGenerated(gt))
 		}
 	}
 
 	// Handle single page fetch (--page flag)
 	if opts != nil && opts.Page > 0 {
-		keep, truncated := pageCap(len(todos), opts.Limit, resp.HTTPResponse)
+		keep, truncated := pageCap(len(todos), opts.Limit, httpResp)
 		return &TodoListResult{Todos: todos[:keep], Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 	}
 
@@ -464,11 +510,11 @@ func (s *TodosService) List(ctx context.Context, todolistID int64, opts *TodoLis
 
 	// Check if we already have enough items
 	if limit > 0 && len(todos) >= limit {
-		return &TodoListResult{Todos: todos[:limit], Meta: ListMeta{TotalCount: totalCount, Truncated: isFirstPageTruncated(resp.HTTPResponse, len(todos), limit)}}, nil
+		return &TodoListResult{Todos: todos[:limit], Meta: ListMeta{TotalCount: totalCount, Truncated: isFirstPageTruncated(httpResp, len(todos), limit)}}, nil
 	}
 
 	// Follow pagination via Link headers (uses absolute URLs from API, no path construction)
-	rawMore, truncated, err := s.client.parent.followPagination(ctx, resp.HTTPResponse, len(todos), limit)
+	rawMore, truncated, err := s.client.parent.followPagination(ctx, httpResp, len(todos), limit)
 	if err != nil {
 		return nil, err
 	}

@@ -36,7 +36,7 @@ export interface MetadataOutput {
 const metadata: MetadataOutput = {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-11-30T06:31:59.415Z",
+  "generated": "2026-12-04T06:52:26.441Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -466,6 +466,22 @@ const metadata: MetadataOutput = {
           429,
           503
         ]
+      }
+    },
+    "ListTodosetTodos": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "totalCountHeader": "X-Total-Count",
+        "maxPageSize": 50
       }
     },
     "CreateTodosetTodo": {
