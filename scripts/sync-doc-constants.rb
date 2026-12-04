@@ -373,7 +373,7 @@ KOTLIN_ACCESSORS = "kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/
 SWIFT_ACCESSORS  = "swift/Sources/Basecamp/Generated/AccountClient+Services.swift"
 
 KOTLIN_ACCESSOR_RE = /^val AccountClient\.([A-Za-z][A-Za-z0-9_]*)\s*:/
-SWIFT_ACCESSOR_RE  = /^\s*public var ([A-Za-z][A-Za-z0-9_]*)\s*:\s*[A-Za-z0-9_]+Service\b/
+SWIFT_ACCESSOR_RE  = /^\s*public var `?([A-Za-z][A-Za-z0-9_]*)`?\s*:\s*[A-Za-z0-9_]+Service\b/
 
 def read_accessors(relative, pattern)
   path = File.join(ROOT, relative)

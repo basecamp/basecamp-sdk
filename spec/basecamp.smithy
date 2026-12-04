@@ -15389,10 +15389,8 @@ structure GetPingOutput {
 /// Entries are polymorphic on `type`:
 ///
 /// - `person`: `value` is the person's id as a JSON **integer**.
-/// - `group`: a user group, or a Ping rendered as a group of its people;
-///   `value` is a **string** of comma-joined person ids (`"1,2,3"`).
-/// - `circle`: an existing group Ping, offered only with
-///   `include_circle_entries`; `value` is the **string** `"circle:<id>"`.
+/// - `group`: a user group, or a Ping rendered as a group of its people; `value` is a **string** of comma-joined person ids (`"1,2,3"`).
+/// - `circle`: an existing group Ping, offered only with `include_circle_entries`; `value` is the **string** `"circle:<id>"`.
 ///
 /// Because `value` changes JSON type with `type`, it is modeled as a document
 /// (raw JSON); switch on `type` before reading it. `rank` (1 for people, 2
