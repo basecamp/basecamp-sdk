@@ -41,7 +41,7 @@ module Basecamp
       # One not on the configured base URL's origin, or whose path is not the one
       # this call's path parameters build, raises UsageError before any request.
       # type may be nil when a continuation is given: it carries the query.
-      # @param type [String] Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
+      # @param type [String, nil] Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
       # @param bucket [String, nil] bucket
       # @param status [String, nil] active|archived|trashed
       # @param sort [String, nil] created_at|updated_at

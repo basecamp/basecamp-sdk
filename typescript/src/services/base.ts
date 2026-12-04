@@ -1060,17 +1060,6 @@ export abstract class BaseService {
   }
 
   /**
-   * Reads ONE page of a link-paginated bare-array operation (SPEC section 8,
-   * "Single-Page Reads"): exactly one request, no Link following.
-   *
-   * Without a continuation, `fn` is sent — the same first request the walking
-   * method builds. With one, the continuation is checked (absolute, on the
-   * configured origin; `usage` otherwise, before anything is sent) and a GET
-   * to it goes through the same client, so the same auth, middleware, retry
-   * policy and error mapping apply, and the hooks see `info`, which names the
-   * walking operation.
-   */
-  /**
    * A page sibling's walk-required query option (SPEC section 8, steps 1 and
    * 2d): a continuation carries the query, so the option is needed only for the
    * first page. With no continuation and no value, a `usage` error before any
@@ -1084,6 +1073,17 @@ export abstract class BaseService {
     return value as V;
   }
 
+  /**
+   * Reads ONE page of a link-paginated bare-array operation (SPEC section 8,
+   * "Single-Page Reads"): exactly one request, no Link following.
+   *
+   * Without a continuation, `fn` is sent — the same first request the walking
+   * method builds. With one, the continuation is checked (absolute, on the
+   * configured origin; `usage` otherwise, before anything is sent) and a GET
+   * to it goes through the same client, so the same auth, middleware, retry
+   * policy and error mapping apply, and the hooks see `info`, which names the
+   * walking operation.
+   */
   protected async requestPage<T>(
     info: OperationInfo,
     fn: () => Promise<FetchResponse<T[]>>,

@@ -1733,7 +1733,10 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
   lines.push(`   * \`\`\`ts`);
   const clientCall = `client.${camelCase(serviceName)}.${siblingOp.methodName}`;
   const leadingArgs = generateExampleArgs(siblingOp, false);
-  const firstOptions = requiredQuery.map((q) => `${toCamelCase(q.name)}: "${q.name}"`).join(", ");
+  // A literal union's example is its first member, so the example type-checks.
+  const firstOptions = requiredQuery
+    .map((q) => `${toCamelCase(q.name)}: "${/^"([^"]*)"/.exec(q.type)?.[1] ?? q.name}"`)
+    .join(", ");
   const withOptions = (opts: string) => [leadingArgs, opts].filter((s) => s !== "").join(", ");
   const nextExpr = isWrapped ? `first.${op.paginationKey}.next` : "first.next";
   lines.push(`   * const first = await ${clientCall}(${firstOptions ? withOptions(`{ ${firstOptions} }`) : leadingArgs});`);

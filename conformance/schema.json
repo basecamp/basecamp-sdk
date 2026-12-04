@@ -207,7 +207,18 @@
           },
           {
             "if": { "properties": { "type": { "const": "requestQueryParam" } } },
-            "then": { "required": ["expected"] }
+            "then": {
+              "required": ["expected"],
+              "$comment": "A query value is a string on the wire. A number, boolean or null would be stringified differently per runner (True, true, <nil>), so only a string or a non-empty list of strings is accepted.",
+              "properties": {
+                "expected": {
+                  "oneOf": [
+                    { "type": "string" },
+                    { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+                  ]
+                }
+              }
+            }
           }
         ]
       }

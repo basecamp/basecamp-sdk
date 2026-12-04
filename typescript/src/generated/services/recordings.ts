@@ -181,7 +181,7 @@ export class RecordingsService extends BaseService {
    *
    * @example
    * ```ts
-   * const first = await client.recordings.listPage({ type: "type" });
+   * const first = await client.recordings.listPage({ type: "Comment" });
    * if (first.next) {
    *   const second = await client.recordings.listPage({ continuation: first.next });
    * }

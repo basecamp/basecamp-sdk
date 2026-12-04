@@ -3,7 +3,7 @@
  * link-paginated operations, exercised on projects.listPage (bare array) and
  * reports.personProgressPage (wrapped).
  */
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { server } from "./setup.js";
 import { createBasecampClient } from "../src/client.js";
@@ -597,6 +597,65 @@ describe("projects.listPage with the ETag cache", () => {
     expect(revalidated.next).toBe(`${BASE_URL}/projects.json?page=2&since=later`);
     expect(again.next).toBe(`${BASE_URL}/projects.json?page=2&since=later`);
     expect(again.totalCount).toBe(75);
+  });
+
+  it("answers a 304 from the entry it revalidated, not one a concurrent 200 stored since", async () => {
+    const page2v2 = `<${BASE_URL}/projects.json?page=2&v=2>; rel="next"`;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const sent: Array<string | null> = [];
+    const responses: Array<() => Response | Promise<Response>> = [
+      fresh(page2),
+      async () => {
+        await held;
+        return new HttpResponse(null, { status: 304, headers: { ETag: '"v1"' } });
+      },
+      () => HttpResponse.json([project(3)], { headers: { ETag: '"v2"', Link: page2v2, "X-Total-Count": "76" } }),
+      () => new HttpResponse(null, { status: 304, headers: { ETag: '"v2"' } }),
+    ];
+    server.use(
+      http.all("*", ({ request }) => {
+        sent.push(request.headers.get("If-None-Match"));
+        return responses[sent.length - 1]!();
+      }),
+    );
+
+    await client.projects.listPage();
+    const lagging = client.projects.listPage();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    const newer = await client.projects.listPage();
+    release();
+    const late = await lagging;
+    const after = await client.projects.listPage();
+
+    expect(sent).toEqual([null, '"v1"', '"v1"', '"v2"']);
+    expect(newer.items.map((p) => p.id)).toEqual([3]);
+    expect(late.items.map((p) => p.id)).toEqual([1, 2]);
+    expect(late.next).toBe(`${BASE_URL}/projects.json?page=2`);
+    expect(after.items.map((p) => p.id)).toEqual([3]);
+    expect(after.next).toBe(`${BASE_URL}/projects.json?page=2&v=2`);
+    expect(after.totalCount).toBe(76);
+  });
+
+  it("keeps the cached ETag when a 304 sends an empty one", async () => {
+    const sent: Array<string | null> = [];
+    const responses = [
+      fresh(page2),
+      () => new HttpResponse(null, { status: 304, headers: { ETag: "" } }),
+      notModified(),
+    ];
+    server.use(
+      http.all("*", ({ request }) => {
+        sent.push(request.headers.get("If-None-Match"));
+        return responses[sent.length - 1]!();
+      }),
+    );
+
+    await client.projects.listPage();
+    await client.projects.listPage();
+    await client.projects.listPage();
+
+    expect(sent).toEqual([null, '"v1"', '"v1"']);
   });
 
   it("keeps a walk going past a first page answered by a bare 304", async () => {
