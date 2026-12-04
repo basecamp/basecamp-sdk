@@ -2442,11 +2442,11 @@ an HTTP cache beneath the default executor's transport, or an app executor's own
 The policy is a request option (§13): a value under the SDK's own key, the only key in
 `values` the SDK reads.
 
-| | Swift | Kotlin | TypeScript |
-|-|-------|--------|------------|
-| Key | `CachePolicy.Key` (a `RequestOptionKey`) | `CachePolicy.Key: AttributeKey<CachePolicy>` | exported symbol `CACHE_POLICY` |
-| Set it | `.init().with(CachePolicy.Key.self, .cacheOnly)` | `RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly)` | `{ values: { [CACHE_POLICY]: "cache-only" } }` |
-| Values | `.default`, `.cacheOnly`, `.networkOnly` | `Default`, `CacheOnly`, `NetworkOnly` | `"default"`, `"cache-only"`, `"network-only"` |
+| | Swift | Kotlin | TypeScript | Go |
+|-|-------|--------|------------|----|
+| Key | `CachePolicy.Key` (a `RequestOptionKey`) | `CachePolicy.Key: AttributeKey<CachePolicy>` | exported symbol `CACHE_POLICY` | the `RequestOptions.CachePolicy` field |
+| Set it | `.init().with(CachePolicy.Key.self, .cacheOnly)` | `RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly)` | `{ values: { [CACHE_POLICY]: "cache-only" } }` | `WithRequestOptions(ctx, RequestOptions{CachePolicy: CachePolicyCacheOnly})` |
+| Values | `.default`, `.cacheOnly`, `.networkOnly` | `Default`, `CacheOnly`, `NetworkOnly` | `"default"`, `"cache-only"`, `"network-only"` | `CachePolicyDefault` (the zero value), `CachePolicyCacheOnly`, `CachePolicyNetworkOnly` |
 
 Each value means what the matching HTTP request directive means (RFC 9111 §5.2.1),
 one request wide:
