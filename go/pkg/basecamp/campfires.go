@@ -721,6 +721,59 @@ func (s *CampfiresService) CreateUpload(ctx context.Context, campfireID int64, f
 	return &line, nil
 }
 
+// CreateUploadFromBody uploads a file to a campfire from a RequestBody — bytes,
+// a file or a stream factory — without reading it into memory. The body's
+// ContentType is the upload's MIME type; its OnProgress, when set, reports the
+// upload's progress (SPEC §13 "Bodies"). Returns the created upload line.
+func (s *CampfiresService) CreateUploadFromBody(ctx context.Context, campfireID int64, filename string, body *RequestBody) (result *CampfireLine, err error) {
+	op := OperationInfo{
+		Service: "Campfires", Operation: "CreateUpload",
+		ResourceType: "campfire_line", IsMutation: true,
+		ResourceID: campfireID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if filename == "" {
+		err = ErrUsage("filename is required")
+		return nil, err
+	}
+	if err = body.validate(); err != nil {
+		return nil, err
+	}
+	if body.ContentType == "" {
+		err = ErrUsage("content type is required")
+		return nil, err
+	}
+
+	params := &generated.CreateCampfireUploadParams{
+		Name: filename,
+	}
+
+	reader := newRequestBodyReader(body)
+	defer func() { _ = reader.Close() }()
+	resp, err := s.client.parent.gen.CreateCampfireUploadWithBodyWithResponse(ctx, s.client.accountID, campfireID, params, body.ContentType, reader)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON201 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	line := campfireLineFromGenerated(*resp.JSON201)
+	return &line, nil
+}
+
 // ChatbotListOptions specifies options for listing chatbots.
 type ChatbotListOptions struct {
 	// Limit is the maximum number of chatbots to return.

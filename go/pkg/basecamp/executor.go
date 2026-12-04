@@ -1,0 +1,497 @@
+package basecamp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
+)
+
+// Executor sends the SDK's API requests for an app that brings its own
+// network runtime: its own auth and token refresh, retry policy, cache,
+// identities (SPEC §13 "Request Executor"). Install one with WithExecutor.
+//
+// The SDK describes each request and the executor decides how to send it. A
+// client on an executor never authenticates, never retries, never consults
+// its ETag cache and has no redirect policy: each call, and each page of a
+// walk, is exactly one Execute, whatever comes back. The SDK still builds the
+// request, validates the caller's headers, fires the hooks and maps the
+// response (SPEC §6) as it always does.
+//
+// Execute returns the final response, whatever its status: a 401, 429 or 503
+// is a response, not an error. Return ErrCacheMiss (wrapped or not) for a
+// cache-only request it cannot answer, ErrExecutorTimeout when it gave up
+// waiting, and ctx's own error when ctx is done; any other error is a failure
+// to send and surfaces as a network error with it as the cause. A
+// *basecamp.Error it returns surfaces unchanged. The response's Request, when
+// set, names where the final response came from (after any redirect the
+// executor followed); the caller of Execute closes the response body.
+type Executor interface {
+	Execute(ctx context.Context, req *ExecutorRequest) (*http.Response, error)
+}
+
+// ExecutorFunc adapts a function to the Executor interface.
+type ExecutorFunc func(ctx context.Context, req *ExecutorRequest) (*http.Response, error)
+
+// Execute calls f(ctx, req).
+func (f ExecutorFunc) Execute(ctx context.Context, req *ExecutorRequest) (*http.Response, error) {
+	return f(ctx, req)
+}
+
+var (
+	// ErrCacheMiss is what an executor returns for a request carrying
+	// Cache-Control: only-if-cached that it holds nothing for. The client
+	// maps it to a cache_miss *Error (not retryable) that wraps it.
+	ErrCacheMiss = errors.New("basecamp: cache miss")
+	// ErrExecutorTimeout is what an executor returns when it gave up waiting.
+	// The client maps it to a retryable network *Error that wraps it; the SDK
+	// never resends, so retrying is the caller's call.
+	ErrExecutorTimeout = errors.New("basecamp: executor timed out")
+)
+
+// ExecutorRequest is one API request, as the SDK built it.
+type ExecutorRequest struct {
+	// Operation is the SDK operation the request belongs to, as the hooks see
+	// it (SPEC §12). Zero for a request made outside a service method (the
+	// raw Client.Get family).
+	Operation OperationInfo
+	// OperationID is the generated operation's ID ("ListProjects"). Empty for
+	// a request no generated operation built: a walk's later pages, the raw
+	// Client.Get family and download hop 1.
+	OperationID string
+	// Method is the method the SDK built. It is the basis of Idempotent.
+	Method string
+	// URL is absolute and on the API origin; a walk's next page is
+	// same-origin by SPEC §8's validation.
+	URL *url.URL
+	// Header holds User-Agent, Accept, Content-Type (with a body) and the
+	// caller's validated headers. Never Authorization.
+	Header http.Header
+	// Body is nil for a request without one. JSON bodies are bytes.
+	Body *RequestBody
+	// Idempotent reports whether resending the request after a lost answer is
+	// safe: GET, HEAD, PUT and DELETE, or an operation the spec marks
+	// idempotent.
+	Idempotent bool
+	// RequestOptions are the call's options (WithRequestOptions). Opaque
+	// per-call values ride ctx, which Execute receives.
+	RequestOptions RequestOptions
+}
+
+// NewHTTPRequest builds an *http.Request for req on ctx, with the body opened
+// from its start (reporting progress when the body's OnProgress is set) and a
+// GetBody that reopens it, for an executor that sends through net/http.
+func (req *ExecutorRequest) NewHTTPRequest(ctx context.Context) (*http.Request, error) {
+	var body io.ReadCloser
+	if req.Body != nil {
+		rc, err := req.Body.Reader()
+		if err != nil {
+			return nil, err
+		}
+		body = rc
+	}
+	u := *req.URL
+	hr, err := http.NewRequestWithContext(ctx, req.Method, u.String(), nil)
+	if err != nil {
+		if body != nil {
+			_ = body.Close()
+		}
+		return nil, err
+	}
+	hr.URL = &u
+	hr.Header = req.Header.Clone()
+	if hr.Header == nil {
+		hr.Header = make(http.Header)
+	}
+	if body != nil {
+		hr.Body = body
+		hr.ContentLength = req.Body.ContentLength()
+		if hr.ContentLength < 0 {
+			hr.ContentLength = 0 // unknown: net/http sends it chunked
+		}
+		if hr.ContentLength == 0 && req.Body.Bytes != nil {
+			hr.Body = http.NoBody
+		}
+		b := req.Body
+		hr.GetBody = func() (io.ReadCloser, error) { return b.Reader() }
+	}
+	return hr, nil
+}
+
+// WithExecutor sends every API request the client makes through e (SPEC §13
+// "Request Executor"). The client then never authenticates, retries, caches
+// or follows a redirect itself, so it needs no token provider: pass nil.
+// NewClient refuses, with a usage *Error panic, an executor combined with
+// WithTransport, WithHTTPClient, WithTransportWrapper, WithCache or
+// Config.CacheEnabled, which belong to the default stack. Download hop 2 and
+// the OAuth endpoints never go through e.
+func WithExecutor(e Executor) ClientOption {
+	return func(c *Client) {
+		c.executor = e
+	}
+}
+
+// validateExecutorOptions refuses the options an executor replaces.
+func (c *Client) validateExecutorOptions() {
+	if c.executor == nil {
+		return
+	}
+	var conflict string
+	switch {
+	case c.httpOpts.Transport != nil:
+		conflict = "WithTransport"
+	case c.httpClientSet:
+		conflict = "WithHTTPClient"
+	case c.transportWrapper != nil:
+		conflict = "WithTransportWrapper"
+	case c.cache != nil:
+		conflict = "WithCache"
+	case c.cfg.CacheEnabled:
+		conflict = "Config.CacheEnabled"
+	}
+	if conflict != "" {
+		panic(ErrUsage("basecamp: WithExecutor cannot be combined with " + conflict + ": the executor owns transport and caching"))
+	}
+}
+
+// operationInfoKey carries the OperationInfo a service method announced to
+// OnOperationStart down to the executor (ExecutorRequest.Operation).
+type operationInfoKey struct{}
+
+func operationInfoFromContext(ctx context.Context) OperationInfo {
+	op, _ := ctx.Value(operationInfoKey{}).(OperationInfo)
+	return op
+}
+
+// executorHooks records each operation on its context before the caller's
+// hooks see it. Installed only on a client with an executor.
+type executorHooks struct{ Hooks }
+
+func (h executorHooks) OnOperationStart(ctx context.Context, op OperationInfo) context.Context {
+	return h.Hooks.OnOperationStart(context.WithValue(ctx, operationInfoKey{}, op), op)
+}
+
+// executorGatingHooks keeps a GatingHooks caller's gate visible.
+type executorGatingHooks struct {
+	executorHooks
+	gate GatingHooks
+}
+
+func (h executorGatingHooks) OnOperationGate(ctx context.Context, op OperationInfo) (context.Context, error) {
+	return h.gate.OnOperationGate(ctx, op)
+}
+
+func wrapExecutorHooks(h Hooks) Hooks {
+	if g, ok := h.(GatingHooks); ok {
+		return executorGatingHooks{executorHooks: executorHooks{h}, gate: g}
+	}
+	return executorHooks{h}
+}
+
+// executorDoer is the generated client's HttpRequestDoer on a client with an
+// executor.
+type executorDoer struct{ c *Client }
+
+func (d executorDoer) Do(req *http.Request) (*http.Response, error) {
+	return d.c.execute(req)
+}
+
+// naturallyIdempotent is SPEC §7's method set.
+func naturallyIdempotent(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPut, http.MethodDelete:
+		return true
+	}
+	return false
+}
+
+// execute hands req, fully built, to the client's executor once: request
+// hooks around it with attempt 1, and the executor's outcome mapped (SPEC §13
+// "Request Executor"). A status is returned as a response for the caller's
+// usual mapping.
+func (c *Client) execute(req *http.Request) (*http.Response, error) {
+	ctx := req.Context()
+	download := isDownloadRequest(ctx)
+
+	er := &ExecutorRequest{
+		Operation:  operationInfoFromContext(ctx),
+		Method:     req.Method,
+		URL:        req.URL,
+		Header:     req.Header.Clone(),
+		Idempotent: naturallyIdempotent(req.Method),
+	}
+	if id, idempotent, ok := generated.OperationFromContext(ctx); ok {
+		er.OperationID = id
+		er.Idempotent = idempotent
+	}
+	if opts, ok := RequestOptionsFromContext(ctx); ok {
+		er.RequestOptions = opts
+	}
+	if requestHasBody(req) {
+		if rb := requestBodyOf(req.Body); rb != nil {
+			er.Body = rb
+		} else {
+			b, err := io.ReadAll(req.Body)
+			_ = req.Body.Close()
+			if err != nil {
+				return nil, fmt.Errorf("failed to read request body: %w", err)
+			}
+			er.Body = BytesBody(req.Header.Get("Content-Type"), b)
+		}
+	}
+
+	displayURL := req.URL.String()
+	if download {
+		displayURL = (&url.URL{Scheme: req.URL.Scheme, Host: req.URL.Host, Path: req.URL.Path}).String()
+	}
+	info := RequestInfo{Method: req.Method, URL: displayURL, Attempt: 1}
+	hookCtx := c.hooks.OnRequestStart(ctx, info)
+	start := time.Now()
+	var result RequestResult
+	defer func() {
+		result.Duration = time.Since(start)
+		c.hooks.OnRequestEnd(hookCtx, info, result)
+	}()
+
+	c.logger.Debug("executor request", "method", req.Method, "url", displayURL)
+	resp, err := c.executor.Execute(hookCtx, er)
+	if err != nil {
+		if resp != nil && resp.Body != nil {
+			_ = resp.Body.Close()
+		}
+		mapped := c.executorError(ctx, err, download)
+		result.Error = mapped
+		return nil, mapped
+	}
+	if resp == nil {
+		mapped := ErrNetwork(errors.New("executor returned no response and no error"))
+		result.Error = mapped
+		return nil, mapped
+	}
+	if resp.Body == nil {
+		resp.Body = http.NoBody
+	}
+	// The SDK's request stands for the exchange: its headers decide a
+	// cache-miss 504 (SPEC §6 step 10). The executor's final URL, when it
+	// followed a redirect and says so, is what a walk resolves its next link
+	// against.
+	final := req
+	if resp.Request != nil && resp.Request.URL != nil && resp.Request.URL.String() != req.URL.String() {
+		moved := *req
+		moved.URL = resp.Request.URL
+		final = &moved
+	}
+	resp.Request = final
+	result.StatusCode = resp.StatusCode
+	result.RetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
+	return resp, nil
+}
+
+// executorError maps an executor's error (SPEC §13 "Request Executor").
+func (c *Client) executorError(ctx context.Context, err error, download bool) error {
+	var sdkErr *Error
+	switch {
+	case ctx.Err() != nil, errors.Is(err, context.Canceled):
+		// The language's own cancellation propagates unwrapped.
+		return err
+	case errors.Is(err, ErrCacheMiss):
+		return &Error{Code: CodeCacheMiss, Message: "Cache miss", Hint: "The request was cache-only and nothing was stored", Cause: err}
+	case errors.As(err, &sdkErr):
+		return err
+	case download:
+		mapped := downloadNetworkError(err)
+		if errors.Is(err, ErrExecutorTimeout) {
+			mapped.Cause = ErrExecutorTimeout
+		}
+		return mapped
+	}
+	return ErrNetwork(err)
+}
+
+// errCacheMissStatus is a 504 answering only-if-cached (SPEC §6 step 10).
+func errCacheMissStatus(requestID string, retryAfter int) *Error {
+	return &Error{
+		Code:       CodeCacheMiss,
+		Message:    "Cache miss (504)",
+		Hint:       "The request was cache-only (Cache-Control: only-if-cached) and nothing was stored",
+		HTTPStatus: http.StatusGatewayTimeout,
+		RetryAfter: retryAfter,
+		RequestID:  requestID,
+	}
+}
+
+// DefaultExecutor is the SDK's own request stack as an Executor, for an app
+// that wraps it (to log, or to route some operations to its own runtime)
+// rather than replace it: the auth strategy and a 401 token refresh and
+// replay (with an *AuthManager token provider), the retry policy of SPEC §7
+// for idempotent requests (the operation's declared retry set and attempt
+// ceiling, Retry-After honoured), the ETag cache, and the transport, all
+// configured with the same ClientOptions as NewClient.
+//
+// A client built without WithExecutor does not route through a
+// DefaultExecutor; it keeps its own stack, which this one mirrors.
+type DefaultExecutor struct {
+	c *Client
+}
+
+// NewDefaultExecutor returns a DefaultExecutor configured like
+// NewClient(cfg, tokenProvider, opts...). WithExecutor among opts is refused
+// with a usage *Error panic.
+func NewDefaultExecutor(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *DefaultExecutor {
+	c := NewClient(cfg, tokenProvider, opts...)
+	if c.executor != nil {
+		panic(ErrUsage("basecamp: NewDefaultExecutor cannot take WithExecutor"))
+	}
+	return &DefaultExecutor{c: c}
+}
+
+// Execute sends req with the default stack's policy and returns the final
+// response, whatever its status.
+func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*http.Response, error) {
+	c := d.c
+	if req == nil || req.URL == nil {
+		return nil, ErrUsage("executor request has no URL")
+	}
+
+	maxAttempts := 1
+	if req.Idempotent {
+		maxAttempts = max(c.httpOpts.MaxRetries, 1)
+		if req.OperationID != "" {
+			if opMax, ok := generated.GetOperationRetryMax(req.OperationID); ok && opMax > 0 && opMax < maxAttempts {
+				maxAttempts = opMax
+			}
+		}
+	}
+	retryOn := []int{http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout}
+	if req.OperationID != "" {
+		if declared, ok := generated.GetOperationRetryOn(req.OperationID); ok {
+			retryOn = declared
+		} else {
+			retryOn = []int{http.StatusTooManyRequests, http.StatusServiceUnavailable}
+		}
+	}
+
+	doer := &etagDoer{client: c, next: c.httpClient}
+	refreshed := false
+	for attempt := 1; ; attempt++ {
+		hr, err := req.NewHTTPRequest(contextWithAttempt(ctx, attempt))
+		if err != nil {
+			return nil, err
+		}
+		if err := c.assertCredentialOrigin(hr); err != nil {
+			if hr.Body != nil {
+				_ = hr.Body.Close()
+			}
+			return nil, err
+		}
+		if err := c.authStrategy.Authenticate(ctx, hr); err != nil {
+			if hr.Body != nil {
+				_ = hr.Body.Close()
+			}
+			return nil, err
+		}
+
+		resp, err := doer.Do(hr) // #nosec G704 -- SDK HTTP client: URL is on the configured origin
+		var lastErr error
+		switch {
+		case err != nil:
+			if ctx.Err() != nil || !req.Idempotent {
+				return nil, err
+			}
+			lastErr = err
+		case resp.StatusCode == http.StatusUnauthorized && !refreshed:
+			// SPEC §4: refresh once and replay, outside the retry budget.
+			am, ok := c.tokenProvider.(*AuthManager)
+			if !ok || am.Refresh(ctx) != nil {
+				return resp, nil
+			}
+			refreshed = true
+			drainAndClose(resp)
+			attempt--
+			continue
+		case generated.IsCacheMissResponse(hr, resp) || !containsStatus(retryOn, resp.StatusCode) || !req.Idempotent:
+			return resp, nil
+		default:
+			lastErr = ErrAPI(resp.StatusCode, fmt.Sprintf("Request failed (HTTP %d)", resp.StatusCode))
+		}
+
+		if attempt >= maxAttempts {
+			if err != nil {
+				return nil, err
+			}
+			return resp, nil
+		}
+
+		delay := c.backoffDelay(attempt)
+		if resp != nil {
+			if seconds := parseRetryAfter(resp.Header.Get("Retry-After")); seconds > 0 {
+				delay = time.Duration(seconds) * time.Second
+			}
+			drainAndClose(resp)
+		}
+		c.hooks.OnRetry(ctx, RequestInfo{Method: req.Method, URL: req.URL.String(), Attempt: attempt}, attempt+1, lastErr)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(delay):
+		}
+	}
+}
+
+func containsStatus(set []int, status int) bool {
+	for _, s := range set {
+		if s == status {
+			return true
+		}
+	}
+	return false
+}
+
+func drainAndClose(resp *http.Response) {
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxErrorBodyBytes))
+	_ = resp.Body.Close()
+}
+
+// executorEditor is the generated client's request editor on a client with an
+// executor: the descriptive headers and the caller's validated headers, and
+// no Authorization (SPEC §13 "Request Executor").
+func (c *Client) executorEditor(ctx context.Context, req *http.Request) error {
+	if err := c.assertCredentialOrigin(req); err != nil {
+		return err
+	}
+	callerHdr, err := callerHeaders(ctx)
+	if err != nil {
+		return err
+	}
+	c.setDescriptiveHeaders(req)
+	setCallerHeaders(req, callerHdr)
+	return nil
+}
+
+// setDescriptiveHeaders sets the three SDK headers that describe a request.
+func (c *Client) setDescriptiveHeaders(req *http.Request) {
+	req.Header.Set("User-Agent", c.userAgent)
+	if requestHasBody(req) && req.Header.Get("Content-Type") == "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("Accept", "application/json")
+}
+
+// prepareStreamBody gives a request built over a RequestBody its length and a
+// GetBody that reopens the source, so net/http frames it and can resend it.
+func prepareStreamBody(req *http.Request) {
+	rb := requestBodyOf(req.Body)
+	if rb == nil {
+		return
+	}
+	req.ContentLength = max(rb.ContentLength(), 0)
+	req.GetBody = func() (io.ReadCloser, error) { return rb.Reader() }
+}
