@@ -29,7 +29,8 @@ type RequestOptions struct {
 	// Header holds extra request headers, sent on every request the call makes
 	// to the API origin. A header the SDK owns (Authorization, User-Agent,
 	// Accept, Content-Type), a name that is not an HTTP token, or a value
-	// containing CR, LF or NUL fails the call with a usage error before
+	// containing a control character other than horizontal tab (the bytes
+	// net/http refuses to send) fails the call with a usage error before
 	// anything is sent, and so do two names that differ only by case. A
 	// redirect off the API origin carries none of these headers. A caller If-None-Match turns the client's ETag cache
 	// off for that request: the conditional GET, and its 304, are the caller's.
@@ -179,8 +180,8 @@ func validateRequestHeaders(h http.Header) error {
 			return ErrUsage("request options: header " + canonical + " is managed by the HTTP transport (framing or routing) and cannot be set per call")
 		}
 		for _, v := range values {
-			if strings.ContainsAny(v, "\r\n\x00") {
-				return ErrUsage("request options: header " + http.CanonicalHeaderKey(name) + " has a value containing CR, LF or NUL")
+			if hasControlByte(v) {
+				return ErrUsage("request options: header " + http.CanonicalHeaderKey(name) + " has a value containing a control character")
 			}
 		}
 	}
@@ -240,4 +241,15 @@ func mergeReadContext(ctx context.Context) context.Context {
 	}
 	h.Set("Cache-Control", "no-cache")
 	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: h})
+}
+
+// hasControlByte reports whether v holds a byte net/http refuses in a header
+// value: 0x00-0x1F other than horizontal tab, or DEL.
+func hasControlByte(v string) bool {
+	for i := 0; i < len(v); i++ {
+		if b := v[i]; (b < 0x20 && b != '\t') || b == 0x7f {
+			return true
+		}
+	}
+	return false
 }

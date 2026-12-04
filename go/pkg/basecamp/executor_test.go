@@ -931,3 +931,109 @@ func TestExecutor_WalkResolvesAgainstTheFinalURL(t *testing.T) {
 		t.Fatalf("third execute %s, want it resolved against the second page's final URL", got)
 	}
 }
+
+// SPEC cb525c34: a walk's next link must be on the API origin even when the
+// executor reports a final URL on another origin.
+func TestExecutor_WalkStaysOnTheAPIOrigin(t *testing.T) {
+	f := &fakeExecutor{respond: func(n int, req *ExecutorRequest) (*http.Response, error) {
+		resp := answer(200, `[{"id":1,"name":"p"}]`, "Link", `<https://mirror.example.com/1/projects.json?page=2>; rel="next"`)
+		resp.Request = &http.Request{Method: req.Method, URL: mustParseURL("https://mirror.example.com/1/projects.json")}
+		return resp, nil
+	}}
+	_, account := executorAccount(t, f, nil)
+	_, _ = account.Projects().List(context.Background(), nil)
+	if f.count() != 1 {
+		t.Fatalf("%d executes; the walk followed a link to %s", f.count(), f.reqs[len(f.reqs)-1].URL)
+	}
+	// The relative form resolves against the foreign final URL, too.
+	f2 := &fakeExecutor{respond: func(n int, req *ExecutorRequest) (*http.Response, error) {
+		resp := answer(200, `[{"id":1,"name":"p"}]`, "Link", `<projects.json?page=2>; rel="next"`)
+		resp.Request = &http.Request{Method: req.Method, URL: mustParseURL("https://mirror.example.com/1/projects.json")}
+		return resp, nil
+	}}
+	_, account2 := executorAccount(t, f2, nil)
+	_, _ = account2.Projects().List(context.Background(), nil)
+	if f2.count() != 1 {
+		t.Fatalf("relative link: %d executes, the second to %s", f2.count(), f2.reqs[len(f2.reqs)-1].URL)
+	}
+}
+
+// H7: every control byte net/http refuses is a usage error before sending.
+func TestExecutor_ControlBytesInHeaderValuesAreUsage(t *testing.T) {
+	f := &fakeExecutor{respond: always(200, "[]")} //nolint:bodyclose // the SDK under test closes each answer
+	_, account := executorAccount(t, f, nil)
+	for _, b := range []byte{0x01, 0x08, 0x0b, 0x1f, 0x7f} {
+		ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"X-Tag": {"a" + string(rune(b)) + "b"}}})
+		_, err := account.Projects().List(ctx, nil)
+		if e := asError(t, err); e.Code != CodeUsage {
+			t.Fatalf("byte %#x: %+v", b, e)
+		}
+	}
+	if f.count() != 0 {
+		t.Fatalf("%d executes for refused headers", f.count())
+	}
+	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"X-Tag": {"a\tb"}}})
+	if _, err := account.Projects().List(ctx, nil); err != nil {
+		t.Fatalf("a horizontal tab is allowed: %v", err)
+	}
+}
+
+// M2.1: the typed sentinels map even when the call's deadline has passed.
+func TestExecutor_TypedSentinelsMapPastTheDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		code string
+	}{{ErrExecutorTimeout, CodeNetwork}, {ErrCacheMiss, CodeCacheMiss}} {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+		f := &fakeExecutor{respond: func(int, *ExecutorRequest) (*http.Response, error) {
+			<-ctx.Done()
+			return nil, tc.err
+		}}
+		_, account := executorAccount(t, f, nil)
+		_, err := account.Projects().List(ctx, nil)
+		cancel()
+		var e *Error
+		if !errors.As(err, &e) || e.Code != tc.code || !errors.Is(err, tc.err) {
+			t.Fatalf("%v past the deadline: got %T %v, want %s", tc.err, err, err, tc.code)
+		}
+	}
+}
+
+// L2: OnRetry on a download hop shows the display URL, never the query.
+func TestDefaultExecutor_DownloadRetryHidesTheQuery(t *testing.T) {
+	var n atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n.Add(1) == 1 {
+			w.WriteHeader(503)
+			return
+		}
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer srv.Close()
+	h := &execRecordingHooks{}
+	urls := &retryURLHooks{execRecordingHooks: h}
+	e := NewDefaultExecutor(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"}, WithHooks(urls), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+	resp, err := e.Execute(markDownloadRequest(context.Background()), &ExecutorRequest{Method: "GET", URL: mustParseURL(srv.URL + "/1/blobs/x/download/a.txt?sig=SECRET"), Header: http.Header{}, Idempotent: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if len(urls.retryURLs) != 1 || strings.Contains(urls.retryURLs[0], "SECRET") {
+		t.Fatalf("OnRetry URLs %q", urls.retryURLs)
+	}
+}
+
+type retryURLHooks struct {
+	*execRecordingHooks
+	retryURLs []string
+}
+
+func (r *retryURLHooks) OnRetry(ctx context.Context, info RequestInfo, attempt int, err error) {
+	r.retryURLs = append(r.retryURLs, info.URL)
+}
+
+func TestExecutorRequest_NewHTTPRequestWithoutURL(t *testing.T) {
+	if _, err := (&ExecutorRequest{Method: "GET"}).NewHTTPRequest(context.Background()); err == nil {
+		t.Fatal("want an error for a request with no URL")
+	}
+}

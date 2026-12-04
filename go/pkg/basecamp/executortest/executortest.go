@@ -198,12 +198,24 @@ func (s *suite) request(method, pathAndQuery string, idempotent bool, body *base
 	if body != nil {
 		h.Set("Content-Type", body.ContentType)
 	}
+	// The policy the SDK sends with such a request: one attempt for a
+	// non-idempotent one, whatever its RetryOn says.
+	policy := basecamp.RetryPolicy{
+		MaxAttempts: 3,
+		RetryOn:     []int{http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout},
+		BaseDelay:   time.Second,
+		Backoff:     "exponential",
+	}
+	if !idempotent {
+		policy.MaxAttempts = 1
+	}
 	return &basecamp.ExecutorRequest{
-		Method:     method,
-		URL:        s.url(pathAndQuery),
-		Header:     h,
-		Body:       body,
-		Idempotent: idempotent,
+		Method:      method,
+		URL:         s.url(pathAndQuery),
+		Header:      h,
+		Body:        body,
+		Idempotent:  idempotent,
+		RetryPolicy: policy,
 	}
 }
 
@@ -475,6 +487,10 @@ func (s *suite) cacheMiss() {
 	case err == nil && resp.StatusCode != http.StatusGatewayTimeout:
 		s.failf("Execute answered %d, want basecamp.ErrCacheMiss or a 504", resp.StatusCode)
 	}
+	if n := s.hits.Load(); n > 1 {
+		s.failf("a cache-only request reached the server %d times, want at most 1", n)
+	}
+	s.hits.Store(0)
 
 	account, counter := s.account()
 	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
@@ -492,6 +508,9 @@ func (s *suite) cacheMiss() {
 	}
 	if n := counter.calls.Load(); n != 1 {
 		s.failf("client made %d executes for one cache-only call, want 1", n)
+	}
+	if n := s.hits.Load(); n > 1 {
+		s.failf("a client cache-only call reached the server %d times, want at most 1", n)
 	}
 }
 
