@@ -37,6 +37,7 @@ import { checkDelayGaps } from "./delay-gaps.js";
 import { resolveHeaderValue } from "./header-tokens.js";
 import { errorRaisedFailure } from "./error-raised.js";
 import { checkRequestCount, requestCountApplies } from "./request-count.js";
+import { RequestOptionsForwarding } from "./request-options-forwarding.js";
 
 // =============================================================================
 // Types mirroring conformance/schema.json
@@ -114,9 +115,13 @@ const TEST_ACCOUNT_ID = "999";
  */
 const PROBE = Symbol("conformance-probe");
 
+/** Which cases' arms forwarded their request options (request-options-forwarding.ts). */
+const requestOptionsForwarding = new RequestOptionsForwarding<TestCase>();
+
 function requestOptionsOf(tc: TestCase): RequestOptions | undefined {
   const ro = tc.requestOptions;
   if (!ro) return undefined;
+  requestOptionsForwarding.mark(tc);
   return {
     ...(ro.headers ? { headers: ro.headers } : {}),
     ...(ro.probe !== undefined ? { values: { [PROBE]: ro.probe } } : {}),
@@ -2584,6 +2589,7 @@ for (const { filename, tests } of suites) {
           ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`;
 
         let result: OperationOutcome;
+        let executed = false;
         try {
           const client = createBasecampClient({
             accountId: TEST_ACCOUNT_ID,
@@ -2596,6 +2602,7 @@ for (const { filename, tests } of suites) {
             ...(tc.requestOptions ? { fetch: probeTransport } : {}),
           });
 
+          executed = true;
           result = await executeOperation(client, tc);
         } catch (err) {
           if (err instanceof BasecampError) {
@@ -2606,6 +2613,9 @@ for (const { filename, tests } of suites) {
             result = { error: new Error(String(err)) };
           }
         }
+
+        const unforwarded = executed ? requestOptionsForwarding.check(tc) : undefined;
+        if (unforwarded) throw new Error(unforwarded);
 
         checkAssertions(tc, tracker, result);
       });

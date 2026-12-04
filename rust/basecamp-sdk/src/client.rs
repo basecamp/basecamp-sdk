@@ -538,7 +538,7 @@ impl AccountClient {
             // SPEC §13's order: the SDK's request, credentials included, then the caller's
             // headers, then `configure`, then the transport with the options.
             if let Some(options) = &operation.options.0 {
-                options.apply(&caller_headers, &mut request);
+                options.apply(&caller_headers, &mut request)?;
             }
             let info = RequestInfo {
                 method: operation.method.clone(),

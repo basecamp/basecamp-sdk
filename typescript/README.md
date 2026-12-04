@@ -116,7 +116,7 @@ const client = createBasecampClient({
   enableCache: true, // ETag caching (default: false)
   enableRetry: true, // Auto retry 429 and 503 (default: true)
   hooks: myHooks, // Observability hooks
-  fetch: myFetch, // Transport for every API request (default: globalThis.fetch)
+  fetch: myFetch, // Transport for service-method API requests (default: globalThis.fetch)
 });
 ```
 
@@ -127,8 +127,8 @@ const client = createBasecampClient({
 Every service method takes a trailing, optional `requestOptions` argument for one call:
 
 - `values` — anything your transport needs to know about this call (a cache policy, a tracing tag). The SDK never reads, logs or sends them; read them inside `fetch` with `requestOptionsFor(request)`.
-- `headers` — extra headers sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and `Content-Type` belong to the SDK and are refused with a `usage` error before anything is sent, as are header values containing CR, LF or NUL. Sending your own `If-None-Match` makes the ETag cache leave that request alone.
-- `configure(request)` — runs on every attempt and page, just before `fetch`; mutate the request or return a replacement.
+- `headers` — extra headers sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and `Content-Type` belong to the SDK and are refused with a `usage` error before anything is sent, as are two names differing only by case and header values that are not strings or contain CR, LF or NUL. Sending your own `If-None-Match` makes the ETag cache leave that request alone. The default transport is the platform `fetch`, which follows redirects and drops only `Authorization` when one leaves the API origin, so your headers follow a cross-origin redirect; a `fetch` option of your own sets that policy.
+- `configure(request)` — runs on every attempt and page, just before `fetch`; mutate the request or return a replacement to the same origin. A replacement to another origin, or a return that isn't a `Request`, is refused with a `usage` error and nothing is sent.
 - `signal` — an `AbortSignal` that cancels the call, including its retry backoff.
 
 ```ts

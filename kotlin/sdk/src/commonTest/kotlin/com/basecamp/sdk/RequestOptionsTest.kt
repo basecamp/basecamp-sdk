@@ -22,6 +22,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+private typealias HttpRequestBuilderBlock = io.ktor.client.request.HttpRequestBuilder.() -> Unit
+
 /** SPEC.md §13 "Per-Call Request Options". */
 class RequestOptionsTest {
 
@@ -213,6 +215,125 @@ class RequestOptionsTest {
                 client.forAccount("12345").projects.list(requestOptions = RequestOptions(headers = mapOf(name to value)))
             }
             assertEquals(0, seen.requests.size, "$name=$value")
+        }
+    }
+
+    @Test
+    fun headerNamesDifferingOnlyByCaseAreRefusedBeforeAnyRequest() = runTest {
+        val cases = listOf(
+            RequestOptions(headers = mapOf("X-Trace" to "a", "x-trace" to "b")),
+            RequestOptions.Default.withHeader("X-Trace", "a").withHeader("X-TRACE", "b"),
+        )
+        for (options in cases) {
+            val seen = Seen()
+            val client = appClient(seen, engine(seen, ok("[]")))
+            val e = assertFailsWith<BasecampException.Usage>(options.toString()) {
+                client.forAccount("12345").projects.list(requestOptions = options)
+            }
+            assertEquals("usage", e.code)
+            assertEquals(0, seen.requests.size, options.toString())
+        }
+    }
+
+    @Test
+    fun configureMayNotMoveTheRequestToAnotherOrigin() = runTest {
+        val moves: List<HttpRequestBuilderBlock> = listOf(
+            { url.host = "evil.example" },
+            { url.protocol = URLProtocol.HTTPS },
+            { url.port = 3001 },
+            { url.takeFrom("https://evil.example/x.json") },
+        )
+        for ((i, move) in moves.withIndex()) {
+            val seen = Seen()
+            val client = appClient(seen, engine(seen, ok(project)))
+            val e = assertFailsWith<BasecampException.Usage>("move $i") {
+                client.forAccount("12345").projects.get(1L, requestOptions = RequestOptions(configure = move))
+            }
+            assertEquals("usage", e.code)
+            assertEquals(0, seen.requests.size, "move $i must send nothing")
+        }
+    }
+
+    @Test
+    fun configureMayChangeAnythingButTheOrigin() = runTest {
+        val seen = Seen()
+        val client = appClient(seen, engine(seen, ok(project)))
+        client.forAccount("12345").projects.get(1L, requestOptions = RequestOptions(configure = {
+            url.host = "LOCALHOST"
+            url.port = 3000
+            url.parameters.append("trace", "1")
+        }))
+        val sent = seen.requests.single().url
+        assertEquals("1", sent.parameters["trace"])
+        assertEquals(3000, sent.port)
+    }
+
+    @Test
+    fun aConfigureThatMovesTheOriginOnARetryIsRefusedOnThatAttempt() = runTest {
+        val seen = Seen()
+        val client = appClient(seen, engine(seen, unavailable, ok(project)))
+        var runs = 0
+        assertFailsWith<BasecampException.Usage> {
+            client.forAccount("12345").projects.get(1L, requestOptions = RequestOptions(configure = {
+                if (++runs == 2) url.host = "evil.example"
+            }))
+        }
+        assertEquals(2, runs)
+        assertEquals(1, seen.requests.size, "the moved retry must not be sent")
+    }
+
+    /**
+     * A redirect engine: the API origin 302s to [location]; anything else gets
+     * the project. Ktor's HttpRedirect (on by default, on the SDK's client and
+     * on an injected one alike) follows it.
+     */
+    private fun redirectingEngine(seen: Seen, location: String): MockEngine = MockEngine { request ->
+        seen.requests.add(request)
+        if (!request.url.encodedPath.contains("elsewhere")) {
+            respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, location))
+        } else {
+            respond(project, HttpStatusCode.OK, jsonHeaders)
+        }
+    }
+
+    private suspend fun followRedirect(target: String, injected: Boolean): Seen {
+        val seen = Seen()
+        val engine = redirectingEngine(seen, target)
+        val client = if (injected) appClient(seen, engine) else testBasecampClient {
+            accessToken("test-token")
+            baseUrl = "http://localhost:3000"
+            this.engine = engine
+        }
+        client.forAccount("12345").projects.get(1L, requestOptions = cacheThenNetwork)
+        assertEquals(2, seen.requests.size, "the redirect must be followed")
+        return seen
+    }
+
+    @Test
+    fun aCrossOriginRedirectCarriesNeitherAuthorizationNorCallerHeaders() = runTest {
+        // The SDK's own client: it owns the redirect policy, so it strips both.
+        val hop = followRedirect("http://other.example:4000/elsewhere.json", injected = false).requests[1]
+        assertEquals("other.example", hop.url.host)
+        assertNull(hop.headers[HttpHeaders.Authorization])
+        assertNull(hop.headers["X-Request-Tag"])
+    }
+
+    @Test
+    fun anInjectedClientsCrossOriginRedirectDropsAuthorization() = runTest {
+        // Ktor's HttpRedirect drops Authorization itself. The caller header's
+        // fate on this hop is the injected client's redirect policy, not the
+        // SDK's (it installs nothing on an app's client), so it is not pinned.
+        val hop = followRedirect("http://other.example:4000/elsewhere.json", injected = true).requests[1]
+        assertEquals("other.example", hop.url.host)
+        assertNull(hop.headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun aSameOriginRedirectKeepsCallerHeaders() = runTest {
+        for (injected in listOf(false, true)) {
+            val hop = followRedirect("http://localhost:3000/12345/elsewhere.json", injected).requests[1]
+            assertEquals("tag", hop.headers["X-Request-Tag"], "injected=$injected")
+            assertEquals("Bearer test-token", hop.headers[HttpHeaders.Authorization], "injected=$injected")
         }
     }
 

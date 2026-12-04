@@ -117,7 +117,8 @@ final class RequestOptionsTests: XCTestCase {
             // configure sees the SDK's last word: auth, UA and caller headers.
             seen.append(request.value(forHTTPHeaderField: "Authorization"))
             XCTAssertEqual(request.value(forHTTPHeaderField: "X-Request-Tag"), "tag")
-            // It is code the caller wrote, so it may change anything, and
+            // It is code the caller wrote, so it may change anything but the
+            // origin, and
             // starts from the SDK's copy each attempt (no accumulation).
             let previous = request.value(forHTTPHeaderField: "X-Attempt") ?? ""
             request.setValue(previous + "x", forHTTPHeaderField: "X-Attempt")
@@ -226,6 +227,88 @@ final class RequestOptionsTests: XCTestCase {
         }
     }
 
+    func testHeaderNamesDifferingOnlyByCaseRefusedBeforeAnyRequest() async {
+        let transport = MockTransport { _ in (Self.projectData, makeHTTPResponse()) }
+        let account = makeTestAccountClient(transport: transport)
+        await assertUsage("X-Trace/x-trace") {
+            _ = try await account.projects.get(
+                projectId: 1, requestOptions: RequestOptions(headers: ["X-Trace": "a", "x-trace": "b"]))
+        }
+        XCTAssertEqual(transport.requests.count, 0)
+    }
+
+    // MARK: - configure may not move the origin
+
+    func testConfigureChangingTheOriginIsRefusedBeforeSending() async {
+        let moves: [(String, @Sendable (inout URLRequest) -> Void)] = [
+            ("host", { $0.url = URL(string: "https://evil.example/999999999/projects/1.json") }),
+            ("scheme", { $0.url = URL(string: "http://3.basecampapi.com/999999999/projects/1.json") }),
+            ("port", { $0.url = URL(string: "https://3.basecampapi.com:8443/999999999/projects/1.json") }),
+            ("nil url", { $0.url = nil }),
+        ]
+        for (label, move) in moves {
+            let transport = MockTransport { _ in (Self.projectData, makeHTTPResponse()) }
+            let account = makeTestAccountClient(transport: transport)
+            await assertUsage(label) {
+                _ = try await account.projects.get(projectId: 1, requestOptions: RequestOptions(configure: move))
+            }
+            XCTAssertEqual(transport.requests.count, 0, label)
+        }
+    }
+
+    func testConfigureMayChangeEverythingButTheOrigin() async throws {
+        let transport = MockTransport { _ in (Self.projectData, makeHTTPResponse()) }
+        let account = makeTestAccountClient(transport: transport)
+
+        // Same origin spelled differently (case, explicit default port) and a
+        // new path are not a move.
+        _ = try await account.projects.get(projectId: 1, requestOptions: RequestOptions { request in
+            request.url = URL(string: "https://3.BasecampAPI.com:443/999999999/projects/1.json?x=1")
+        })
+
+        XCTAssertEqual(transport.lastRequest?.request.url?.query, "x=1")
+    }
+
+    func testConfigureMovingTheOriginOnARetryIsRefusedBeforeThatAttempt() async {
+        CallCounter.reset()
+        let transport = MockTransport { _ in
+            (Data(), makeHTTPResponse(statusCode: 503, headers: ["Retry-After": "0"]))
+        }
+        let hooks = StartEndCounter()
+        let account = makeTestAccountClient(transport: transport, enableRetry: true, hooks: hooks)
+        let runs = Runs()
+        let options = RequestOptions { request in
+            if runs.next() == 2 { request.url = URL(string: "https://evil.example/") }
+        }
+
+        await assertUsage("retry") {
+            _ = try await account.projects.get(projectId: 1, requestOptions: options)
+        }
+        XCTAssertEqual(transport.requests.count, 1, "the first attempt went out; the moved one did not")
+        // The refused attempt never started: no unpaired request-start event.
+        XCTAssertEqual(hooks.counts.starts, 1)
+        XCTAssertEqual(hooks.counts.ends, 1)
+    }
+
+    func testConfigureMovingTheOriginOnAPageIsRefusedBeforeThatPage() async {
+        let transport = MockTransport { _ in
+            (Self.projectListData, makeHTTPResponse(headers: [
+                "Link": "<https://3.basecampapi.com/999999999/projects.json?page=2>; rel=\"next\"",
+            ]))
+        }
+        let account = makeTestAccountClient(transport: transport)
+        let options = RequestOptions { request in
+            if request.url?.query?.contains("page=2") == true {
+                request.url = URL(string: "https://evil.example/999999999/projects.json?page=2")
+            }
+        }
+
+        await assertUsage("page") {
+            _ = try await account.projects.list(requestOptions: options)
+        }
+        XCTAssertEqual(transport.requests.count, 1, "page 1 went out; the moved page 2 did not")
+    }
+
     // MARK: - ETag cache steps aside for a caller If-None-Match
 
     func testCallerIfNoneMatchBypassesTheETagCache() async throws {
@@ -295,6 +378,23 @@ private enum CallCounter {
 }
 
 private func transportCount(_ request: URLRequest) -> Int { CallCounter.next() }
+
+/// Counts request start and end events.
+private final class StartEndCounter: BasecampHooks, @unchecked Sendable {
+    private let lock = NSLock()
+    private var starts = 0
+    private var ends = 0
+    var counts: (starts: Int, ends: Int) { lock.withLock { (starts, ends) } }
+    func onRequestStart(_ info: RequestInfo) { lock.withLock { starts += 1 } }
+    func onRequestEnd(_ info: RequestInfo, result: RequestResult) { lock.withLock { ends += 1 } }
+}
+
+/// Counts configure runs across a test's @Sendable closure.
+private final class Runs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func next() -> Int { lock.withLock { count += 1; return count } }
+}
 
 private final class SeenAuthorization: @unchecked Sendable {
     private let lock = NSLock()

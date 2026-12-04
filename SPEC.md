@@ -2097,6 +2097,7 @@ RECORD RequestOptions
   values    : TypedMap            -- caller-defined keys, each with its own value type; never read by the SDK
   headers   : Map<String, String> -- extra request headers, sent on every request the call makes
   configure : (NativeRequest) → void?  -- optional; mutates the language's native request just before it is sent
+  signal    : AbortSignal?        -- TypeScript only; see cancellation below
 END
 ```
 
@@ -2148,7 +2149,9 @@ generated call. Options never persist past the call: the next call starts empty.
 one of them, compared case-insensitively, is **refused** with a `usage` error (§6)
 before any request is sent; it is never silently dropped or silently allowed to win. So
 is a header the HTTP stack cannot send safely: a name that is not an RFC 9110 token, or
-a value containing CR, LF or NUL. `If-None-Match` is not owned: a caller that sends it
+a value containing CR, LF or NUL, and two names that are equal ignoring ASCII case (which
+of them the stack would send is the map's iteration order; the same spelling given twice,
+where the language's builder allows it, is a replacement). `If-None-Match` is not owned: a caller that sends it
 is doing its own conditional GET, so the ETag cache (§17) leaves that request alone — it
 adds no `If-None-Match` of its own and does not answer a 304 from its store — and the
 response reaches the caller as §11 says it does.
@@ -2160,10 +2163,22 @@ steps aside), then runs `configure`, then hands the request and the options to t
 transport. `configure` runs on every attempt and every page, after the SDK's last word
 on the request, so it can change anything, owned headers included. That is the escape
 hatch the refusal above is not: it is code the caller wrote against the native request,
-not a value that could arrive from anywhere, and the SDK does not second-guess it.
+not a value that could arrive from anywhere, and the SDK does not second-guess it. Its one
+limit is the origin: the request already carries the caller's credentials, so a
+`configure` that changes the request's scheme, host or port is refused with `usage` and
+the request is not sent. (Go has no `configure`; its `RoundTripper` is the caller's own
+transport.)
 
 **Never across an origin.** Caller headers and `configure` apply only to requests to the
-API origin. Download hop 2 (§14) and any request to another origin carry neither. (The
+API origin. Download hop 2 (§14) and any request to another origin carry neither. Python,
+Ruby and Rust never follow a redirect. Where the SDK owns the redirect policy of a stack
+that follows one (Go; Swift's `URLSessionTransport`; the Kotlin client the SDK builds), a
+hop that leaves the API origin loses the caller's headers as it loses `Authorization`
+(Redirect Handling above), and Swift does not follow such a hop at all when `configure` is
+set, since it cannot tell what `configure` changed. A transport or client the app injects
+(a Swift `Transport`, a Ktor `HttpClient`, a TypeScript `fetch`) follows its own redirect
+policy. TypeScript's default transport is the platform `fetch`, which drops only
+`Authorization` on a cross-origin redirect: a caller header follows it. (The
 download helpers are hand-written and do not take request options yet.)
 
 **Hooks are unchanged.** §12's records carry no options; an observer that needs them reads

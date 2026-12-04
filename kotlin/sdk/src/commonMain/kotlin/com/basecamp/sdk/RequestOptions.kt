@@ -1,6 +1,7 @@
 package com.basecamp.sdk
 
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.http.URLBuilder
 import io.ktor.util.AttributeKey
 import io.ktor.util.Attributes
 
@@ -20,14 +21,18 @@ import io.ktor.util.Attributes
  *   [io.ktor.client.HttpClient] reads `request.attributes[MyKey]`.
  * - **headers** are sent on every request the call makes, replacing a
  *   same-named header the SDK did not own. `Authorization`, `User-Agent`,
- *   `Accept` and `Content-Type` (any case) are the SDK's; naming one, a name
- *   that is not an RFC 9110 token, or a value containing a control character
- *   other than HTAB (CR, LF and NUL among them) fails the call with
- *   [BasecampException.Usage] before anything is sent.
+ *   `Accept` and `Content-Type` (any case) are the SDK's; naming one, two
+ *   names that differ only by case, a name that is not an RFC 9110 token, or
+ *   a value containing a control character other than HTAB (CR, LF and NUL
+ *   among them) fails the call with [BasecampException.Usage] before anything
+ *   is sent.
  * - **configure** runs on the native [HttpRequestBuilder] of every attempt and
  *   page, after the SDK has set authentication, its own headers, the caller's
  *   headers and the values — so it has the last word, owned headers included.
- *   An exception it throws ends the call as is, unretried.
+ *   It may change anything but the request's origin (scheme, host, port): the
+ *   request already carries the credential, so a configure that moves it to
+ *   another origin fails the call with [BasecampException.Usage] and nothing
+ *   is sent. An exception it throws ends the call as is, unretried.
  *
  * Options never persist past the call they were passed to.
  *
@@ -85,8 +90,10 @@ class RequestOptions private constructor(
 
     /**
      * Refuses what the SDK must not send, before any request: an owned header,
-     * a header name that is not an RFC 9110 token, or a value carrying CR, LF
-     * or NUL. Called once per call, at the operation's entry point.
+     * two header names that differ only by ASCII case (which one would win is
+     * map order, not the caller's intent), a header name that is not an RFC
+     * 9110 token, or a value carrying CR, LF or NUL. Called once per call, at
+     * the operation's entry point.
      *
      * Values are held to RFC 9110's field-value, which admits no control
      * character but HTAB: a wider set than the CR, LF and NUL SPEC §13 names,
@@ -113,6 +120,12 @@ class RequestOptions private constructor(
                 )
             }
         }
+        // Names are tokens by now, so lowercase() folds ASCII case only.
+        headers.keys.groupBy { it.lowercase() }.values.firstOrNull { it.size > 1 }?.let { names ->
+            throw BasecampException.Usage(
+                "Request option headers ${names.joinToString(" and ")} differ only by case; set one of them"
+            )
+        }
     }
 
     /**
@@ -120,13 +133,37 @@ class RequestOptions private constructor(
      * [configure]. Called last in the SDK's request builder, after its own
      * headers, so caller headers replace same-named non-owned ones and
      * [configure] sees the SDK's final request.
+     *
+     * The request already carries the credential when [configure] runs, so a
+     * configure that moves it to another origin (scheme, host or port) is
+     * refused as [BasecampException.Usage] and the request is never sent.
      */
     internal fun applyTo(builder: HttpRequestBuilder) {
         if (isEmpty) return
         for ((name, value) in headers) builder.headers[name] = value
         builder.attributes.put(Key, this)
         for (v in values.values) v.putInto(builder.attributes)
-        configure?.invoke(builder)
+        configure?.let { block ->
+            val before = originOf(builder.url)
+            block(builder)
+            if (originOf(builder.url) != before) {
+                throw BasecampException.Usage(
+                    "Request options configure changed the request's origin; it may change anything but the scheme, host and port"
+                )
+            }
+        }
+    }
+
+    /**
+     * Removes this call's caller headers from [builder] when it is bound for
+     * an origin other than [apiBaseUrl]'s: a redirect hop off the API origin
+     * (SPEC §13 "Never across an origin"). Headers `configure` added are not
+     * known by name and are not touched.
+     */
+    internal fun stripHeadersOffOrigin(builder: HttpRequestBuilder, apiBaseUrl: String) {
+        if (headers.isEmpty()) return
+        if (originOf(builder.url) == originOf(URLBuilder(apiBaseUrl))) return
+        for (name in headers.keys) builder.headers.remove(name)
     }
 
     companion object {
@@ -144,6 +181,13 @@ class RequestOptions private constructor(
 
         /** The SDK's own headers (SPEC.md §13 "Required Headers"), compared case-insensitively. */
         internal val OWNED_HEADERS = listOf("Authorization", "User-Agent", "Accept", "Content-Type")
+
+        /** Scheme, host and effective port, compared case-insensitively where the URL is. */
+        private fun originOf(url: URLBuilder): Triple<String, String, Int> {
+            val protocol = url.protocol
+            val port = if (url.port == 0) protocol.defaultPort else url.port
+            return Triple(protocol.name.lowercase(), url.host.lowercase(), port)
+        }
 
         private const val TCHAR_SYMBOLS = "!#$%&'*+-.^_`|~"
 

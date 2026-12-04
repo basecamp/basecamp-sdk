@@ -133,9 +133,13 @@ async fn home_screen(account: &AccountClient) -> Result<(), Error> {
 }
 ```
 
-`Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's: a caller header
-naming one, or one that could not be sent safely, fails the call with a `usage` error before
-any request. The download helpers carry no options.
+`Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's as far as caller
+headers go: a caller header naming one, two names that differ only by case, or a header that
+could not be sent safely fails the call with a `usage` error before any request. The
+`configure` hook is the escape hatch: it runs last on every request, after the SDK's own
+headers and credentials, so it can replace an owned header. It cannot change the request's
+origin (scheme, host or port); a hook that does fails the call with a `usage` error and that
+request is not sent. The download helpers carry no options.
 
 ## Features
 

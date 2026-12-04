@@ -31,19 +31,24 @@ export interface RequestOptions {
    * Extra headers sent on every request the call makes. `Authorization`,
    * `User-Agent`, `Accept` and `Content-Type` are the SDK's and are refused
    * (case-insensitively) with a `usage` error before anything is sent, as are
-   * names that are not RFC 9110 tokens and values containing CR, LF or NUL.
+   * names that are not RFC 9110 tokens, two names differing only by case,
+   * and values containing CR, LF or NUL.
    * A caller `If-None-Match` makes the ETag cache leave the request alone.
    */
   readonly headers?: Readonly<Record<string, string>>;
   /**
    * Runs on every attempt and every page, after the SDK's last word on the
    * request (auth, User-Agent, caller headers), just before it is handed to
-   * the transport. Mutate the request in place, or return a replacement.
+   * the transport. Mutate the request in place, or return a replacement to
+   * the same origin; a replacement to another origin, or a return that is
+   * not a Request, is refused with a `usage` error and nothing is sent.
    */
   readonly configure?: (request: Request) => Request | void;
   /**
    * Cancels the call: every attempt, the backoff between attempts, and every
-   * page a walk fetches. Combined with the client's per-request timeout.
+   * page a walk fetches. Combined with the client's per-request timeout on
+   * the first request of a call and on uploads; a walk's follow-up pages carry
+   * this signal alone (they never carried the client timeout).
    */
   readonly signal?: AbortSignal;
 }
@@ -94,6 +99,7 @@ const UNSAFE_VALUE = /[\r\n\0]/;
  */
 export function validateRequestOptions(options: RequestOptions | undefined): void {
   if (!options?.headers) return;
+  const seen = new Set<string>();
   for (const [name, value] of Object.entries(options.headers)) {
     if (!TOKEN.test(name)) {
       throw new BasecampError("usage", `Request option header name is not a valid HTTP token: ${JSON.stringify(name)}`);
@@ -105,7 +111,17 @@ export function validateRequestOptions(options: RequestOptions | undefined): voi
         { hint: "Use configure to change an SDK-owned header deliberately." },
       );
     }
-    if (typeof value !== "string" || UNSAFE_VALUE.test(value)) {
+    // Two names differing only by case are one HTTP header; which value would
+    // win is an accident of iteration order, so neither is chosen.
+    const lower = name.toLowerCase();
+    if (seen.has(lower)) {
+      throw new BasecampError("usage", `Request option header ${name} is given more than once (header names are case-insensitive)`);
+    }
+    seen.add(lower);
+    if (typeof value !== "string") {
+      throw new BasecampError("usage", `Request option header ${name} has a non-string value (${value === null ? "null" : typeof value})`);
+    }
+    if (UNSAFE_VALUE.test(value)) {
       throw new BasecampError("usage", `Request option header ${name} has a value containing CR, LF or NUL`);
     }
     // Anything else the platform's Headers refuses (a character above U+00FF,
@@ -151,6 +167,11 @@ export function bindRequestOptions(request: Request, options: RequestOptions): v
  * Applies a call's options to one SDK-built request, just before it goes to the
  * transport: caller headers (replacing same-named non-owned headers), then
  * `configure`, then binds the request actually sent. Returns that request.
+ *
+ * `configure` may change anything but the request's origin: a replacement
+ * Request pointed at another scheme, host or port would carry the
+ * Authorization the SDK set there, so it is refused as `usage` and nothing is
+ * sent. So is a return that is neither undefined nor a Request.
  */
 export function applyRequestOptions(request: Request, options: RequestOptions | undefined): Request {
   if (!options) return request;
@@ -159,8 +180,25 @@ export function applyRequestOptions(request: Request, options: RequestOptions | 
       request.headers.set(name, value);
     }
   }
-  const replaced = options.configure?.(request);
-  const final = replaced instanceof Request ? replaced : request;
+  const final = options.configure ? runConfigure(request, options.configure) : request;
   bound.set(final, options);
+  return final;
+}
+
+/** Runs `configure` and returns the request to send, refusing a bad return. */
+function runConfigure(request: Request, configure: (request: Request) => Request | void): Request {
+  const origin = new URL(request.url).origin;
+  const replaced: unknown = configure(request);
+  if (replaced !== undefined && !(replaced instanceof Request)) {
+    throw new BasecampError(
+      "usage",
+      "Request option configure must return undefined or a Request",
+      { hint: "Mutate the request in place, or return a replacement Request." },
+    );
+  }
+  const final = (replaced as Request | undefined) ?? request;
+  if (new URL(final.url).origin !== origin) {
+    throw new BasecampError("usage", "Request option configure may not change the request's origin (scheme, host or port)");
+  }
   return final;
 }

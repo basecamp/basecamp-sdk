@@ -279,8 +279,10 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 			}
 			// Strip Authorization header when redirecting to a different origin
 			// to prevent credential leakage to third-party hosts.
+			// The caller's per-call headers stay on the API origin too (SPEC §13).
 			if len(via) > 0 && !isSameOrigin(req.URL.String(), via[0].URL.String()) {
 				req.Header.Del("Authorization")
+				stripCallerHeaders(req)
 			}
 			return nil
 		},
@@ -423,6 +425,12 @@ func (c *Client) initGeneratedClient() {
 			if err := c.assertCredentialOrigin(req); err != nil {
 				return err
 			}
+			// Per-call request options (SPEC §13) are refused before
+			// Authenticate, which may refresh the token over the wire.
+			callerHdr, err := callerHeaders(ctx)
+			if err != nil {
+				return err
+			}
 			if err := c.authStrategy.Authenticate(ctx, req); err != nil {
 				return err
 			}
@@ -434,9 +442,9 @@ func (c *Client) initGeneratedClient() {
 			}
 			req.Header.Set("Accept", "application/json")
 			// Per-call request options (SPEC §13): after the SDK's headers, and
-			// before etagDoer, which steps aside for a caller If-None-Match. An
-			// error here returns before the request is sent.
-			return applyRequestOptions(req)
+			// before etagDoer, which steps aside for a caller If-None-Match.
+			setCallerHeaders(req, callerHdr)
+			return nil
 		}
 		// The generated client runs its own retry loop, and until #718 it was
 		// never told this client's settings — so a RETRY-ELIGIBLE typed
@@ -827,6 +835,12 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 	if err := c.assertCredentialOrigin(req); err != nil {
 		return nil, err
 	}
+	// Per-call request options (SPEC §13) are refused before Authenticate,
+	// which may refresh the token over the wire.
+	callerHdr, err := callerHeaders(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if err := c.authStrategy.Authenticate(ctx, req); err != nil {
 		return nil, err
 	}
@@ -838,9 +852,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 
 	// Per-call request options (SPEC §13), before the cache looks at the
 	// request so a caller If-None-Match makes it step aside.
-	if err := applyRequestOptions(req); err != nil {
-		return nil, err
-	}
+	setCallerHeaders(req, callerHdr)
 
 	// Make cached GETs conditional (see conditionalGET).
 	cacheKey, cached := c.conditionalGET(req)
