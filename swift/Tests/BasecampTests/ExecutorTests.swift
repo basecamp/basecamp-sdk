@@ -666,6 +666,21 @@ final class ExecutorTests: XCTestCase {
         }
     }
 
+    func testDefaultExecutorKeepsThe504OfACacheMiss() async throws {
+        let inner = DefaultExecutor(
+            accessToken: "t", userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableRetry: false),
+            transport: MockTransport(statusCode: 504))
+        let todos = try makeExecutorClient(inner, enableRetry: false).forAccount("999999999").todos
+        do {
+            _ = try await todos.get(todoId: 42, requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+            XCTFail("expected cacheMiss")
+        } catch let error as BasecampError {
+            guard case .cacheMiss(_, let status) = error else { return XCTFail("expected cacheMiss, got \(error)") }
+            XCTAssertEqual(status, 504, "the origin's 504 survives the default executor")
+        }
+    }
+
     func testDefaultExecutorSendsTheHeadersAWrappingExecutorPassedOn() async throws {
         let transport = MockTransport { request in
             (Data("[]".utf8), makeHTTPResponse(url: request.url!.absoluteString))

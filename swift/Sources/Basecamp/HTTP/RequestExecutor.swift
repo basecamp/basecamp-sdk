@@ -135,7 +135,9 @@ public struct ExecutorRequest: Sendable {
 
 /// The final response an executor got (SPEC §13 "Request Executor").
 public struct ExecutorResponse: Sendable {
-    /// The final response's status, whatever it is.
+    /// The final response's status, 200 to 599 (SPEC §13 "A final status,
+    /// 200 to 599"): a 1xx is an interim response the HTTP stack consumes,
+    /// and anything else is refused with `BasecampError.usage`.
     public let status: Int
     /// Response headers.
     public let headers: [String: String]
@@ -325,6 +327,11 @@ public final class DefaultExecutor: RequestExecutor {
         let (data, response): (Data, HTTPURLResponse)
         do {
             (data, response) = try await httpClient.perform(request)
+        } catch BasecampError.cacheMiss(_, let status?) {
+            // The origin's own answer to only-if-cached (a 504): returned as
+            // the response it was, so the status survives to the caller's
+            // cacheMiss, as any executor's 504 would.
+            return ExecutorResponse(status: status, url: request.url)
         } catch {
             throw Self.typedOutcome(error)
         }

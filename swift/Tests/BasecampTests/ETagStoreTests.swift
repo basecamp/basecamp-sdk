@@ -258,6 +258,126 @@ final class ETagStoreTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 1)
     }
 
+    // MARK: - Round 5: merge reads revalidate, a foreign 304, mixed passes
+
+    /// A todo server whose current version is `version`: a matching
+    /// If-None-Match is a 304, a GET otherwise the current body under its
+    /// ETag, a PUT echoes the todo, and `gone` answers every GET 404.
+    private final class VersionedTodo: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _version = "v1"
+        private var _gone = false
+        var version: String { get { lock.withLock { _version } } set { lock.withLock { _version = newValue } } }
+        var gone: Bool { get { lock.withLock { _gone } } set { lock.withLock { _gone = newValue } } }
+
+        lazy var transport = MockTransport { [unowned self] request in
+            let url = request.url!.absoluteString
+            let etag = "\"\(self.version)\""
+            if request.httpMethod == "PUT" {
+                return (ETagStoreTests.json(ETagStoreTests.todo(42)), makeHTTPResponse(url: url))
+            }
+            if self.gone { return (Data("{}".utf8), makeHTTPResponse(url: url, statusCode: 404)) }
+            if request.value(forHTTPHeaderField: "If-None-Match") == etag {
+                return (Data(), makeHTTPResponse(url: url, statusCode: 304, headers: ["ETag": etag]))
+            }
+            var json = ETagStoreTests.todo(42)
+            json["content"] = self.version
+            return (ETagStoreTests.json(json), makeHTTPResponse(url: url, headers: ["ETag": etag]))
+        }
+    }
+
+    func testAMergeReadRevalidatesThroughTheStoreAndRefreshesIt() async throws {
+        let server = VersionedTodo()
+        let todos = makeTestClient(transport: server.transport, enableCache: true).forAccount(Self.account).todos
+        _ = try await todos.get(todoId: 42)
+        server.version = "v2"
+
+        _ = try await todos.update(todoId: 42, req: UpdateTodoRequest(content: "edited"))
+
+        let reads = server.transport.requests.filter { $0.request.httpMethod == "GET" }
+        XCTAssertEqual(reads.count, 2)
+        let read = try XCTUnwrap(reads.last?.request)
+        XCTAssertEqual(read.value(forHTTPHeaderField: "If-None-Match"), #""v1""#, "the merge read sent the store's validator")
+        XCTAssertEqual(read.value(forHTTPHeaderField: "Cache-Control"), "no-cache", "and still no-cache for caches below")
+        let cached = try await todos.get(todoId: 42, requestOptions: Self.cacheOnly)
+        XCTAssertEqual(cached.content, "v2", "the merge read's answer refreshed the store")
+    }
+
+    func testAMergeReadRefusedByTheOriginEvictsTheEntry() async throws {
+        let server = VersionedTodo()
+        let todos = makeTestClient(transport: server.transport, enableCache: true).forAccount(Self.account).todos
+        _ = try await todos.get(todoId: 42)
+        server.gone = true
+
+        _ = try? await todos.update(todoId: 42, req: UpdateTodoRequest(content: "edited"))
+
+        do {
+            _ = try await todos.get(todoId: 42, requestOptions: Self.cacheOnly)
+            XCTFail("a 404 to the merge read evicts the entry")
+        } catch let error as BasecampError {
+            guard case .cacheMiss = error else { return XCTFail("expected cacheMiss, got \(error)") }
+        }
+    }
+
+    func testAMergeReadWithACallerHeaderStillStepsAsideFromTheStore() async throws {
+        let server = VersionedTodo()
+        let todos = makeTestClient(transport: server.transport, enableCache: true).forAccount(Self.account).todos
+        _ = try await todos.get(todoId: 42)
+        server.version = "v2"
+
+        _ = try await todos.update(
+            todoId: 42, req: UpdateTodoRequest(content: "edited"), requestOptions: RequestOptions(headers: ["X-Trace": "1"]))
+
+        let reads = server.transport.requests.filter { $0.request.httpMethod == "GET" }
+        XCTAssertEqual(reads.count, 2)
+        XCTAssertNil(reads.last?.request.value(forHTTPHeaderField: "If-None-Match"), "no validator with a caller header")
+        let cached = try await todos.get(todoId: 42, requestOptions: Self.cacheOnly)
+        XCTAssertEqual(cached.content, "v1", "nor did its answer go into the store")
+    }
+
+    func testA304FromAnotherOriginIsNotAnsweredFromTheStore() async throws {
+        // A cross-origin hop drops the validator, so a 304 from there does
+        // not answer it: it is the foreign host's 3xx, never the entry.
+        let transport = MockTransport { request in
+            if request.value(forHTTPHeaderField: "If-None-Match") != nil {
+                return (Data(), makeHTTPResponse(url: "https://cdn.example/todos/42", statusCode: 304, headers: ["ETag": #""v1""#]))
+            }
+            return (Self.json(Self.todo(42)), makeHTTPResponse(url: request.url!.absoluteString, headers: ["ETag": #""v1""#]))
+        }
+        let todos = makeTestClient(transport: transport, enableCache: true).forAccount(Self.account).todos
+        _ = try await todos.get(todoId: 42)
+
+        do {
+            _ = try await todos.get(todoId: 42)
+            XCTFail("a foreign 304 was answered from the store")
+        } catch let error as BasecampError {
+            guard case .api(_, let status, _, _, _, _) = error else { return XCTFail("expected api, got \(error)") }
+            XCTAssertEqual(status, 304)
+        }
+    }
+
+    func testAPassMixingAStore304WithARequestTheStoreDidNotHandleIsNotNotModified() async throws {
+        let transport = MockTransport { request in
+            let url = request.url!.absoluteString
+            if request.value(forHTTPHeaderField: "If-None-Match") == #""v1""# {
+                return (Data(), makeHTTPResponse(url: url, statusCode: 304, headers: ["ETag": #""v1""#]))
+            }
+            return (Self.json(Self.todo(42)), makeHTTPResponse(url: url, headers: ["ETag": #""v1""#]))
+        }
+        let scoped = makeTestClient(transport: transport, enableCache: true).forAccount(Self.account)
+        _ = try await scoped.todos.get(todoId: 42)
+
+        var flags: [Bool] = []
+        for try await emission in scoped.observe({ options in
+            var traced = options
+            traced.headers["X-Trace"] = "1"
+            _ = try await scoped.todos.get(todoId: 43, requestOptions: traced)
+            return try await scoped.todos.get(todoId: 42, requestOptions: options)
+        }) where emission.source == .network { flags.append(emission.notModified) }
+
+        XCTAssertEqual(flags, [false], "one request in the pass was answered fresh")
+    }
+
     // MARK: - M5: only-if-cached is read from the request as sent
 
     func testA504IsACacheMissOnlyWhenTheRequestAsSentCarriedOnlyIfCached() async throws {

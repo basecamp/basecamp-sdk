@@ -403,7 +403,11 @@ package final class HTTPClient: Sendable {
 
                 // Handle 304 Not Modified — return cached data with a synthetic 200 response
                 // so callers don't need to special-case 304 in their status checks.
-                if httpResponse.statusCode == 304, let validated {
+                // Only a 304 from the origin the validator went to answers it:
+                // a cross-origin hop dropped the validator, so a 304 from
+                // there is that host's 3xx, not a revalidation.
+                if httpResponse.statusCode == 304, let validated,
+                   isSameOrigin((httpResponse.url ?? requestURL).absoluteString, url) {
                     let stored = Self.storedResponse(validated, url: requestURL, over: httpResponse)
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
@@ -450,7 +454,9 @@ package final class HTTPClient: Sendable {
                         )
                         directive = .retry(error: error, delaySeconds: delaySeconds)
                     } else {
-                        if usesStore { Revalidation.record(notModified: false) }
+                        // Every GET in an observe pass counts, the store's or
+                        // not: one fresh answer makes the pass not notModified.
+                        if isGET { Revalidation.record(notModified: false) }
                         directive = .done(data, httpResponse)
                     }
                 }
@@ -605,8 +611,12 @@ package final class HTTPClient: Sendable {
            BasecampError.directivesIncludeOnlyIfCached(outgoing.value(forHTTPHeaderField: "Cache-Control")) {
             throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504)
         }
-        guard let storeKey else { return (data, httpResponse) }
-        if httpResponse.statusCode == 304, let validated {
+        guard let storeKey else {
+            Revalidation.record(notModified: false)
+            return (data, httpResponse)
+        }
+        if httpResponse.statusCode == 304, let validated,
+           isSameOrigin((httpResponse.url ?? requestURL).absoluteString, url) {
             Revalidation.record(notModified: true)
             return Self.storedResponse(validated, url: requestURL, over: httpResponse)
         }
@@ -640,8 +650,12 @@ package final class HTTPClient: Sendable {
     /// `configure` (the request as sent is not the SDK's), any caller header
     /// (the response may depend on it), or a conditional header (the caller's
     /// own conditional GET). One rule for the first page and every other.
+    /// A merge read's `Cache-Control: no-cache` is the SDK's, not the
+    /// caller's (SPEC §18 rule 7): it steps the store aside only when the
+    /// caller's own headers did.
     static func storeApplies(_ requestOptions: RequestOptions, _ additionalHeaders: [String: String]) -> Bool {
-        requestOptions.configure == nil && requestOptions.headers.isEmpty
+        requestOptions.configure == nil
+            && (requestOptions.headers.isEmpty || requestOptions[MergeReadHeaders.self] == .sdkOnly)
             && !additionalHeaders.keys.contains { RequestOptions.isConditionalHeaderName($0) }
     }
 
@@ -1152,6 +1166,15 @@ extension HTTPClient {
         let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
         safeInvokeHooks {
             $0.onRequestEnd(info, result: RequestResult(statusCode: response.status, durationMs: durationMs))
+        }
+        // SPEC §13 "A final status, 200 to 599": a 1xx is an interim
+        // response the executor's stack should have consumed, and a number
+        // outside 100 to 599 is no status at all. Either is a defect in the
+        // executor, refused before §6 maps anything.
+        guard (200...599).contains(response.status) else {
+            throw BasecampError.usage(
+                message: "The RequestExecutor returned status \(response.status); an executor returns the final response's status, 200 to 599",
+                hint: "A 1xx is an interim response the executor's HTTP stack must consume before returning")
         }
         guard let httpResponse = HTTPURLResponse(
             url: response.url ?? request.url, statusCode: response.status,
