@@ -111,9 +111,8 @@ private func resultJSON<T: Encodable>(_ value: T) throws -> JSON? {
 }
 
 /// The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-/// the runner because no mock runner consumes queryParams and no assertion type
-/// can pin a query string — every runner records the path with the query
-/// stripped.
+/// the runner rather than read from the case: the cases predate the
+/// requestQueryParam assertion, which could now pin it.
 private let upcomingWindowStart = "2026-06-01"
 private let upcomingWindowEnd = "2026-06-30"
 
@@ -442,6 +441,37 @@ private func summarizeUploadVersions(_ versions: [UploadVersion]) -> JSON {
     return .object(summary)
 }
 
+/// Reduces a page to what the page-read fixtures assert on. `next` has the
+/// mock server's origin (scheme://host[:port] of the configured base URL)
+/// replaced by the literal `{origin}` when it starts with it, so the fixture
+/// can pin the resolved continuation without naming the runner's port.
+private func pageMeta<Item>(_ page: Page<Item>, account: AccountClient) -> PageMeta {
+    PageMeta(
+        itemCount: page.items.count,
+        hasNext: page.hasNext,
+        next: page.next.map { originTemplated($0, baseURL: account.baseURL) },
+        totalCount: page.totalCount)
+}
+
+private func originTemplated(_ url: String, baseURL: String) -> String {
+    guard let origin = mockOrigin(baseURL) else { return url }
+    return url.hasPrefix(origin) ? "{origin}" + url.dropFirst(origin.count) : url
+}
+
+/// A case's literal continuation with its leading `{origin}` written as the
+/// mock server's origin: the inverse of `originTemplated`.
+private func originFilled(_ continuation: String, baseURL: String) -> String {
+    guard continuation.hasPrefix("{origin}"), let origin = mockOrigin(baseURL) else { return continuation }
+    return origin + continuation.dropFirst("{origin}".count)
+}
+
+private func mockOrigin(_ baseURL: String) -> String? {
+    guard let base = URL(string: baseURL), let scheme = base.scheme, let host = base.host else {
+        return nil
+    }
+    return "\(scheme)://\(host)" + (base.port.map { ":\($0)" } ?? "")
+}
+
 /// Dispatches the test operation against the SDK and returns observed metadata.
 /// Direct port of the Kotlin dispatch table.
 func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws -> DispatchResult {
@@ -460,6 +490,56 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             totalCount: result.meta.totalCount,
             truncated: result.meta.truncated,
             resultJSON: summarizeProjects(result.items))
+
+    // SPEC section 8, Single-Page Reads. The first call takes the fixture's
+    // literal continuation; each `followNext` call passes the previous page's
+    // `next` back through its string form, stopping at the last page.
+    // Assertions read the last page.
+    //
+    // A positive configOverrides.page rides on the FIRST call only, as the
+    // options a caller would pass; the followed calls carry the continuation,
+    // which wins over any page.
+    case "ListProjectsPage":
+        let firstPage = tc.configOverrides?.page ?? 0
+        var page = try await account.projects.listPage(
+            options: firstPage > 0 ? ListPageProjectOptions(page: firstPage) : nil,
+            continuation: tc.continuation.map { originFilled($0, baseURL: account.baseURL) })
+        for _ in 0..<(tc.followNext ?? 0) {
+            guard let next = page.next else { break }
+            page = try await account.projects.listPage(continuation: String(next))
+        }
+        return DispatchResult(page: pageMeta(page, account: account))
+
+    case "GetPersonProgressPage":
+        let personId = try pathParams.longParam("personId")
+        let firstPage = tc.configOverrides?.page ?? 0
+        var result = try await account.reports.personProgressPage(
+            personId: personId,
+            options: firstPage > 0 ? PersonProgressPageReportOptions(page: firstPage) : nil,
+            continuation: tc.continuation.map { originFilled($0, baseURL: account.baseURL) })
+        for _ in 0..<(tc.followNext ?? 0) {
+            guard let next = result.events.next else { break }
+            result = try await account.reports.personProgressPage(
+                personId: personId, continuation: String(next))
+        }
+        var meta = pageMeta(result.events, account: account)
+        meta.personId = result.person.id.value
+        return DispatchResult(page: meta)
+
+    // q comes from the case's queryParams when it names one, else nil: given a
+    // continuation, a page read needs no q (the continuation carries it); with
+    // neither, the SDK throws a usage error before any request.
+    case "SearchPage":
+        let firstPage = tc.configOverrides?.page ?? 0
+        var page = try await account.search.searchPage(
+            q: (tc.queryParams?["q"]).map(\.queryText),
+            options: firstPage > 0 ? SearchPageSearchOptions(page: firstPage) : nil,
+            continuation: tc.continuation.map { originFilled($0, baseURL: account.baseURL) })
+        for _ in 0..<(tc.followNext ?? 0) {
+            guard let next = page.next else { break }
+            page = try await account.search.searchPage(continuation: String(next))
+        }
+        return DispatchResult(page: pageMeta(page, account: account))
 
     case "Search":
         let results = try await account.search.search(q: searchQuery)
@@ -1152,9 +1232,9 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         _ = try await account.reports.personProgress(personId: pathParams.longParam("personId"))
         return DispatchResult()
 
-    // The window is fixed here rather than read from the case: no mock runner
-    // consumes queryParams, and no assertion type can pin a query string. Both
-    // bounds are required, so the call cannot be made without them.
+    // The window is fixed here rather than read from the case, which predates
+    // the requestQueryParam assertion. Both bounds are required, so the call
+    // cannot be made without them.
     //
     // Swift is the tier where the pre-#635 contract actually threw: this returns
     // the typed content and BaseService decodes it strictly, so every value in

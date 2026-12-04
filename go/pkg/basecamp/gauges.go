@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -196,32 +197,15 @@ func (s *GaugesService) List(ctx context.Context, opts *GaugeListOptions) (resul
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListGaugesParams
-	if opts != nil && len(opts.BucketIDs) > 0 {
-		params = &generated.ListGaugesParams{BucketIds: joinInt64s(opts.BucketIDs)}
-	}
-	if opts != nil && opts.Page > 0 {
-		if params == nil {
-			params = &generated.ListGaugesParams{}
-		}
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params.Page = page
-	}
-
-	resp, err := s.client.parent.gen.ListGaugesWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
-		return nil, err
-	}
 
-	var gauges []Gauge
-	if err = decodeGaugePayload(resp.Body, &gauges); err != nil {
-		return nil, fmt.Errorf("failed to parse gauges: %w", err)
+	gauges, err := decodeGauges(resp.Body)
+	if err != nil {
+		return nil, err
 	}
 
 	totalCount := parseTotalCount(resp.HTTPResponse)
@@ -254,6 +238,74 @@ func (s *GaugesService) List(ctx context.Context, opts *GaugeListOptions) (resul
 	return &GaugeListResult{Gauges: gauges, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *GaugesService) ListPage(ctx context.Context, opts *GaugeListOptions, continuation string) (result *Page[Gauge], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Gauges", Operation: "List",
+		ResourceType: "gauge", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Gauge, error) {
+		resp, err := s.listFirst(ctx, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		items, err := decodeGauges(resp.Body)
+		return resp.HTTPResponse, items, err
+	}, decodeGauges)
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *GaugesService) listFirst(ctx context.Context, opts *GaugeListOptions) (*generated.ListGaugesResponse, error) {
+	var err error
+	var params *generated.ListGaugesParams
+	if opts != nil && len(opts.BucketIDs) > 0 {
+		params = &generated.ListGaugesParams{BucketIds: joinInt64s(opts.BucketIDs)}
+	}
+	if opts != nil && opts.Page > 0 {
+		if params == nil {
+			params = &generated.ListGaugesParams{}
+		}
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params.Page = page
+	}
+
+	resp, err := s.client.parent.gen.ListGaugesWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+// decodeGauges decodes one page of gauges, as List and ListPage both do.
+func decodeGauges(body []byte) ([]Gauge, error) {
+	var gauges []Gauge
+	if err := decodeGaugePayload(body, &gauges); err != nil {
+		return nil, fmt.Errorf("failed to parse gauges: %w", err)
+	}
+	return gauges, nil
+}
+
 // ListNeedles returns needles for a project's gauge, following pagination
 // automatically. A positive opts.Page returns exactly that page in a single
 // request.
@@ -272,27 +324,15 @@ func (s *GaugesService) ListNeedles(ctx context.Context, projectID int64, opts *
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListGaugeNeedlesParams
-	if opts != nil && opts.Page > 0 {
-		params = &generated.ListGaugeNeedlesParams{}
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params.Page = page
-	}
-
-	resp, err := s.client.parent.gen.ListGaugeNeedlesWithResponse(ctx, s.client.accountID, projectID, params)
+	// First page: the same request ListNeedlesPage sends.
+	resp, err := s.listNeedlesFirst(ctx, projectID, opts)
 	if err != nil {
 		return nil, err
 	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
-		return nil, err
-	}
 
-	var needles []GaugeNeedle
-	if err = decodeGaugePayload(resp.Body, &needles); err != nil {
-		return nil, fmt.Errorf("failed to parse gauge needles: %w", err)
+	needles, err := decodeGaugeNeedles(resp.Body)
+	if err != nil {
+		return nil, err
 	}
 
 	totalCount := parseTotalCount(resp.HTTPResponse)
@@ -323,6 +363,71 @@ func (s *GaugesService) ListNeedles(ctx context.Context, projectID int64, opts *
 	}
 
 	return &GaugeNeedleListResult{Needles: needles, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListNeedlesPage returns one page of what ListNeedles walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListNeedles's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *GaugesService) ListNeedlesPage(ctx context.Context, projectID int64, opts *GaugeNeedleListOptions, continuation string) (result *Page[GaugeNeedle], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Gauges", Operation: "ListNeedles",
+		ResourceType: "gauge_needle", IsMutation: false,
+		ProjectID: projectID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []GaugeNeedle, error) {
+		resp, err := s.listNeedlesFirst(ctx, projectID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		items, err := decodeGaugeNeedles(resp.Body)
+		return resp.HTTPResponse, items, err
+	}, decodeGaugeNeedles)
+}
+
+// listNeedlesFirst sends the first request ListNeedles and ListNeedlesPage share and
+// checks its status.
+func (s *GaugesService) listNeedlesFirst(ctx context.Context, projectID int64, opts *GaugeNeedleListOptions) (*generated.ListGaugeNeedlesResponse, error) {
+	var err error
+	var params *generated.ListGaugeNeedlesParams
+	if opts != nil && opts.Page > 0 {
+		params = &generated.ListGaugeNeedlesParams{}
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params.Page = page
+	}
+
+	resp, err := s.client.parent.gen.ListGaugeNeedlesWithResponse(ctx, s.client.accountID, projectID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+// decodeGaugeNeedles decodes one page of gauge needles, as ListNeedles and
+// ListNeedlesPage both do.
+func decodeGaugeNeedles(body []byte) ([]GaugeNeedle, error) {
+	var needles []GaugeNeedle
+	if err := decodeGaugePayload(body, &needles); err != nil {
+		return nil, fmt.Errorf("failed to parse gauge needles: %w", err)
+	}
+	return needles, nil
 }
 
 // GetNeedle returns a single gauge needle by ID.

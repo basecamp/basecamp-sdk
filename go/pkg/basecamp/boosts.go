@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -81,20 +82,9 @@ func (s *BoostsService) ListRecording(ctx context.Context, recordingID int64, op
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListRecordingBoostsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListRecordingBoostsParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListRecordingBoostsWithResponse(ctx, s.client.accountID, recordingID, params)
+	// First page: the same request ListRecordingPage sends.
+	resp, err := s.listRecordingFirst(ctx, recordingID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -147,6 +137,60 @@ func (s *BoostsService) ListRecording(ctx context.Context, recordingID int64, op
 	return &BoostListResult{Boosts: boosts, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
+// ListRecordingPage returns one page of what ListRecording walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListRecording's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *BoostsService) ListRecordingPage(ctx context.Context, recordingID int64, opts *BoostListOptions, continuation string) (result *Page[Boost], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Boosts", Operation: "ListRecording",
+		ResourceType: "boost", IsMutation: false,
+		ResourceID: recordingID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Boost, error) {
+		resp, err := s.listRecordingFirst(ctx, recordingID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, boostFromGenerated), nil
+	}, decodeList(boostFromGenerated))
+}
+
+// listRecordingFirst sends the first request ListRecording and ListRecordingPage share and
+// checks its status.
+func (s *BoostsService) listRecordingFirst(ctx context.Context, recordingID int64, opts *BoostListOptions) (*generated.ListRecordingBoostsResponse, error) {
+	var err error
+	var params *generated.ListRecordingBoostsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListRecordingBoostsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListRecordingBoostsWithResponse(ctx, s.client.accountID, recordingID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
 // ListEvent returns boosts on a specific event within a recording.
 //
 // By default, returns up to 50 boosts. Use Limit: -1 for unlimited.
@@ -172,20 +216,9 @@ func (s *BoostsService) ListEvent(ctx context.Context, recordingID, eventID int6
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListEventBoostsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListEventBoostsParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListEventBoostsWithResponse(ctx, s.client.accountID, recordingID, eventID, params)
+	// First page: the same request ListEventPage sends.
+	resp, err := s.listEventFirst(ctx, recordingID, eventID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -236,6 +269,59 @@ func (s *BoostsService) ListEvent(ctx context.Context, recordingID, eventID int6
 	}
 
 	return &BoostListResult{Boosts: boosts, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListEventPage returns one page of what ListEvent walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListEvent's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *BoostsService) ListEventPage(ctx context.Context, recordingID, eventID int64, opts *BoostListOptions, continuation string) (result *Page[Boost], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Boosts", Operation: "ListEvent",
+		ResourceType: "boost", IsMutation: false,
+		ResourceID: eventID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Boost, error) {
+		resp, err := s.listEventFirst(ctx, recordingID, eventID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, boostFromGenerated), nil
+	}, decodeList(boostFromGenerated))
+}
+
+// listEventFirst sends the first request ListEvent and ListEventPage share and
+// checks its status.
+func (s *BoostsService) listEventFirst(ctx context.Context, recordingID int64, eventID int64, opts *BoostListOptions) (*generated.ListEventBoostsResponse, error) {
+	var err error
+	var params *generated.ListEventBoostsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListEventBoostsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListEventBoostsWithResponse(ctx, s.client.accountID, recordingID, eventID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a boost by ID.

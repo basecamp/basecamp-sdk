@@ -71,6 +71,59 @@ class ListResult<T>(
 }
 
 /**
+ * One page of a link-paginated list, as an operation's page sibling returns it
+ * (SPEC section 8, "Single-Page Reads").
+ *
+ * Every walking list method (`list`, `listForProject`, ...) has a sibling
+ * named with `Page` appended (`listPage`, ...) that sends exactly one request
+ * and returns this. To read the following page, pass [next] back to the same
+ * sibling as its `continuation`:
+ *
+ * ```kotlin
+ * val first = account.projects.listPage()
+ * first.forEach { println(it.name) }
+ * val saved: String? = first.next          // persist as a plain string
+ * if (saved != null) {
+ *     val second = account.projects.listPage(continuation = saved)
+ * }
+ * ```
+ *
+ * Iterating a page iterates its [items].
+ */
+data class Page<T>(
+    /** This page's items, decoded exactly as the walking method decodes them. */
+    val items: List<T>,
+    /**
+     * The continuation for the page after this one: the absolute URL of the
+     * response's `Link: rel="next"` target, already checked to be on the
+     * request's origin. Null on the last page.
+     *
+     * Treat it as opaque: persist it as a string and hand it back to the page
+     * sibling of the operation that produced it. Its form may change.
+     */
+    val next: String?,
+    /**
+     * The `X-Total-Count` header as an integer, or null when the response did
+     * not carry one. Unlike [ListMeta.totalCount], absence is not reported as 0.
+     */
+    val totalCount: Long?,
+) : Iterable<T> {
+    /** True when a further page exists, i.e. [next] is not null. */
+    val hasNext: Boolean get() = next != null
+
+    override fun iterator(): Iterator<T> = items.iterator()
+}
+
+/**
+ * Parses an X-Total-Count header value for a [Page]: a non-negative decimal
+ * integer (ASCII digits, optionally surrounded by whitespace), or null when the
+ * header is absent or is anything else — a sign, a separator, a negative
+ * count, or a number too large for a [Long].
+ */
+internal fun parsePageTotalCount(value: String?): Long? =
+    value?.trim()?.takeIf { s -> s.isNotEmpty() && s.all { it in '0'..'9' } }?.toLongOrNull()
+
+/**
  * Parses the X-Total-Count header value.
  * Returns 0 if the header is missing or invalid.
  */

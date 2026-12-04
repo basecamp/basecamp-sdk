@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -281,27 +282,9 @@ func (s *TodolistsService) List(ctx context.Context, todosetID int64, opts *Todo
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Build params for generated client
-	params := &generated.ListTodolistsParams{}
-	if opts != nil {
-		if opts.Status != "" {
-			params.Status = &opts.Status
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListTodolistsWithResponse(ctx, s.client.accountID, todosetID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, todosetID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -349,6 +332,66 @@ func (s *TodolistsService) List(ctx context.Context, todosetID int64, opts *Todo
 	}
 
 	return &TodolistListResult{Todolists: todolists, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *TodolistsService) ListPage(ctx context.Context, todosetID int64, opts *TodolistListOptions, continuation string) (result *Page[Todolist], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Todolists", Operation: "List",
+		ResourceType: "todolist", IsMutation: false,
+		ResourceID: todosetID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Todolist, error) {
+		resp, err := s.listFirst(ctx, todosetID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, todolistFromGenerated), nil
+	}, decodeList(todolistFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *TodolistsService) listFirst(ctx context.Context, todosetID int64, opts *TodolistListOptions) (*generated.ListTodolistsResponse, error) {
+	var err error
+	// Build params for generated client
+	params := &generated.ListTodolistsParams{}
+	if opts != nil {
+		if opts.Status != "" {
+			params.Status = &opts.Status
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListTodolistsWithResponse(ctx, s.client.accountID, todosetID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a todolist by ID.

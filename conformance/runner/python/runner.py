@@ -16,7 +16,7 @@ from email.utils import formatdate
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 import httpx
 import respx
@@ -339,6 +339,9 @@ def check_request_count(actual: int, expected: int) -> str | None:
 #: auto-paginating SDK cannot satisfy.
 LINK_HEADER_TAG = "link-header"
 
+#: Marks a single-page read case, whose requestCount always applies.
+PAGE_READ_TAG = "page-read"
+
 
 def request_count_applies(tags: list[str]) -> bool:
     """Whether a fixture's ``requestCount`` assertion is meaningful for this SDK.
@@ -354,8 +357,32 @@ def request_count_applies(tags: list[str]) -> bool:
     one layer down. Only the count is inapplicable; the status code and the
     absence of an error are not, and they are the assertions that catch an
     auto-paginating SDK that walked the Link header into an error.
+
+    A ``page-read`` case is the exception: a page sibling sends exactly one
+    request per call and never follows ``Link``, so its count is exactly what
+    the case says, ``link-header`` tag or not (SPEC section 8, Single-Page Reads).
     """
-    return LINK_HEADER_TAG not in tags
+    return PAGE_READ_TAG in tags or LINK_HEADER_TAG not in tags
+
+
+def check_url_origin(tags: list[str] | None, expected: str, request_count: int, raised: bool) -> str | None:
+    """Validate one ``urlOrigin`` assertion: None when it holds, else a message.
+
+    "rejected" always means the foreign link was not followed: one request.
+    For a walk that is the whole contract. A page read (SPEC §8 "Single-Page
+    Reads", step 5) owes more: it must RAISE when the next link is off the
+    request's origin, since the continuation it would otherwise return is the
+    foreign URL itself. One request alone cannot tell that sibling from a correct
+    one, so a page-read case also requires that the operation raised (any error;
+    the fixture does not pin which).
+    """
+    if expected != "rejected":
+        return None
+    if request_count > 1:
+        return f"Expected cross-origin URL rejection (1 request), but {request_count} requests were made"
+    if PAGE_READ_TAG in (tags or []) and not raised:
+        return "Expected the page read to raise on a cross-origin next link (SPEC §8 Single-Page Reads), but it returned without an error"
+    return None
 
 
 @dataclass
@@ -397,8 +424,8 @@ class ErrorMapper:
 
 
 # The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-# the runner because no mock runner consumes query_params and no assertion type
-# can pin a query string — every runner records the path with the query stripped.
+# the runner rather than read from the case: the cases predate the
+# requestQueryParam assertion, which could now pin it.
 UPCOMING_WINDOW_START = "2026-06-01"
 UPCOMING_WINDOW_END = "2026-06-30"
 
@@ -711,9 +738,29 @@ def _summarize_projects(result: Any) -> dict[str, Any]:
     }
 
 
+def check_query_param(query: str, name: str, expected: Any) -> str | None:
+    """Check one requestQueryParam assertion against a raw query string; None when it holds.
+
+    A string expected value compares the parameter's first value, a list
+    compares every value in order, and a parameter the request did not carry
+    fails. Blank values are kept, so a present-but-empty parameter is not
+    "missing".
+    """
+    values = [v for k, v in parse_qsl(query, keep_blank_values=True) if k == name]
+    if not values:
+        return f"Expected query parameter {name!r}, but the request did not carry it"
+    if isinstance(expected, list):
+        want = [str(v) for v in expected]
+        if values != want:
+            return f"Expected query parameter {name!r} = {want!r}, got {values!r}"
+        return None
+    if values[0] != str(expected):
+        return f"Expected query parameter {name!r} = {str(expected)!r}, got {values[0]!r}"
+    return None
+
+
 # The query every Search case is dispatched with. Fixed in the runner for the
-# same reason UPCOMING_WINDOW_START is: no mock runner consumes query_params and
-# no assertion type can pin a query string.
+# same reason UPCOMING_WINDOW_START is.
 SEARCH_QUERY = "Leto"
 
 
@@ -819,6 +866,47 @@ class OperationMapper:
     def __init__(self, account_client):
         self._account = account_client
 
+    def _page_chain(
+        self,
+        read: Any, continuation: str | None, follow_next: int, first_page: int | None, page_of: Any = None
+    ) -> Any:
+        """Read a page, then follow its next ``follow_next`` times, stopping early on the last page.
+
+        ``read(continuation, page)`` sends one page read. Only the first call
+        gets the case's ``configOverrides.page`` (when positive); every
+        followed continuation is passed back through ``str``, the form a
+        caller persists, with no page. Returns the last result read.
+        """
+        pinned = first_page if isinstance(first_page, int) and first_page > 0 else None
+        if continuation is not None and continuation.startswith("{origin}"):
+            # The case's literal continuation names the mock server as {origin}.
+            continuation = self._mock_origin() + continuation[len("{origin}") :]
+        result = read(continuation, pinned)
+        for _ in range(follow_next or 0):
+            current = page_of(result) if page_of else result
+            if current.next is None:
+                break
+            result = read(str(current.next), None)
+        return result
+
+    def _mock_origin(self) -> str:
+        """The configured base URL's origin: the mock server, which fixtures write as {origin}."""
+        base = httpx.URL(self._account.config.base_url)
+        return f"{base.scheme}://{base.netloc.decode('ascii')}"
+
+    def _summarize_page(self, page: Any) -> dict[str, Any]:
+        """The responseMeta keys of a page read, its next relative to the mock origin."""
+        origin = self._mock_origin()
+        next_value = page.next
+        if next_value is not None and next_value.startswith(origin):
+            next_value = "{origin}" + next_value[len(origin) :]
+        return {
+            "itemCount": len(page.items),
+            "hasNext": page.has_next,
+            "next": next_value,
+            "totalCount": page.total_count,
+        }
+
     def __call__(
         self,
         operation: str,
@@ -829,6 +917,8 @@ class OperationMapper:
         path: str = "",
         max_items: int | None = None,
         page: int | None = None,
+        continuation: str | None = None,
+        follow_next: int = 0,
     ) -> Any:
         match operation:
             case "DownloadURL":
@@ -1189,10 +1279,53 @@ class OperationMapper:
                 return self._account.reports.progress()
             case "GetPersonProgress":
                 return self._account.reports.person_progress(person_id=path_params["personId"])
-            # The window is fixed here rather than read from the case: no mock
-            # runner consumes query_params, and no assertion type can pin a
-            # query string. Both bounds are required, so the call cannot be made
-            # without them. The flat summary keeps the responseBody assertions
+            # Single-page reads (SPEC section 8): the case's continuation goes to
+            # the first call verbatim, then each next is passed back through its
+            # string form followNext times. Assertions read the last page.
+            case "ListProjectsPage":
+                page_result = self._page_chain(
+                    lambda c, p: self._account.projects.list_page(page=p, continuation=c),
+                    continuation,
+                    follow_next,
+                    page,
+                )
+                return self._summarize_page(page_result)
+            # q comes from the case's queryParams when it names one, else None:
+            # given a continuation, a page read needs no q (the continuation
+            # carries it); with neither, the SDK raises a usage error first.
+            case "SearchPage":
+                q = query_params.get("q")
+                calls = 0
+
+                def read_search(c: str | None, p: int | None) -> Any:
+                    # Only the first call takes q: a followed continuation carries it.
+                    nonlocal calls
+                    calls += 1
+                    return self._account.search.search_page(q=q if calls == 1 else None, page=p, continuation=c)
+
+                page_result = self._page_chain(
+                    read_search,
+                    continuation,
+                    follow_next,
+                    page,
+                )
+                return self._summarize_page(page_result)
+            case "GetPersonProgressPage":
+                wrapper = self._page_chain(
+                    lambda c, p: self._account.reports.person_progress_page(
+                        person_id=path_params["personId"], page=p, continuation=c
+                    ),
+                    continuation,
+                    follow_next,
+                    page,
+                    page_of=lambda w: w["events"],
+                )
+                summary = self._summarize_page(wrapper["events"])
+                summary["personId"] = (wrapper.get("person") or {}).get("id")
+                return summary
+            # The window is fixed here rather than read from the case, which
+            # predates the requestQueryParam assertion. Both bounds are required,
+            # so the call cannot be made without them. The flat summary keeps the responseBody assertions
             # portable to Go and TypeScript, which resolve only top-level keys.
             case "GetUpcomingSchedule":
                 return _summarize_upcoming(
@@ -1403,6 +1536,8 @@ class TestRunner:
                     path=self._test.get("path", ""),
                     max_items=(self._test.get("configOverrides") or {}).get("maxItems"),
                     page=(self._test.get("configOverrides") or {}).get("page"),
+                    continuation=self._test.get("continuation"),
+                    follow_next=self._test.get("followNext", 0),
                 )
                 return self._verify_assertions(result=result, error=None)
             except Exception as e:
@@ -1671,6 +1806,17 @@ class TestRunner:
                         if actual_path != expected:
                             failures.append(f"Expected request path {expected!r} on request index {idx}, got {actual_path!r}")
 
+                case "requestQueryParam":
+                    name = assertion["path"]
+                    idx = assertion.get("index", 0)
+                    request = self._request_at(idx)
+                    if request is None:
+                        failures.append(f"Expected query parameter {name!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                    else:
+                        message = check_query_param(urlparse(request["url"]).query, name, assertion.get("expected"))
+                        if message is not None:
+                            failures.append(f"{message} on request index {idx}")
+
                 case "requestMethod":
                     expected = assertion["expected"]
                     idx = assertion.get("index", 0)
@@ -1780,9 +1926,14 @@ class TestRunner:
                         failures.append("Expected HTTPS enforcement error, but request succeeded")
 
                 case "urlOrigin":
-                    expected = assertion["expected"]
-                    if expected == "rejected" and self._tracker.request_count > 1:
-                        failures.append(f"Expected cross-origin rejection, but {self._tracker.request_count} requests made")
+                    message = check_url_origin(
+                        self._test.get("tags", []),
+                        assertion["expected"],
+                        self._tracker.request_count,
+                        error is not None,
+                    )
+                    if message:
+                        failures.append(message)
 
                 case "responseMeta":
                     field_path = assertion["path"]

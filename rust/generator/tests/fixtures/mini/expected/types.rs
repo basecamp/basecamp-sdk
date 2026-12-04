@@ -230,3 +230,16 @@ pub type LabelMap = BTreeMap<String, Vec<String>>;
 
 /// A raw byte payload, sent as the request body.
 pub type UpdateGadgetLogoInputPayload = Vec<u8>;
+
+/// One page of `GetWidgetProgress` (SPEC §8, Single-Page Reads): the members of
+/// `GetWidgetProgressResponseContent` as this one response carried them, its `events` member a
+/// [`PageRead`](crate::pagination::PageRead) of this page's items and the continuation
+/// for the next.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct GetWidgetProgressPage {
+    /// `owner`.
+    pub owner: Owner,
+    /// This page of `events`, with the continuation for the next.
+    pub events: crate::pagination::PageRead<Widget>,
+}

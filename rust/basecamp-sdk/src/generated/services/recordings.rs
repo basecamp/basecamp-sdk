@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListRecordings`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -153,6 +153,44 @@ impl<'a> RecordingsService<'a> {
         operation.query_optional("direction", params.direction.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    ///
+    /// `r#type` may be `None` when a `continuation` is given: it carries the query. `None`
+    /// with no continuation is a `usage` error before anything is sent.
+    pub async fn list_page(
+        &self,
+        r#type: Option<&str>,
+        params: &ListRecordingsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Recording>, Error> {
+        if r#type.is_none() && continuation.is_none_or(str::is_empty) {
+            return Err(Error::usage(
+                "type is required unless a continuation is given",
+            ));
+        }
+        let mut operation = self.client.operation(&routes::LIST_RECORDINGS, &[]);
+        if let Some(r#type) = r#type {
+            operation.query("type", r#type);
+        }
+        operation.query_optional("bucket", params.bucket.as_ref());
+        operation.query_optional("status", params.status.as_ref());
+        operation.query_optional("sort", params.sort.as_ref());
+        operation.query_optional("direction", params.direction.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListRecordingsResponseContent>(operation, continuation)
+            .await
     }
 
     /// Start moving a recording into another project; poll GetFiling for the result.

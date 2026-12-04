@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 import { isCalendarDate } from "../../calendar-date.js";
 
@@ -33,6 +34,12 @@ export interface RemindersCheckinOptions extends PaginationOptions {
 }
 
 /**
+ * Options for remindersPage: those of reminders without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface RemindersPageCheckinOptions extends Omit<RemindersCheckinOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for updateAnswer.
  */
 export interface UpdateAnswerCheckinRequest {
@@ -49,6 +56,12 @@ export interface ListQuestionsCheckinOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listQuestionsPage: those of listQuestions without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListQuestionsPageCheckinOptions extends Omit<ListQuestionsCheckinOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for createQuestion.
@@ -83,6 +96,12 @@ export interface ListAnswersCheckinOptions extends PaginationOptions {
 }
 
 /**
+ * Options for listAnswersPage: those of listAnswers without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListAnswersPageCheckinOptions extends Omit<ListAnswersCheckinOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for createAnswer.
  */
 export interface CreateAnswerCheckinRequest {
@@ -99,12 +118,24 @@ export interface AnswerersCheckinOptions extends PaginationOptions {
 }
 
 /**
+ * Options for answerersPage: those of answerers without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface AnswerersPageCheckinOptions extends Omit<AnswerersCheckinOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Options for byPerson.
  */
 export interface ByPersonCheckinOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for byPersonPage: those of byPerson without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ByPersonPageCheckinOptions extends Omit<ByPersonCheckinOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for updateNotificationSettings.
@@ -148,10 +179,51 @@ export class CheckinsService extends BaseService {
       () =>
         this.client.GET("/my/question_reminders.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Get pending check-in reminders for the current user — one page.
+   *
+   * The single-page read of {@link reminders}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.checkins.remindersPage();
+   * if (first.next) {
+   *   const second = await client.checkins.remindersPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async remindersPage(options?: RemindersPageCheckinOptions): Promise<Page<components["schemas"]["QuestionReminder"]>> {
+    return this.requestPage(
+      {
+        service: "Checkins",
+        operation: "GetQuestionReminders",
+        resourceType: "question_reminder",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/my/question_reminders.json", {
+          params: {
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/my/question_reminders.json", params: {} }
     );
   }
 
@@ -282,10 +354,54 @@ export class CheckinsService extends BaseService {
         this.client.GET("/questionnaires/{questionnaireId}/questions.json", {
           params: {
             path: { questionnaireId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List all questions in a questionnaire — one page.
+   *
+   * The single-page read of {@link listQuestions}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param questionnaireId - The questionnaire ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.checkins.listQuestionsPage(123);
+   * if (first.next) {
+   *   const second = await client.checkins.listQuestionsPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listQuestionsPage(questionnaireId: number, options?: ListQuestionsPageCheckinOptions): Promise<Page<Question>> {
+    return this.requestPage(
+      {
+        service: "Checkins",
+        operation: "ListQuestions",
+        resourceType: "question",
+        isMutation: false,
+        resourceId: questionnaireId,
+      },
+      () =>
+        this.client.GET("/questionnaires/{questionnaireId}/questions.json", {
+          params: {
+            path: { questionnaireId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/questionnaires/{questionnaireId}/questions.json", params: { questionnaireId } }
     );
   }
 
@@ -423,10 +539,54 @@ export class CheckinsService extends BaseService {
         this.client.GET("/questions/{questionId}/answers.json", {
           params: {
             path: { questionId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List all answers for a question — one page.
+   *
+   * The single-page read of {@link listAnswers}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param questionId - The question ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.checkins.listAnswersPage(123);
+   * if (first.next) {
+   *   const second = await client.checkins.listAnswersPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listAnswersPage(questionId: number, options?: ListAnswersPageCheckinOptions): Promise<Page<Answer>> {
+    return this.requestPage(
+      {
+        service: "Checkins",
+        operation: "ListAnswers",
+        resourceType: "answer",
+        isMutation: false,
+        resourceId: questionId,
+      },
+      () =>
+        this.client.GET("/questions/{questionId}/answers.json", {
+          params: {
+            path: { questionId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/questions/{questionId}/answers.json", params: { questionId } }
     );
   }
 
@@ -502,6 +662,49 @@ export class CheckinsService extends BaseService {
   }
 
   /**
+   * List all people who have answered a question (answerers) — one page.
+   *
+   * The single-page read of {@link answerers}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param questionId - The question ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.checkins.answerersPage(123);
+   * if (first.next) {
+   *   const second = await client.checkins.answerersPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async answerersPage(questionId: number, options?: AnswerersPageCheckinOptions): Promise<Page<Person>> {
+    return this.requestPage(
+      {
+        service: "Checkins",
+        operation: "ListQuestionAnswerers",
+        resourceType: "question_answerer",
+        isMutation: false,
+        resourceId: questionId,
+      },
+      () =>
+        this.client.GET("/questions/{questionId}/answers/by.json", {
+          params: {
+            path: { questionId },
+          },
+        })
+      , options?.continuation, { path: "/questions/{questionId}/answers/by.json", params: { questionId } }
+    );
+  }
+
+  /**
    * Get all answers from a specific person for a question
    * @param questionId - The question ID
    * @param personId - The person ID
@@ -526,10 +729,55 @@ export class CheckinsService extends BaseService {
         this.client.GET("/questions/{questionId}/answers/by/{personId}", {
           params: {
             path: { questionId, personId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Get all answers from a specific person for a question — one page.
+   *
+   * The single-page read of {@link byPerson}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param questionId - The question ID
+   * @param personId - The person ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.checkins.byPersonPage(123, 123);
+   * if (first.next) {
+   *   const second = await client.checkins.byPersonPage(123, 123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async byPersonPage(questionId: number, personId: number, options?: ByPersonPageCheckinOptions): Promise<Page<Answer>> {
+    return this.requestPage(
+      {
+        service: "Checkins",
+        operation: "GetAnswersByPerson",
+        resourceType: "answers_by_person",
+        isMutation: false,
+        resourceId: personId,
+      },
+      () =>
+        this.client.GET("/questions/{questionId}/answers/by/{personId}", {
+          params: {
+            path: { questionId, personId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/questions/{questionId}/answers/by/{personId}", params: { questionId, personId } }
     );
   }
 

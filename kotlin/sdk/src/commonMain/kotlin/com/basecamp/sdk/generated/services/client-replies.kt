@@ -28,7 +28,7 @@ class ClientRepliesService(client: AccountClient) : BaseService(client) {
             resourceId = recordingId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/buckets/${bucketId}/client/recordings/${recordingId}/replies.json" + qs, operationName = info.operation)
@@ -49,6 +49,43 @@ class ClientRepliesService(client: AccountClient) : BaseService(client) {
      */
     suspend fun list(bucketId: Long, recordingId: Long, options: PaginationOptions? = null): ListResult<ClientReply> =
         list(bucketId, recordingId, ListClientRepliesOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
+     * List all client replies for a recording (correspondence or approval) — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param bucketId The bucket ID
+     * @param recordingId The recording ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    suspend fun listPage(bucketId: Long, recordingId: Long, options: ListClientRepliesPageOptions? = null, continuation: String? = null): Page<ClientReply> {
+        val info = OperationInfo(
+            service = "ClientReplies",
+            operation = "ListClientReplies",
+            resourceType = "client_reply",
+            isMutation = false,
+            projectId = bucketId,
+            resourceId = recordingId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page?.takeIf { it > 0 },
+        )
+        return requestPage(info, continuation, "/buckets/${bucketId}/client/recordings/${recordingId}/replies.json", {
+            httpGet("/buckets/${bucketId}/client/recordings/${recordingId}/replies.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<ClientReply>>(body)
+        }
+    }
 
     /**
      * Get a single client reply by id

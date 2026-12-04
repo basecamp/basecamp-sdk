@@ -27,6 +27,12 @@ pub struct TestCase {
     pub assertions: Vec<Assertion>,
     pub tags: Vec<String>,
     pub config_overrides: ConfigOverrides,
+    /// A page read's first continuation, passed to its page sibling verbatim (SPEC §8,
+    /// Single-Page Reads).
+    pub continuation: Option<String>,
+    /// How many more times a page read is called with the previous page's `next`, stopping
+    /// early on the last page.
+    pub follow_next: Option<u64>,
 }
 
 #[derive(Debug, Default, Deserialize)]

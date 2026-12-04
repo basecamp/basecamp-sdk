@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -205,26 +206,9 @@ func (s *ForwardsService) List(ctx context.Context, inboxID int64, opts *Forward
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListForwardsParams
-	if opts != nil && (opts.Sort != "" || opts.Direction != "" || opts.Page > 0) {
-		params = &generated.ListForwardsParams{
-			Sort:      omitzero(opts.Sort),
-			Direction: omitzero(opts.Direction),
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-	resp, err := s.client.parent.gen.ListForwardsWithResponse(ctx, s.client.accountID, inboxID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, inboxID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -272,6 +256,65 @@ func (s *ForwardsService) List(ctx context.Context, inboxID int64, opts *Forward
 	}
 
 	return &ForwardListResult{Forwards: forwards, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *ForwardsService) ListPage(ctx context.Context, inboxID int64, opts *ForwardListOptions, continuation string) (result *Page[Forward], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Forwards", Operation: "List",
+		ResourceType: "forward", IsMutation: false,
+		ResourceID: inboxID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Forward, error) {
+		resp, err := s.listFirst(ctx, inboxID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, forwardFromGenerated), nil
+	}, decodeList(forwardFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *ForwardsService) listFirst(ctx context.Context, inboxID int64, opts *ForwardListOptions) (*generated.ListForwardsResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListForwardsParams
+	if opts != nil && (opts.Sort != "" || opts.Direction != "" || opts.Page > 0) {
+		params = &generated.ListForwardsParams{
+			Sort:      omitzero(opts.Sort),
+			Direction: omitzero(opts.Direction),
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+	resp, err := s.client.parent.gen.ListForwardsWithResponse(ctx, s.client.accountID, inboxID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a forward by ID.
@@ -331,21 +374,9 @@ func (s *ForwardsService) ListReplies(ctx context.Context, forwardID int64, opts
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListForwardRepliesParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListForwardRepliesParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListForwardRepliesWithResponse(ctx, s.client.accountID, forwardID, params)
+	// First page: the same request ListRepliesPage sends.
+	resp, err := s.listRepliesFirst(ctx, forwardID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -393,6 +424,60 @@ func (s *ForwardsService) ListReplies(ctx context.Context, forwardID int64, opts
 	}
 
 	return &ForwardReplyListResult{Replies: replies, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListRepliesPage returns one page of what ListReplies walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListReplies's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *ForwardsService) ListRepliesPage(ctx context.Context, forwardID int64, opts *ForwardReplyListOptions, continuation string) (result *Page[ForwardReply], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Forwards", Operation: "ListReplies",
+		ResourceType: "forward_reply", IsMutation: false,
+		ResourceID: forwardID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []ForwardReply, error) {
+		resp, err := s.listRepliesFirst(ctx, forwardID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, forwardReplyFromGenerated), nil
+	}, decodeList(forwardReplyFromGenerated))
+}
+
+// listRepliesFirst sends the first request ListReplies and ListRepliesPage share and
+// checks its status.
+func (s *ForwardsService) listRepliesFirst(ctx context.Context, forwardID int64, opts *ForwardReplyListOptions) (*generated.ListForwardRepliesResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListForwardRepliesParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListForwardRepliesParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListForwardRepliesWithResponse(ctx, s.client.accountID, forwardID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // GetReply returns a forward reply by ID.

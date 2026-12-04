@@ -2,8 +2,10 @@ use std::fmt::Write;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::emit::{HEADER, check_cursor_key, doc_comment, string_literal, wrapped_items};
-use crate::model::{Field, FieldType, Model, Response, Role, Schema, Shape};
+use crate::emit::{
+    HEADER, check_cursor_key, doc_comment, string_literal, wrapped_items, wrapped_page_type,
+};
+use crate::model::{Field, FieldType, Model, Operation, Response, Role, Schema, Shape};
 use crate::naming::{field_ident, variant_name};
 
 /// The envelopes that paginated reads gather over, by response type: the member that holds
@@ -64,7 +66,80 @@ pub(crate) fn render(model: &Model) -> Result<String, String> {
             .unwrap();
         }
     }
+    for operation in model.operations() {
+        render_wrapped_page(&mut out, operation, model, &people)?;
+    }
     Ok(out)
+}
+
+/// The page sibling's answer for a wrapped read (SPEC §8, Single-Page Reads): the envelope's
+/// members as this one response carried them, its collection member a
+/// [`PageRead`](crate::pagination::PageRead) of this page's items in place of the list.
+fn render_wrapped_page(
+    out: &mut String,
+    operation: &Operation,
+    model: &Model,
+    people: &BTreeSet<String>,
+) -> Result<(), String> {
+    let Some((key, item)) = wrapped_items(operation, model)? else {
+        return Ok(());
+    };
+    let Response::Json(response) = &operation.response else {
+        return Ok(());
+    };
+    let name = wrapped_page_type(operation);
+    if model.schemas.iter().any(|schema| schema.name == name) {
+        return Err(format!(
+            "{}'s page type {name} collides with the schema of the same name",
+            operation.id
+        ));
+    }
+    let Some(Shape::Struct(fields)) = model
+        .schemas
+        .iter()
+        .find(|schema| &schema.name == response)
+        .map(|schema| &schema.shape)
+    else {
+        return Err(format!("{}: {response} is not a struct", operation.id));
+    };
+    writeln!(
+        out,
+        "/// One page of `{}` (SPEC §8, Single-Page Reads): the members of\n/// `{response}` as this one response carried them, its `{key}` member a\n/// [`PageRead`](crate::pagination::PageRead) of this page's items and the continuation\n/// for the next.",
+        operation.id
+    )
+    .unwrap();
+    out.push_str(
+        "#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+",
+    );
+    writeln!(out, "pub struct {name} {{").unwrap();
+    for field in fields {
+        let ident = field_ident(&field.wire_name);
+        if field.wire_name == key {
+            writeln!(
+                out,
+                "    /// This page of `{key}`, with the continuation for the next.\n    pub {ident}: crate::pagination::PageRead<{item}>,"
+            )
+            .unwrap();
+            continue;
+        }
+        match &field.description {
+            Some(description) => out.push_str(&doc_comment(Some(description), "    ")),
+            None => writeln!(out, "    /// `{}`.", field.wire_name).unwrap(),
+        }
+        if let Some(note) = &field.deprecated {
+            writeln!(out, "    #[deprecated(note = {})]", string_literal(note)).unwrap();
+        }
+        let (declared, _) = declare(field, people);
+        writeln!(out, "    pub {ident}: {declared},").unwrap();
+    }
+    out.push_str(
+        "}
+
+",
+    );
+    Ok(())
 }
 
 /// The shapes Go decodes as a person: a struct whose id is a required `FlexibleInt64`

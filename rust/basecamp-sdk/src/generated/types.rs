@@ -10175,3 +10175,16 @@ pub struct Wormhole {
 /// Deprecated: renamed to Subtask, the same Kanban::Step record.
 #[deprecated(note = "renamed to Subtask, the same Kanban::Step record.")]
 pub type CardStep = Subtask;
+
+/// One page of `GetPersonProgress` (SPEC §8, Single-Page Reads): the members of
+/// `GetPersonProgressResponseContent` as this one response carried them, its `events` member a
+/// [`PageRead`](crate::pagination::PageRead) of this page's items and the continuation
+/// for the next.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct GetPersonProgressPage {
+    /// `person`.
+    pub person: Person,
+    /// This page of `events`, with the continuation for the next.
+    pub events: crate::pagination::PageRead<TimelineEvent>,
+}

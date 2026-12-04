@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -39,6 +40,12 @@ export interface BubbleUpsMyNotificationOptions extends PaginationOptions {
   /** Page number. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for bubbleUpsPage: those of bubbleUps without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface BubbleUpsPageMyNotificationOptions extends Omit<BubbleUpsMyNotificationOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for markAsRead.
@@ -108,10 +115,51 @@ export class MyNotificationsService extends BaseService {
       () =>
         this.client.GET("/my/readings/bubble_ups.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * Get the current user's current and scheduled bubble-ups (paginated, 50 per page). — one page.
+   *
+   * The single-page read of {@link bubbleUps}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.myNotifications.bubbleUpsPage();
+   * if (first.next) {
+   *   const second = await client.myNotifications.bubbleUpsPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async bubbleUpsPage(options?: BubbleUpsPageMyNotificationOptions): Promise<Page<Notification>> {
+    return this.requestPage(
+      {
+        service: "MyNotifications",
+        operation: "GetBubbleUps",
+        resourceType: "bubble_up",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/my/readings/bubble_ups.json", {
+          params: {
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/my/readings/bubble_ups.json", params: {} }
     );
   }
 

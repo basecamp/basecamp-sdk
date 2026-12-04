@@ -175,6 +175,17 @@ func run() throws {
         print("Generated deprecated alias \(alias) = \(target)")
     }
 
+    // Page siblings (SPEC section 8, Single-Page Reads) are named after their
+    // walking methods; one that would collide is refused here, before any file
+    // is rendered or removed.
+    let pageProblems = pageSiblingProblems(Array(services.values), schemas: schemas)
+    if !pageProblems.isEmpty {
+        for problem in pageProblems {
+            printError("Error: \(problem)\n")
+        }
+        exit(1)
+    }
+
     for (_, service) in services.sorted(by: { $0.key < $1.key }) {
         rendered.append((servicesDir + "/\(service.className).swift", emitService(service, schemas: schemas)))
         print("Generated \(service.className) (\(service.operations.count) operations)")

@@ -198,6 +198,39 @@ fn a_method_name_collision_fails_generation() {
     );
 }
 
+// SPEC §8, Single-Page Reads: a Link-paginated operation's page sibling is named after its
+// walking method with `_page` appended. A sibling that would take a method name the service
+// already uses is refused rather than emitted beside it, which would not compile, or in
+// place of it, which would silently drop an operation.
+#[test]
+fn a_page_sibling_name_collision_fails_generation() {
+    let stderr = refusal(|openapi, behavior| {
+        openapi["paths"]["/{accountId}/widgets.json"]["post"]["operationId"] =
+            serde_json::json!("ListWidgetsPage");
+        behavior["operations"]["ListWidgetsPage"] = behavior["operations"]["CreateWidget"].clone();
+    });
+    assert!(
+        stderr.contains(
+            "ListWidgets's page sibling Widgets::list_widgets_page collides with ListWidgetsPage"
+        ),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_wrapped_page_type_collision_fails_generation() {
+    let stderr = refusal(|openapi, _| {
+        openapi["components"]["schemas"]["GetWidgetProgressPage"] =
+            openapi["components"]["schemas"]["GetWidgetProgressResponseContent"].clone();
+        openapi["components"]["schemas"]["Widget"]["properties"]["progress"] =
+            serde_json::json!({"$ref": "#/components/schemas/GetWidgetProgressPage"});
+    });
+    assert!(
+        stderr.contains("GetWidgetProgress's page type GetWidgetProgressPage collides"),
+        "{stderr}"
+    );
+}
+
 #[test]
 fn a_keyword_method_name_fails_generation() {
     let stderr = refusal(|openapi, behavior| {
