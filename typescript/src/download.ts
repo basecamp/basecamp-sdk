@@ -311,6 +311,14 @@ export function createDownloadURL(
           endAttempt(0, reason instanceof Error ? reason : new Error(String(reason)));
           throw reason;
         }
+        // The caller's own cancellation (SPEC §13) surfaces as its abort, as
+        // under an executor: never a retryable network error inviting a resend.
+        // Its reason is the caller's value, which carries no URL.
+        if (requestOptions?.signal?.aborted) {
+          const reason: unknown = requestOptions.signal.reason;
+          endAttempt(0, reason instanceof Error ? reason : new Error(String(reason)));
+          throw reason;
+        }
         // SPEC §9: the transport's rendering carries the hop-1 URL (and any
         // signed query smuggled into it) — the fixed network error is what the
         // hook and the caller both get. An abort keeps its meaning as a FRESH
