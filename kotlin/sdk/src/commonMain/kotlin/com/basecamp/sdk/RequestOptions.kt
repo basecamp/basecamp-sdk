@@ -114,6 +114,11 @@ class RequestOptions private constructor(
                     "Request option header $name is owned by the SDK and cannot be set per call"
                 )
             }
+            if (ENGINE_HEADERS.any { it.equals(name, ignoreCase = true) }) {
+                throw BasecampException.Usage(
+                    "Request option header $name is managed by the HTTP engine and cannot be set per call"
+                )
+            }
             if (value.any { (it < ' ' && it != '\t') || it == '\u007f' }) {
                 throw BasecampException.Usage(
                     "Request option header $name has a value containing a control character (CR, LF, NUL or another)"
@@ -187,6 +192,14 @@ class RequestOptions private constructor(
 
         /** The SDK's own headers (SPEC.md §13 "Required Headers"), compared case-insensitively. */
         internal val OWNED_HEADERS = listOf("Authorization", "User-Agent", "Accept", "Content-Type")
+
+        /**
+         * Headers Ktor's engines refuse from a request builder (its unsafe
+         * headers, less the owned Content-Type). Refused here, before
+         * anything is sent, rather than mid-send, where the failure would
+         * read as a network error and be retried.
+         */
+        internal val ENGINE_HEADERS = listOf("Content-Length", "Transfer-Encoding", "Upgrade")
 
         /** Scheme, host and effective port, compared case-insensitively where the URL is. */
         private fun originOf(url: URLBuilder): Triple<String, String, Int> {

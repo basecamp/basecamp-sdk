@@ -82,12 +82,14 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 //     credential; an AuthStrategy that authenticates some other way (a cookie,
 //     an API-key header, mTLS) gives the cache nothing to tell callers apart
 //     by, and two of them sharing a cache would read each other's bodies.
-//   - Not a request that already carries If-None-Match: its caller owns the 304.
+//   - Not a request that already carries If-None-Match or If-Modified-Since:
+//     its caller owns the 304.
 //   - If-None-Match only when the entry's body is there too, read under the
 //     same lock as its ETag, so a 304 always has the body its ETag named.
 func (c *Client) conditionalGET(req *http.Request) (key string, cached []byte) {
 	auth := req.Header.Get("Authorization")
-	if c.cache == nil || req.Method != http.MethodGet || auth == "" || req.Header.Get("If-None-Match") != "" {
+	if c.cache == nil || req.Method != http.MethodGet || auth == "" ||
+		req.Header.Get("If-None-Match") != "" || req.Header.Get("If-Modified-Since") != "" {
 		return "", nil
 	}
 

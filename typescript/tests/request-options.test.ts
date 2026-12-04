@@ -339,6 +339,45 @@ describe("per-call request options (SPEC §13)", () => {
     expect(t.seen).toHaveLength(0);
   });
 
+  it("sends the headers it validated, even when the caller mutates them mid-call", async () => {
+    const headers: Record<string, string> = { "X-Request-Tag": "t1" };
+    const mutate = () => {
+      headers["Authorization"] = "Bearer other";
+      headers["X-Request-Tag"] = "t2";
+    };
+    // Between a retry's attempts.
+    const retried = scripted([
+      () => { mutate(); return new Response(null, { status: 503, headers: { "Retry-After": "0" } }); },
+      json([project(1)]),
+    ]);
+    await client(retried.fetch).projects.list(undefined, { headers });
+    // Between a walk's pages.
+    delete headers["Authorization"];
+    headers["X-Request-Tag"] = "t1";
+    const walked = scripted([
+      () => { mutate(); return json([project(1)], { headers: { Link: `<${BASE}/projects.json?page=2>; rel="next"` } }); },
+      json([project(2)]),
+    ]);
+    await client(walked.fetch).projects.list(undefined, { headers });
+
+    for (const s of [...retried.seen, ...walked.seen]) {
+      expect(s.headers["authorization"]).toBe("Bearer tok");
+      expect(s.headers["x-request-tag"]).toBe("t1");
+    }
+    expect(retried.seen).toHaveLength(2);
+    expect(walked.seen).toHaveLength(2);
+  });
+
+  it.each(["Transfer-Encoding", "Connection", "Keep-Alive", "Upgrade", "Expect"])(
+    "refuses %s, which fetch manages, with a usage error before any request",
+    async (name) => {
+      const t = scripted([json(project(1))]);
+      const err = await client(t.fetch).projects.get(1, { headers: { [name]: "x" } }).catch((e) => e);
+      expect((err as BasecampError).code).toBe("usage");
+      expect(t.seen).toHaveLength(0);
+    },
+  );
+
   it("refuses a header value HTTP cannot carry with a usage error before any request", async () => {
     const t = scripted([json(project(1))]);
     const err = await client(t.fetch).projects.get(1, { headers: { "X-Tag": "snow ☃" } }).catch((e) => e);
