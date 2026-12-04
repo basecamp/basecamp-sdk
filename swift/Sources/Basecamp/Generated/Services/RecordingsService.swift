@@ -30,6 +30,32 @@ public struct ListRecordingOptions: Sendable {
     }
 }
 
+public struct ListPageRecordingOptions: Sendable {
+    public var bucket: String?
+    /// active|archived|trashed
+    public var status: String?
+    /// created_at|updated_at
+    public var sort: String?
+    /// asc|desc
+    public var direction: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(
+        bucket: String? = nil,
+        status: String? = nil,
+        sort: String? = nil,
+        direction: String? = nil,
+        page: Int? = nil
+    ) {
+        self.bucket = bucket
+        self.status = status
+        self.sort = sort
+        self.direction = direction
+        self.page = page
+    }
+}
+
 
 public final class RecordingsService: BaseService, @unchecked Sendable {
     public func archive(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
@@ -88,7 +114,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         if let direction = options?.direction {
             queryItems.append(URLQueryItem(name: "direction", value: direction))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -98,6 +124,46 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
             retryConfig: Metadata.retryConfig(for: "ListRecordings"),
             requestOptions: requestOptions
+        )
+    }
+
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    /// `type` may be nil when a continuation is given: it carries the
+    /// query. Nil with no continuation throws a usage error before any request.
+    public func listPage(type: String? = nil, options: ListPageRecordingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
+        var queryItems: [URLQueryItem] = []
+        if let type {
+            queryItems.append(URLQueryItem(name: "type", value: type))
+        } else if continuation?.isEmpty ?? true {
+            throw BasecampError.usage(message: "type is required unless a continuation is given", hint: nil)
+        }
+        if let bucket = options?.bucket {
+            queryItems.append(URLQueryItem(name: "bucket", value: bucket))
+        }
+        if let status = options?.status {
+            queryItems.append(URLQueryItem(name: "status", value: status))
+        }
+        if let sort = options?.sort {
+            queryItems.append(URLQueryItem(name: "sort", value: sort))
+        }
+        if let direction = options?.direction {
+            queryItems.append(URLQueryItem(name: "direction", value: direction))
+        }
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Recordings", operation: "ListRecordings", resourceType: "recording", isMutation: false),
+            path: "/projects/recordings.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListRecordings")
         )
     }
 

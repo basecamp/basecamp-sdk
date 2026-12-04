@@ -81,6 +81,13 @@ indirect enum JSON: Codable, Equatable, Sendable {
         return nil
     }
 
+    /// A query parameter's text form for `requestQueryParam`: a string as
+    /// itself, any other scalar as its JSON spelling.
+    var queryText: String {
+        if case .string(let s) = self { return s }
+        return display
+    }
+
     /// Display form used in failure messages.
     var display: String {
         switch self {
@@ -150,6 +157,13 @@ struct TestCase: Decodable {
     /// Per-call request options (SPEC §13 "Per-Call Request Options").
     let requestOptions: RequestOptionsFixture?
     private let mode: String?
+    /// A literal continuation for a page sibling's first call (SPEC section 8,
+    /// Single-Page Reads). Absent reads the first page.
+    let continuation: String?
+    /// How many more times a page-read case calls the sibling after its first
+    /// call, each with the previous page's `next` passed through its string
+    /// form. Absent means none.
+    let followNext: Int?
 
     var fixtureMethod: String { method ?? "" }
     var fixturePath: String { path ?? "" }

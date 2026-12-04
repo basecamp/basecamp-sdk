@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -212,27 +213,9 @@ func (s *ProjectsService) List(ctx context.Context, opts *ProjectListOptions) (r
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Build params for generated client
-	params := &generated.ListProjectsParams{}
-	if opts != nil {
-		if opts.Status != "" {
-			params.Status = ptr(string(opts.Status))
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListProjectsWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -240,12 +223,7 @@ func (s *ProjectsService) List(ctx context.Context, opts *ProjectListOptions) (r
 	totalCount := parseTotalCount(resp.HTTPResponse)
 
 	// Parse first page
-	projects := []Project{}
-	if resp.JSON200 != nil {
-		for _, gp := range *resp.JSON200 {
-			projects = append(projects, projectFromGenerated(gp))
-		}
-	}
+	projects := convertAll(resp.JSON200, projectFromGenerated)
 
 	// Handle single page fetch (--page flag)
 	if opts != nil && opts.Page > 0 {
@@ -280,6 +258,62 @@ func (s *ProjectsService) List(ctx context.Context, opts *ProjectListOptions) (r
 	}
 
 	return &ProjectListResult{Projects: projects, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of the projects List walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: List's first request, where
+// opts.Status filters and a positive opts.Page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and opts.Status and opts.Page are
+// ignored. opts.Limit does not apply: a page read takes no item cap. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *ProjectsService) ListPage(ctx context.Context, opts *ProjectListOptions, continuation string) (result *Page[Project], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Projects", Operation: "List",
+		ResourceType: "project", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Project, error) {
+		resp, err := s.listFirst(ctx, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, projectFromGenerated), nil
+	}, decodeList(projectFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and checks its
+// status.
+func (s *ProjectsService) listFirst(ctx context.Context, opts *ProjectListOptions) (*generated.ListProjectsResponse, error) {
+	params := &generated.ListProjectsParams{}
+	if opts != nil {
+		if opts.Status != "" {
+			params.Status = ptr(string(opts.Status))
+		}
+		if opts.Page > 0 {
+			page, err := pageParam(ctx, opts.Page)
+			if err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+	resp, err := s.client.parent.gen.ListProjectsWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // ListRecent returns the projects the current user has most recently visited,

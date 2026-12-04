@@ -405,10 +405,14 @@ package final class HTTPClient: Sendable {
                 // so callers don't need to special-case 304 in their status checks.
                 // Only a 304 from the origin the validator went to answers it:
                 // a cross-origin hop dropped the validator, so a 304 from
-                // there is that host's 3xx, not a revalidation.
-                if httpResponse.statusCode == 304, let validated,
+                // there is that host's 3xx, not a revalidation. The 304's
+                // headers win; a body header it omits (a page's Link or
+                // X-Total-Count) comes from the entry, and the merge is stored
+                // back, so a later 304 restores the latest continuation.
+                if httpResponse.statusCode == 304, let validated, let cache, let storeKey,
                    isSameOrigin((httpResponse.url ?? requestURL).absoluteString, url) {
-                    let stored = Self.storedResponse(validated, url: requestURL, over: httpResponse)
+                    let merged = Self.revalidated(validated, in: cache, key: storeKey, by: httpResponse)
+                    let stored = Self.storedResponse(merged, url: requestURL, over: httpResponse)
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
                             statusCode: 200, durationMs: durationMs, fromCache: true))
@@ -615,10 +619,11 @@ package final class HTTPClient: Sendable {
             Revalidation.record(notModified: false)
             return (data, httpResponse)
         }
-        if httpResponse.statusCode == 304, let validated,
+        if httpResponse.statusCode == 304, let validated, let cache,
            isSameOrigin((httpResponse.url ?? requestURL).absoluteString, url) {
             Revalidation.record(notModified: true)
-            return Self.storedResponse(validated, url: requestURL, over: httpResponse)
+            let merged = Self.revalidated(validated, in: cache, key: storeKey, by: httpResponse)
+            return Self.storedResponse(merged, url: requestURL, over: httpResponse)
         }
         store(httpResponse, data, key: storeKey)
         Revalidation.record(notModified: false)
@@ -630,6 +635,19 @@ package final class HTTPClient: Sendable {
     /// The response headers an entry keeps and answers with: what a walk
     /// reads from a page besides its body.
     static let storedHeaderNames = ["Link", "X-Total-Count"]
+
+    /// The entry a 304 answered, revalidated: the 304's own `ETag` and
+    /// stored headers win where it sent them, and the merge is stored back
+    /// over that entry (never over a newer one), so a later 304 restores
+    /// the latest continuation rather than the first 200's.
+    private static func revalidated(
+        _ entry: ETagCache.Entry, in cache: ETagCache, key: String, by response: HTTPURLResponse
+    ) -> ETagCache.Entry {
+        cache.revalidate(
+            url: key, snapshot: entry, etag: response.value(forHTTPHeaderField: "ETag"),
+            headerNames: storedHeaderNames,
+            notModifiedValue: { response.value(forHTTPHeaderField: $0) })
+    }
 
     /// Statuses that remove an entry (SPEC §13 "Stale on error"): the server
     /// refused the resource, so a later cacheOnly read must miss rather than
@@ -694,7 +712,7 @@ package final class HTTPClient: Sendable {
     /// Stores a 200 that carries an ETag; removes the entry on a refusal.
     private func store(_ response: HTTPURLResponse, _ data: Data, key: String) {
         guard let cache else { return }
-        if response.statusCode == 200, let etag = response.value(forHTTPHeaderField: "ETag") {
+        if response.statusCode == 200, let etag = response.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
             var headers: [String: String] = [:]
             for name in Self.storedHeaderNames {
                 if let value = response.value(forHTTPHeaderField: name) { headers[name] = value }

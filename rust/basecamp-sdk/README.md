@@ -54,6 +54,34 @@ an envelope around the collection gathers the same way: its generated shape impl
 [`PageItems`]. A `Link` header pointing off the API origin
 is refused, never followed.
 
+To read one page per call — a cache that revalidates page by page, an infinite scroll —
+every `Link`-paginated read has a page sibling named with `_page` (`list_page`,
+`person_progress_page`, …). It sends exactly one request and answers a [`PageRead`]:
+that page's items, `total_count` (`None` when the server sent no `X-Total-Count`, or one
+that is not a non-negative integer), and `next`, a plain-string continuation to store and
+pass back for the following page. A wrapped read's sibling answers the walk's wrapper
+instead: `person_progress_page` returns `GetPersonProgressPage { person, events }`, with
+`events` the `PageRead<TimelineEvent>`. A non-empty continuation wins: the call's filters
+and `page` are ignored and the continuation's own query is sent; an empty one (or `None`)
+reads the first page. A continuation off the client's `base_url` origin is refused before
+anything is sent. The record SPEC §8 calls `Page<T>` is `PageRead` here, because [`Page`]
+is already the walk's public cursor type and renaming it would break every walking caller.
+
+```rust,no_run
+# async fn example(account: basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
+let first = account.projects().list_page(&Default::default(), None).await?;
+let stored: Option<String> = first.next.clone(); // persist it as is
+if let Some(continuation) = stored.as_deref() {
+    let second = account
+        .projects()
+        .list_page(&Default::default(), Some(continuation))
+        .await?;
+    println!("{} more, next page: {}", second.items.len(), second.has_next());
+}
+# Ok(())
+# }
+```
+
 ## Errors
 
 Every call answers a [`Result<T, Error>`](crate::Error). The error carries the SPEC §6

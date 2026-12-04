@@ -9,7 +9,6 @@ import (
 	"math"
 	"math/rand"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -156,10 +155,19 @@ type Response struct {
 	Headers    http.Header
 	FromCache  bool
 
-	// finalURL is where the response came from, after any redirect the HTTP
-	// stack or an app executor followed: a walk resolves the page's relative
-	// next link against it.
-	finalURL string
+	// answeredURL is the URL that answered, after any redirect the client
+	// followed; "" when unknown. Page reads resolve a relative next link
+	// against it.
+	answeredURL string
+}
+
+// answeredURLOr returns the URL that answered the request, or fallback when
+// the response does not record one.
+func (r *Response) answeredURLOr(fallback string) string {
+	if r == nil || r.answeredURL == "" {
+		return fallback
+	}
+	return r.answeredURL
 }
 
 // UnmarshalData unmarshals the response data into the given value.
@@ -526,6 +534,9 @@ func (c *Client) initGeneratedClient() {
 		gen, err := generated.NewClientWithResponses(serverURL,
 			generated.WithHTTPClient(doer),
 			generated.WithRetryConfig(retryCfg),
+			// The path probe runs first, so a probed request stops before
+			// authentication can fetch or refresh a token for it.
+			generated.WithRequestEditorFn(pathProbeEditor),
 			generated.WithRequestEditorFn(editor))
 		if err != nil {
 			panic(fmt.Sprintf("basecamp: failed to create generated client: %v", err))
@@ -603,18 +614,16 @@ func (c *Client) GetAllWithLimit(ctx context.Context, path string, limit int) ([
 			break
 		}
 
-		// Check for next page
-		nextLink := parseNextLink(resp.Headers.Get("Link"))
-		if nextLink == "" {
-			break
-		}
-		pageURL := url
-		if resp.finalURL != "" {
-			pageURL = resp.finalURL
-		}
-		nextURL, err := c.nextPageURL(pageURL, nextLink)
+		// Check for next page: resolved against the URL that answered (after
+		// any redirect; handles path-relative links) and validated same-origin
+		// with the URL requested, and so with the initial baseURL, to prevent
+		// SSRF / token leakage.
+		nextURL, err := c.walkNextURL(resp.answeredURLOr(url), resp.Headers.Get("Link"))
 		if err != nil {
 			return nil, err
+		}
+		if nextURL == "" {
+			break
 		}
 		url = nextURL
 	}
@@ -648,6 +657,23 @@ func (c *Client) FollowPagination(ctx context.Context, httpResp *http.Response, 
 
 // followPagination is the internal implementation that also reports truncation.
 func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, firstPageCount, limit int) (items []json.RawMessage, truncated bool, err error) {
+	return c.followWrappedPagination(ctx, httpResp, firstPageCount, limit, bareArrayPage)
+}
+
+// bareArrayPage decodes a page whose body is the bare JSON array of its items.
+func bareArrayPage(data []byte) ([]json.RawMessage, error) {
+	var items []json.RawMessage
+	if err := json.Unmarshal(data, &items); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+	return items, nil
+}
+
+// followWrappedPagination is followPagination for any page shape: decode
+// returns one later page's items from its body. Every walk follows through it,
+// so a wrapped endpoint (PersonProgress) gets the same redirect handling,
+// origin checks and fail-closed request requirement as a bare-array one.
+func (c *Client) followWrappedPagination(ctx context.Context, httpResp *http.Response, firstPageCount, limit int, decode func([]byte) ([]json.RawMessage, error)) (items []json.RawMessage, truncated bool, err error) {
 	if httpResp == nil {
 		return nil, false, nil
 	}
@@ -658,8 +684,7 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 	}
 
 	// Get next page URL from Link header
-	nextLink := parseNextLink(httpResp.Header.Get("Link"))
-	if nextLink == "" {
+	if parseNextLink(httpResp.Header.Get("Link")) == "" {
 		return nil, false, nil
 	}
 
@@ -669,10 +694,11 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 	if httpResp.Request == nil || httpResp.Request.URL == nil {
 		return nil, false, fmt.Errorf("cannot follow pagination: response has no request URL (required for same-origin validation)")
 	}
-	baseURL := httpResp.Request.URL.String()
 
-	// Validate the FIRST Link header before making any request.
-	nextURL, err := c.nextPageURL(baseURL, nextLink)
+	// Resolve the Link against the URL that answered (after any redirect) and
+	// validate it same-origin with the URL the first request was sent to,
+	// before making any request (nextPageURL, shared with the page siblings).
+	nextURL, err := c.walkNextURL(httpResp.Request.URL.String(), httpResp.Header.Get("Link"))
 	if err != nil {
 		return nil, false, err
 	}
@@ -683,21 +709,18 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 	var page int
 
 	for page = 2; page <= c.httpOpts.MaxPages && nextURL != ""; page++ {
-		// Track current page URL for relative URL resolution in this iteration
+		// The URL this iteration requests: the origin its next link is checked
+		// against.
 		currentPageURL := nextURL
 
 		resp, err := c.doRequestURL(ctx, "GET", nextURL, nil)
 		if err != nil {
 			return nil, false, err
 		}
-		if resp.finalURL != "" {
-			currentPageURL = resp.finalURL
-		}
 
-		// Parse response as array
-		var pageItems []json.RawMessage
-		if err := json.Unmarshal(resp.Data, &pageItems); err != nil {
-			return nil, false, fmt.Errorf("failed to parse response: %w", err)
+		pageItems, err := decode(resp.Data)
+		if err != nil {
+			return nil, false, err
 		}
 		allResults = append(allResults, pageItems...)
 		currentCount += len(pageItems)
@@ -714,14 +737,15 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 			break
 		}
 
-		// Get next page URL, resolved against current page
-		nextLink = parseNextLink(resp.Headers.Get("Link"))
-		if nextLink == "" {
-			break
-		}
-		nextURL, err = c.nextPageURL(currentPageURL, nextLink)
+		// Get next page URL, resolved against the URL that answered and
+		// validated same-origin with the URL requested (and so, by induction,
+		// with the first request).
+		nextURL, err = c.walkNextURL(resp.answeredURLOr(currentPageURL), resp.Headers.Get("Link"))
 		if err != nil {
 			return nil, false, err
+		}
+		if nextURL == "" {
+			break
 		}
 	}
 
@@ -886,8 +910,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 	var (
 		resp     *http.Response
 		cacheKey string
-		cached   []byte
-		entry    *storedEntry
+		entry    *cacheEntry
 	)
 	if c.executor != nil {
 		// SPEC §13 "Request Executor": no auth, no cache; one execute.
@@ -921,15 +944,12 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 				return nil, errCacheMissStatus("", 0)
 			}
 			return &Response{
-				Data:       entry.body,
-				StatusCode: http.StatusOK,
-				Headers:    entry.header(),
-				FromCache:  true,
-				finalURL:   entry.meta.URL,
+				Data:        entry.body,
+				StatusCode:  http.StatusOK,
+				Headers:     entry.header(),
+				FromCache:   true,
+				answeredURL: entry.url,
 			}, nil
-		}
-		if entry != nil {
-			cached = entry.body
 		}
 
 		c.logger.Debug("http request", "method", method, "url", url, "attempt", attempt)
@@ -953,15 +973,15 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 	// Handle response based on status code
 	switch resp.StatusCode {
 	case http.StatusNotModified: // 304
-		if cached != nil && validatorReached(resp) {
+		if entry != nil && validatorReached(resp) {
 			c.logger.Debug("cache hit", "status", 304)
-			c.refreshEntry(cacheKey, entry, resp)
+			// A 304 need not repeat Link or X-Total-Count (Cache.revalidated).
 			return &Response{
-				Data:       cached,
-				StatusCode: http.StatusOK,
-				Headers:    resp.Header,
-				FromCache:  true,
-				finalURL:   responseURL(resp),
+				Data:        entry.body,
+				StatusCode:  http.StatusOK,
+				Headers:     c.cache.revalidatedAt(cacheKey, entry, resp.Header, responseRequestURL(resp)),
+				FromCache:   true,
+				answeredURL: responseRequestURL(resp),
 			}, nil
 		}
 		return nil, ErrAPI(304, "304 received but no cached response available").withRequestID(requestID)
@@ -986,16 +1006,16 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// Cache GET responses with ETag
 		if method == "GET" && cacheKey != "" {
 			if etag := resp.Header.Get("ETag"); etag != "" {
-				_ = c.cache.set(cacheKey, respBody, etag, metaOf(resp)) // Ignore cache write errors
+				_ = c.cache.put(cacheKey, storedResponse(resp, respBody)) // Ignore cache write errors
 				c.logger.Debug("cache stored", "etag", etag)
 			}
 		}
 
 		return &Response{
-			Data:       respBody,
-			StatusCode: resp.StatusCode,
-			Headers:    resp.Header,
-			finalURL:   responseURL(resp),
+			Data:        respBody,
+			StatusCode:  resp.StatusCode,
+			Headers:     resp.Header,
+			answeredURL: responseRequestURL(resp),
 		}, nil
 
 	case http.StatusTooManyRequests: // 429
@@ -1985,25 +2005,14 @@ func (ac *AccountClient) MyNotifications() *MyNotificationsService {
 	return ac.myNotifications
 }
 
-// responseURL is the URL resp finally came from, or "" when unknown.
-func responseURL(resp *http.Response) string {
-	if resp.Request == nil || resp.Request.URL == nil {
-		return ""
-	}
-	return resp.Request.URL.String()
-}
-
-// nextPageURL is the walk rule for every next-Link walk (SPEC §13): link
-// resolves against pageURL, the page's final URL (after any redirect, or the
-// URL an executor reports), and must be on the configured base URL's origin,
-// never merely on the origin the page came from (SPEC §8).
-func (c *Client) nextPageURL(pageURL, link string) (string, error) {
-	nextURL := resolveURL(pageURL, link)
-	if parsed, err := url.Parse(nextURL); err != nil || !parsed.IsAbs() {
-		return "", fmt.Errorf("failed to resolve Link header URL %q against %q", link, pageURL)
-	}
-	if !isSameOrigin(c.cfg.BaseURL, nextURL) {
-		return "", fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
-	}
-	return nextURL, nil
+// walkNextURL is the walk rule for every next-Link walk (SPEC §8, §13): the
+// link resolves against answeredURL, the URL that answered the page (after
+// any redirect, or the URL an app executor reports), and must be on the
+// configured base URL's origin, never merely on the origin the page came
+// from: an executor's response can carry a request of its own with no
+// redirect chain behind it. On the default stack every request is built on
+// that origin, so this is nextPageURL's requested-URL check. "" when the page
+// has no next link.
+func (c *Client) walkNextURL(answeredURL, linkHeader string) (string, error) {
+	return nextPageURL(c.cfg.BaseURL, answeredURL, linkHeader)
 }

@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
 
@@ -45,6 +45,43 @@ class ClientRepliesService(BaseService):
             max_items=max_items,
             operation="ListClientReplies",
             request_options=request_options,
+        )
+
+    def list_page(
+        self, *, bucket_id: int, recording_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List all client replies for a recording (correspondence or approval).
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            bucket_id: The bucket id.
+            recording_id: The recording id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(
+                service="clientreplies",
+                operation="list",
+                is_mutation=False,
+                project_id=bucket_id,
+                resource_id=recording_id,
+            ),
+            f"/buckets/{bucket_id}/client/recordings/{recording_id}/replies.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListClientReplies",
         )
 
     def get(
@@ -102,6 +139,43 @@ class AsyncClientRepliesService(AsyncBaseService):
             max_items=max_items,
             operation="ListClientReplies",
             request_options=request_options,
+        )
+
+    async def list_page(
+        self, *, bucket_id: int, recording_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List all client replies for a recording (correspondence or approval).
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            bucket_id: The bucket id.
+            recording_id: The recording id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(
+                service="clientreplies",
+                operation="list",
+                is_mutation=False,
+                project_id=bucket_id,
+                resource_id=recording_id,
+            ),
+            f"/buckets/{bucket_id}/client/recordings/{recording_id}/replies.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListClientReplies",
         )
 
     async def get(

@@ -30,6 +30,12 @@ pub struct TestCase {
     /// SPEC §13 per-call request options, attached to the case's call; absent is the
     /// empty default.
     pub request_options: Option<RequestOptionsFixture>,
+    /// A page read's first continuation, passed to its page sibling verbatim (SPEC §8,
+    /// Single-Page Reads).
+    pub continuation: Option<String>,
+    /// How many more times a page read is called with the previous page's `next`, stopping
+    /// early on the last page.
+    pub follow_next: Option<u64>,
 }
 
 #[derive(Debug, Default, Deserialize)]

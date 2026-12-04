@@ -64,6 +64,25 @@ module Basecamp
         end
       end
 
+      # List gauge needles for a project, ordered newest first.
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param project_id [Integer] project id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_gauge_needles_page(project_id:, page: nil, continuation: nil)
+        with_operation(service: "gauges", operation: "list_gauge_needles", is_mutation: false, project_id: project_id) do
+          params = compact_query_params(page: page)
+          read_page("/projects/#{project_id}/gauge/needles.json", params: params, operation: "ListGaugeNeedles", continuation: continuation)
+        end
+      end
+
       # Create a gauge needle (progress update) for a project
       # @param project_id [Integer] project id ID
       # @param gauge_needle [Hash] gauge needle
@@ -92,6 +111,26 @@ module Basecamp
         wrap_paginated(service: "gauges", operation: "list_gauges", is_mutation: false) do
           params = compact_query_params(bucket_ids: bucket_ids, page: page)
           paginate("/reports/gauges.json", params: params, operation: "ListGauges", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List gauges across all projects the authenticated user has access to.
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param bucket_ids [String, nil] Comma-separated list of project IDs. When provided, results are returned
+      #   in the order specified instead of by risk level.
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_gauges_page(bucket_ids: nil, page: nil, continuation: nil)
+        with_operation(service: "gauges", operation: "list_gauges", is_mutation: false) do
+          params = compact_query_params(bucket_ids: bucket_ids, page: page)
+          read_page("/reports/gauges.json", params: params, operation: "ListGauges", continuation: continuation)
         end
       end
     end

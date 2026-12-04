@@ -35,6 +35,37 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List all webhooks for a project — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param bucketId The bucket ID
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    suspend fun listPage(bucketId: Long, continuation: String? = null): Page<Webhook> {
+        val info = OperationInfo(
+            service = "Webhooks",
+            operation = "ListWebhooks",
+            resourceType = "webhook",
+            isMutation = false,
+            projectId = bucketId,
+            resourceId = null,
+        )
+        return requestPage(info, continuation, "/buckets/${bucketId}/webhooks.json", {
+            httpGet("/buckets/${bucketId}/webhooks.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Webhook>>(body)
+        }
+    }
+
+    /**
      * Create a new webhook for a project
      * @param bucketId The bucket ID
      * @param body Request body

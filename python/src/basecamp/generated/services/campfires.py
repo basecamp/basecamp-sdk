@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
 from basecamp.executor import RequestBody
@@ -42,6 +42,37 @@ class CampfiresService(BaseService):
             max_items=max_items,
             operation="ListChatbots",
             request_options=request_options,
+        )
+
+    def list_chatbots_page(self, *, bucket_id: int, campfire_id: int, continuation: str | None = None) -> Page[Any]:
+        """List all chatbots for a campfire.
+
+        Single-page read of ``list_chatbots``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters given here are ignored
+        and the continuation's own query is used. None or an empty string reads the first page.
+
+        Args:
+            bucket_id: The bucket id.
+            campfire_id: The campfire id.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters given here are ignored. None or an empty
+                string reads the first page. One that is not an absolute URL on the configured base
+                URL's origin, or whose path is not the one this call's path parameters build, raises
+                UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(
+                service="campfires",
+                operation="list_chatbots",
+                is_mutation=False,
+                project_id=bucket_id,
+                resource_id=campfire_id,
+            ),
+            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations.json",
+            continuation=continuation,
+            operation="ListChatbots",
         )
 
     def create_chatbot(
@@ -179,6 +210,33 @@ class CampfiresService(BaseService):
             request_options=request_options,
         )
 
+    def list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """List all campfires across the account.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="campfires", operation="list", is_mutation=False),
+            "/chats.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListCampfires",
+        )
+
     def get(self, *, campfire_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a campfire by ID.
 
@@ -222,6 +280,44 @@ class CampfiresService(BaseService):
             max_items=max_items,
             operation="ListCampfireLines",
             request_options=request_options,
+        )
+
+    def list_lines_page(
+        self,
+        *,
+        campfire_id: int,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """List all lines (messages) in a campfire.
+
+        Single-page read of ``list_lines``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            campfire_id: The campfire id.
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="campfires", operation="list_lines", is_mutation=False, resource_id=campfire_id),
+            f"/chats/{campfire_id}/lines.json",
+            params=self._compact(sort=sort, direction=direction, page=page),
+            continuation=continuation,
+            operation="ListCampfireLines",
         )
 
     def create_line(
@@ -334,6 +430,44 @@ class CampfiresService(BaseService):
             request_options=request_options,
         )
 
+    def list_uploads_page(
+        self,
+        *,
+        campfire_id: int,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """List uploaded files in a campfire.
+
+        Single-page read of ``list_uploads``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            campfire_id: The campfire id.
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="campfires", operation="list_uploads", is_mutation=False, resource_id=campfire_id),
+            f"/chats/{campfire_id}/uploads.json",
+            params=self._compact(sort=sort, direction=direction, page=page),
+            continuation=continuation,
+            operation="ListCampfireUploads",
+        )
+
     def create_upload(
         self,
         *,
@@ -397,6 +531,39 @@ class AsyncCampfiresService(AsyncBaseService):
             max_items=max_items,
             operation="ListChatbots",
             request_options=request_options,
+        )
+
+    async def list_chatbots_page(
+        self, *, bucket_id: int, campfire_id: int, continuation: str | None = None
+    ) -> Page[Any]:
+        """List all chatbots for a campfire.
+
+        Single-page read of ``list_chatbots``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters given here are ignored
+        and the continuation's own query is used. None or an empty string reads the first page.
+
+        Args:
+            bucket_id: The bucket id.
+            campfire_id: The campfire id.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters given here are ignored. None or an empty
+                string reads the first page. One that is not an absolute URL on the configured base
+                URL's origin, or whose path is not the one this call's path parameters build, raises
+                UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(
+                service="campfires",
+                operation="list_chatbots",
+                is_mutation=False,
+                project_id=bucket_id,
+                resource_id=campfire_id,
+            ),
+            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations.json",
+            continuation=continuation,
+            operation="ListChatbots",
         )
 
     async def create_chatbot(
@@ -534,6 +701,33 @@ class AsyncCampfiresService(AsyncBaseService):
             request_options=request_options,
         )
 
+    async def list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+        """List all campfires across the account.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="campfires", operation="list", is_mutation=False),
+            "/chats.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListCampfires",
+        )
+
     async def get(self, *, campfire_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a campfire by ID.
 
@@ -577,6 +771,44 @@ class AsyncCampfiresService(AsyncBaseService):
             max_items=max_items,
             operation="ListCampfireLines",
             request_options=request_options,
+        )
+
+    async def list_lines_page(
+        self,
+        *,
+        campfire_id: int,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """List all lines (messages) in a campfire.
+
+        Single-page read of ``list_lines``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            campfire_id: The campfire id.
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="campfires", operation="list_lines", is_mutation=False, resource_id=campfire_id),
+            f"/chats/{campfire_id}/lines.json",
+            params=self._compact(sort=sort, direction=direction, page=page),
+            continuation=continuation,
+            operation="ListCampfireLines",
         )
 
     async def create_line(
@@ -689,6 +921,44 @@ class AsyncCampfiresService(AsyncBaseService):
             max_items=max_items,
             operation="ListCampfireUploads",
             request_options=request_options,
+        )
+
+    async def list_uploads_page(
+        self,
+        *,
+        campfire_id: int,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """List uploaded files in a campfire.
+
+        Single-page read of ``list_uploads``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            campfire_id: The campfire id.
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="campfires", operation="list_uploads", is_mutation=False, resource_id=campfire_id),
+            f"/chats/{campfire_id}/uploads.json",
+            params=self._compact(sort=sort, direction=direction, page=page),
+            continuation=continuation,
+            operation="ListCampfireUploads",
         )
 
     async def create_upload(

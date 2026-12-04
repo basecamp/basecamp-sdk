@@ -1,6 +1,7 @@
 package basecamp
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -139,15 +140,18 @@ func TestCache_CorruptedEntry(t *testing.T) {
 	dir := t.TempDir()
 	c := NewCache(dir)
 
-	// An entry with no ETag line is a miss, not a body
-	if err := os.MkdirAll(filepath.Dir(c.entryFile("any-key")), 0700); err != nil {
+	// An entry with no header line, or one that isn't the JSON header, is a
+	// miss, not a body
+	if err := os.MkdirAll(filepath.Join(dir, "responses"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(c.entryFile("any-key"), []byte("NO NEWLINE"), 0600); err != nil {
-		t.Fatalf("writing corrupted file: %v", err)
-	}
-	if etag, body := c.GetETag("any-key"), c.GetBody("any-key"); etag != "" || body != nil {
-		t.Errorf("corrupted entry = (%q, %q), want a miss", etag, body)
+	for _, corrupt := range []string{"NO NEWLINE", "\"etag\"\nbody", "{\"link\":\"<x>\"}\nbody"} {
+		if err := os.WriteFile(filepath.Join(dir, "responses", "any-key.entry2"), []byte(corrupt), 0600); err != nil {
+			t.Fatalf("writing corrupted file: %v", err)
+		}
+		if etag, body := c.GetETag("any-key"), c.GetBody("any-key"); etag != "" || body != nil {
+			t.Errorf("corrupted entry %q = (%q, %q), want a miss", corrupt, etag, body)
+		}
 	}
 	// An ETag and body without the walk line is a miss too, not a body.
 	if err := os.WriteFile(c.entryFile("any-key"), []byte("\"e\"\n{}"), 0600); err != nil {
@@ -215,11 +219,112 @@ func TestCache_ReadsTheOldLayoutAsAMiss(t *testing.T) {
 
 func TestCache_AcceptsKeysTooLongToPrefixATemporaryFile(t *testing.T) {
 	c := NewCache(t.TempDir())
-	key := strings.Repeat("k", 248) // key+".entry" fits in 255 bytes; key plus a random temp suffix would not
+	key := strings.Repeat("k", 248) // key+".entry2" fits in 255 bytes; key plus a random temp suffix would not
 	if err := c.Set(key, []byte("body"), `"v"`); err != nil {
 		t.Fatalf("Set: %v", err)
 	}
 	if got := c.GetBody(key); string(got) != "body" {
 		t.Errorf("GetBody = %q, want %q", got, "body")
+	}
+}
+
+// Page headers live in a file an SDK from #1030 on never reads, so it can't
+// take the header line for its ETag, and that SDK's own entries read as
+// misses here, since they carry no page headers for a 304 to restore.
+func TestCache_StoresPageHeadersWhereOlderSDKsDontLook(t *testing.T) {
+	dir := t.TempDir()
+	c := NewCache(dir)
+	legacy := filepath.Join(dir, "responses", "k.entry")
+
+	if err := c.put("k", cacheEntry{etag: `"v1"`, body: []byte("[1]"), link: `<https://x/p?page=2>; rel="next"`, totalCount: "9"}); err != nil {
+		t.Fatalf("put: %v", err)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Errorf("put wrote the older layout's %s: %v", legacy, err)
+	}
+	got := c.load("k")
+	if got == nil || got.etag != `"v1"` || string(got.body) != "[1]" || got.link != `<https://x/p?page=2>; rel="next"` || got.totalCount != "9" {
+		t.Fatalf("load = %+v, want the stored entry", got)
+	}
+	if etag, body := c.GetETag("k"), c.GetBody("k"); etag != `"v1"` || string(body) != "[1]" {
+		t.Errorf("GetETag, GetBody = %q, %q", etag, body)
+	}
+
+	// An older SDK's entry for another key is a miss here.
+	if err := os.WriteFile(filepath.Join(dir, "responses", "old.entry"), []byte("\"old\"\nold body"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.load("old"); got != nil {
+		t.Errorf("older SDK's entry = %+v, want a miss", got)
+	}
+
+	// Invalidate removes both layouts' entries for the key.
+	if err := os.WriteFile(legacy, []byte("\"old\"\nold body"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Invalidate("k"); err != nil {
+		t.Fatalf("Invalidate: %v", err)
+	}
+	for _, name := range []string{legacy, filepath.Join(dir, "responses", "k.entry2")} {
+		if _, err := os.Stat(name); !os.IsNotExist(err) {
+			t.Errorf("Invalidate left %s: %v", name, err)
+		}
+	}
+}
+
+// A 304's merge is stored back only over the entry it revalidated: a response
+// stored meanwhile is newer, and the merge would pair its ETag with our body.
+func TestCache_RevalidatedNeverOverwritesANewerEntry(t *testing.T) {
+	c := NewCache(t.TempDir())
+	old := cacheEntry{etag: `"v1"`, body: []byte("old"), link: "<a>; rel=\"next\""}
+	if err := c.put("k", cacheEntry{etag: `"v2"`, body: []byte("new")}); err != nil {
+		t.Fatal(err)
+	}
+
+	headers := c.revalidated("k", &old, http.Header{"Link": {"<b>; rel=\"next\""}})
+	if got := headers.Get("Link"); got != "<b>; rel=\"next\"" {
+		t.Errorf("Link = %q, want the 304's own", got)
+	}
+	if got := c.load("k"); got == nil || got.etag != `"v2"` || string(got.body) != "new" || got.link != "" {
+		t.Errorf("entry after a stale revalidation = %+v, want the newer one untouched", got)
+	}
+}
+
+// A concurrent response stored under the same ETag with different page
+// headers is newer than a late 304's merge of the entry it revalidated, so
+// the merge does not replace it.
+func TestCache_RevalidatedNeverOverwritesANewerEntryWithTheSameETag(t *testing.T) {
+	c := NewCache(t.TempDir())
+	old := cacheEntry{etag: `"v1"`, body: []byte("[]"), link: "<a>; rel=\"next\"", totalCount: "5"}
+	newer := cacheEntry{etag: `"v1"`, body: []byte("[]"), link: "<c>; rel=\"next\"", totalCount: "6"}
+	if err := c.put("k", newer); err != nil {
+		t.Fatal(err)
+	}
+
+	headers := c.revalidated("k", &old, http.Header{"Link": {"<b>; rel=\"next\""}})
+	if got := headers.Get("Link"); got != "<b>; rel=\"next\"" {
+		t.Errorf("Link = %q, want the 304's own", got)
+	}
+	if got := c.load("k"); got == nil || got.link != newer.link || got.totalCount != newer.totalCount {
+		t.Errorf("entry after a late revalidation = %+v, want the newer one untouched", got)
+	}
+}
+
+// A bare 304 restores the Link a page read saw on the 200 (the first field),
+// not a join of every field, so a page is no more resumable revalidated than
+// fresh.
+func TestCache_A304RestoresTheLinkFieldThe200WasReadBy(t *testing.T) {
+	c := NewCache(t.TempDir())
+	fresh := http.Header{}
+	fresh.Add("Link", `<https://3.basecampapi.com/1/p.json?page=1>; rel="prev"`)
+	fresh.Add("Link", `<https://3.basecampapi.com/1/p.json?page=3>; rel="next"`)
+	if err := c.put("k", cachedPageHeaders(cacheEntry{etag: `"v1"`, body: []byte("[]")}, fresh)); err != nil {
+		t.Fatalf("put: %v", err)
+	}
+
+	restored := c.revalidated("k", c.load("k"), http.Header{"Etag": {`"v1"`}})
+
+	if got, want := restored.Get("Link"), fresh.Get("Link"); got != want {
+		t.Errorf("Link after a bare 304 = %q, want the 200's %q", got, want)
 	}
 }

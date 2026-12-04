@@ -356,6 +356,12 @@ module RequestCount
   # an auto-paginating SDK cannot satisfy.
   LINK_HEADER_TAG = "link-header"
 
+  # Marks a fixture that runs a page sibling (SPEC §8 "Single-Page Reads").
+  # A page read sends exactly one request per call however its response is
+  # linked, so its count is exact even when it also carries `link-header` —
+  # and that count is the property the case exists to pin.
+  PAGE_READ_TAG = "page-read"
+
   # Whether a fixture's `requestCount` assertion is meaningful for this SDK.
   #
   # SCOPE: this suppresses ONE ASSERTION, not the whole test case. An earlier
@@ -370,7 +376,46 @@ module RequestCount
   # are the assertions that catch an auto-paginating SDK that walked the Link
   # header into an error.
   def self.applies?(tags)
-    !(tags || []).include?(LINK_HEADER_TAG)
+    tags ||= []
+    tags.include?(PAGE_READ_TAG) || !tags.include?(LINK_HEADER_TAG)
+  end
+end
+
+# The urlOrigin assertion contract (url_origin_test.rb).
+module UrlOrigin
+  # "rejected" always means the foreign link was not followed: one request.
+  # For a walk that is the whole contract. A page read (SPEC §8 "Single-Page
+  # Reads", step 5) owes more: it must RAISE when the next link is off the
+  # request's origin, since the continuation it would otherwise return is the
+  # foreign URL itself. One request alone cannot tell that sibling from a correct
+  # one, so a page-read case also requires that the operation raised (any error;
+  # the fixture does not pin which).
+  def self.check(tags, expected, request_count, raised)
+    if expected != "rejected"
+      nil
+    elsif request_count > 1
+      "Expected cross-origin URL rejection (1 request), but #{request_count} requests were made"
+    elsif (tags || []).include?(RequestCount::PAGE_READ_TAG) && !raised
+      "Expected the page read to raise on a cross-origin next link (SPEC §8 Single-Page Reads), but it returned without an error"
+    end
+  end
+end
+
+# requestQueryParam: a String expected compares the parameter's first value,
+# an Array every value in order, and a parameter the request did not carry
+# fails. Blank values are kept, so a present-but-empty parameter is not missing.
+module QueryParam
+  def self.check(query, name, expected)
+    values = URI.decode_www_form(query.to_s).filter_map { |key, value| value if key == name }
+    want = expected.is_a?(Array) ? expected.map(&:to_s) : expected.to_s
+
+    if values.empty?
+      "Expected query parameter #{name.inspect}, but the request did not carry it"
+    elsif expected.is_a?(Array)
+      "Expected query parameter #{name.inspect} = #{want.inspect}, got #{values.inspect}" unless values == want
+    elsif values.first != want
+      "Expected query parameter #{name.inspect} = #{want.inspect}, got #{values.first.inspect}"
+    end
   end
 end
 
@@ -471,12 +516,42 @@ class OperationMapper
   end
 
   def call(operation, path_params: {}, query_params: {}, body: nil, path: "", max_items: nil, page: nil,
-    request_options: nil)
+    continuation: nil, follow_next: 0, request_options: nil)
     if request_options && !ConformanceProbe::OPERATIONS.include?(operation)
       raise "the Ruby runner does not forward requestOptions for #{operation}"
     end
 
     case operation
+    # Page siblings (SPEC §8 "Single-Page Reads"). The first call takes the
+    # fixture's continuation verbatim; each follow passes the previous page's
+    # `next` through its string form, as a caller persisting it would, and
+    # stops early on the last page. Assertions read the LAST page.
+    #
+    # configOverrides.page, when positive, goes to the FIRST call only; a
+    # followed call's continuation already carries its page.
+    when "ListProjectsPage"
+      first_page = page.to_i.positive? ? page.to_i : nil
+      last = follow_pages(continuation, follow_next) do |c, first|
+        @account.projects.list_page(page: first ? first_page : nil, continuation: c)
+      end
+      summarize_page(last)
+    # q comes from the case's queryParams when it names one, else nil: given a
+    # continuation, a page read needs no q (the continuation carries it); with
+    # neither, the SDK raises a usage error before any request.
+    when "SearchPage"
+      first_page = page.to_i.positive? ? page.to_i : nil
+      last = follow_pages(continuation, follow_next) do |c, first|
+        # Only the first call takes q: a followed continuation carries it.
+        @account.search.search_page(q: first ? query_params["q"] : nil, page: first ? first_page : nil, continuation: c)
+      end
+      summarize_page(last)
+    when "GetPersonProgressPage"
+      first_page = page.to_i.positive? ? page.to_i : nil
+      result = follow_pages(continuation, follow_next, key: "events") do |c, first|
+        @account.reports.person_progress_page(person_id: path_params["personId"], page: first ? first_page : nil,
+          continuation: c)
+      end
+      summarize_page(result["events"]).merge("personId" => result.dig("person", "id"))
     when "DownloadURL"
       raise "DownloadURL test case requires a non-empty path" if path.nil? || path.empty?
       raw_url = "https://storage.3.basecamp.com" + path
@@ -717,9 +792,9 @@ class OperationMapper
       @account.reports.person_progress(
         person_id: path_params["personId"]
       )
-    # The window is fixed here rather than read from the case: no mock runner
-    # consumes query_params, and no assertion type can pin a query string. Both
-    # bounds are required, so the call cannot be made without them. The flat
+    # The window is fixed here rather than read from the case, which predates
+    # the requestQueryParam assertion. Both bounds are required, so the call
+    # cannot be made without them. The flat
     # summary keeps the responseBody assertions portable to Go and TypeScript,
     # which resolve only top-level keys.
     when "GetUpcomingSchedule"
@@ -970,9 +1045,8 @@ class OperationMapper
   private
 
   # The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-  # the runner because no mock runner consumes query_params and no assertion type
-  # can pin a query string — every runner records the path with the query
-  # stripped.
+  # the runner rather than read from the case: the cases predate the
+  # requestQueryParam assertion, which could now pin it.
   UPCOMING_WINDOW_START = "2026-06-01"
   UPCOMING_WINDOW_END = "2026-06-30"
 
@@ -1233,6 +1307,47 @@ class OperationMapper
     summary
   end
 
+  # Calls a page sibling, then follows its continuation +follow_next+ times.
+  # The continuation crosses each call as a String rebuilt from its JSON
+  # encoding, so nothing but its string form carries over.
+  def follow_pages(continuation, follow_next, key: nil)
+    result = yield with_origin(continuation), true
+    follow_next.to_i.times do
+      current = key ? result[key] : result
+      break unless current.has_next?
+
+      result = yield JSON.parse(JSON.generate([ current.next ])).first, false
+    end
+    result
+  end
+
+  # responseMeta for a page read: itemCount, hasNext, totalCount, and next with
+  # the mock server's origin written as {origin}.
+  def summarize_page(page)
+    {
+      "itemCount" => page.items.length,
+      "hasNext" => page.has_next?,
+      "next" => page.next && origin_placeholder(page.next),
+      "totalCount" => page.total_count
+    }
+  end
+
+  def origin_placeholder(url)
+    url.start_with?(mock_origin) ? "{origin}#{url.delete_prefix(mock_origin)}" : url
+  end
+
+  # A case's literal continuation with its leading {origin} written as the
+  # mock server's origin: the inverse of origin_placeholder.
+  def with_origin(continuation)
+    continuation&.start_with?("{origin}") ? "#{mock_origin}#{continuation.delete_prefix("{origin}")}" : continuation
+  end
+
+  def mock_origin
+    base = URI.parse(@account.config.base_url)
+    port = base.port && base.port != base.default_port ? ":#{base.port}" : ""
+    "#{base.scheme.downcase}://#{base.host.downcase}#{port}"
+  end
+
   # Flatten an accumulated project list into top-level scalars.
   #
   # Flat and scalar because that is the only path form every runner can
@@ -1472,6 +1587,8 @@ class TestRunner
         path: @test["path"] || "",
         max_items: (@test["configOverrides"] || {})["maxItems"],
         page: (@test["configOverrides"] || {})["page"],
+        continuation: @test["continuation"],
+        follow_next: @test["followNext"] || 0,
         request_options: ConformanceProbe.request_options(@test["requestOptions"])
       )
       # Consume-then-assert: pagination metadata (truncated in particular) is
@@ -1793,6 +1910,21 @@ class TestRunner
           end
         end
 
+      when "requestQueryParam"
+        # WebMock records a normalized URI: its query is sorted and a repeated
+        # scalar key collapses to one value. So here the assertion sees the
+        # parameters as WebMock parsed them, not the raw query string. No case
+        # pins the order of a repeated key or a duplicated scalar; one that did
+        # would need the raw request target captured below Faraday.
+        name = assertion["path"]
+        idx = assertion["index"] || 0
+        request = request_at(idx)
+        if request.nil?
+          failures << "Expected query parameter #{name.inspect} on request index #{idx}, but only #{@tracker.request_count} requests were recorded"
+        elsif (message = QueryParam.check(URI.parse(request[:uri]).query, name, assertion["expected"]))
+          failures << "#{message} on request index #{idx}"
+        end
+
       when "requestMethod"
         expected = assertion["expected"]
         idx = assertion["index"] || 0
@@ -1960,11 +2092,10 @@ class TestRunner
         end
 
       when "urlOrigin"
-        # Cross-origin rejection: verified by requestCount=1 (link not followed).
-        expected = assertion["expected"]
-        if expected == "rejected" && @tracker.request_count > 1
-          failures << "Expected cross-origin URL rejection (1 request), but #{@tracker.request_count} requests were made"
-        end
+        # Cross-origin rejection: the link is not followed, and a page read
+        # raises. See UrlOrigin.
+        message = UrlOrigin.check(@test["tags"], assertion["expected"], @tracker.request_count, !error.nil?)
+        failures << message if message
 
       when "responseMeta"
         field_path = assertion["path"]

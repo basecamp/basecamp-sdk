@@ -10,6 +10,7 @@ import type { RequestOptions } from "../../request-options.js";
 import type { RequestBody } from "../../executor.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -28,6 +29,12 @@ export type CampfireLine = components["schemas"]["CampfireLine"];
  */
 export interface ListChatbotsCampfireOptions extends PaginationOptions {
 }
+
+/**
+ * Options for listChatbotsPage: those of listChatbots without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListChatbotsPageCampfireOptions extends Omit<ListChatbotsCampfireOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for createChatbot.
@@ -58,6 +65,12 @@ export interface ListCampfireOptions extends PaginationOptions {
 }
 
 /**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageCampfireOptions extends Omit<ListCampfireOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Options for listLines.
  */
 export interface ListLinesCampfireOptions extends PaginationOptions {
@@ -68,6 +81,12 @@ export interface ListLinesCampfireOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listLinesPage: those of listLines without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListLinesPageCampfireOptions extends Omit<ListLinesCampfireOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for createLine.
@@ -98,6 +117,12 @@ export interface ListUploadsCampfireOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listUploadsPage: those of listUploads without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListUploadsPageCampfireOptions extends Omit<ListUploadsCampfireOptions, "maxItems">, PageReadOptions {}
 
 
 // =============================================================================
@@ -140,6 +165,52 @@ export class CampfiresService extends BaseService {
           },
         })
       , options, requestOptions
+    );
+  }
+
+  /**
+   * List all chatbots for a campfire — one page.
+   *
+   * The single-page read of {@link listChatbots}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param bucketId - The bucket ID
+   * @param campfireId - The campfire ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.campfires.listChatbotsPage(123, 123);
+   * if (first.next) {
+   *   const second = await client.campfires.listChatbotsPage(123, 123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listChatbotsPage(bucketId: number, campfireId: number, options?: ListChatbotsPageCampfireOptions): Promise<Page<Chatbot>> {
+    return this.requestPage(
+      {
+        service: "Campfires",
+        operation: "ListChatbots",
+        resourceType: "chatbot",
+        isMutation: false,
+        projectId: bucketId,
+        resourceId: campfireId,
+      },
+      (init) =>
+        this.client.GET("/buckets/{bucketId}/chats/{campfireId}/integrations.json", {
+          ...init,
+          params: {
+            path: { bucketId, campfireId },
+          },
+        })
+      , options?.continuation, { path: "/buckets/{bucketId}/chats/{campfireId}/integrations.json", params: { bucketId, campfireId } }
     );
   }
 
@@ -327,10 +398,52 @@ export class CampfiresService extends BaseService {
         this.client.GET("/chats.json", {
           ...init,
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options, requestOptions
+    );
+  }
+
+  /**
+   * List all campfires across the account — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.campfires.listPage();
+   * if (first.next) {
+   *   const second = await client.campfires.listPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(options?: ListPageCampfireOptions): Promise<Page<Campfire>> {
+    return this.requestPage(
+      {
+        service: "Campfires",
+        operation: "ListCampfires",
+        resourceType: "campfire",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/chats.json", {
+          ...init,
+          params: {
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/chats.json", params: {} }
     );
   }
 
@@ -396,10 +509,55 @@ export class CampfiresService extends BaseService {
           ...init,
           params: {
             path: { campfireId },
-            query: { sort: options?.sort, direction: options?.direction, page: options?.page },
+            query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options, requestOptions
+    );
+  }
+
+  /**
+   * List all lines (messages) in a campfire — one page.
+   *
+   * The single-page read of {@link listLines}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param campfireId - The campfire ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.campfires.listLinesPage(123);
+   * if (first.next) {
+   *   const second = await client.campfires.listLinesPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listLinesPage(campfireId: number, options?: ListLinesPageCampfireOptions): Promise<Page<CampfireLine>> {
+    return this.requestPage(
+      {
+        service: "Campfires",
+        operation: "ListCampfireLines",
+        resourceType: "campfire_line",
+        isMutation: false,
+        resourceId: campfireId,
+      },
+      (init) =>
+        this.client.GET("/chats/{campfireId}/lines.json", {
+          ...init,
+          params: {
+            path: { campfireId },
+            query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/chats/{campfireId}/lines.json", params: { campfireId } }
     );
   }
 
@@ -580,10 +738,55 @@ export class CampfiresService extends BaseService {
           ...init,
           params: {
             path: { campfireId },
-            query: { sort: options?.sort, direction: options?.direction, page: options?.page },
+            query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options, requestOptions
+    );
+  }
+
+  /**
+   * List uploaded files in a campfire — one page.
+   *
+   * The single-page read of {@link listUploads}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param campfireId - The campfire ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.campfires.listUploadsPage(123);
+   * if (first.next) {
+   *   const second = await client.campfires.listUploadsPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listUploadsPage(campfireId: number, options?: ListUploadsPageCampfireOptions): Promise<Page<CampfireLine>> {
+    return this.requestPage(
+      {
+        service: "Campfires",
+        operation: "ListCampfireUploads",
+        resourceType: "campfire_upload",
+        isMutation: false,
+        resourceId: campfireId,
+      },
+      (init) =>
+        this.client.GET("/chats/{campfireId}/uploads.json", {
+          ...init,
+          params: {
+            path: { campfireId },
+            query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/chats/{campfireId}/uploads.json", params: { campfireId } }
     );
   }
 

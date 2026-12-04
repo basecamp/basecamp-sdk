@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
 
@@ -91,6 +91,38 @@ class BoostsService(BaseService):
             request_options=request_options,
         )
 
+    def list_recording_boosts_page(
+        self, *, recording_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List boosts on a recording.
+
+        Single-page read of ``list_recording_boosts``: sends exactly one request and does not follow
+        the Link header. The result's ``next`` is the continuation for the following page (SPEC
+        section 8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page``
+        given here are ignored and the continuation's own query is used. None or an empty string
+        reads the first page, where a positive ``page`` starts the reads.
+
+        Args:
+            recording_id: The recording id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(
+                service="boosts", operation="list_recording_boosts", is_mutation=False, resource_id=recording_id
+            ),
+            f"/recordings/{recording_id}/boosts.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListRecordingBoosts",
+        )
+
     def create_recording_boost(
         self, *, recording_id: int, content: str, request_options: RequestOptions | None = None
     ) -> dict[str, Any]:
@@ -138,6 +170,37 @@ class BoostsService(BaseService):
             max_items=max_items,
             operation="ListEventBoosts",
             request_options=request_options,
+        )
+
+    def list_event_boosts_page(
+        self, *, recording_id: int, event_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List boosts on a specific event within a recording. Only boostable events carry boosts: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden; an event on a recording the person cannot see answers 404.
+
+        Single-page read of ``list_event_boosts``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            recording_id: The recording id.
+            event_id: The event id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="boosts", operation="list_event_boosts", is_mutation=False, resource_id=event_id),
+            f"/recordings/{recording_id}/events/{event_id}/boosts.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListEventBoosts",
         )
 
     def create_event_boost(
@@ -240,6 +303,38 @@ class AsyncBoostsService(AsyncBaseService):
             request_options=request_options,
         )
 
+    async def list_recording_boosts_page(
+        self, *, recording_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List boosts on a recording.
+
+        Single-page read of ``list_recording_boosts``: sends exactly one request and does not follow
+        the Link header. The result's ``next`` is the continuation for the following page (SPEC
+        section 8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page``
+        given here are ignored and the continuation's own query is used. None or an empty string
+        reads the first page, where a positive ``page`` starts the reads.
+
+        Args:
+            recording_id: The recording id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(
+                service="boosts", operation="list_recording_boosts", is_mutation=False, resource_id=recording_id
+            ),
+            f"/recordings/{recording_id}/boosts.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListRecordingBoosts",
+        )
+
     async def create_recording_boost(
         self, *, recording_id: int, content: str, request_options: RequestOptions | None = None
     ) -> dict[str, Any]:
@@ -287,6 +382,37 @@ class AsyncBoostsService(AsyncBaseService):
             max_items=max_items,
             operation="ListEventBoosts",
             request_options=request_options,
+        )
+
+    async def list_event_boosts_page(
+        self, *, recording_id: int, event_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List boosts on a specific event within a recording. Only boostable events carry boosts: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden; an event on a recording the person cannot see answers 404.
+
+        Single-page read of ``list_event_boosts``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            recording_id: The recording id.
+            event_id: The event id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="boosts", operation="list_event_boosts", is_mutation=False, resource_id=event_id),
+            f"/recordings/{recording_id}/events/{event_id}/boosts.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListEventBoosts",
         )
 
     async def create_event_boost(

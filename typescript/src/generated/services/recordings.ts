@@ -9,6 +9,7 @@ import type { components } from "../schema.js";
 import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 
 // =============================================================================
 // Types
@@ -31,6 +32,15 @@ export interface ListRecordingOptions extends PaginationOptions {
   direction?: "asc" | "desc";
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
+}
+
+/**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageRecordingOptions extends Omit<ListRecordingOptions, "maxItems">, PageReadOptions {
+  /** Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault Required unless a continuation is given: it carries the query. */
+  type?: "Comment" | "Document" | "Door" | "Kanban::Card" | "Kanban::Step" | "Message" | "Question::Answer" | "Schedule::Entry" | "Todo" | "Todolist" | "Upload" | "Vault";
 }
 
 /**
@@ -152,10 +162,54 @@ export class RecordingsService extends BaseService {
         this.client.GET("/projects/recordings.json", {
           ...init,
           params: {
-            query: { type: type, bucket: options?.bucket?.join(","), status: options?.status, sort: options?.sort, direction: options?.direction, page: options?.page },
+            query: { type: type, bucket: options?.bucket?.join(","), status: options?.status, sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options, requestOptions
+    );
+  }
+
+  /**
+   * List recordings of a given type across projects — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   *   (`type` is required unless a continuation is given: it carries the query)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build, or for no continuation and a missing required query option
+   *
+   * @example
+   * ```ts
+   * const first = await client.recordings.listPage({ type: "Comment" });
+   * if (first.next) {
+   *   const second = await client.recordings.listPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(options?: ListPageRecordingOptions): Promise<Page<Recording>> {
+    const type = this.requireUnlessContinuation(options?.continuation, "type", options?.type);
+    return this.requestPage(
+      {
+        service: "Recordings",
+        operation: "ListRecordings",
+        resourceType: "recording",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/projects/recordings.json", {
+          ...init,
+          params: {
+            query: { type: type, bucket: options?.bucket?.join(","), status: options?.status, sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/projects/recordings.json", params: {} }
     );
   }
 

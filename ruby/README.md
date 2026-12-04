@@ -425,6 +425,38 @@ still trims a pinned page.
 All six SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
+### Reading one page at a time
+
+Every list method that follows Link headers has a page sibling named with a
+`_page` suffix (`list_page`, `list_for_project_page`, `person_progress_page`,
+...). It sends exactly one request and returns a `Basecamp::Page`: that page's
+`items` (it is `Enumerable` over them), `next` — the continuation for the
+page after it, a plain `String`, or `nil` on the last page — and
+`total_count` (`X-Total-Count`, or `nil` when the header is absent). Page
+siblings take no `max_items`.
+
+```ruby
+page = account.projects.list_page
+page.each { |project| puts project["name"] }
+store["projects_next"] = page.next   # persist it as a string
+
+# Later: hand the same string back for the next page
+if (continuation = store["projects_next"])
+  page = account.projects.list_page(continuation: continuation)
+end
+```
+
+A non-empty continuation wins: the call's filters and `page` are ignored, and the
+continuation's own query is used. A `nil` or empty continuation reads the first
+page, starting at `page` when that is positive.
+
+The continuation must be an absolute URL on the client's configured origin; any
+other value raises `Basecamp::UsageError` before a request is sent. Treat it as
+opaque, and pass it only to the method that produced it. A wrapped list returns
+its wrapper with the paginated member as a page:
+`account.reports.person_progress_page(person_id: 1)["events"]` is a
+`Basecamp::Page`.
+
 ## Uploading Files
 
 `attachments.create` and `campfires.create_upload` take `data:` as a String, an

@@ -13,12 +13,20 @@ package final class ETagCache: Sendable {
     package static let defaultMaxEntries = 1000
 
     /// One stored response: its validator, body, the headers it answers
-    /// with, and the URL it finally came from.
-    package struct Entry: Sendable {
+    /// with (`Link`, `X-Total-Count`, which a 304 need not repeat), and the
+    /// URL it finally came from. Always read and written together.
+    package struct Entry: Sendable, Equatable {
         package let etag: String
         package let data: Data
         package let headers: [String: String]
         package let url: URL?
+
+        package init(etag: String, data: Data, headers: [String: String] = [:], url: URL? = nil) {
+            self.etag = etag
+            self.data = data
+            self.headers = headers
+            self.url = url
+        }
     }
 
     private let lock = NSLock()
@@ -38,17 +46,18 @@ package final class ETagCache: Sendable {
         }
     }
 
+    /// Returns the whole cached entry for a URL, or nil if not cached: the
+    /// snapshot a conditional GET revalidates.
+    package func entry(for url: String) -> Entry? {
+        lock.withLock {
+            entries[url]
+        }
+    }
+
     /// Returns the cached response data for a URL, or nil if not cached.
     package func data(for url: String) -> Data? {
         lock.withLock {
             entries[url]?.data
-        }
-    }
-
-    /// The whole stored entry for a key, read once, or nil if not cached.
-    package func entry(for url: String) -> Entry? {
-        lock.withLock {
-            entries[url]
         }
     }
 
@@ -59,6 +68,40 @@ package final class ETagCache: Sendable {
                 insertionOrder.removeAll { $0 == url }
             }
         }
+    }
+
+    /// Revalidates `snapshot`, the entry a conditional GET sent the ETag of,
+    /// on its 304: each of `headerNames` takes the 304's value when it sent
+    /// one, else keeps the snapshot's; a non-empty ETag likewise. Returns the
+    /// merge, which answers the request. A merge that changed anything is
+    /// stored back, so a later 304 restores the latest continuation rather
+    /// than the first 200's, but only over the snapshot itself: an entry a
+    /// concurrent 200 or 304 stored since is newer than this 304 and keeps its
+    /// place, even under the same ETag, so the whole entry is compared.
+    ///
+    /// - Parameter notModifiedValue: the 304's own value for a header name
+    ///   (looked up case-insensitively by the caller), or nil.
+    package func revalidate(
+        url: String, snapshot: Entry, etag: String?, headerNames: [String],
+        notModifiedValue: (String) -> String?
+    ) -> Entry {
+        var headers: [String: String] = [:]
+        for name in headerNames {
+            if let value = notModifiedValue(name) ?? snapshot.headers[name] {
+                headers[name] = value
+            }
+        }
+        let freshETag = etag.flatMap { $0.isEmpty ? nil : $0 }
+        let merged = Entry(
+            etag: freshETag ?? snapshot.etag, data: snapshot.data, headers: headers, url: snapshot.url)
+        if merged != snapshot {
+            lock.withLock {
+                if entries[url] == snapshot {
+                    entries[url] = merged
+                }
+            }
+        }
+        return merged
     }
 
     /// Stores a response with its ETag (and the headers to answer with) for a key.

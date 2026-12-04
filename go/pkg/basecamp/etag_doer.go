@@ -24,8 +24,10 @@ import (
 //
 // A 304 becomes the cached 200, so generated response parsing and the service
 // layer see the same thing they would have without the cache. Its headers are
-// the 304's own: bc3 sets Link and X-Total-Count on every response to a paged
-// collection, 304s included, and the raw path already reads them from the 304.
+// the 304's own, except that a 304 need not repeat Link or X-Total-Count, so one
+// it omits is restored from the cached response (Cache.revalidated, which the
+// raw path shares). Without that, an unchanged page answered by a bare 304
+// would read as the last page, with no total.
 type etagDoer struct {
 	client *Client
 	next   generated.HttpRequestDoer
@@ -44,10 +46,6 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 	if key == "" {
 		return d.next.Do(req)
 	}
-	var cached []byte
-	if entry != nil {
-		cached = entry.body
-	}
 
 	resp, err := d.next.Do(req)
 	if err != nil {
@@ -59,12 +57,11 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 		d.client.cache.remove(key)
 		return resp, nil
 
-	case resp.StatusCode == http.StatusNotModified && cached != nil && validatorReached(resp):
+	case resp.StatusCode == http.StatusNotModified && entry != nil && validatorReached(resp):
 		d.client.logger.Debug("cache hit", "status", http.StatusNotModified)
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxErrorBodyBytes))
 		_ = resp.Body.Close()
-		d.client.refreshEntry(key, entry, resp)
-		return notModifiedAsCached(resp, cached), nil
+		return notModifiedAsCached(resp, d.client.cache.revalidatedAt(key, entry, resp.Header, responseRequestURL(resp)), entry.body), nil
 
 	case resp.StatusCode == http.StatusOK && resp.Header.Get("ETag") != "" && isJSONResponse(resp):
 		// Read no more than the cache keeps. A larger body is handed on as the
@@ -83,7 +80,7 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 			return resp, nil
 		}
 		_ = resp.Body.Close()
-		_ = d.client.cache.set(key, body, resp.Header.Get("ETag"), metaOf(resp)) // Ignore cache write errors
+		_ = d.client.cache.put(key, storedResponse(resp, body)) // Ignore cache write errors
 		d.client.logger.Debug("cache stored", "etag", resp.Header.Get("ETag"))
 		resp.Body = io.NopCloser(bytes.NewReader(body))
 		return resp, nil
@@ -108,9 +105,9 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 //     Authorization, Cookie, and any header the auth strategy has set. A
 //     request carrying none gives the store nothing to tell callers apart by,
 //     and is not stored.
-//   - The ETag and body come from one read, so a 304 always has the body its
-//     ETag named.
-func (c *Client) conditionalGET(req *http.Request) (key string, entry *storedEntry) {
+//   - If-None-Match only from a whole entry, read as one snapshot, so a 304
+//     always has the body and page headers its ETag named.
+func (c *Client) conditionalGET(req *http.Request) (key string, entry *cacheEntry) {
 	if c.cache == nil || req.Method != http.MethodGet || callerSetHeaders(req.Context()) ||
 		req.Header.Get("If-None-Match") != "" || req.Header.Get("If-Modified-Since") != "" {
 		return "", nil
@@ -121,8 +118,8 @@ func (c *Client) conditionalGET(req *http.Request) (key string, entry *storedEnt
 	}
 
 	key = c.cache.Key(req.URL.String(), "", identity) // the URL already includes the account
-	entry = c.cache.stored(key)
-	if entry == nil || entry.body == nil {
+	entry = c.cache.load(key)
+	if entry == nil {
 		return key, nil
 	}
 	if cachePolicyOf(req) != CachePolicyCacheOnly {
@@ -132,34 +129,19 @@ func (c *Client) conditionalGET(req *http.Request) (key string, entry *storedEnt
 	return key, entry
 }
 
-// refreshEntry brings a revalidated entry's walk fields up to date with the
-// 304 that confirmed it: bc3 sends Link and X-Total-Count on a 304 too, and a
-// cache-only walk should read what the network walk last did. The entry is
-// rewritten only when they changed.
-func (c *Client) refreshEntry(key string, entry *storedEntry, resp *http.Response) {
-	if meta := metaOf(resp); meta != entry.meta {
-		_ = c.cache.set(key, entry.body, entry.etag, meta) // Ignore cache write errors
-	}
-}
-
-// metaOf is what a stored response keeps for a walk answered from the store.
-func metaOf(resp *http.Response) entryMeta {
-	return entryMeta{Link: resp.Header.Get("Link"), TotalCount: resp.Header.Get("X-Total-Count"), URL: responseURL(resp)}
-}
-
 // answerable reports whether a cache-only read can be answered from e. An
 // entry written before the store kept its URL and Link can't say whether
 // the page had a next one, so it is a miss rather than a walk cut short.
-func (e *storedEntry) answerable() bool {
-	return e != nil && e.meta.URL != ""
+func (e *cacheEntry) answerable() bool {
+	return e != nil && e.url != ""
 }
 
 // response is the entry as the 200 it stored, answering req, at its final
 // URL, with the Link and X-Total-Count the walk reads.
-func (e *storedEntry) response(req *http.Request) *http.Response {
+func (e *cacheEntry) response(req *http.Request) *http.Response {
 	h := e.header()
 	answered := req
-	if u, err := url.Parse(e.meta.URL); err == nil && e.meta.URL != "" {
+	if u, err := url.Parse(e.url); err == nil && e.url != "" {
 		answered = req.Clone(req.Context())
 		answered.URL = u
 	}
@@ -170,15 +152,15 @@ func (e *storedEntry) response(req *http.Request) *http.Response {
 }
 
 // header is the stored 200's headers: what the walk reads, and the body's.
-func (e *storedEntry) header() http.Header {
+func (e *cacheEntry) header() http.Header {
 	h := http.Header{}
 	h.Set("Content-Type", "application/json; charset=utf-8")
 	h.Set("Content-Length", strconv.Itoa(len(e.body)))
-	if e.meta.Link != "" {
-		h.Set("Link", e.meta.Link)
+	if e.link != "" {
+		h.Set("Link", e.link)
 	}
-	if e.meta.TotalCount != "" {
-		h.Set("X-Total-Count", e.meta.TotalCount)
+	if e.totalCount != "" {
+		h.Set("X-Total-Count", e.totalCount)
 	}
 	return h
 }
@@ -254,13 +236,14 @@ func (n *credentialNames) identity(h http.Header) string {
 	return b.String()
 }
 
-// notModifiedAsCached turns a 304 into the 200 it stands for. Generated parsing
-// decodes a body only when the Content-Type says JSON, and a 304 carries none.
-func notModifiedAsCached(resp *http.Response, body []byte) *http.Response {
+// notModifiedAsCached turns a 304 into the 200 it stands for, with the headers
+// Cache.revalidated merged. Generated parsing decodes a body only when the
+// Content-Type says JSON, and a 304 carries none.
+func notModifiedAsCached(resp *http.Response, headers http.Header, body []byte) *http.Response {
 	out := *resp
 	out.StatusCode = http.StatusOK
 	out.Status = "200 OK"
-	out.Header = resp.Header.Clone()
+	out.Header = headers
 	out.Header.Set("Content-Type", "application/json; charset=utf-8")
 	out.Header.Set("Content-Length", strconv.Itoa(len(body)))
 	out.ContentLength = int64(len(body))

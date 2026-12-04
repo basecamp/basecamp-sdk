@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -406,32 +407,9 @@ func (s *TodosService) List(ctx context.Context, todolistID int64, opts *TodoLis
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	if opts != nil && opts.Status != "" && opts.Status != "archived" && opts.Status != "trashed" {
-		err = ErrUsage(fmt.Sprintf("todo list status must be empty, %q, or %q (got %q)", "archived", "trashed", opts.Status))
-		return nil, err
-	}
-
-	// Build params for generated client. Status and Completed are orthogonal
-	// upstream: Status filters by recording lifecycle (archived/trashed),
-	// Completed=true narrows to completed todos, and they may be combined.
-	var params *generated.ListTodosParams
-	if opts != nil && (opts.Status != "" || opts.Completed || opts.Page > 0) {
-		params = &generated.ListTodosParams{Status: omitzero(opts.Status), Completed: omitzero(opts.Completed)}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListTodosWithResponse(ctx, s.client.accountID, todolistID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, todolistID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -483,6 +461,70 @@ func (s *TodosService) List(ctx context.Context, todolistID int64, opts *TodoLis
 	}
 
 	return &TodoListResult{Todos: todos, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *TodosService) ListPage(ctx context.Context, todolistID int64, opts *TodoListOptions, continuation string) (result *Page[Todo], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Todos", Operation: "List",
+		ResourceType: "todo", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Todo, error) {
+		resp, err := s.listFirst(ctx, todolistID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, todoFromGenerated), nil
+	}, decodeList(todoFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *TodosService) listFirst(ctx context.Context, todolistID int64, opts *TodoListOptions) (*generated.ListTodosResponse, error) {
+	var err error
+	if opts != nil && opts.Status != "" && opts.Status != "archived" && opts.Status != "trashed" && !probingPath(ctx) {
+		err = ErrUsage(fmt.Sprintf("todo list status must be empty, %q, or %q (got %q)", "archived", "trashed", opts.Status))
+		return nil, err
+	}
+
+	// Build params for generated client. Status and Completed are orthogonal
+	// upstream: Status filters by recording lifecycle (archived/trashed),
+	// Completed=true narrows to completed todos, and they may be combined.
+	var params *generated.ListTodosParams
+	if opts != nil && (opts.Status != "" || opts.Completed || opts.Page > 0) {
+		params = &generated.ListTodosParams{Status: omitzero(opts.Status), Completed: omitzero(opts.Completed)}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListTodosWithResponse(ctx, s.client.accountID, todolistID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a todo by ID.

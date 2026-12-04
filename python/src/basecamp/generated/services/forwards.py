@@ -6,7 +6,7 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
 
@@ -51,6 +51,36 @@ class ForwardsService(BaseService):
             max_items=max_items,
             operation="ListForwardReplies",
             request_options=request_options,
+        )
+
+    def list_replies_page(
+        self, *, forward_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List all replies to a forward.
+
+        Single-page read of ``list_replies``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            forward_id: The forward id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="forwards", operation="list_replies", is_mutation=False, resource_id=forward_id),
+            f"/inbox_forwards/{forward_id}/replies.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListForwardReplies",
         )
 
     def get_reply(
@@ -115,6 +145,44 @@ class ForwardsService(BaseService):
             request_options=request_options,
         )
 
+    def list_page(
+        self,
+        *,
+        inbox_id: int,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """List all forwards in an inbox.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            inbox_id: The inbox id.
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="forwards", operation="list", is_mutation=False, resource_id=inbox_id),
+            f"/inboxes/{inbox_id}/inbox_forwards.json",
+            params=self._compact(sort=sort, direction=direction, page=page),
+            continuation=continuation,
+            operation="ListForwards",
+        )
+
 
 class AsyncForwardsService(AsyncBaseService):
     async def get(self, *, forward_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -156,6 +224,36 @@ class AsyncForwardsService(AsyncBaseService):
             max_items=max_items,
             operation="ListForwardReplies",
             request_options=request_options,
+        )
+
+    async def list_replies_page(
+        self, *, forward_id: int, page: int | None = None, continuation: str | None = None
+    ) -> Page[Any]:
+        """List all replies to a forward.
+
+        Single-page read of ``list_replies``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            forward_id: The forward id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="forwards", operation="list_replies", is_mutation=False, resource_id=forward_id),
+            f"/inbox_forwards/{forward_id}/replies.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListForwardReplies",
         )
 
     async def get_reply(
@@ -218,4 +316,42 @@ class AsyncForwardsService(AsyncBaseService):
             max_items=max_items,
             operation="ListForwards",
             request_options=request_options,
+        )
+
+    async def list_page(
+        self,
+        *,
+        inbox_id: int,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+    ) -> Page[Any]:
+        """List all forwards in an inbox.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            inbox_id: The inbox id.
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="forwards", operation="list", is_mutation=False, resource_id=inbox_id),
+            f"/inboxes/{inbox_id}/inbox_forwards.json",
+            params=self._compact(sort=sort, direction=direction, page=page),
+            continuation=continuation,
+            operation="ListForwards",
         )

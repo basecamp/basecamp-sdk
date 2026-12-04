@@ -18,6 +18,23 @@ import (
 // 1.1 HTTP Redirect Credential Leakage
 // =============================================================================
 
+// An IPv6 host keeps its brackets when a port is appended, so a host whose
+// last group looks like a port is not the bracketed host on that port.
+func TestIsSameOrigin_IPv6HostIsNotConfusedWithAPort(t *testing.T) {
+	cases := [][2]string{
+		{"http://[::1:8080]/12345/projects.json", "http://[::1]:8080"},
+		{"https://[2001:db8::1:8443]/x", "https://[2001:db8::1]:8443"},
+	}
+	for _, c := range cases {
+		if isSameOrigin(c[0], c[1]) {
+			t.Errorf("isSameOrigin(%q, %q) = true, want false", c[0], c[1])
+		}
+	}
+	if !isSameOrigin("http://[::1]:8080/x", "http://[::1]:8080") {
+		t.Error("the same bracketed host and port must match")
+	}
+}
+
 func TestRedirect_StripsAuthOnCrossOrigin(t *testing.T) {
 	// Set up an "evil" server that records whether it received an Authorization header.
 	var evilReceivedAuth string

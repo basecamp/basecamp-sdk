@@ -110,7 +110,9 @@ describe("page option semantics", () => {
 
     const result = await projects.list({ page: 0 });
 
-    expect(requested).toEqual(["0", "2"]);
+    // A page that pins nothing is not sent: the walk's first request is the
+    // page sibling's (SPEC §8 Single-Page Reads, "One code path").
+    expect(requested).toEqual(["(none)", "2"]);
     expect(result.length).toBe(2);
     expect(result.meta.truncated).toBe(false);
   });

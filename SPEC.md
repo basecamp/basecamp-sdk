@@ -1424,6 +1424,142 @@ wrappers short-circuited before the follow loop when `Page > 0`. #566 converged
 the five on Go's semantics; #570 closed the last Go hole (`GaugesService.List`
 and `ListNeedles` took no options struct, so `page` could not reach the wire).
 
+### Single-Page Reads `[conformance]`
+
+The walk above suits a caller that wants the whole collection now. A caller that
+stores and revalidates one page at a time — a stale-while-revalidate cache, an
+infinite-scroll view, an agent that reads until it has enough — needs the
+opposite: one request per call, that page's items, and a handle on the next page
+it can persist and hand back later. Every operation whose
+`x-basecamp-pagination` style is `link` therefore has a **page sibling** in all
+seven SDKs, named after its walking method with `Page` appended in the
+language's idiom: `listPage` / `list_page` / `ListPage`,
+`listForProjectPage`, `progressPage`, and so on. A generator refuses an
+operation whose sibling name collides with another method of the same service.
+Cursor-style operations (`PollEvents`, `PollInbox`) get none: each call already
+answers one page with its own position (§23).
+
+```
+RECORD Page<T>
+  items       : List<T>    -- this page's items, decoded as the walk decodes them
+  next        : String?    -- the continuation for the page after this one; null on the last page
+  total_count : Integer?   -- X-Total-Count; null when the header is absent
+  has_next    : Boolean    -- next ≠ null
+END
+```
+
+A wrapped operation (`GetPersonProgress`) returns the wrapper its walking method
+returns, with the paginated member as a `Page` of that page's items in place of
+the walk's `ListResult`: the wrapper fields are the ones this response carried.
+
+`total_count` differs from `ListMeta.total_count` on purpose: `0` there means
+"absent" as well as "empty", and a cache that shows "n of N" needs to tell them
+apart. `ListMeta` is unchanged.
+
+**The continuation** is the absolute URL of the next page: the `rel="next"`
+target of this response's `Link` header (parsed as above), resolved against
+the URL this response answered. It is set whenever the `Link` header has a
+`rel="next"` target and is null only on the last page; `ListMeta` may leave
+its `next_url` unset, but this primitive always reports the next page. It is a
+plain string, so a caller persists it as is and passes the same string back.
+It is opaque to callers: its form may change, and nothing but the page sibling
+of the operation that produced it should read it.
+
+```
+FUNCTION readPage(operation, params, continuation?) → Page<T>
+  1. If continuation is null or empty:
+       request ← the first request the walking method would build from params
+       (path parameters, filters and, where the operation declares one, `page`:
+       a positive `page` starts the page reads at that page). A query
+       parameter the walking method requires (Search's `q`, ListRecordings'
+       `type`) is optional in the page sibling's signature, since a
+       continuation carries it; absent here → ⊥ BasecampError(code: "usage")
+       before any request. Path parameters stay required.
+  2. Otherwise:
+       a. Parse continuation as a URL. If it does not parse, or is not absolute
+          (no scheme or no host) → ⊥ BasecampError(code: "usage").
+       b. If not isSameOrigin(continuation, config.base_url) → ⊥ BasecampError(code: "usage").
+       c. If continuation's path is not the path of the request step 1 would
+          build from params (its query aside) → ⊥ BasecampError(code: "usage").
+       d. request ← GET continuation, verbatim. params' query filters and `page`
+          are ignored, and a query parameter the walk requires may be absent:
+          the continuation already carries the query of the walk it continues.
+     All three checks run before any request is sent.
+  3. response ← send request through the operation's ordinary path: the same
+     authentication, headers, hooks (OperationInfo names the walking
+     operation), retry policy (§7) and error mapping. Exactly one request is
+     sent, plus only the retries §7 already allows a GET.
+  4. items ← the response's items, extracted per the operation's variant.
+  5. raw ← parseNextLink(response.headers["Link"]).
+     If raw is null → next ← null.
+     Otherwise next ← resolveURL(response.url, raw); if not
+     isSameOrigin(next, request.url) → ⊥ BasecampError (the error the walk
+     raises for a cross-origin Link).
+  6. total_count ← X-Total-Count parsed as a non-negative decimal integer; null
+     when the header is absent or is anything else.
+  7. → Page(items, next, total_count).
+END
+```
+
+Rules that follow from it:
+
+- **Hooks.** A page read fires the operation hooks and the request hooks, named
+  as the walking operation. It never fires a per-page pagination hook
+  (`on_paginate` and the like): that hook reports a walk's progress by page
+  number, and a page read is not a walk and, read from a continuation, has no
+  page number.
+- **A continuation wins.** When one is given, the call's filters and `page`
+  are ignored, and each sibling's documentation says so. An empty string is
+  the same as none: the first page.
+- **No item cap.** A page sibling takes no `max_items` / `Limit`, and Go's
+  per-operation `Default*Limit` values do not apply to it: trimming a page and
+  then handing out its continuation would skip the trimmed items for good.
+- **Both ends are checked.** The continuation is server-written when produced
+  and caller-held when followed: a persisted one is input an attacker who can
+  write the caller's storage controls. Step 5 refuses a `Link` off the
+  request's origin; step 2 refuses a continuation off the configured
+  `base_url`'s origin, so credentials are never sent anywhere the client was
+  not configured to send them.
+- **A continuation is scoped to its call's path.** Step 2c compares the
+  continuation's path with the path this call's own path parameters build,
+  the account's included, so one saved from project A's list and passed with
+  project B's parameters, to another operation, or under another account is
+  refused rather than read as if it answered this call. The comparison is
+  exact, on each URL's path as its parser reports it, percent-encoding kept:
+  every path parameter of a paginated operation is an id, which the server's
+  `Link` and the SDK spell alike. The path is all an SDK can see. Two people
+  on one account share every path, so a caller that persists continuations
+  keys them by identity, operation and path parameters, as it keys the pages
+  themselves. Known limitation: a page that answered from another path after
+  a redirect hands out a continuation on that path, which the original
+  parameters then refuse. For an endpoint whose first page redirects within
+  the origin, every follow-up page read is refused, so it can be read only by
+  its walk. That is accepted because Basecamp does not redirect API reads; a
+  redirecting endpoint would need the check to learn the redirect. Walks are
+  unaffected: they follow their own next links through step 5, never step 2.
+- **One code path.** Each SDK's walking method reads its first page with the
+  same request as the page sibling and follows `Link` with the same
+  next-link resolution and same-origin check, so the two cannot disagree about
+  what the next page is. For a walk that means: a `page` of 0 or less is left
+  out of the first request, and every next link it follows is resolved against
+  the URL that answered and checked against the URL requested for that page
+  (step 5).
+
+| Variant | Sibling returns |
+|---------|-----------------|
+| Bare array | `Page<Item>` |
+| Keyed array | `Page<Item>` of the keyed member |
+| Wrapped response | the walk's wrapper, its paginated member a `Page<Item>` |
+
+The conformance cases in `pagination.json` tagged `page-read` run the page
+siblings of `ListProjects`, `GetPersonProgress` and `Search`. Their dispatch keys are the
+operation id with `Page` appended (`SearchPage` takes `q` from the case's
+`queryParams` when it names one, and otherwise passes none); the case fields `continuation` (a literal
+continuation for the first call, `{origin}` in it standing for the mock
+server's origin) and `followNext` (how many times to call again with the
+previous page's `next`, passed through its string form) drive them, and `responseMeta` reads `itemCount`, `hasNext`, `totalCount` and
+`next` — the last with the mock server's origin written as `{origin}`.
+
 ### Same-Origin Validation Algorithm `[conformance]`
 
 ```
@@ -1441,11 +1577,19 @@ FUNCTION normalizeHost(url: URL) → String
   3. If port is empty → return host.
   4. If scheme is "https" and port is 443 → return host (strip default port).
   5. If scheme is "http" and port is 80 → return host (strip default port).
-  6. → host + ":" + port.
+  6. → host + ":" + port, with an IPv6 host in brackets ("[::1]:8080"), so a
+     host whose last group looks like a port never equals another host on
+     that port.
 END
 ```
 
 Cross-origin pagination Link headers are rejected to prevent SSRF and token leakage. `[conformance]`
+
+The URL a next link is checked against is the one the SDK requested, which it built itself,
+never one an executor (§13) or its transport reports: a response can carry the executor's own
+request, with no redirect history behind it. A walk's first page is on the client's base
+origin and every hop must match the one before, so a walk stays on that origin throughout. A
+page read checks its continuation as Single-Page Reads step 5 says.
 
 Protocol downgrade (HTTPS → HTTP) in Link headers is also rejected. `[conformance]`
 
@@ -3452,10 +3596,14 @@ FUNCTION cacheMiddleware(request, cache) → Response
 
   ON RESPONSE:
     1. If method ≠ GET → pass through.
-    2. If status == 304 and cache has entry → return cached body as 200.
+    2. If status == 304 and cache has entry → return cached body as 200, with
+       the 304's headers. A 304 need not repeat Link or X-Total-Count: for
+       each, the 304's own value wins, else the entry's is restored, so an
+       unchanged page keeps its continuation and total count. When that
+       changes the entry's ETag, Link or X-Total-Count, store the merge back.
     3. If status is 2xx and response has ETag header:
        a. Clone response body.
-       b. Store {etag, body} in cache at key.
+       b. Store {etag, body, Link, X-Total-Count} in cache at key, as one entry.
        c. Evict oldest if cache.size ≥ MAX_CACHE_ENTRIES.
     4. → response.
 END
@@ -3610,13 +3758,15 @@ undocumented:
 | `errorField` | Specific field value on the error object |
 | `headerInjected` | Header was injected with specific value |
 | `requestScheme` | URL scheme (http/https) of request |
+| `requestQueryParam` | Query parameter `path` of the outgoing request: a string `expected` compares its first value, an array every value in order. A parameter the request did not carry fails, even against `""`. |
 | `urlOrigin` | Origin validation result (accepted/rejected) |
 | `responseMeta` | Metadata on paginated response (totalCount, truncated) |
 
 <!-- @assertion-types:end -->
 
 The per-request assertions — `headerPresent`, `headerAbsent`, `headerInjected`,
-`requestPath`, `requestMethod`, `requestBody`, `requestBodyAbsent` — take an
+`requestPath`, `requestQueryParam`, `requestMethod`, `requestBody`,
+`requestBodyAbsent` — take an
 optional `index` naming which recorded request to inspect (0-based; negative
 counts from the end, so `-1` is the last request). It defaults to `0`, and an
 index past the number of recorded requests fails rather than passing vacuously.
@@ -3624,13 +3774,13 @@ index past the number of recorded requests fails rather than passing vacuously.
 `path` is optional for `requestBody` alone, because its path-less form has a
 meaning (the whole body, above). Every other path-taking type — `errorField`,
 `headerAbsent`, `headerInjected`, `headerPresent`, `headerValue`,
-`requestBodyAbsent`, `responseBody`, `responseMeta` — requires it, and
-`conformance/schema.json` rejects a fixture that omits it, so the form reaches
+`requestBodyAbsent`, `requestQueryParam`, `responseBody`, `responseMeta` —
+requires it, and `conformance/schema.json` rejects a fixture that omits it, so the form reaches
 `make conformance-fixtures-check` with a message naming the field rather than a
 runner that cannot execute it (#587). The same schema requires `expected` on a
 `requestBody` assertion, since a path-less one has nothing else to say: without
 it, `{"type": "requestBody"}` was schema-valid and failed in a different way per
-runner.
+runner. It requires `expected` on `requestQueryParam` for the same reason.
 
 ### Test Categories and Owning Sections
 
@@ -5935,6 +6085,12 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `pagination.json` | Missing X-Total-Count → 0 | §8 |
 | `pagination.json` | maxItems caps results | §8 |
 | `pagination.json` | maxItems exact landing not truncated | §8 |
+| `pagination.json` | Page read: one request, next continuation, relative link resolved, last page | §8 |
+| `pagination.json` | Page read: continuation followed verbatim | §8 |
+| `pagination.json` | Page read: continuation for another path, operation or account refused | §8 |
+| `pagination.json` | Page read: cross-origin Link and continuation refused | §8, §9 |
+| `pagination.json` | Page read: wrapped response | §8 |
+| `pagination.json` | Page read: a walk-required query argument sent on the first page and carried on by its next link, absent beside a continuation (sent as the continuation carries it), and absent with none (usage error, no request) | §8 |
 | `status-codes.json` | GET → 200 | §11 |
 | `status-codes.json` | PUT → 200 | §11 |
 | `status-codes.json` | POST create → 201 | §11 |

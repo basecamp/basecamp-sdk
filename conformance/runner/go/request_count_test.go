@@ -72,6 +72,21 @@ func TestRequestCountDoesNotApplyToLinkHeaderFixtures(t *testing.T) {
 	}
 }
 
+// A page read sends exactly the requests its case counts, so a page-read
+// fixture keeps its requestCount even when it also carries link-header; the
+// tag order must not matter.
+func TestRequestCountAppliesToPageReadFixtures(t *testing.T) {
+	for _, tags := range [][]string{
+		{"pagination", "page-read"},
+		{"pagination", "page-read", "link-header"},
+		{"link-header", "page-read"},
+	} {
+		if !requestCountApplies(tags) {
+			t.Fatalf("requestCount must be asserted for page-read tags %v", tags)
+		}
+	}
+}
+
 func TestRequestCountAppliesToEveryOtherFixture(t *testing.T) {
 	for _, tags := range [][]string{nil, {}, {"pagination"}, {"retry", "idempotent"}} {
 		if !requestCountApplies(tags) {
@@ -102,5 +117,36 @@ func TestLinkHeaderSuppressionIsScopedToTheCountAssertion(t *testing.T) {
 	}
 	if live != 2 {
 		t.Fatalf("statusCode and noError must still be evaluated; %d assertion(s) live", live)
+	}
+}
+
+// urlOrigin "rejected" on a page read (SPEC §8 "Single-Page Reads", step 5).
+// One request is all the old check asked, and a page sibling that hands the
+// cross-origin next link back as its continuation makes exactly one — so it
+// passed. A page read must raise; a walk only must not follow the link.
+
+func TestURLOriginPageReadWithoutAnErrorFails(t *testing.T) {
+	if msg := checkURLOrigin([]string{"pagination", "page-read", "cross-origin"}, "rejected", 1, false); msg == "" {
+		t.Fatal("a page read that returned the cross-origin link without raising must fail")
+	}
+}
+
+func TestURLOriginPageReadWithAnErrorPasses(t *testing.T) {
+	if msg := checkURLOrigin([]string{"pagination", "page-read", "cross-origin"}, "rejected", 1, true); msg != "" {
+		t.Fatalf("a page read that raised on the cross-origin link should pass; got %q", msg)
+	}
+}
+
+func TestURLOriginWalkWithoutAnErrorStillPasses(t *testing.T) {
+	if msg := checkURLOrigin([]string{"security", "ssrf", "cross-origin", "pagination"}, "rejected", 1, false); msg != "" {
+		t.Fatalf("a walk that stopped at the first page without raising should pass; got %q", msg)
+	}
+}
+
+func TestURLOriginFollowedLinkFailsEitherWay(t *testing.T) {
+	for _, tags := range [][]string{{"pagination"}, {"pagination", "page-read"}} {
+		if msg := checkURLOrigin(tags, "rejected", 2, true); msg == "" {
+			t.Fatalf("following the cross-origin link must fail for tags %v", tags)
+		}
 	}
 }

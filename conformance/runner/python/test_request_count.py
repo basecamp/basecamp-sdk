@@ -62,6 +62,11 @@ def test_request_count_applies_to_every_other_fixture():
         assert request_count_applies(tags)
 
 
+def test_request_count_applies_to_page_read_fixtures_even_with_link_header():
+    # A page sibling never follows Link, so a page-read case's count is exact.
+    assert request_count_applies(["pagination", "page-read", "link-header", "continuation"])
+
+
 def test_link_header_suppression_is_scoped_to_the_count_assertion():
     """The suppression is one assertion wide, not one case wide."""
     tags = ["pagination", "link-header"]

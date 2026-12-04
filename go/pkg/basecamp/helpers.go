@@ -2,6 +2,7 @@ package basecamp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -474,7 +475,13 @@ type ListMeta struct {
 // The result is a pointer because generated optional query params are pointers
 // (#560): nil is absence, and callers only reach here once Page is positive, so
 // a successful call always yields a non-nil page.
-func pageParam(page int) (*int32, error) {
+//
+// Under a step 2c probe the page is never sent, so an out-of-range one is
+// left out instead of refused (see probingPath).
+func pageParam(ctx context.Context, page int) (*int32, error) {
+	if probingPath(ctx) && page > math.MaxInt32 {
+		return nil, nil
+	}
 	if page > math.MaxInt32 {
 		return nil, ErrUsage("page is out of range")
 	}

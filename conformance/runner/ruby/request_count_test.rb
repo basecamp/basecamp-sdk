@@ -64,6 +64,12 @@ class RequestCountTest < Minitest::Test
     end
   end
 
+  # A page read sends one request per call whatever its Link header says, so
+  # its count is exact even on a fixture that also carries `link-header`.
+  def test_request_count_applies_to_page_read_fixtures_carrying_link_header
+    assert RequestCount.applies?(["pagination", "page-read", "link-header"])
+  end
+
   # The suppression is one assertion wide, not one case wide.
   def test_link_header_suppression_is_scoped_to_the_count_assertion
     tags = ["pagination", "link-header"]

@@ -34,6 +34,36 @@ class PeopleService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * List all account users who can be pinged — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listPingable] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    suspend fun listPingablePage(continuation: String? = null): Page<Person> {
+        val info = OperationInfo(
+            service = "People",
+            operation = "ListPingablePeople",
+            resourceType = "pingable_people",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        return requestPage(info, continuation, "/circles/people.json", {
+            httpGet("/circles/people.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Person>>(body)
+        }
+    }
+
+    /**
      * Upload or replace the caller's own avatar.
      * @param data Raw bytes of the file to upload
      * @param filename Display name for the uploaded file
@@ -178,7 +208,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/people.json" + qs, operationName = info.operation)
@@ -199,6 +229,41 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      */
     suspend fun list(options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Person> =
         list(ListPeopleOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
+
+    /**
+     * List all people visible to the current user — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    suspend fun listPage(options: ListPeoplePageOptions? = null, continuation: String? = null): Page<Person> {
+        val info = OperationInfo(
+            service = "People",
+            operation = "ListPeople",
+            resourceType = "people",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page?.takeIf { it > 0 },
+        )
+        return requestPage(info, continuation, "/people.json", {
+            httpGet("/people.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Person>>(body)
+        }
+    }
 
     /**
      * Get a person by ID
@@ -343,7 +408,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/projects/${projectId}/people.json" + qs, operationName = info.operation)
@@ -364,6 +429,42 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      */
     suspend fun listForProject(projectId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Person> =
         listForProject(projectId, ListProjectPeopleOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
+
+    /**
+     * List all active people on a project — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listForProject] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param projectId The project ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     */
+    suspend fun listForProjectPage(projectId: Long, options: ListProjectPeoplePageOptions? = null, continuation: String? = null): Page<Person> {
+        val info = OperationInfo(
+            service = "People",
+            operation = "ListProjectPeople",
+            resourceType = "project_people",
+            isMutation = false,
+            projectId = projectId,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page?.takeIf { it > 0 },
+        )
+        return requestPage(info, continuation, "/projects/${projectId}/people.json", {
+            httpGet("/projects/${projectId}/people.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Person>>(body)
+        }
+    }
 
     /**
      * Update project client access (grant/revoke/create client users)

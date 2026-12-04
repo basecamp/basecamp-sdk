@@ -285,6 +285,16 @@ module Basecamp
       def paginate_wrapped(*args, **kwargs, &block)
         @client.paginate_wrapped(*args, **with_operation_info(kwargs), &block)
       end
+
+      # Read one page of a link-paginated list (a page sibling; SPEC §8)
+      def read_page(...)
+        @client.read_page(...)
+      end
+
+      # Read one page of a wrapped link-paginated list (a page sibling; SPEC §8)
+      def read_page_wrapped(...)
+        @client.read_page_wrapped(...)
+      end
     end
   end
 end

@@ -1,5 +1,5 @@
 from basecamp._default_executor import AsyncDefaultExecutor, DefaultExecutor
-from basecamp._pagination import ListMeta, ListResult
+from basecamp._pagination import ListMeta, ListResult, Page
 from basecamp._version import API_VERSION, VERSION
 from basecamp.async_auth import (
     AsyncAuthStrategy,
@@ -113,6 +113,7 @@ __all__ = [
     "AsyncTokenProvider",
     "ListResult",
     "ListMeta",
+    "Page",
     "DownloadResult",
     "RecordingSummary",
     "summarizable_recording_types",

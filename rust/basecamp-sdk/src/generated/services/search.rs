@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `Search`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -94,5 +94,48 @@ impl<'a> SearchService<'a> {
         operation.query_optional("creator_id", params.creator_id.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::search`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::search`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    ///
+    /// `q` may be `None` when a `continuation` is given: it carries the query. `None`
+    /// with no continuation is a `usage` error before anything is sent.
+    #[allow(deprecated)]
+    pub async fn search_page(
+        &self,
+        q: Option<&str>,
+        params: &SearchParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<SearchResult>, Error> {
+        if q.is_none() && continuation.is_none_or(str::is_empty) {
+            return Err(Error::usage("q is required unless a continuation is given"));
+        }
+        let mut operation = self.client.operation(&routes::SEARCH, &[]);
+        if let Some(q) = q {
+            operation.query("q", q);
+        }
+        operation.query_list_optional("type_names[]", params.type_names.as_deref());
+        operation.query_list_optional("bucket_ids[]", params.bucket_ids.as_deref());
+        operation.query_list_optional("creator_ids[]", params.creator_ids.as_deref());
+        operation.query_optional("file_type", params.file_type.as_ref());
+        operation.query_optional("exclude_chat", params.exclude_chat.as_ref());
+        operation.query_optional("since", params.since.as_ref());
+        operation.query_optional("sort", params.sort.as_ref());
+        operation.query_optional("type", params.r#type.as_ref());
+        operation.query_optional("bucket_id", params.bucket_id.as_ref());
+        operation.query_optional("creator_id", params.creator_id.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<SearchResponseContent>(operation, continuation)
+            .await
     }
 }

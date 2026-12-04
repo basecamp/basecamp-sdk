@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,39 +39,82 @@ func (c *Cache) Key(url, accountID, token string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// Each entry is one file, responses/v2/<key>.entry, holding the ETag, a
-// newline, a JSON line of what a cache-only walk reads (the final URL, Link
-// and X-Total-Count), and the body. It is written to a uniquely named temporary file and renamed
+// Each entry is one file, responses/<key>.entry2: one line of JSON holding the
+// ETag and the page headers a 304 may omit (Link, X-Total-Count), a newline,
+// and the body. It is written to a uniquely named temporary file and renamed
 // into place, so a reader in any process sees a whole entry or none, and two
 // writers racing on one key leave one of their entries intact rather than one
-// response's ETag beside another's body. That pairing would be persistent: the
-// server keeps answering the newer ETag with 304, and the older body is served
-// until the resource changes again. (On Windows os.Rename isn't promised to be
-// atomic, and a rename that fails just leaves the previous entry in place.)
+// response's ETag beside another's body, or its Link beside another's body.
+// That pairing would be persistent: the server keeps answering the newer ETag
+// with 304, and the older body is served until the resource changes again. (On
+// Windows os.Rename isn't promised to be atomic, and a rename that fails just
+// leaves the previous entry in place.)
 //
-// Before #1030 the ETags lived together in etags.json and the bodies in
-// responses/<key>.body, published separately; after it, until the cache
-// policy, each entry was responses/<key>.entry, ETag and body. Those files
-// read as misses here, and only Clear removes them: an older SDK sharing the
-// directory still uses them, and reads any file it knows the name of as its
-// own layout, so the new layout must never be written under an old name.
+// Older layouts read as misses here. Before #1030 the ETags lived together in
+// etags.json and the bodies in responses/<key>.body, published separately;
+// only Clear removes those, since an older SDK sharing the directory still
+// uses them and deleting one half would leave it an ETag without its body.
+// From #1030 until page headers were stored, an entry was responses/<key>.entry,
+// the ETag line then the body, with no headers: read here, a 304 that omits
+// Link would turn the page it stands for into a last page. The new name keeps
+// an older SDK from reading the JSON line as its ETag; Invalidate removes a
+// .entry too, which is safe because it is one whole file.
+
+// cacheEntry is one stored response: its ETag, its body, the page headers
+// a 304 need not repeat, and the response's final URL, which a cache-only
+// read answers at (SPEC §13 "Cache Policy"): a walk resolves the next Link
+// against it.
+type cacheEntry struct {
+	etag       string
+	body       []byte
+	link       string
+	totalCount string
+	url        string
+}
+
+// entryHeader is the first line of an entry file.
+type entryHeader struct {
+	ETag       string `json:"etag"`
+	Link       string `json:"link,omitempty"`
+	TotalCount string `json:"total_count,omitempty"`
+	URL        string `json:"url,omitempty"`
+}
+
+func parseEntryHeader(line []byte) (entryHeader, bool) {
+	var h entryHeader
+	if json.Unmarshal(line, &h) != nil || h.ETag == "" {
+		return entryHeader{}, false
+	}
+	return h, true
+}
 
 // GetETag returns the cached ETag for a key, or empty string if not found.
 func (c *Cache) GetETag(key string) string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
+	return c.storedETag(key)
+}
 
-	// Only the first line: the body can be tens of megabytes.
+// storedETag reads only an entry's first line, since the body can be tens of
+// megabytes. The caller holds the lock.
+func (c *Cache) storedETag(key string) string {
+	return c.storedHeader(key).ETag
+}
+
+// storedHeader reads an entry's first line (its ETag and page headers), or the
+// zero header when the key has none. The caller holds the lock.
+func (c *Cache) storedHeader(key string) entryHeader {
 	f, err := os.Open(c.entryFile(key)) // #nosec G703 -- cache dir is caller-configured
 	if err != nil {
-		return ""
+		return entryHeader{}
 	}
 	defer func() { _ = f.Close() }()
-	line, err := bufio.NewReader(f).ReadString('\n')
-	if err != nil || len(line) < 2 {
-		return ""
+	line, err := bufio.NewReader(f).ReadBytes('\n')
+	if err != nil {
+		return entryHeader{}
 	}
-	return line[:len(line)-1]
+	h, _ := parseEntryHeader(line[:len(line)-1])
+	return h
 }
 
 // GetBody returns the cached response body for a key, or nil if not found.
@@ -82,29 +126,14 @@ func (c *Cache) GetBody(key string) []byte {
 // entry returns a key's ETag and body, both from one stored response. Both are
 // empty when the key has no entry.
 func (c *Cache) entry(key string) (etag string, body []byte) {
-	if e := c.stored(key); e != nil {
+	if e := c.load(key); e != nil {
 		return e.etag, e.body
 	}
 	return "", nil
 }
 
-// storedEntry is one stored response: its ETag and body, and what a walk
-// answered from the store reads (SPEC §13): Link, X-Total-Count and the
-// response's final URL.
-type storedEntry struct {
-	etag string
-	body []byte
-	meta entryMeta
-}
-
-type entryMeta struct {
-	Link       string `json:"link,omitempty"`
-	TotalCount string `json:"total_count,omitempty"`
-	URL        string `json:"url,omitempty"`
-}
-
-// stored returns a key's entry, or nil.
-func (c *Cache) stored(key string) *storedEntry {
+// load returns a key's whole entry, read as one snapshot, or nil.
+func (c *Cache) load(key string) *cacheEntry {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
@@ -113,32 +142,40 @@ func (c *Cache) stored(key string) *storedEntry {
 		return nil
 	}
 	i := bytes.IndexByte(data, '\n')
-	if i < 1 {
+	if i < 0 {
 		return nil
 	}
-	meta, body, ok := bytes.Cut(data[i+1:], []byte("\n"))
-	e := &storedEntry{etag: string(data[:i]), body: body}
-	if !ok || json.Unmarshal(meta, &e.meta) != nil {
+	h, ok := parseEntryHeader(data[:i])
+	if !ok {
 		return nil
 	}
-	return e
+	return &cacheEntry{etag: h.ETag, body: data[i+1:], link: h.Link, totalCount: h.TotalCount, url: h.URL}
 }
 
-// Set stores a response body and ETag for a key.
+// Set stores a response body and ETag for a key, with no page headers.
 func (c *Cache) Set(key string, body []byte, etag string) error {
-	return c.set(key, body, etag, entryMeta{})
+	return c.put(key, cacheEntry{etag: etag, body: body})
 }
 
-// set stores a response body and ETag for a key, with what a walk reads.
-func (c *Cache) set(key string, body []byte, etag string, meta entryMeta) error {
-	if etag == "" || strings.ContainsAny(etag, "\r\n") {
-		return fmt.Errorf("basecamp: cache: unusable ETag %q", etag)
+// put stores a whole entry for a key, replacing any earlier one.
+func (c *Cache) put(key string, e cacheEntry) error {
+	if e.etag == "" || strings.ContainsAny(e.etag, "\r\n") {
+		return fmt.Errorf("basecamp: cache: unusable ETag %q", e.etag)
 	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.write(key, e)
+}
 
-	responsesDir := filepath.Dir(c.entryFile(key))
+// write publishes an entry; the caller holds the write lock.
+func (c *Cache) write(key string, e cacheEntry) error {
+	header, err := json.Marshal(entryHeader{ETag: e.etag, Link: e.link, TotalCount: e.totalCount, URL: e.url})
+	if err != nil {
+		return err
+	}
+
+	responsesDir := filepath.Join(c.dir, "responses")
 	if err := os.MkdirAll(responsesDir, 0700); err != nil { // #nosec G703 -- cache dir is caller-configured
 		return err
 	}
@@ -147,12 +184,9 @@ func (c *Cache) set(key string, body []byte, etag string, meta entryMeta) error 
 	if err != nil {
 		return err
 	}
-	m, err := json.Marshal(meta)
+	_, err = tmp.Write(append(header, '\n'))
 	if err == nil {
-		_, err = tmp.WriteString(etag + "\n" + string(m) + "\n")
-	}
-	if err == nil {
-		_, err = tmp.Write(body)
+		_, err = tmp.Write(e.body)
 	}
 	if closeErr := tmp.Close(); err == nil {
 		err = closeErr
@@ -166,6 +200,71 @@ func (c *Cache) set(key string, body []byte, etag string, meta entryMeta) error 
 	}
 
 	return nil
+}
+
+// cachedPageHeaders captures the headers a page read needs that a 304 may
+// omit. Of several Link fields it keeps the first, the one page reads and walks
+// read (Header.Get), so a revalidated page reads the next link its 200 did.
+func cachedPageHeaders(e cacheEntry, h http.Header) cacheEntry {
+	e.link = h.Get("Link")
+	e.totalCount = h.Get("X-Total-Count")
+	return e
+}
+
+// storedResponse is the entry for a response the store keeps: its ETag,
+// body, page headers and final URL.
+func storedResponse(resp *http.Response, body []byte) cacheEntry {
+	e := cachedPageHeaders(cacheEntry{etag: resp.Header.Get("ETag"), body: body}, resp.Header)
+	e.url = responseRequestURL(resp)
+	return e
+}
+
+// revalidated returns the headers of the 200 a 304 stands for. A 304 need not
+// repeat Link or X-Total-Count: one it carries wins, one it lacks is restored
+// from the entry it revalidated. When the 304 changed the entry's ETag or page
+// headers, the merge is stored back, so a later 304 restores the latest values
+// rather than the first 200's.
+func (c *Cache) revalidated(key string, cached *cacheEntry, notModified http.Header) http.Header {
+	return c.revalidatedAt(key, cached, notModified, "")
+}
+
+// revalidatedAt is revalidated for a 304 answered at finalURL, which is
+// stored back too ("" keeps the entry's), so a cache-only read answers at
+// the URL the walk last reached.
+func (c *Cache) revalidatedAt(key string, cached *cacheEntry, notModified http.Header, finalURL string) http.Header {
+	headers := notModified.Clone()
+	if headers == nil {
+		headers = http.Header{}
+	}
+	if len(headers.Values("Link")) == 0 && cached.link != "" {
+		headers.Set("Link", cached.link)
+	}
+	if len(headers.Values("X-Total-Count")) == 0 && cached.totalCount != "" {
+		headers.Set("X-Total-Count", cached.totalCount)
+	}
+
+	merged := cachedPageHeaders(*cached, headers)
+	if finalURL != "" {
+		merged.url = finalURL
+	}
+	if etag := notModified.Get("ETag"); etag != "" && !strings.ContainsAny(etag, "\r\n") {
+		merged.etag = etag
+	}
+	if merged.etag != cached.etag || merged.link != cached.link || merged.totalCount != cached.totalCount || merged.url != cached.url {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		// Only over the entry this 304 revalidated: another response stored
+		// meanwhile is newer than this merge, and its body or page headers are
+		// not ours. Its ETag alone can't tell: a concurrent 200 or 304 can
+		// change Link or X-Total-Count under the same ETag. The body is not
+		// compared, since an ETag stands for one body. (Within one process;
+		// another process sharing the directory can still publish between
+		// this read and the rename.)
+		if c.storedHeader(key) == (entryHeader{ETag: cached.etag, Link: cached.link, TotalCount: cached.totalCount, URL: cached.url}) {
+			_ = c.write(key, merged) // Ignore cache write errors
+		}
+	}
+	return headers
 }
 
 // Clear removes all cached data.
@@ -186,8 +285,10 @@ func (c *Cache) Invalidate(key string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if err := os.Remove(c.entryFile(key)); err != nil && !os.IsNotExist(err) {
-		return err
+	for _, name := range []string{c.entryFile(key), c.legacyEntryFile(key)} {
+		if err := os.Remove(name); err != nil && !os.IsNotExist(err) { // #nosec G703 -- cache dir is caller-configured
+			return err
+		}
 	}
 	return nil
 }
@@ -200,5 +301,11 @@ func (c *Cache) remove(key string) {
 }
 
 func (c *Cache) entryFile(key string) string {
-	return filepath.Join(c.dir, "responses", "v2", key+".entry")
+	return filepath.Join(c.dir, "responses", key+".entry2")
+}
+
+// legacyEntryFile is the entry an SDK from #1030 until page headers were
+// stored writes; this one never reads it.
+func (c *Cache) legacyEntryFile(key string) string {
+	return filepath.Join(c.dir, "responses", key+".entry")
 }

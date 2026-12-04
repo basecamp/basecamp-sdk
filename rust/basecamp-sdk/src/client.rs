@@ -79,7 +79,8 @@ pub struct Response {
     pub headers: HeaderMap,
     /// The body, read whole.
     pub body: Bytes,
-    /// The URL the answer came from.
+    /// The URL the answer came from: the URL the request was sent to, since the transport
+    /// follows no redirect.
     pub url: Url,
 }
 
@@ -503,8 +504,9 @@ impl AccountClient {
     /// Sends a paginated read and keeps the cursor Basecamp answered with.
     pub async fn send_page<T: DeserializeOwned>(
         &self,
-        operation: Operation,
+        mut operation: Operation,
     ) -> Result<Page<T>, Error> {
+        operation.drop_unpinned_page();
         let route = operation.route;
         let info = operation.info.clone();
         let pinned = operation.pins_a_page();
@@ -546,12 +548,7 @@ impl AccountClient {
         next: &Url,
         options: Option<&Arc<RequestOptions>>,
     ) -> Result<Operation, Error> {
-        if !is_same_origin(next, &self.shared.base_url) {
-            return Err(Error::usage(format!(
-                "pagination Link header points to a different origin: {}",
-                crate::security::redact_url(next)
-            )));
-        }
+        crate::pagination::require_same_origin_next(next, &self.shared.base_url)?;
         // The page's own request options, not this client's: a walk is one call, and every
         // page of it carries what its first page did (SPEC §13).
         Ok(Operation::at(

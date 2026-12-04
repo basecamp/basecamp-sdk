@@ -9,6 +9,7 @@ import type { components } from "../schema.js";
 import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 
 // =============================================================================
 // Types
@@ -30,6 +31,12 @@ export interface ListRepliesForwardOptions extends PaginationOptions {
 }
 
 /**
+ * Options for listRepliesPage: those of listReplies without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListRepliesPageForwardOptions extends Omit<ListRepliesForwardOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Options for list.
  */
 export interface ListForwardOptions extends PaginationOptions {
@@ -40,6 +47,12 @@ export interface ListForwardOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageForwardOptions extends Omit<ListForwardOptions, "maxItems">, PageReadOptions {}
 
 
 // =============================================================================
@@ -113,10 +126,55 @@ export class ForwardsService extends BaseService {
           ...init,
           params: {
             path: { forwardId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options, requestOptions
+    );
+  }
+
+  /**
+   * List all replies to a forward — one page.
+   *
+   * The single-page read of {@link listReplies}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param forwardId - The forward ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.forwards.listRepliesPage(123);
+   * if (first.next) {
+   *   const second = await client.forwards.listRepliesPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listRepliesPage(forwardId: number, options?: ListRepliesPageForwardOptions): Promise<Page<ForwardReply>> {
+    return this.requestPage(
+      {
+        service: "Forwards",
+        operation: "ListForwardReplies",
+        resourceType: "forward_replie",
+        isMutation: false,
+        resourceId: forwardId,
+      },
+      (init) =>
+        this.client.GET("/inbox_forwards/{forwardId}/replies.json", {
+          ...init,
+          params: {
+            path: { forwardId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/inbox_forwards/{forwardId}/replies.json", params: { forwardId } }
     );
   }
 
@@ -216,10 +274,55 @@ export class ForwardsService extends BaseService {
           ...init,
           params: {
             path: { inboxId },
-            query: { sort: options?.sort, direction: options?.direction, page: options?.page },
+            query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options, requestOptions
+    );
+  }
+
+  /**
+   * List all forwards in an inbox — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param inboxId - The inbox ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.forwards.listPage(123);
+   * if (first.next) {
+   *   const second = await client.forwards.listPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(inboxId: number, options?: ListPageForwardOptions): Promise<Page<Forward>> {
+    return this.requestPage(
+      {
+        service: "Forwards",
+        operation: "ListForwards",
+        resourceType: "forward",
+        isMutation: false,
+        resourceId: inboxId,
+      },
+      (init) =>
+        this.client.GET("/inboxes/{inboxId}/inbox_forwards.json", {
+          ...init,
+          params: {
+            path: { inboxId },
+            query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/inboxes/{inboxId}/inbox_forwards.json", params: { inboxId } }
     );
   }
 }

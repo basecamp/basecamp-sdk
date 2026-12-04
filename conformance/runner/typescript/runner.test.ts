@@ -21,6 +21,7 @@ import type {
   BasecampClient,
   RequestOptions,
   CreateEntryScheduleRequest,
+  Page,
   RecordingRef,
   UpdateScheduleEntryRequest,
 } from "@37signals/basecamp";
@@ -36,7 +37,8 @@ import {
 import { checkDelayGaps } from "./delay-gaps.js";
 import { resolveHeaderValue } from "./header-tokens.js";
 import { errorRaisedFailure } from "./error-raised.js";
-import { checkRequestCount, requestCountApplies } from "./request-count.js";
+import { checkRequestCount, checkUrlOrigin, requestCountApplies } from "./request-count.js";
+import { checkQueryParam } from "./query-param.js";
 import { RequestOptionsForwarding } from "./request-options-forwarding.js";
 
 // =============================================================================
@@ -72,6 +74,14 @@ interface TestCase {
   mockResponses: MockResponse[];
   assertions: Assertion[];
   tags?: string[];
+  /** Page reads: a literal continuation for the first call (SPEC section 8). */
+  continuation?: string;
+  /**
+   * Page reads: how many more times to call after the first, each with the
+   * previous page's `next` passed through its string form. Stops early when a
+   * page has no next. Assertions read the last page.
+   */
+  followNext?: number;
   configOverrides?: {
     baseUrl?: string;
     maxPages?: number;
@@ -403,9 +413,8 @@ function mapScheduleEntryWireFields(body: Record<string, unknown>): UpdateSchedu
 }
 
 // The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-// the runner because no mock runner consumes queryParams and no assertion type
-// can pin a query string — every runner records the path with the query
-// stripped.
+// the runner rather than read from the case: the cases predate the
+// requestQueryParam assertion, which could now pin it.
 const UPCOMING_WINDOW_START = "2026-06-01";
 const UPCOMING_WINDOW_END = "2026-06-30";
 
@@ -779,6 +788,58 @@ function summarizeSearch(
 }
 
 /**
+ * Drives a page-read case: the first call takes the case's literal
+ * `continuation` (if any), then `followNext` more calls each take the previous
+ * page's `next`, through its string form — a JSON round trip, as a caller
+ * persisting it would. Stops early on a page with no next. Returns the last.
+ */
+async function readPageChain<R>(
+  tc: TestCase,
+  read: (continuation: string | undefined, first: boolean) => Promise<R>,
+  pageOf: (result: R) => Page<unknown> = (result) => result as unknown as Page<unknown>,
+): Promise<R> {
+  const origin = new URL(tc.configOverrides?.baseUrl ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`).origin;
+  // A case's literal continuation names the mock server as {origin}.
+  const first = tc.continuation?.startsWith("{origin}")
+    ? origin + tc.continuation.slice("{origin}".length)
+    : tc.continuation;
+  let result = await read(first, true);
+  for (let i = 0; i < (tc.followNext ?? 0); i++) {
+    const next = pageOf(result).next;
+    if (next === null) break;
+    const stored = JSON.parse(JSON.stringify(next)) as string;
+    result = await read(stored, false);
+  }
+  return result;
+}
+
+/**
+ * A page-read case's `configOverrides.page`, when positive: it pins the FIRST
+ * call only (later calls follow `next`, whose own query carries the page).
+ */
+function positivePage(tc: TestCase): number | undefined {
+  const page = tc.configOverrides?.page;
+  return typeof page === "number" && page > 0 ? page : undefined;
+}
+
+/**
+ * The responseMeta keys a page-read case asserts. `next` has the mock
+ * server's origin written as `{origin}`, so fixtures need not know the port.
+ */
+function pageReadMeta(tc: TestCase, page: Page<unknown>): Record<string, unknown> {
+  const origin = new URL(tc.configOverrides?.baseUrl ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`).origin;
+  const next = page.next !== null && page.next.startsWith(origin)
+    ? `{origin}${page.next.slice(origin.length)}`
+    : page.next;
+  return {
+    itemCount: page.items.length,
+    hasNext: page.hasNext,
+    next,
+    totalCount: page.totalCount,
+  };
+}
+
+/**
  * Executes the appropriate SDK method for the given operation name.
  * Returns { error?, httpStatus? } so assertions can inspect outcomes.
  *
@@ -809,6 +870,49 @@ async function executeOperation(
           },
           result: summarizeProjects(projects),
         };
+      }
+
+      case "ListProjectsPage": {
+        const firstPage = positivePage(tc);
+        const page = await readPageChain(tc, (continuation, first) =>
+          client.projects.listPage({
+            ...(continuation === undefined ? {} : { continuation }),
+            ...(first && firstPage !== undefined ? { page: firstPage } : {}),
+          }),
+        );
+        return { meta: pageReadMeta(tc, page) };
+      }
+
+      // q comes from the case's queryParams when it names one, else absent:
+      // given a continuation, a page read needs no q (the continuation carries
+      // it); with neither, the SDK raises a usage error before any request.
+      case "SearchPage": {
+        const q = tc.queryParams?.q;
+        const firstPage = positivePage(tc);
+        const page = await readPageChain(tc, (continuation, first) =>
+          client.search.searchPage({
+            // Only the first call takes q: a followed continuation carries it.
+            ...(first && q !== undefined ? { q: String(q) } : {}),
+            ...(continuation === undefined ? {} : { continuation }),
+            ...(first && firstPage !== undefined ? { page: firstPage } : {}),
+          }),
+        );
+        return { meta: pageReadMeta(tc, page) };
+      }
+
+      case "GetPersonProgressPage": {
+        const personId = Number(params.personId);
+        const firstPage = positivePage(tc);
+        const result = await readPageChain(
+          tc,
+          (continuation, first) =>
+            client.reports.personProgressPage(personId, {
+              ...(continuation === undefined ? {} : { continuation }),
+              ...(first && firstPage !== undefined ? { page: firstPage } : {}),
+            }),
+          (r) => r.events,
+        );
+        return { meta: { ...pageReadMeta(tc, result.events), personId: result.person.id } };
       }
 
       case "Search": {
@@ -1415,9 +1519,9 @@ async function executeOperation(
         await client.reports.personProgress(Number(params.personId));
         break;
 
-      // The window is fixed here rather than read from the case: no mock runner
-      // consumes queryParams, and no assertion type can pin a query string. Both
-      // bounds are required, so the call cannot be made without them. The flat
+      // The window is fixed here rather than read from the case, which predates
+      // the requestQueryParam assertion. Both bounds are required, so the call
+      // cannot be made without them. The flat
       // summary keeps the responseBody assertions portable — TypeScript, like
       // Go, resolves a responseBody path as a top-level key only.
       case "GetUpcomingSchedule": {
@@ -1712,6 +1816,7 @@ function installMockHandlers(tc: TestCase): {
   requestCount: () => number;
   requestTimes: () => number[];
   requestPaths: () => string[];
+  requestQueries: () => URLSearchParams[];
   requestMethods: () => string[];
   requestBodies: () => unknown[];
   requestHeaders: () => Record<string, string>[];
@@ -1736,6 +1841,7 @@ function installMockHandlers(tc: TestCase): {
   let responseIndex = 0;
   const times: number[] = [];
   const paths: string[] = [];
+  const queries: URLSearchParams[] = [];
   const methods: string[] = [];
   const bodies: unknown[] = [];
   const requestHeadersList: Record<string, string>[] = [];
@@ -1763,6 +1869,7 @@ function installMockHandlers(tc: TestCase): {
     times.push(performance.now());
     const url = new URL(request.url);
     paths.push(url.pathname);
+    queries.push(url.searchParams);
     methods.push(request.method);
     const headerObj: Record<string, string> = {};
     request.headers.forEach((v, k) => { headerObj[k] = v; });
@@ -1866,6 +1973,7 @@ function installMockHandlers(tc: TestCase): {
     requestCount: () => count,
     requestTimes: () => times,
     requestPaths: () => paths,
+    requestQueries: () => queries,
     requestMethods: () => methods,
     requestBodies: () => bodies,
     requestHeaders: () => requestHeadersList,
@@ -2073,6 +2181,21 @@ function checkAssertions(
           recordedPaths[i],
           `[${tc.name}] expected request path ${expected} on request index ${idx}, got ${recordedPaths[i]}`,
         ).toBe(expected);
+        break;
+      }
+
+      case "requestQueryParam": {
+        const name = String(assertion.path);
+        const idx = assertion.index ?? 0;
+        const recordedQueries = tracker.requestQueries();
+        const i = resolveRequestIndex(recordedQueries.length, idx);
+        if (i === undefined) {
+          throw new Error(
+            `[${tc.name}] expected query parameter ${name} on request index ${idx}, but only ${recordedQueries.length} requests were recorded`,
+          );
+        }
+        const failure = checkQueryParam(recordedQueries[i], name, assertion.expected);
+        expect(failure, `[${tc.name}] ${failure} on request index ${idx}`).toBeUndefined();
         break;
       }
 
@@ -2325,14 +2448,15 @@ function checkAssertions(
       }
 
       case "urlOrigin": {
-        // Cross-origin rejection: verified by requestCount=1 (link not followed).
-        const expected = String(assertion.expected);
-        if (expected === "rejected") {
-          expect(
-            tracker.requestCount(),
-            `[${tc.name}] expected cross-origin URL rejection (1 request), but ${tracker.requestCount()} requests were made`,
-          ).toBe(1);
-        }
+        // Cross-origin rejection: the link is not followed, and a page read
+        // raises. See checkUrlOrigin.
+        const failure = checkUrlOrigin(
+          tc.tags,
+          String(assertion.expected),
+          tracker.requestCount(),
+          result.error !== undefined,
+        );
+        if (failure) throw new Error(`[${tc.name}] ${failure}`);
         break;
       }
 

@@ -9,6 +9,7 @@ import type { components } from "../schema.js";
 import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -37,6 +38,12 @@ export interface ListVersionsUploadOptions extends PaginationOptions {
 }
 
 /**
+ * Options for listVersionsPage: those of listVersions without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListVersionsPageUploadOptions extends Omit<ListVersionsUploadOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for createVersion.
  */
 export interface CreateVersionUploadRequest {
@@ -63,6 +70,12 @@ export interface ListUploadOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageUploadOptions extends Omit<ListUploadOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for create.
@@ -194,6 +207,50 @@ export class UploadsService extends BaseService {
   }
 
   /**
+   * List versions of an upload — one page.
+   *
+   * The single-page read of {@link listVersions}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param uploadId - The upload ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.uploads.listVersionsPage(123);
+   * if (first.next) {
+   *   const second = await client.uploads.listVersionsPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listVersionsPage(uploadId: number, options?: ListVersionsPageUploadOptions): Promise<Page<UploadVersion>> {
+    return this.requestPage(
+      {
+        service: "Uploads",
+        operation: "ListUploadVersions",
+        resourceType: "upload_version",
+        isMutation: false,
+        resourceId: uploadId,
+      },
+      (init) =>
+        this.client.GET("/uploads/{uploadId}/versions.json", {
+          ...init,
+          params: {
+            path: { uploadId },
+          },
+        })
+      , options?.continuation, { path: "/uploads/{uploadId}/versions.json", params: { uploadId } }
+    );
+  }
+
+  /**
    * Replace an upload's file with a new version
    * @param uploadId - The upload ID
    * @param req - Upload_version creation parameters
@@ -266,10 +323,55 @@ export class UploadsService extends BaseService {
           ...init,
           params: {
             path: { vaultId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options, requestOptions
+    );
+  }
+
+  /**
+   * List uploads in a vault — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param vaultId - The vault ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.uploads.listPage(123);
+   * if (first.next) {
+   *   const second = await client.uploads.listPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(vaultId: number, options?: ListPageUploadOptions): Promise<Page<Upload>> {
+    return this.requestPage(
+      {
+        service: "Uploads",
+        operation: "ListUploads",
+        resourceType: "upload",
+        isMutation: false,
+        resourceId: vaultId,
+      },
+      (init) =>
+        this.client.GET("/vaults/{vaultId}/uploads.json", {
+          ...init,
+          params: {
+            path: { vaultId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/vaults/{vaultId}/uploads.json", params: { vaultId } }
     );
   }
 
