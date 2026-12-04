@@ -142,7 +142,7 @@ extension DocumentsService {
         // better hint, and dropping it would tell the conformance runner (and
         // any caller) this was not a decode failure (#750).
         do {
-            return try await get(documentId: documentId, requestOptions: requestOptions)
+            return try await get(documentId: documentId, requestOptions: requestOptions.forMergeRead)
         } catch let error as BasecampError {
             guard let decodeFailure = error.decodeFailure else { throw error }
             throw BasecampError.api(

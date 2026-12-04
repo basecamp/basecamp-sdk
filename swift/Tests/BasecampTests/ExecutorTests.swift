@@ -413,6 +413,62 @@ final class ExecutorTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(opened.value, 1)
     }
 
+    // MARK: - Retry policy (read-only)
+
+    func testTheExecutorIsHandedTheOperationsOwnRetryPolicy() async throws {
+        let executor = TestExecutor(status: 503, headers: ["Retry-After": "1"])
+        let account = try makeExecutorClient(executor).forAccount(accountId)
+
+        _ = try? await account.projects.list()
+        _ = try? await account.comments.create(recordingId: 7, req: CreateCommentRequest(content: "x"))
+        _ = try? await account.todos.complete(todoId: 1)
+
+        let list = try XCTUnwrap(Metadata.retryConfig(for: "ListProjects"))
+        let get = executor.requests[0].retryPolicy
+        XCTAssertEqual(get.maxAttempts, list.maxAttempts)
+        XCTAssertEqual(get.retryOn, list.retryOn)
+        XCTAssertEqual(get.baseDelayMs, list.baseDelayMs)
+        XCTAssertGreaterThan(get.maxAttempts, 1)
+
+        let create = executor.requests[1].retryPolicy
+        XCTAssertEqual(create.maxAttempts, 1, "a non-idempotent POST is not retry-eligible")
+        XCTAssertEqual(create.retryOn, try XCTUnwrap(Metadata.retryConfig(for: "CreateComment")).retryOn)
+
+        let complete = executor.requests[2]
+        XCTAssertEqual(complete.method, "POST")
+        XCTAssertTrue(complete.idempotent, "CompleteTodo is an idempotent POST")
+        XCTAssertEqual(complete.retryPolicy.maxAttempts, try XCTUnwrap(Metadata.retryConfig(for: "CompleteTodo")).maxAttempts)
+        XCTAssertEqual(executor.count, 3, "the policy is information: the SDK still sends each call once")
+    }
+
+    // MARK: - Merge-safe reads revalidate (SPEC §18 rule 7)
+
+    func testAMergeSafeUpdatesReadReachesTheOriginThroughAnAppCache() async throws {
+        let executor = AppCachingExecutor(cached: [
+            URL(string: "https://3.basecampapi.com/\(accountId)/todos/1")!: AppCachingExecutor.todo("stale"),
+        ])
+        let todos = try makeExecutorClient(executor).forAccount(accountId).todos
+        let options = RequestOptions(headers: ["Cache-Control": "max-age=600", "X-Trace": "t"])
+            .with(CachePolicy.Key.self, .cacheOnly)
+
+        _ = try? await todos.update(todoId: 1, req: UpdateTodoRequest(dueOn: "2026-12-31"), requestOptions: options)
+
+        let get = try XCTUnwrap(executor.requests.first)
+        XCTAssertEqual(get.method, "GET")
+        XCTAssertEqual(get.header("Cache-Control"), "no-cache")
+        XCTAssertEqual(get.headers.keys.filter { $0.lowercased() == "cache-control" }.count, 1)
+        XCTAssertEqual(get.requestOptions[CachePolicy.Key.self], .networkOnly)
+        XCTAssertEqual(get.header("X-Trace"), "t", "the caller's other headers still ride")
+        XCTAssertEqual(executor.originGets, 1, "the read went to the origin, not the app cache")
+
+        let put = try XCTUnwrap(executor.requests.last)
+        XCTAssertEqual(put.method, "PUT")
+        let body = try XCTUnwrap(try put.body?.readAll())
+        let sent = try XCTUnwrap(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(sent["content"] as? String, "fresh", "no stale write-back")
+        XCTAssertEqual(put.header("Cache-Control"), "max-age=600", "the write is unchanged")
+    }
+
     // MARK: - Executor conformance
 
     func testTheDefaultExecutorPassesTheConformanceSuite() async throws {
@@ -430,6 +486,13 @@ final class ExecutorTests: XCTestCase {
         XCTAssertEqual(report["sends-as-given"]?.passed, true, report.description)
     }
 
+    func testAnExecutorThatAppendsASecondUserAgentFailsTheSuite() async throws {
+        let report = await ExecutorConformance.run(AppendingUserAgent())
+        XCTAssertEqual(report["sends-as-given"]?.passed, false, report.description)
+        XCTAssertTrue(
+            report["sends-as-given"]?.failures.contains { $0.contains("User-Agent") } ?? false, report.description)
+    }
+
     func testAnExecutorThatDropsHeadersAndMasksStatusesFailsTheSuite() async throws {
         let report = await ExecutorConformance.run(Sloppy(DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")))
         XCTAssertFalse(report.passed)
@@ -444,6 +507,57 @@ private final class Counter: @unchecked Sendable {
     private var _value = 0
     var value: Int { lock.withLock { _value } }
     func increment() { lock.withLock { _value += 1 } }
+}
+
+/// An app executor with its own response cache: a GET is answered from it
+/// unless the request says Cache-Control: no-cache. The origin has a fresher
+/// to-do than the cache does.
+private final class AppCachingExecutor: RequestExecutor, @unchecked Sendable {
+    private let lock = NSLock()
+    private var cache: [URL: Data]
+    private var _requests: [ExecutorRequest] = []
+    private var _originGets = 0
+
+    init(cached: [URL: Data]) { cache = cached }
+
+    static func todo(_ content: String) -> Data {
+        var json = fullTodoJSON(id: 1)
+        json["content"] = content
+        return try! JSONSerialization.data(withJSONObject: json)
+    }
+
+    var requests: [ExecutorRequest] { lock.withLock { _requests } }
+    var originGets: Int { lock.withLock { _originGets } }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        lock.withLock { _requests.append(request) }
+        let json = ["Content-Type": "application/json"]
+        if request.method == "GET" {
+            if request.header("Cache-Control") != "no-cache", let hit = lock.withLock({ cache[request.url] }) {
+                return ExecutorResponse(status: 200, headers: json, body: hit)
+            }
+            lock.withLock { _originGets += 1 }
+            return ExecutorResponse(status: 200, headers: json, body: Self.todo("fresh"))
+        }
+        return ExecutorResponse(status: 500)
+    }
+}
+
+/// Sends through URLSession the way an interceptor that appends its own
+/// User-Agent does: the header arrives twice over (comma-joined).
+private struct AppendingUserAgent: RequestExecutor {
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method
+        for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+        urlRequest.addValue("AppInterceptor/1.0", forHTTPHeaderField: "User-Agent")
+        if let body = request.body { urlRequest.httpBody = try body.readAll() }
+        let (data, response) = try await URLSession.shared.data(for: urlRequest)
+        let http = response as! HTTPURLResponse
+        var headers: [String: String] = [:]
+        for (name, value) in http.allHeaderFields { headers[String(describing: name)] = String(describing: value) }
+        return ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
+    }
 }
 
 /// Retries every 5xx, mutations included: what the suite exists to catch.

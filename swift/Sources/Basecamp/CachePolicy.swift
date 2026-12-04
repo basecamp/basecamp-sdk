@@ -70,6 +70,23 @@ public struct Observed<Value: Sendable>: Sendable {
     }
 }
 
+extension RequestOptions {
+    /// The options for the read a merge-safe composite makes before its write
+    /// (SPEC §18 rule 7): the caller's headers, values and `configure`, but the
+    /// cache policy is `networkOnly` and `Cache-Control: no-cache` replaces any
+    /// caller `Cache-Control`, so every cache beneath it (an app executor's,
+    /// a URLCache) revalidates. A merge read served stale writes stale fields
+    /// back over a concurrent change.
+    var forMergeRead: RequestOptions {
+        var options = with(CachePolicy.Key.self, .networkOnly)
+        for name in options.headers.keys where name.caseInsensitiveCompare("Cache-Control") == .orderedSame {
+            options.headers.removeValue(forKey: name)
+        }
+        options.headers["Cache-Control"] = "no-cache"
+        return options
+    }
+}
+
 extension BasecampClient {
     /// Reads cached-then-fresh: yields what the store holds, then what the
     /// server says (SPEC §13 "Cache Policy and Reactive Reads").

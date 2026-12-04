@@ -473,7 +473,24 @@ What the SDK does and doesn't do on this path:
   set), retry, backoff, ETag cache or redirect policy: those are the
   executor's. `request.idempotent` says whether a retry is safe; a
   non-idempotent request must not be resent once it may have reached the
-  server.
+  server. `request.retryPolicy` is the operation's own retry policy (the
+  default stack's attempts, statuses, base delay and backoff; `maxAttempts`
+  is 1 when a resend is not safe), for an executor that wants to retry the
+  way the SDK would. The SDK never checks what you did with it.
+- **Headers are the complete set.** Set each of `request.headers` on the
+  outgoing request, replacing what your own stack would add under the same
+  name; don't append. An interceptor that appends its own `User-Agent` or
+  `Accept` sends the header twice. Add only headers the request doesn't
+  carry, such as `Authorization`. The conformance suite checks that
+  `User-Agent`, `Accept` and `Content-Type` each arrive exactly once.
+- **Merge reads revalidate.** The read a merge-safe update makes before its
+  write (`todos.update`/`edit`, `todolists.update`/`edit`,
+  `documents.update`/`edit`, `schedules.updateEntry`/`editEntry`) carries
+  your options, but its `CachePolicy` is `.networkOnly` and it sends
+  `Cache-Control: no-cache` in place of any of yours. An executor cache that
+  honours either must go to the origin for it: a stale read there is written
+  back over someone else's change. The write itself, and read-only composites,
+  keep your options as given.
 - **Return every status.** A 4xx or 5xx comes back as an `ExecutorResponse`;
   the SDK turns it into `BasecampError` (reading `Retry-After` and
   `X-Request-Id` in any case). Throw only when there is no response:

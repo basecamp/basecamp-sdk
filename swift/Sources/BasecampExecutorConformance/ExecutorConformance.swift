@@ -225,6 +225,15 @@ private struct Suite {
         for (name, value) in headers where seen.header(name) != value {
             failures.append("header \(name): sent \(value), server saw \(seen.header(name) ?? "nothing")")
         }
+        // The request's headers are the complete set: the executor sets each
+        // one, never appends to what its own stack adds (SPEC §13 "Headers are
+        // the complete set").
+        for name in ["User-Agent", "Accept", "Content-Type"] {
+            let lines = seen.headers.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+            if lines.count != 1 {
+                failures.append("header \(name) arrived \(lines.count) times, not once")
+            }
+        }
         if seen.body != body { failures.append("body: sent \(body.count) bytes, server saw \(seen.body.count) different bytes") }
         if response.status != 201 { failures.append("status: server answered 201, executor returned \(response.status)") }
         if header(response, "X-Echo-Header") != "echoed" {

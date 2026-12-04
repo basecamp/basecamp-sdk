@@ -44,6 +44,12 @@ public struct ExecutorRequest: Sendable {
     /// The call's options, values untouched. `CachePolicy/Key` is how a
     /// caller (or `observe`) asks for a cache-only read.
     public let requestOptions: RequestOptions
+    /// The operation's own SPEC §7 retry policy, read-only: what the default
+    /// executor would do with this request (`maxAttempts` is 1 when a resend
+    /// is not safe, and for a walk's follow-up page, which the default stack
+    /// sends once). The SDK never retries under an app executor; an executor
+    /// that wants the SDK's retry behaviour honours this rather than guessing.
+    public let retryPolicy: RetryConfig
 
     /// Which of the default stack's entry points this request is, so a
     /// wrapped `DefaultExecutor` sends it exactly as an unwrapped client
@@ -66,11 +72,12 @@ public struct ExecutorRequest: Sendable {
         headers: [String: String] = [:],
         body: RequestBody? = nil,
         idempotent: Bool,
-        requestOptions: RequestOptions = .init()
+        requestOptions: RequestOptions = .init(),
+        retryPolicy: RetryConfig? = nil
     ) {
         self.init(
             operation: operation, method: method, url: url, headers: headers, body: body,
-            idempotent: idempotent, requestOptions: requestOptions, kind: .operation(retryConfig: nil))
+            idempotent: idempotent, requestOptions: requestOptions, kind: .operation(retryConfig: retryPolicy))
     }
 
     package init(
@@ -91,6 +98,22 @@ public struct ExecutorRequest: Sendable {
         self.idempotent = idempotent
         self.requestOptions = requestOptions
         self.kind = kind
+        self.retryPolicy = Self.retryPolicy(kind: kind, idempotent: idempotent)
+    }
+
+    /// The policy the default stack applies to a request of this kind.
+    static func retryPolicy(kind: Kind, idempotent: Bool) -> RetryConfig {
+        let base: RetryConfig
+        switch kind {
+        case .operation(let config): base = config ?? .default
+        case .page: base = RetryConfig(maxAttempts: 1, baseDelayMs: RetryConfig.default.baseDelayMs,
+                                       backoff: RetryConfig.default.backoff, retryOn: [])
+        case .download: base = HTTPClient.downloadRetryPolicy
+        }
+        guard idempotent else {
+            return RetryConfig(maxAttempts: 1, baseDelayMs: base.baseDelayMs, backoff: base.backoff, retryOn: base.retryOn)
+        }
+        return base
     }
 
     /// The value of a header, its name compared case-insensitively.

@@ -43,6 +43,13 @@ package final class HTTPClient: Sendable {
     private static let downloadMaxAttempts = 3
     private static let downloadRetryOn: Set<Int> = [429, 502, 503, 504]
 
+    /// Download hop 1's retry policy, as an `ExecutorRequest` reports it.
+    static var downloadRetryPolicy: RetryConfig {
+        RetryConfig(
+            maxAttempts: downloadMaxAttempts, baseDelayMs: defaultBaseDelayMs,
+            backoff: .exponential, retryOn: downloadRetryOn)
+    }
+
     /// Raised by the response-type guard when a `Transport` hands back a
     /// `URLResponse` that is not an `HTTPURLResponse`.
     ///

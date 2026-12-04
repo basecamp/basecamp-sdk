@@ -52,7 +52,7 @@ private final class OperationRecorder: BasecampHooks, @unchecked Sendable {
 
 /// Full todo JSON on wire (snake_case) keys, with description, dates,
 /// an assignee, and a completion subscriber populated.
-private func fullTodoJSON(id: Int = 42) -> [String: Any] {
+func fullTodoJSON(id: Int = 42) -> [String: Any] {
     [
         "id": id,
         "status": "active",

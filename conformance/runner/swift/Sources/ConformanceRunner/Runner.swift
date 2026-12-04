@@ -23,7 +23,7 @@ private let operationsHonoringPage: Set<String> = ["ListProjects"]
 /// empty default while the fixture believed it had attached headers and a
 /// probe value.
 private let operationsHonoringRequestOptions: Set<String> = [
-    "ListProjects", "GetProject", "CreateProject", "TrashProject",
+    "ListProjects", "GetProject", "CreateProject", "TrashProject", "UpdateTodo",
 ]
 
 /// Temporary capability skips, keyed by exact test name.
