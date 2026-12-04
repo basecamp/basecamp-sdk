@@ -644,13 +644,6 @@ internal class BasecampHttpClient(
         /** The origin of a request's first hop, carried onto its redirect hops. */
         private val FIRST_HOP_ORIGIN: AttributeKey<String> = AttributeKey("com.basecamp.sdk.FirstHopOrigin")
 
-        /**
-         * Runs on every hop of a request on the client the SDK builds (SPEC §13
-         * "Redirect Handling"): a hop that leaves the first hop's origin carries
-         * no credential, so Authorization, Cookie and every header the
-         * [AuthStrategy] set are removed (Ktor's HttpRedirect drops only
-         * Authorization), and the caller's request-option headers with them.
-         */
         /** Redirect hops the SDK's client follows before surfacing the 3xx (Ktor's own send cap is 20). */
         internal const val MAX_REDIRECT_HOPS = 10
 
@@ -699,6 +692,13 @@ internal class BasecampHttpClient(
             }
         }
 
+        /**
+         * Runs on every hop of a request on the client the SDK builds (SPEC §13
+         * "Redirect Handling"): a hop that leaves the first hop's origin carries
+         * no credential, so Authorization, Cookie and every header the
+         * [AuthStrategy] set are removed (Ktor's HttpRedirect drops only
+         * Authorization), and the caller's request-option headers with them.
+         */
         internal fun stripCredentialsOffOrigin(request: HttpRequestBuilder, apiBaseUrl: String) {
             request.attributes.put(HOP_COUNT, (request.attributes.getOrNull(HOP_COUNT) ?: 0) + 1)
             val origin = request.url.buildString().let { url -> Url(url).let { "${it.protocol.name}://${it.host}:${it.port}" } }
