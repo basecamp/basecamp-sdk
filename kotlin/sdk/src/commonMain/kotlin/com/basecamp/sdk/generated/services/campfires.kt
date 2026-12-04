@@ -360,4 +360,30 @@ class CampfiresService(client: AccountClient) : BaseService(client) {
             json.decodeFromString<CampfireLine>(body)
         }
     }
+
+    /**
+     * Upload a file to a campfire
+     * @param campfireId The campfire ID
+     * @param body The file or stream to upload, with its MIME type and an optional progress callback; sent as it is read
+     * @param name Filename for the uploaded file (e.g. "report.pdf").
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createUpload(campfireId: Long, body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine {
+        val info = OperationInfo(
+            service = "Campfires",
+            operation = "CreateCampfireUpload",
+            resourceType = "campfire_upload",
+            isMutation = true,
+            projectId = null,
+            resourceId = campfireId,
+        )
+        val qs = buildQueryString(
+            "name" to name,
+        )
+        return request(info, requestOptions, {
+            httpPostBody("/chats/${campfireId}/uploads.json" + qs, body, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<CampfireLine>(body)
+        }
+    }
 }
