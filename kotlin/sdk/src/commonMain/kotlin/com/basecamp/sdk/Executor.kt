@@ -15,8 +15,10 @@ import io.ktor.utils.io.ByteReadChannel
  * own policy steps aside: no Authorization, no retry, no cache, no redirect
  * policy. Hooks still fire, once per [execute], with attempt 1.
  *
- * Outcomes: return an [ExecutorResponse] for any status the server answered
- * (a 401, a 429 and a 503 included, mapped by SPEC §6); throw
+ * Outcomes: return an [ExecutorResponse] for any final status the server
+ * answered, 200 to 599 (a 401, a 429 and a 503 included, mapped by SPEC §6;
+ * a 1xx or a number outside that range is refused with
+ * [BasecampException.Usage]); throw
  * [ExecutorException.CacheMiss] for an `only-if-cached` read you cannot answer,
  * [ExecutorException.Timeout] when you gave up waiting, any other exception for
  * a failure to send; let [kotlin.coroutines.cancellation.CancellationException]
@@ -111,7 +113,9 @@ class RetryPolicy(
 
 /**
  * The final response an executor got, whatever its status (SPEC.md §13
- * "ExecutorResponse").
+ * "ExecutorResponse"): [status] is from 200 to 599. A 1xx is an interim
+ * response the executor's HTTP stack should have consumed; it, or a number
+ * outside 100 to 599, is refused with [BasecampException.Usage].
  */
 class ExecutorResponse(
     val status: Int,
