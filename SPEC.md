@@ -3249,7 +3249,9 @@ headers (§13 "Order on each request"), so a caller `Cache-Control` header repla
 and the transport also receives the key with the rest of the options. An app whose
 transport has an HTTP cache (URLCache, OkHttp, a service worker) gets the policy with no
 glue; a custom transport may honour, reinterpret or ignore the key. What such a cache
-answers to `only-if-cached` on a miss (504, usually) is mapped as any response is (§6).
+answers to `only-if-cached` on a miss (504, usually) is `cache_miss`, as §6 step 10
+maps a 504 answering a request that carried `Cache-Control: only-if-cached`: not
+retryable, and the default stack never retries it.
 
 ### Cache Algorithm `[conformance]`
 
