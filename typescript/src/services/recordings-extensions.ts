@@ -1726,8 +1726,11 @@ export class RecordingsService extends GeneratedRecordingsService {
     // an index of its own. The shared one single-flights loads across callers,
     // so one caller's signal could abort another's wait, and a cache-only pass
     // (observe's) would publish what the executor's cache held as the client's
-    // fresh snapshot. Headers and values alone share the cache.
-    const own = requestOptions?.signal !== undefined || policyOf(requestOptions) !== "default";
+    // fresh snapshot. A configure can replace the credential, and the shared
+    // index holds one credential's view (as Go's, bound to its Client's).
+    // Headers (Authorization is the SDK's) and values alone share the cache.
+    const own = requestOptions?.signal !== undefined || policyOf(requestOptions) !== "default" ||
+      requestOptions?.configure !== undefined;
     const index = own ? new CampfireIndex(this.#now) : this.#campfires;
     const search = new ChatLineSearch(reads, lineId, requestOptions);
     const incomplete = (reason: string): CampfireDiscoveryIncompleteError =>

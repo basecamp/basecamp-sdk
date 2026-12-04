@@ -585,6 +585,19 @@ describe("recordings.summarize: chat-line discovery carries the options on every
     await c.recordings.summarize(ref(10));
     expect(projectReads(t)).toBe(1);
   });
+
+  it("a call that sets configure, which can change who is asking, discovers outside the shared cache", async () => {
+    const t = discovery({ project: false });
+    // The default stack, the only one configure runs on.
+    const c = createBasecampClient({
+      accountId: "999", baseUrl: BASE, accessToken: "tok", enableRetry: false,
+      fetch: (request) => t.executor(request as unknown as ExecutorRequest),
+    });
+    await c.recordings.summarize(ref(9), { configure: (request) => { request.headers.set("Authorization", "Bearer other"); } });
+    await c.recordings.summarize(ref(10));
+    const projectReads = t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
+    expect(projectReads).toBe(2);
+  });
 });
 
 describe("a merge-safe composite's read revalidates (SPEC §18 rule 7)", () => {
