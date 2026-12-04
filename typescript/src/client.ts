@@ -514,7 +514,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   const client = createClient<paths>({
     baseUrl,
     fetch: executor
-      ? (request: Request) => executeOnce(executor, request, lifecycle, "begin")
+      ? (request: Request) => executeOnce(executor, request, lifecycle, "begin", enableRetry)
       : createRetryingFetch(lifecycle, authStrategy, enableRetry, transport, etagStore),
   });
   if (executor) markExecutorClient(client);
@@ -566,7 +566,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       const request = new Request(url, { headers, signal: requestOptions?.signal });
       if (requestOptions) bindRequestOptions(request, requestOptions);
       if (operation) bindOperation(request, operation);
-      return executeOnce(executor, request, lifecycle, "both");
+      return executeOnce(executor, request, lifecycle, "both", enableRetry);
     }
     await authStrategy.authenticate(headers);
     const send = async (built: Request) => {
@@ -594,7 +594,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       const request = new Request(url, { ...init, headers, signal: requestOptions?.signal });
       if (requestOptions) bindRequestOptions(request, requestOptions);
       if (operation) bindOperation(request, operation);
-      return executeOnce(executor, request, lifecycle, "none");
+      return executeOnce(executor, request, lifecycle, "none", enableRetry);
     }
     await authStrategy.authenticate(headers);
     const controller = new AbortController();
@@ -631,7 +631,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // Defined before service factories so UploadsService can inject it.
   const downloadURLFn = createDownloadURL({
     authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry,
-    ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none") } : {}),
+    ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none", enableRetry) } : {}),
   });
   Object.defineProperty(enhancedClient, "supportsUploadProgress", {
     value: executor ? executor.supportsUploadProgress === true : true,
@@ -804,6 +804,7 @@ async function executeOnce(
   request: Request,
   lifecycle: RequestLifecycle,
   hooks: "begin" | "both" | "none",
+  enableRetry: boolean,
 ): Promise<Response> {
   const options = boundRequestOptions(request);
   if (options?.configure) {
@@ -818,6 +819,7 @@ async function executeOnce(
   headers.delete("Authorization");
   const operation = operationFor(request) ?? operationFromUrl(method, url);
   const idempotent = isIdempotent(method, operation.operation);
+  const policy = retryPolicyFor(operation.operation, idempotent);
   const executorRequest: ExecutorRequest = {
     operation,
     method,
@@ -825,7 +827,9 @@ async function executeOnce(
     headers,
     body: await executorBody(prepared, headers),
     idempotent,
-    retryPolicy: retryPolicyFor(operation.operation, idempotent),
+    // The policy the default stack would run under this client's settings:
+    // with retry disabled, a single attempt.
+    retryPolicy: enableRetry ? policy : { ...policy, maxAttempts: 1 },
     // The cache policy applies to GETs only: a mutation is always sent.
     // An unrecognised value under the key is normalized too.
     // The caller's own options object, as a transport's requestOptionsFor
