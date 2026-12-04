@@ -79,9 +79,13 @@ type ExecutorRequest struct {
 	// idempotent.
 	Idempotent bool
 	// RetryPolicy is the operation's own SPEC §7 retry policy (§14's
-	// download set on download hop 1): what the default executor does, which
-	// retries the statuses in RetryOn. The SDK never retries under an app
-	// executor; an executor that wants the SDK's behaviour can honour it.
+	// download set on download hop 1) under the calling client's retry
+	// settings. The default executor honours all of it: RetryOn,
+	// MaxAttempts, BaseDelay and Backoff, so a wrapper that narrows or caps it
+	// before delegating changes what it does. A zero policy (MaxAttempts 0,
+	// which the SDK never sends) runs on the default executor's own
+	// settings. The SDK never retries under an app executor; an executor
+	// that wants the SDK's behaviour can honour it.
 	RetryPolicy RetryPolicy
 	// RequestOptions are the call's options (WithRequestOptions). Opaque
 	// per-call values ride ctx, which Execute receives.
@@ -158,6 +162,49 @@ func retryPolicyFor(operationID string, idempotent bool) RetryPolicy {
 	if !idempotent {
 		p.MaxAttempts = 1
 	}
+	return p
+}
+
+// delay is the computed sleep before retry attempt+1 (attempt is 1-based),
+// on the policy's curve, saturating at MaxBackoffDelay (SPEC §7). An unknown
+// Backoff is exponential, §7's default.
+func (p RetryPolicy) delay(attempt int) time.Duration {
+	switch p.Backoff {
+	case "constant":
+		return min(max(p.BaseDelay, 0), MaxBackoffDelay)
+	case "linear":
+		if p.BaseDelay <= 0 {
+			return 0
+		}
+		if int64(max(attempt, 1)) > int64(MaxBackoffDelay)/int64(p.BaseDelay) {
+			return MaxBackoffDelay
+		}
+		return min(p.BaseDelay*time.Duration(max(attempt, 1)), MaxBackoffDelay)
+	}
+	return min(saturatingBackoff(p.BaseDelay, attempt), MaxBackoffDelay)
+}
+
+// clientRetryPolicy is the policy the SDK hands an executor for a request:
+// the operation's (§14's set on download hop 1) under this client's retry
+// settings, which are what the default stack runs on. Attempts are the
+// client's cap, lowered by an operation's declared ceiling, as the default
+// stack counts them; the base delay is the client's, clamped to the backoff
+// ceiling, as the default stack waits.
+func (c *Client) clientRetryPolicy(operationID string, idempotent, download bool) RetryPolicy {
+	p := retryPolicyFor(operationID, idempotent)
+	if download {
+		p.RetryOn = downloadRetryOn()
+	}
+	p.MaxAttempts = 1
+	if idempotent {
+		p.MaxAttempts = max(c.httpOpts.MaxRetries, 1)
+		if operationID != "" {
+			if opMax, ok := generated.GetOperationRetryMax(operationID); ok && opMax > 0 && opMax < p.MaxAttempts {
+				p.MaxAttempts = opMax
+			}
+		}
+	}
+	p.BaseDelay = min(max(c.httpOpts.BaseDelay, 0), MaxBackoffDelay)
 	return p
 }
 
@@ -358,12 +405,7 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 		er.OperationID = id
 		er.Idempotent = idempotent
 	}
-	er.RetryPolicy = retryPolicyFor(er.OperationID, er.Idempotent)
-	if download {
-		// SPEC §14 "Hop-1 Retry": the download set, whatever an operation
-		// default would say.
-		er.RetryPolicy.RetryOn = downloadRetryOn()
-	}
+	er.RetryPolicy = c.clientRetryPolicy(er.OperationID, er.Idempotent, download)
 	if opts, ok := RequestOptionsFromContext(ctx); ok {
 		er.RequestOptions = opts
 	}
@@ -518,24 +560,16 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 		return nil, ErrUsage("executor request has no URL")
 	}
 
-	maxAttempts := 1
-	if req.Idempotent {
-		maxAttempts = max(c.httpOpts.MaxRetries, 1)
-		if req.OperationID != "" {
-			if opMax, ok := generated.GetOperationRetryMax(req.OperationID); ok && opMax > 0 && opMax < maxAttempts {
-				maxAttempts = opMax
-			}
-		}
+	// The policy is the request's own, all of it (SPEC §13 item 2): a
+	// wrapper that narrows or caps it before delegating is obeyed. A request
+	// built by hand carries none (MaxAttempts 0, which the SDK never hands
+	// on) and runs on this executor's own settings, as before.
+	policy := req.RetryPolicy
+	if policy.MaxAttempts == 0 {
+		policy = c.clientRetryPolicy(req.OperationID, req.Idempotent, req.isDownloadHop())
 	}
-	// The set is the request's own (SPEC §7, and §14 on download hop 1). A
-	// request built by hand, with no policy, gets the operation's.
-	retryOn := req.RetryPolicy.RetryOn
-	if req.RetryPolicy.MaxAttempts == 0 {
-		retryOn = retryPolicyFor(req.OperationID, req.Idempotent).RetryOn
-		if req.isDownloadHop() {
-			retryOn = downloadRetryOn()
-		}
-	}
+	maxAttempts := policy.MaxAttempts
+	retryOn := policy.RetryOn
 
 	// The call's options ride the request; a wrapper may hand it on under a
 	// context of its own.
@@ -609,7 +643,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			return resp, nil
 		}
 
-		delay := c.backoffDelay(attempt)
+		delay := policy.delay(attempt) + c.jitter()
 		if resp != nil {
 			if seconds := parseRetryAfter(resp.Header.Get("Retry-After")); seconds > 0 {
 				delay = time.Duration(seconds) * time.Second

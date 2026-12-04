@@ -1542,3 +1542,126 @@ func TestDefaultExecutor_RetriesTheRequestsOwnSet(t *testing.T) {
 		t.Fatalf("a 503 outside the request's set was sent %d times, want 1", n)
 	}
 }
+
+// fiveOhThree is a server answering every request 503, counting them.
+func fiveOhThree(t *testing.T) (*httptest.Server, *atomic.Int64) {
+	t.Helper()
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &hits
+}
+
+// SPEC §13 item 2: the default executor honours the whole policy it is
+// handed. A wrapper that caps attempts at 1 gets one request.
+func TestDefaultExecutor_HonoursTheRequestsMaxAttempts(t *testing.T) {
+	srv, hits := fiveOhThree(t)
+	cfg := &Config{BaseURL: srv.URL}
+	inner := NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+	capping := ExecutorFunc(func(ctx context.Context, req *ExecutorRequest) (*http.Response, error) {
+		req.RetryPolicy.MaxAttempts = 1
+		return inner.Execute(ctx, req)
+	})
+	_, _ = NewClient(cfg, nil, WithExecutor(capping), WithBaseDelay(time.Millisecond)).ForAccount("1").Projects().Get(context.Background(), 7)
+	if n := hits.Load(); n != 1 {
+		t.Fatalf("a policy capped at 1 attempt sent %d requests", n)
+	}
+}
+
+// The delay is the policy's too: a wrapper that shortens it is obeyed over
+// the inner client's own WithBaseDelay.
+func TestDefaultExecutor_HonoursTheRequestsDelay(t *testing.T) {
+	srv, hits := fiveOhThree(t)
+	cfg := &Config{BaseURL: srv.URL}
+	inner := NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithBaseDelay(3*time.Second), WithMaxJitter(time.Millisecond))
+	quick := ExecutorFunc(func(ctx context.Context, req *ExecutorRequest) (*http.Response, error) {
+		req.RetryPolicy.BaseDelay = time.Millisecond
+		req.RetryPolicy.Backoff = "constant"
+		return inner.Execute(ctx, req)
+	})
+	start := time.Now()
+	_, _ = NewClient(cfg, nil, WithExecutor(quick)).ForAccount("1").Projects().Get(context.Background(), 7)
+	if took := time.Since(start); took > 2*time.Second || hits.Load() != 3 {
+		t.Fatalf("%d requests in %v; want 3 at the policy's 1ms delay, not the inner client's 3s", hits.Load(), took)
+	}
+}
+
+// The SDK fills the policy under the calling client's retry settings, so a
+// client that lowered its cap has it honoured by a default executor beneath.
+func TestExecutor_PolicyIsFilledUnderTheClientsCap(t *testing.T) {
+	srv, hits := fiveOhThree(t)
+	cfg := &Config{BaseURL: srv.URL}
+	inner := NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+	var seen RetryPolicy
+	spy := ExecutorFunc(func(ctx context.Context, req *ExecutorRequest) (*http.Response, error) {
+		seen = req.RetryPolicy
+		return inner.Execute(ctx, req)
+	})
+	_, _ = NewClient(cfg, nil, WithExecutor(spy), WithMaxRetries(1), WithBaseDelay(time.Millisecond)).ForAccount("1").Projects().Get(context.Background(), 7)
+	if seen.MaxAttempts != 1 || seen.BaseDelay != time.Millisecond || hits.Load() != 1 {
+		t.Fatalf("policy %+v, %d requests; want 1 attempt at the client's 1ms", seen, hits.Load())
+	}
+}
+
+// Unchanged: a 503 is retried to the cap with no executor, under the default
+// executor unwrapped, and under a wrapper that hands the policy on as is.
+func TestDefaultExecutor_UnmodifiedPolicyRetriesAsBefore(t *testing.T) {
+	for name, mk := range map[string]func(cfg *Config) *Client{
+		"no executor": func(cfg *Config) *Client {
+			return NewClient(cfg, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+		},
+		"default executor": func(cfg *Config) *Client {
+			inner := NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+			return NewClient(cfg, nil, WithExecutor(inner), WithBaseDelay(time.Millisecond))
+		},
+		"passing wrapper": func(cfg *Config) *Client {
+			inner := NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+			return NewClient(cfg, nil, WithExecutor(&passingExecutor{inner: inner}), WithBaseDelay(time.Millisecond))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, hits := fiveOhThree(t)
+			_, err := mk(&Config{BaseURL: srv.URL}).ForAccount("1").Projects().Get(context.Background(), 7)
+			if e := asError(t, err); e.HTTPStatus != 503 || hits.Load() != 3 {
+				t.Fatalf("%d requests, error %+v; want 3 and the 503", hits.Load(), e)
+			}
+		})
+	}
+}
+
+// A request built by hand, with no policy (MaxAttempts 0), keeps the default
+// executor's own settings: the operation's set under its client's cap.
+func TestDefaultExecutor_HandBuiltRequestKeepsItsOwnSettings(t *testing.T) {
+	srv, hits := fiveOhThree(t)
+	u, _ := url.Parse(srv.URL + "/1/projects/7.json")
+	inner := NewDefaultExecutor(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"}, WithMaxRetries(2), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+	resp, err := inner.Execute(context.Background(), &ExecutorRequest{Method: http.MethodGet, URL: u, Header: http.Header{}, Idempotent: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if hits.Load() != 2 {
+		t.Fatalf("%d requests, want the inner client's 2", hits.Load())
+	}
+}
+
+func TestRetryPolicy_Delay(t *testing.T) {
+	for _, tc := range []struct {
+		backoff string
+		attempt int
+		want    time.Duration
+	}{
+		{"exponential", 1, time.Second}, {"exponential", 3, 4 * time.Second},
+		{"linear", 1, time.Second}, {"linear", 3, 3 * time.Second},
+		{"constant", 3, time.Second}, {"", 3, 4 * time.Second},
+		{"exponential", 40, MaxBackoffDelay}, {"linear", 1000, MaxBackoffDelay},
+	} {
+		p := RetryPolicy{BaseDelay: time.Second, Backoff: tc.backoff}
+		if got := p.delay(tc.attempt); got != tc.want {
+			t.Errorf("%s attempt %d: %v, want %v", tc.backoff, tc.attempt, got, tc.want)
+		}
+	}
+}

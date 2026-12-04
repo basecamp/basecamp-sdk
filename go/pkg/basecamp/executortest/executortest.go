@@ -199,11 +199,14 @@ func (s *suite) request(method, pathAndQuery string, idempotent bool, body *base
 		h.Set("Content-Type", body.ContentType)
 	}
 	// The policy the SDK sends with such a request: one attempt for a
-	// non-idempotent one, whatever its RetryOn says.
+	// non-idempotent one, whatever its RetryOn says. The base delay is a
+	// millisecond rather than the SDK's default second: an executor that
+	// honours it (the default one does) would otherwise make each retry
+	// check wait seconds.
 	policy := basecamp.RetryPolicy{
 		MaxAttempts: 3,
 		RetryOn:     []int{http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout},
-		BaseDelay:   time.Second,
+		BaseDelay:   time.Millisecond,
 		Backoff:     "exponential",
 	}
 	if !idempotent {
@@ -261,7 +264,11 @@ func (c *countingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRe
 // count executes.
 func (s *suite) account() (*basecamp.AccountClient, *countingExecutor) {
 	counter := &countingExecutor{inner: s.e}
-	client := basecamp.NewClient(&basecamp.Config{BaseURL: s.srv.URL}, nil, basecamp.WithExecutor(counter))
+	// The client fills each request's retry policy from its own settings, and
+	// an executor honouring it waits that long: a millisecond keeps the
+	// suite's retry checks quick.
+	client := basecamp.NewClient(&basecamp.Config{BaseURL: s.srv.URL}, nil, basecamp.WithExecutor(counter),
+		basecamp.WithBaseDelay(time.Millisecond), basecamp.WithMaxJitter(time.Millisecond))
 	return client.ForAccount(accountID), counter
 }
 
