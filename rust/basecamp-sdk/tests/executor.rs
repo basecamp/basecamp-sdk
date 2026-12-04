@@ -1,0 +1,649 @@
+//! SPEC §13 "Request Executor": a client given an app executor sends each call, and each
+//! page of a walk, through exactly one `execute`, and the SDK's own retry, auth and
+//! redirect policy steps aside; what still happens (headers, refusals, hooks, mapping)
+//! happens as it does under the default stack.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod support;
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use basecamp_sdk::http::{HeaderMap, HeaderValue, StatusCode};
+use basecamp_sdk::{
+    AccountClient, Client, Config, ErrorCode, ExecutorError, ExecutorRequest, ExecutorResponse,
+    RequestBody, RequestExecutor, RequestOptions, TokenProvider,
+};
+use bytes::Bytes;
+use support::{HookLog, PROJECT};
+
+/// One scripted outcome of `execute`.
+enum Outcome {
+    Status(u16, Vec<(&'static str, &'static str)>, &'static str),
+    Owned(u16, Vec<(&'static str, String)>, String),
+    CacheMiss,
+    Timeout,
+    NetworkError,
+    Hang,
+}
+
+/// An app executor: records every request, answers from a script.
+#[derive(Default)]
+struct AppExecutor {
+    script: Mutex<Vec<Outcome>>,
+    seen: Mutex<Vec<ExecutorRequest>>,
+    calls: AtomicUsize,
+}
+
+impl AppExecutor {
+    fn new(script: Vec<Outcome>) -> Arc<AppExecutor> {
+        Arc::new(AppExecutor {
+            script: Mutex::new(script),
+            ..Default::default()
+        })
+    }
+
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+
+    fn seen(&self, index: usize) -> ExecutorRequest {
+        self.seen.lock().unwrap()[index].clone()
+    }
+}
+
+#[async_trait]
+impl RequestExecutor for AppExecutor {
+    async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.seen.lock().unwrap().push(request);
+        let outcome = {
+            let mut script = self.script.lock().unwrap();
+            assert!(!script.is_empty(), "no scripted outcome left");
+            script.remove(0)
+        };
+        let answer = |status: u16, headers: Vec<(&'static str, String)>, body: String| {
+            let mut map = HeaderMap::new();
+            for (name, value) in headers {
+                map.insert(name, HeaderValue::from_str(&value).unwrap());
+            }
+            Ok(ExecutorResponse::new(StatusCode::from_u16(status).unwrap(), map, body))
+        };
+        match outcome {
+            Outcome::Status(status, headers, body) => answer(
+                status,
+                headers.into_iter().map(|(n, v)| (n, v.to_string())).collect(),
+                body.to_string(),
+            ),
+            Outcome::Owned(status, headers, body) => answer(status, headers, body),
+            Outcome::CacheMiss => Err(ExecutorError::CacheMiss),
+            Outcome::Timeout => Err(ExecutorError::Timeout),
+            Outcome::NetworkError => Err(ExecutorError::other(std::io::Error::other(
+                "connection reset by https://user:secret@example.com",
+            ))),
+            Outcome::Hang => std::future::pending().await,
+        }
+    }
+}
+
+fn config() -> Config {
+    Config::default().with_base_url("https://3.basecampapi.com")
+}
+
+fn account_on(executor: Arc<AppExecutor>) -> AccountClient {
+    Client::builder(config())
+        .executor(executor)
+        .build()
+        .unwrap()
+        .for_account("999")
+}
+
+fn account_with_hooks(executor: Arc<AppExecutor>, hooks: Arc<HookLog>) -> AccountClient {
+    Client::builder(config())
+        .executor(executor)
+        .hooks(hooks)
+        .build()
+        .unwrap()
+        .for_account("999")
+}
+
+#[tokio::test]
+async fn a_503_get_is_one_execute_whatever_the_retry_policy() {
+    let executor = AppExecutor::new(vec![Outcome::Status(503, vec![], "")]);
+    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    assert_eq!(executor.calls(), 1);
+    assert_eq!(error.code(), ErrorCode::ApiError);
+    assert_eq!(error.http_status(), Some(503));
+    assert!(error.is_retryable());
+    assert!(executor.seen(0).idempotent);
+}
+
+#[tokio::test]
+async fn a_429_is_one_execute_and_keeps_its_retry_after() {
+    let executor = AppExecutor::new(vec![Outcome::Status(429, vec![("Retry-After", "7")], "")]);
+    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    assert_eq!(executor.calls(), 1);
+    assert_eq!(error.code(), ErrorCode::RateLimit);
+    assert_eq!(error.retry_after(), Some(7));
+}
+
+#[tokio::test]
+async fn a_401_is_one_execute_and_surfaces_auth_required() {
+    let executor = AppExecutor::new(vec![Outcome::Status(401, vec![], "")]);
+    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    assert_eq!(executor.calls(), 1);
+    assert_eq!(error.code(), ErrorCode::AuthRequired);
+}
+
+/// A refreshable provider, to prove the default executor would replay a 401 the app
+/// executor path never does.
+struct Refreshable(AtomicUsize);
+
+#[async_trait]
+impl TokenProvider for Refreshable {
+    async fn access_token(&self) -> Result<String, basecamp_sdk::Error> {
+        Ok(format!("token-{}", self.0.load(Ordering::SeqCst)))
+    }
+    fn refreshable(&self) -> bool {
+        true
+    }
+    async fn refresh(&self) -> Result<bool, basecamp_sdk::Error> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(true)
+    }
+}
+
+#[tokio::test]
+async fn a_401_through_a_wrapped_default_executor_is_still_one_execute() {
+    // The app wraps the default stack, which owns the refresh: the client sees one
+    // execute; the stack beneath replays once, as it always did.
+    let script = support::Scripted::new(vec![
+        support::Answer::Status(401, vec![], ""),
+        support::Answer::Status(200, vec![], PROJECT),
+    ]);
+    let base = Client::builder(config())
+        .token_provider(Refreshable(AtomicUsize::new(0)))
+        .http_client(script.clone())
+        .build()
+        .unwrap();
+    let counted = Arc::new(Counting {
+        inner: base.default_executor().unwrap(),
+        calls: AtomicUsize::new(0),
+    });
+    let account = Client::builder(config())
+        .executor(counted.clone())
+        .build()
+        .unwrap()
+        .for_account("999");
+    account.projects().get(12345).await.unwrap();
+    assert_eq!(counted.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(script.sent_count(), 2, "the default stack replayed the refreshed 401");
+    let sent = script.sent.lock().unwrap();
+    assert_eq!(sent[1].headers()["authorization"], "Bearer token-1");
+}
+
+struct Counting<E> {
+    inner: E,
+    calls: AtomicUsize,
+}
+
+#[async_trait]
+impl<E: RequestExecutor> RequestExecutor for Counting<E> {
+    async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.inner.execute(request).await
+    }
+}
+
+#[tokio::test]
+async fn a_network_error_is_one_execute_and_a_retryable_network_error_without_its_text() {
+    let executor = AppExecutor::new(vec![Outcome::NetworkError]);
+    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    assert_eq!(executor.calls(), 1);
+    assert_eq!(error.code(), ErrorCode::Network);
+    assert!(error.is_retryable());
+    assert!(!error.to_string().contains("secret"), "{error}");
+    assert!(std::error::Error::source(&error).is_some());
+}
+
+#[tokio::test]
+async fn a_put_answered_503_is_one_execute() {
+    let executor = AppExecutor::new(vec![Outcome::Status(503, vec![], "")]);
+    let error = account_on(executor.clone())
+        .projects()
+        .update(
+            5,
+            &basecamp_sdk::models::UpdateProjectRequestContent {
+                name: "Renamed".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(executor.calls(), 1);
+    assert_eq!(error.http_status(), Some(503));
+    let seen = executor.seen(0);
+    assert_eq!(seen.method, "PUT");
+    assert!(seen.idempotent, "a PUT is idempotent; the app executor still gets it once");
+}
+
+#[tokio::test]
+async fn a_post_answered_503_is_one_execute_and_marked_not_idempotent() {
+    let executor = AppExecutor::new(vec![Outcome::Status(503, vec![], "")]);
+    let error = account_on(executor.clone())
+        .projects()
+        .create(&basecamp_sdk::models::CreateProjectRequestContent {
+            name: "New".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(executor.calls(), 1);
+    assert_eq!(error.http_status(), Some(503));
+    assert!(!executor.seen(0).idempotent);
+}
+
+#[tokio::test]
+async fn a_timeout_is_a_retryable_network_timeout() {
+    let executor = AppExecutor::new(vec![Outcome::Timeout]);
+    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    assert_eq!(executor.calls(), 1);
+    assert_eq!(error.code(), ErrorCode::Network);
+    assert!(error.is_retryable());
+    assert!(error.is_timeout());
+}
+
+#[tokio::test]
+async fn a_cache_miss_is_cache_miss_exit_11_not_retryable() {
+    let executor = AppExecutor::new(vec![Outcome::CacheMiss]);
+    let error = account_on(executor.clone()).projects().get(1).await.unwrap_err();
+    assert_eq!(error.code(), ErrorCode::CacheMiss);
+    assert_eq!(error.code().as_str(), "cache_miss");
+    assert_eq!(error.exit_code(), 11);
+    assert!(!error.is_retryable());
+    assert_eq!(error.http_status(), None);
+}
+
+#[tokio::test]
+async fn a_504_answering_only_if_cached_is_cache_miss_and_otherwise_api_error() {
+    let executor = AppExecutor::new(vec![
+        Outcome::Status(504, vec![], ""),
+        Outcome::Status(504, vec![], ""),
+    ]);
+    let account = account_on(executor.clone());
+    let error = account
+        .with_request_options(RequestOptions::new().header("Cache-Control", "max-age=0, Only-If-Cached"))
+        .projects()
+        .get(1)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::CacheMiss);
+    assert_eq!(error.http_status(), Some(504));
+    assert!(!error.is_retryable());
+    let error = account.projects().get(1).await.unwrap_err();
+    assert_eq!(error.code(), ErrorCode::ApiError);
+    assert!(error.is_retryable());
+}
+
+#[tokio::test]
+async fn the_request_carries_the_descriptive_and_caller_headers_and_no_authorization() {
+    #[derive(Clone, Debug, PartialEq)]
+    struct Policy(&'static str);
+    let executor = AppExecutor::new(vec![Outcome::Status(200, vec![], PROJECT)]);
+    let account = account_on(executor.clone()).with_request_options(
+        RequestOptions::new()
+            .header("X-Request-Tag", "home")
+            .value(Policy("cache-then-network")),
+    );
+    account.projects().get(12345).await.unwrap();
+    let seen = executor.seen(0);
+    assert_eq!(seen.url.as_str(), "https://3.basecampapi.com/999/projects/12345");
+    assert_eq!(seen.method, "GET");
+    assert!(seen.headers.get("authorization").is_none());
+    assert!(seen.headers["user-agent"].to_str().unwrap().starts_with("basecamp-sdk-rust/"));
+    assert_eq!(seen.headers["accept"], "application/json");
+    assert_eq!(seen.headers["x-request-tag"], "home");
+    assert_eq!(seen.request_options.get::<Policy>(), Some(&Policy("cache-then-network")));
+    assert_eq!(seen.operation.operation, "GetProject");
+    assert!(seen.body.is_none());
+}
+
+#[tokio::test]
+async fn a_json_body_reaches_the_executor_as_bytes() {
+    let executor = AppExecutor::new(vec![Outcome::Status(201, vec![], PROJECT)]);
+    account_on(executor.clone())
+        .projects()
+        .create(&basecamp_sdk::models::CreateProjectRequestContent {
+            name: "New".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let seen = executor.seen(0);
+    assert_eq!(seen.headers["content-type"], "application/json");
+    let body = seen.body.unwrap();
+    assert_eq!(body.content_type(), "application/json");
+    assert_eq!(body.as_bytes().unwrap().as_ref(), br#"{"name":"New"}"#);
+    assert!(!seen.idempotent);
+}
+
+#[tokio::test]
+async fn an_owned_header_and_configure_are_refused_before_execute() {
+    let executor = AppExecutor::new(vec![]);
+    let account = account_on(executor.clone());
+    let error = account
+        .with_request_options(RequestOptions::new().header("Authorization", "Bearer x"))
+        .projects()
+        .get(1)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage);
+    let error = account
+        .with_request_options(RequestOptions::new().configure(|_| {}))
+        .projects()
+        .get(1)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage);
+    assert!(error.message().contains("configure"), "{}", error.message());
+    assert_eq!(executor.calls(), 0);
+}
+
+#[test]
+fn construction_refuses_an_http_client_or_credentials_beside_an_executor() {
+    let executor = AppExecutor::new(vec![]);
+    let error = Client::builder(config())
+        .executor(executor.clone())
+        .http_client(support::Scripted::new(vec![]))
+        .build()
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage);
+    let error = Client::builder(config())
+        .executor(executor.clone())
+        .access_token("t")
+        .build()
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage);
+    // No token is needed.
+    let client = Client::builder(config()).executor(executor).build().unwrap();
+    assert!(client.default_executor().is_none());
+}
+
+#[tokio::test]
+async fn hooks_fire_once_around_each_execute_with_attempt_one_and_never_retry() {
+    let hooks = Arc::new(HookLog::default());
+    let executor = AppExecutor::new(vec![Outcome::Status(503, vec![], ""), Outcome::NetworkError]);
+    let account = account_with_hooks(executor.clone(), hooks.clone());
+    account.projects().get(1).await.unwrap_err();
+    account.projects().get(1).await.unwrap_err();
+    assert_eq!(
+        hooks.lines(),
+        [
+            "op start GetProject project=Some(1) resource=None",
+            "req start 1",
+            "req end 1 Some(503) api_error",
+            "op end GetProject ok=false",
+            "op start GetProject project=Some(1) resource=None",
+            "req start 1",
+            "req end 1 None network",
+            "op end GetProject ok=false",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn each_page_of_a_walk_is_one_execute() {
+    let page = format!("[{PROJECT}]");
+    let executor = AppExecutor::new(vec![
+        Outcome::Owned(
+            200,
+            vec![("Link", "<https://3.basecampapi.com/999/projects.json?page=2>; rel=\"next\"".to_string())],
+            page.clone(),
+        ),
+        Outcome::Owned(200, vec![], page),
+    ]);
+    let account = account_on(executor.clone()).with_request_options(RequestOptions::new().header("X-Tag", "walk"));
+    let all = account.collect_all(account.projects().list(&Default::default()).await.unwrap(), None).await.unwrap();
+    assert_eq!(all.items.len(), 2);
+    assert_eq!(executor.calls(), 2);
+    assert_eq!(executor.seen(1).url.as_str(), "https://3.basecampapi.com/999/projects.json?page=2");
+    assert_eq!(executor.seen(1).headers["x-tag"], "walk");
+}
+
+#[tokio::test]
+async fn a_composite_carries_the_options_to_every_constituent_execute() {
+    const TODO: &str = include_str!("../../../spec/fixtures/todos/get.json");
+    let executor = AppExecutor::new(vec![
+        Outcome::Status(200, vec![], TODO),
+        Outcome::Status(200, vec![], TODO),
+    ]);
+    #[derive(Clone)]
+    struct Tag;
+    let account = account_on(executor.clone())
+        .with_request_options(RequestOptions::new().header("X-Tag", "composite").value(Tag));
+    account
+        .todos()
+        .update(
+            456,
+            &basecamp_sdk::services::todos::UpdateTodoRequest {
+                content: Some("New".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(executor.calls(), 2);
+    for index in 0..2 {
+        let seen = executor.seen(index);
+        assert_eq!(seen.headers["x-tag"], "composite", "request {index}");
+        assert!(seen.request_options.get::<Tag>().is_some(), "request {index}");
+    }
+    assert_eq!(executor.seen(0).method, "GET");
+    assert_eq!(executor.seen(1).method, "PUT");
+}
+
+#[tokio::test]
+async fn a_streamed_upload_reaches_the_executor_as_its_stream() {
+    let executor = AppExecutor::new(vec![Outcome::Status(200, vec![], r#"{"attachable_sgid":"sgid"}"#)]);
+    let body = RequestBody::stream("image/png", || {
+        futures_util::stream::iter([Ok(Bytes::from_static(b"pix")), Ok(Bytes::from_static(b"els"))])
+    })
+    .with_length(6);
+    account_on(executor.clone())
+        .attachments()
+        .create_with_body("a.png", body)
+        .await
+        .unwrap();
+    let seen = executor.seen(0);
+    assert_eq!(seen.headers["content-type"], "image/png");
+    assert!(seen.url.as_str().ends_with("/999/attachments.json?name=a.png"));
+    let body = seen.body.unwrap();
+    assert_eq!(body.length(), Some(6));
+    use futures_util::StreamExt;
+    let chunks: Vec<_> = body.open().await.unwrap().collect().await;
+    let joined: Vec<u8> = chunks.into_iter().flat_map(|c| c.unwrap().to_vec()).collect();
+    assert_eq!(joined, b"pixels");
+}
+
+#[tokio::test]
+async fn cancellation_is_the_dropped_future() {
+    let executor = AppExecutor::new(vec![Outcome::Hang]);
+    let account = account_on(executor.clone());
+    let outcome = tokio::time::timeout(Duration::from_millis(50), account.projects().get(1)).await;
+    assert!(outcome.is_err(), "the call was still pending when it was dropped");
+    assert_eq!(executor.calls(), 1);
+}
+
+#[cfg(feature = "reqwest")]
+mod over_the_wire {
+    use super::*;
+    use wiremock::matchers::{body_bytes, header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn the_default_stack_never_retries_a_504_answering_only_if_cached() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/999/projects/1"))
+            .respond_with(ResponseTemplate::new(504))
+            .mount(&server)
+            .await;
+        let account = support::account(&server)
+            .with_request_options(RequestOptions::new().header("Cache-Control", "only-if-cached"));
+        let error = account.projects().get(1).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::CacheMiss);
+        assert_eq!(error.http_status(), Some(504));
+        assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_default_stack_streams_a_file_upload_with_its_length_and_progress() {
+        let server = MockServer::start().await;
+        let content: Vec<u8> = (0..300_000_u32).map(|i| (i % 251) as u8).collect();
+        Mock::given(method("POST"))
+            .and(path("/999/attachments.json"))
+            .and(header("content-type", "application/octet-stream"))
+            .and(header("content-length", "300000"))
+            .and(body_bytes(content.clone()))
+            .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"attachable_sgid":"sgid"}"#))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let dir = std::env::temp_dir().join(format!("basecamp-sdk-upload-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("upload.bin");
+        std::fs::write(&file, &content).unwrap();
+        let last = Arc::new(Mutex::new(None));
+        let seen = last.clone();
+        let body = RequestBody::file("application/octet-stream", &file)
+            .on_progress(move |sent, total| *seen.lock().unwrap() = Some((sent, total)));
+        support::account(&server)
+            .attachments()
+            .create_with_body("upload.bin", body)
+            .await
+            .unwrap();
+        assert_eq!(*last.lock().unwrap(), Some((300_000, Some(300_000))));
+        std::fs::remove_file(&file).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_download_sends_hop_one_through_the_executor_and_hop_two_bare() {
+        let storage = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/signed/file.bin"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"content".to_vec()))
+            .expect(1)
+            .mount(&storage)
+            .await;
+        let location = format!("{}/signed/file.bin?sig=abc", storage.uri());
+        let executor = AppExecutor::new(vec![Outcome::Owned(302, vec![("Location", location)], String::new())]);
+        let account = account_on(executor.clone());
+        let result = account
+            .download_url("https://3.basecampapi.com/999/blobs/abc/download/file.bin")
+            .await
+            .unwrap();
+        assert_eq!(result.body.as_ref(), b"content");
+        assert_eq!(executor.calls(), 1);
+        let seen = executor.seen(0);
+        assert!(seen.headers.get("authorization").is_none());
+        assert!(seen.headers.get("accept").is_none());
+        let sent = storage.received_requests().await.unwrap();
+        assert!(sent[0].headers.get("authorization").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_download_the_executor_answered_directly_is_the_file() {
+        let executor = AppExecutor::new(vec![Outcome::Status(200, vec![("Content-Type", "text/plain")], "direct")]);
+        let result = account_on(executor.clone())
+            .download_url("https://3.basecampapi.com/999/blobs/abc/download/notes.txt")
+            .await
+            .unwrap();
+        assert_eq!(result.body.as_ref(), b"direct");
+        assert_eq!(result.filename, "notes.txt");
+    }
+}
+
+#[cfg(all(feature = "executor-conformance", feature = "reqwest"))]
+mod conformance {
+    use super::*;
+    use basecamp_sdk::executor_conformance;
+
+    fn default_executor() -> basecamp_sdk::DefaultExecutor {
+        Client::builder(config())
+            .access_token("conformance-token")
+            .build()
+            .unwrap()
+            .default_executor()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_default_executor_passes() {
+        let report = executor_conformance::run(default_executor()).await;
+        assert!(report.passed(), "{report}");
+        assert_eq!(report.cases.len(), 6);
+    }
+
+    /// Retries every 503, the idempotent flag ignored.
+    struct RetriesWrites(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for RetriesWrites {
+        async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+            let first = self.0.execute(request.clone()).await?;
+            if first.status == StatusCode::SERVICE_UNAVAILABLE {
+                return self.0.execute(request).await;
+            }
+            Ok(first)
+        }
+    }
+
+    /// Turns a 404 into an error instead of answering it.
+    struct ThrowsOn404(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for ThrowsOn404 {
+        async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+            let answer = self.0.execute(request).await?;
+            if answer.status == StatusCode::NOT_FOUND {
+                return Err(ExecutorError::other(std::io::Error::other("not found")));
+            }
+            Ok(answer)
+        }
+    }
+
+    /// Drops a stream body and reports no progress.
+    struct DropsStreams(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for DropsStreams {
+        async fn execute(&self, mut request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+            if request.body.as_ref().is_some_and(|body| body.as_bytes().is_none()) {
+                request.body = Some(RequestBody::bytes("application/octet-stream", Bytes::new()));
+            }
+            self.0.execute(request).await
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_retries_a_non_idempotent_503() {
+        let report = executor_conformance::run(RetriesWrites(default_executor())).await;
+        assert!(!report.case("non-idempotent-once").unwrap().passed(), "{report}");
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_throws_on_404() {
+        let report = executor_conformance::run(ThrowsOn404(default_executor())).await;
+        assert!(!report.case("statuses-pass-through").unwrap().passed(), "{report}");
+        assert!(report.case("sends-as-given").unwrap().passed(), "{report}");
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_drops_a_stream_body() {
+        let report = executor_conformance::run(DropsStreams(default_executor())).await;
+        assert!(!report.case("streaming-body").unwrap().passed(), "{report}");
+    }
+}
