@@ -338,3 +338,20 @@ func TestExecutorConformance_CatchesBrokenExecutors(t *testing.T) {
 		})
 	}
 }
+
+// panickingExecutor panics on every request.
+type panickingExecutor struct{}
+
+func (panickingExecutor) Execute(context.Context, *basecamp.ExecutorRequest) (*http.Response, error) {
+	panic("executor defect")
+}
+
+// A panicking executor fails its cases; it never takes the caller's test
+// binary down, the cancellation case's goroutine included.
+func TestExecutorConformance_PanickingExecutorFailsItsCases(t *testing.T) {
+	report := executortest.Check(panickingExecutor{})
+	c, ok := report.Case(executortest.CaseCancellation)
+	if !ok || c.Passed {
+		t.Fatalf("cancellation passed for a panicking executor:\n%s", report.String())
+	}
+}

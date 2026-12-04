@@ -160,6 +160,12 @@ func retryPolicyFor(operationID string, idempotent bool) RetryPolicy {
 	return p
 }
 
+// isDownloadHop reports whether req is DownloadURL's hop 1, by what it says
+// it is rather than by the context it arrives on.
+func (req *ExecutorRequest) isDownloadHop() bool {
+	return req.Operation.Service == "Account" && req.Operation.Operation == "DownloadURL"
+}
+
 // NewHTTPRequest builds an *http.Request for req on ctx, with the body opened
 // from its start (reporting progress when the body's OnProgress is set) and a
 // GetBody that reopens it, for an executor that sends through net/http.
@@ -391,6 +397,16 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 	if resp.Body == nil {
 		resp.Body = http.NoBody
 	}
+	// SPEC §13 "A final status, 200 to 599": a 1xx is an interim response the
+	// executor's stack should have consumed, and a number outside 100-599 is
+	// no HTTP status. Either is the executor's defect, refused before §6 maps
+	// anything.
+	if resp.StatusCode < 200 || resp.StatusCode > 599 {
+		_ = resp.Body.Close()
+		mapped := ErrUsage(fmt.Sprintf("executor returned status %d; an executor returns the final response, 200 to 599", resp.StatusCode))
+		result.Error = mapped
+		return nil, mapped
+	}
 	// The SDK's request stands for the exchange: its headers decide a
 	// cache-miss 504 (SPEC §6 step 10). The executor's final URL, when it
 	// followed a redirect and says so, is what a walk resolves its next link
@@ -500,6 +516,16 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 	retryOn := retryPolicyFor(req.OperationID, req.Idempotent).RetryOn
 
 	doer := &etagDoer{client: c, next: c.httpClient}
+	// Download hop 1 is recognised from the request itself, so a wrapper
+	// that hands it on under a context of its own is still served right: it
+	// never follows a redirect (the SDK's hop 2 fetches the Location, without
+	// credentials), and its URL and errors are projected (SPEC §9, §14).
+	if req.isDownloadHop() || isDownloadRequest(ctx) {
+		ctx = markDownloadRequest(ctx)
+		noFollow := *c.httpClient
+		noFollow.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		doer = &etagDoer{client: c, next: &noFollow}
+	}
 	refreshed := false
 	for attempt := 1; ; attempt++ {
 		hr, err := req.NewHTTPRequest(contextWithAttempt(ctx, attempt))
