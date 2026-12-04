@@ -56,5 +56,15 @@ class CalendarDateJvmTest {
         assertEquals(j, k.toJavaInstant())
         assertEquals(k, j.toKotlinInstant())
         assertEquals(k, k.toJavaInstant().toKotlinInstant())
+        // Millisecond precision survives both ways.
+        assertEquals(169_000_000, k.toJavaInstant().nano)
+        assertEquals(1666945438169L, k.toJavaInstant().toKotlinInstant().toEpochMilliseconds())
+        // An offset-spelled instant is the same moment once converted.
+        val offset = Instant.parse("2022-10-28T13:53:58.169+05:30")
+        assertEquals(j, offset.toJavaInstant())
+        assertEquals(java.time.OffsetDateTime.parse("2022-10-28T13:53:58.169+05:30").toInstant().toKotlinInstant(), offset)
+        // And through a model, as an app receives it.
+        val todoTime = java.time.Instant.parse("2022-10-28T02:53:58.169Z")
+        assertEquals(todoTime, Instant.parse("2022-10-28T08:23:58.169+05:30").toJavaInstant())
     }
 }

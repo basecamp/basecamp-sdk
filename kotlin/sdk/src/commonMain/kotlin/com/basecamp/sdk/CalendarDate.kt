@@ -19,9 +19,16 @@ import kotlin.jvm.JvmStatic
  * it, and encodes back as the identical `2024-02-29`, which is what lets the
  * merge-safe composites resend a date they read without rewriting it.
  *
- * The SDK owns this type rather than exposing a library's: an app on
- * `java.time` converts with `toJavaLocalDate()` / `toCalendarDate()` (JVM),
- * and nothing else comes along with it. Mirrors Swift's `CalendarDate`.
+ * The SDK owns this type rather than exposing a library's, so the SDK brings
+ * no date library to your app. Mirrors Swift's `CalendarDate`.
+ *
+ * On the JVM, both wire date types convert to `java.time`:
+ * - a `format: date` field (this type): `date.toJavaLocalDate()`, and back
+ *   with `localDate.toCalendarDate()` (`com.basecamp.sdk`; from Java,
+ *   `CalendarDates.toJavaLocalDate(date)`);
+ * - a `format: date-time` field (`kotlin.time.Instant`, the stdlib's):
+ *   `instant.toJavaInstant()`, and back with `javaInstant.toKotlinInstant()`
+ *   (`kotlin.time`, stable since Kotlin 2.3, no opt-in).
  *
  * Decoding is the type's own job ([CalendarDateSerializer] is its default
  * serializer), so any [kotlinx.serialization.json.Json], yours included,
