@@ -269,7 +269,13 @@ class _ExecutorHttpBase:
             # Hop 1's redirect: download.py reads Location and fetches hop 2.
             return None
         body = response.content[: _security.MAX_ERROR_BODY_BYTES] if response.content else None
-        return error_from_response(status, body, dict(response.headers), request_only_if_cached=prepared.only_if_cached)
+        return error_from_response(
+            status,
+            body,
+            dict(response.headers),
+            request_only_if_cached=prepared.only_if_cached,
+            request_url=str(response.request.url),
+        )
 
     @staticmethod
     def _mapped_exception(prepared: _Prepared, error: Exception) -> BasecampError:

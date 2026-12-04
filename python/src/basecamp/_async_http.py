@@ -518,6 +518,7 @@ class AsyncHttpClient:
             body,
             dict(response.headers),
             request_only_if_cached=only_if_cached(cache_control),
+            request_url=str(response.request.url),
         )
 
     def _request_headers(self, accept: str | None = "application/json") -> dict[str, str]:
