@@ -697,8 +697,161 @@ them along with `Authorization`, and with `configure` set it doesn't follow that
 error), since it can't tell what your hook added; if you pass your own `HttpClient`, its redirect policy decides, and Ktor's
 default `HttpRedirect` drops only `Authorization`.
 
-The download helpers don't take request options yet. Hand-written composites, such as the merge-safe
-`update` methods and `summarize`, don't take them either.
+The download helpers don't take request options yet. The hand-written composites (the merge-safe
+`update`/`edit` methods, `updateEntry`/`editEntry`, `summarize`, the mention helpers) take them and
+pass them to every generated call they make; `edit` and `editEntry` take them before the block:
+`account.todos.edit(todoId, options) { … }`.
+
+## Bring your own executor
+
+By default the SDK sends requests with its own Ktor stack: authentication, retry with backoff, and the
+caller's `configure`. An app that already has an HTTP stack — its own auth and token refresh, an
+HTTP cache, offline support, metrics — can hand the SDK an executor instead, and every API request
+goes through it:
+
+```kotlin
+val client = BasecampClient {
+    executor = RequestExecutor { request -> myStack.send(request) }
+}
+```
+
+The executor receives an `ExecutorRequest`: the operation (`request.operation`), method, absolute URL,
+headers (`User-Agent`, `Accept`, `Content-Type`, `Cache-Control` for a cache policy, and the caller's
+own headers — never `Authorization`), the body as a `RequestBody`, whether the request is idempotent,
+and the call's `RequestOptions`. It returns an `ExecutorResponse` (status, headers, body bytes, and the
+final URL if it followed a redirect). Under an executor the SDK:
+
+- adds no authentication — the executor authenticates, so no token is needed in the builder;
+- never retries: each call (and each page of a walk) is exactly one `execute`, and `onRetry` never
+  fires; `onRequestStart`/`onRequestEnd` fire once per `execute`, with attempt 1;
+- maps the response as usual: a 401 is `BasecampException.Auth`, a 429 `RateLimit`, and so on;
+- refuses `RequestOptions.withConfigure` with `Usage` (there is no Ktor request to configure), and
+  refuses an executor combined with `httpClient`, `engine` or `enableCache` at construction.
+
+What the executor throws decides the error:
+
+| Executor outcome | SDK error |
+|---|---|
+| `throw ExecutorException.CacheMiss()`, or a 504 answering an `only-if-cached` request | `BasecampException.CacheMiss` (`cache_miss`, not retryable) |
+| `throw ExecutorException.Timeout()` | `BasecampException.Network`, retryable |
+| `CancellationException` | propagates unwrapped |
+| any other exception (an `IOException`, say) | `BasecampException.Network`, retryable, with that exception as its `cause` |
+
+Signal a forced-cache miss with `ExecutorException.CacheMiss`, not an `IOException`, so the app can
+catch `BasecampException.CacheMiss` as a type. Classify other failures by `cause`, not by message.
+The download helpers drop the cause, since a download URL can carry a signed credential.
+
+`DefaultExecutor { … }` is the SDK's own stack behind the same interface, configured with the same
+builder. Wrap it to log, or to route some operations to your own stack and the rest to the SDK's.
+
+### Over OkHttp
+
+```kotlin
+class OkHttpExecutor(private val ok: OkHttpClient, private val tokens: TokenStore) : RequestExecutor {
+    override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
+        val policy = request.requestOptions[CachePolicy.Key]
+        val builder = Request.Builder()
+            .url(request.url)
+            .header("Authorization", "Bearer ${tokens.current()}")
+        request.headers.forEach { name, values -> values.forEach { builder.addHeader(name, it) } }
+        if (policy == CachePolicy.CacheOnly) builder.cacheControl(CacheControl.FORCE_CACHE)
+        val body = request.body?.let { b ->
+            object : okhttp3.RequestBody() {
+                override fun contentType() = b.contentType.toMediaType()
+                override fun contentLength() = b.length ?: -1
+                // Called once per attempt: opens the stream afresh each time.
+                override fun writeTo(sink: BufferedSink) = runBlocking {
+                    val channel = b.open()
+                    val buffer = ByteArray(64 * 1024)
+                    var sent = 0L
+                    while (true) {
+                        val n = channel.readAvailable(buffer)
+                        if (n < 0) break
+                        sink.write(buffer, 0, n)
+                        sent += n
+                        b.onProgress?.invoke(sent, b.length)
+                    }
+                }
+            }
+        }
+        builder.method(request.method.value, body)
+        val call = ok.newCall(builder.build())
+        val response = try {
+            call.await() // a suspending adapter that cancels the call when the coroutine is cancelled
+        } catch (e: SocketTimeoutException) {
+            throw ExecutorException.Timeout(cause = e)
+        }
+        response.use {
+            // OkHttp answers FORCE_CACHE with nothing stored as a synthetic 504.
+            if (policy == CachePolicy.CacheOnly && it.code == 504) throw ExecutorException.CacheMiss()
+            return ExecutorResponse(
+                status = it.code,
+                headers = Headers.build { it.headers.forEach { (n, v) -> append(n, v) } },
+                body = it.body?.bytes() ?: ByteArray(0),
+                url = it.request.url.toString(),
+            )
+        }
+    }
+}
+```
+
+Retry, token refresh on a 401 and the HTTP cache are the OkHttp client's own interceptors and `Cache`.
+
+### Over your own Ktor HttpClient
+
+```kotlin
+val http = HttpClient(OkHttp) {
+    install(HttpRequestRetry) { retryOnServerErrors(maxRetries = 3); exponentialDelay() }
+    install(HttpCache) { privateStorage(FileStorage(cacheDir)) }
+    install(Auth) { bearer { loadTokens { tokens.load() }; refreshTokens { tokens.refresh() } } }
+    expectSuccess = false
+}
+
+val executor = RequestExecutor { request ->
+    val response = http.request(request.url) {
+        method = request.method
+        request.headers.forEach { name, values -> headers.appendAll(name, values) }
+        request.body?.let { b ->
+            setBody(object : OutgoingContent.WriteChannelContent() {
+                override val contentType = ContentType.parse(b.contentType)
+                override val contentLength = b.length
+                override suspend fun writeTo(channel: ByteWriteChannel) { b.open().copyTo(channel) }
+            })
+            b.onProgress?.let { progress -> onUpload { sent, total -> progress(sent, total) } }
+        }
+    }
+    // A cache-only read with nothing stored: Ktor's HttpCache answers only-if-cached
+    // with a 504, which the SDK maps to CacheMiss; throwing makes the miss explicit.
+    if (request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly && response.status.value == 504) {
+        throw ExecutorException.CacheMiss()
+    }
+    ExecutorResponse(response.status.value, response.headers, response.readRawBytes(), response.request.url.toString())
+}
+```
+
+### Cache-then-network reads
+
+`client.observe { options -> … }` reads twice under an executor: once with
+`CachePolicy.CacheOnly` in the options (and `Cache-Control: only-if-cached`), emitting
+`Observed(value, ObservedSource.Cache)` unless that read is a cache miss, then once normally, emitting
+`ObservedSource.Network`. A failure of the network read ends the flow with that error after any cached
+emission. Without an executor it makes only the network read.
+
+```kotlin
+client.observe { options -> account.projects.list(requestOptions = options) }
+    .collect { (projects, source) -> render(projects, stale = source == ObservedSource.Cache) }
+```
+
+### Checking an executor
+
+`com.basecamp.sdk.testing.ExecutorConformance` (JVM) runs a test-framework-free suite against your
+executor over a loopback server: requests sent as given, statuses passed through, a non-idempotent
+request sent once, a cache-only miss, a streamed body and cancellation.
+
+```kotlin
+val report = ExecutorConformance.check { baseUrl -> OkHttpExecutor(ok, tokens) }
+assertTrue(report.passed, report.toString())
+```
 
 ## Error Handling
 
@@ -749,6 +902,7 @@ try {
 | `Ambiguous` | - | 8 | Multiple matches found |
 | `Validation` | 400, 422 | 9 | Invalid request data |
 | `LimitExceeded` | 507 | 10 | Account limit reached (file storage, projects, webhooks) — never retryable |
+| `CacheMiss` | - (or 504) | 11 | A cache-only read found nothing cached (see Bring your own executor) — never retryable |
 | `Usage` | - | 1 | Configuration or argument error |
 | `DiscoverySelection` | - | 7 or 9 | OAuth discovery selection failed (code derived from `reason`) |
 | `DeviceFlow` | - | 1, 3, 6, or 9 | Device authorization grant failed (code derived from `reason`) |

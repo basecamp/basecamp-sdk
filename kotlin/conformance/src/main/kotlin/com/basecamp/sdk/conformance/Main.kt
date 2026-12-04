@@ -30,7 +30,7 @@ private val CANONICAL_ERROR_TYPES = mapOf(
     "api_error" to BasecampException.CODE_API,
     "usage" to BasecampException.CODE_USAGE,
     "network" to BasecampException.CODE_NETWORK,
-    // All ten of SPEC §6's codes, counted against that table rather than against
+    // All eleven of SPEC §6's codes, counted against that table rather than against
     // what the fixtures happen to name: `errorType` names only `forbidden` and
     // `network` from this vocabulary today, and a map sized to THAT would be
     // worse still. A set short of the table silently FORBIDS a real code rather
@@ -39,6 +39,7 @@ private val CANONICAL_ERROR_TYPES = mapOf(
     // `errorType` would have failed as "unknown" while the map held eight.
     "ambiguous" to BasecampException.CODE_AMBIGUOUS,
     "limit_exceeded" to BasecampException.CODE_LIMIT_EXCEEDED,
+    "cache_miss" to BasecampException.CODE_CACHE_MISS,
 )
 
 /**
