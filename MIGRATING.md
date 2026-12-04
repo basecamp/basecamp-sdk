@@ -11,6 +11,32 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Kotlin: the CIO engine is a separate artifact
+
+`com.basecamp:basecamp-sdk` no longer depends on Ktor's CIO engine. It
+depends on the Ktor client API only, so an Android app that uses OkHttp no
+longer gets CIO beside it, with Ktor choosing between the two by classpath
+order. The engine moved to a new artifact, `com.basecamp:basecamp-sdk-cio`,
+published with every release at the same version.
+
+Code that builds a client without `engine` or `httpClient`, or calls an OAuth
+helper (`discover`, `exchangeCode`, `refreshToken`, the device flow) without
+`client`, now needs an engine on the classpath. Without one it fails when the
+client is built, with an `IllegalStateException` naming the fix, where before
+it worked. Pick one:
+
+| You have | Change |
+|---|---|
+| A JVM app relying on the bundled engine | `implementation("com.basecamp:basecamp-sdk-cio:VERSION")` in place of `basecamp-sdk` (Maven: `basecamp-sdk-cio-jvm`) |
+| An app with its own Ktor engine | nothing, or set `engine = OkHttp.create { ... }` to say which one |
+| An app passing `engine` or `httpClient` | nothing |
+
+The SDK also no longer depends on `ktor-client-content-negotiation` or
+`ktor-serialization-kotlinx-json`, which it never used. Code of yours that
+used them through the SDK must declare them itself.
+
 # v0.40.0
 
 ### Recordings: reading any recording by id
