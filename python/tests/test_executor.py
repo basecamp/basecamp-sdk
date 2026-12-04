@@ -181,6 +181,13 @@ class TestTypedOutcomes:
             )
         assert (info.value.http_status, info.value.retryable) == (504, False)
 
+    def test_a_lowercase_only_if_cached_header_counts(self):
+        ex = Recording(ExecutorResponse(status=504))
+        with pytest.raises(CacheMissError):
+            account(ex).projects.get(
+                project_id=1, request_options=RequestOptions(headers={"cache-control": "only-if-cached"})
+            )
+
     def test_a_504_without_only_if_cached_is_a_gateway_error(self):
         ex = Recording(ExecutorResponse(status=504))
         with pytest.raises(ApiError) as info:
