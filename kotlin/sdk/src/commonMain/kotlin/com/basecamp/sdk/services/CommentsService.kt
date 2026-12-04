@@ -2,6 +2,7 @@ package com.basecamp.sdk.services
 
 import com.basecamp.sdk.AccountClient
 import com.basecamp.sdk.BasecampException
+import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.models.Comment
 import com.basecamp.sdk.generated.models.Person
 import com.basecamp.sdk.generated.people
@@ -47,14 +48,18 @@ class CommentsService(private val account: AccountClient) :
      * every id passed here, and `RecordingsService.summarize` reports them on the
      * comment once posted.
      */
-    suspend fun expandMentions(content: String, personIds: List<Long>): String {
+    suspend fun expandMentions(
+        content: String,
+        personIds: List<Long>,
+        requestOptions: RequestOptions = RequestOptions.Default,
+    ): String {
         if (personIds.isEmpty()) return content
         val people = mutableListOf<Person>()
         val seen = mutableSetOf<Long>()
         for (id in personIds) {
             if (id <= 0) throw BasecampException.Usage("invalid mention person id $id")
             if (!seen.add(id)) continue
-            people.add(account.people.get(id))
+            people.add(account.people.get(id, requestOptions = requestOptions))
         }
         return withMentions(content, people)
     }
@@ -64,8 +69,17 @@ class CommentsService(private val account: AccountClient) :
      * [expandMentions], then the generated `create`. The mention reads happen
      * before the write, so a failed lookup posts nothing.
      */
-    suspend fun createWithMentions(recordingId: Long, content: String, personIds: List<Long>): Comment {
+    suspend fun createWithMentions(
+        recordingId: Long,
+        content: String,
+        personIds: List<Long>,
+        requestOptions: RequestOptions = RequestOptions.Default,
+    ): Comment {
         if (content.isEmpty()) throw BasecampException.Usage("comment content is required")
-        return create(recordingId, CreateCommentBody(content = expandMentions(content, personIds)))
+        return create(
+            recordingId,
+            CreateCommentBody(content = expandMentions(content, personIds, requestOptions)),
+            requestOptions = requestOptions,
+        )
     }
 }

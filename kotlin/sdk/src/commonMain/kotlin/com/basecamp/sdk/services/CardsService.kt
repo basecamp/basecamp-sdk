@@ -1,6 +1,7 @@
 package com.basecamp.sdk.services
 
 import com.basecamp.sdk.AccountClient
+import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.models.Card
 import com.basecamp.sdk.generated.services.UpdateCardBody
 
@@ -48,6 +49,7 @@ class CardsService(client: AccountClient) :
         dueOn: String? = null,
         assigneeIds: List<Long>? = null,
         notify: Boolean = false,
+        requestOptions: RequestOptions = RequestOptions.Default,
     ): Card =
         // dueOn goes to the wire verbatim, `""` included: the generated body
         // builder drops only nulls (`?.let`), so the blank survives as
@@ -63,5 +65,6 @@ class CardsService(client: AccountClient) :
                 assigneeIds = assigneeIds,
                 notify = if (notify) true else null,
             ),
+            requestOptions = requestOptions,
         )
 }

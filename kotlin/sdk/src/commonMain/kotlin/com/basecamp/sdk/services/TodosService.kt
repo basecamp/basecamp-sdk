@@ -1,6 +1,7 @@
 package com.basecamp.sdk.services
 
 import com.basecamp.sdk.AccountClient
+import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.models.Todo
 import com.basecamp.sdk.generated.services.ReplaceTodoBody
 import com.basecamp.sdk.generated.services.UpdateTodoBody
@@ -56,8 +57,12 @@ class TodosService(client: AccountClient) :
      *
      * Not atomic — see the class docs for the GET→PUT race.
      */
-    suspend fun update(todoId: Long, body: UpdateTodoBody): Todo {
-        val fields = fieldsFromTodo(get(todoId))
+    suspend fun update(
+        todoId: Long,
+        body: UpdateTodoBody,
+        requestOptions: RequestOptions = RequestOptions.Default,
+    ): Todo {
+        val fields = fieldsFromTodo(get(todoId, requestOptions = requestOptions))
         body.content?.let { fields.content = it }
         body.description?.let { fields.description = it }
         body.assigneeIds?.let { fields.assigneeIds = it }
@@ -65,7 +70,7 @@ class TodosService(client: AccountClient) :
         body.dueOn?.let { fields.dueOn = it }
         body.startsOn?.let { fields.startsOn = it }
         body.notify?.let { fields.notify = it }
-        return putFields(todoId, fields)
+        return putFields(todoId, fields, requestOptions)
     }
 
     /**
@@ -85,10 +90,17 @@ class TodosService(client: AccountClient) :
      *
      * Not atomic — see the class docs for the GET→PUT race.
      */
-    suspend fun edit(todoId: Long, block: TodoFields.() -> Unit): Todo {
-        val fields = fieldsFromTodo(get(todoId))
+    suspend fun edit(todoId: Long, block: TodoFields.() -> Unit): Todo = edit(todoId, RequestOptions.Default, block)
+
+    /**
+     * [edit] carrying [requestOptions] to both of its calls, the GET and the
+     * PUT. Options come before the block so the trailing-lambda form stays:
+     * `edit(todoId, options) { … }`.
+     */
+    suspend fun edit(todoId: Long, requestOptions: RequestOptions, block: TodoFields.() -> Unit): Todo {
+        val fields = fieldsFromTodo(get(todoId, requestOptions = requestOptions))
         fields.block()
-        return putFields(todoId, fields)
+        return putFields(todoId, fields, requestOptions)
     }
 
     private fun fieldsFromTodo(todo: Todo): TodoFields = TodoFields(
@@ -106,7 +118,7 @@ class TodosService(client: AccountClient) :
      * survive); dates only when non-empty (the server clears an omitted
      * date, and `""` is a format error); notify only when true.
      */
-    private suspend fun putFields(todoId: Long, fields: TodoFields): Todo = replace(
+    private suspend fun putFields(todoId: Long, fields: TodoFields, requestOptions: RequestOptions): Todo = replace(
         todoId,
         ReplaceTodoBody(
             content = fields.content,
@@ -117,5 +129,6 @@ class TodosService(client: AccountClient) :
             startsOn = fields.startsOn.ifEmpty { null },
             notify = if (fields.notify) true else null,
         ),
+        requestOptions = requestOptions,
     )
 }

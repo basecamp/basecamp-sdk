@@ -102,31 +102,38 @@ abstract class BaseService(
      * entry point it runs under (see [callWithRequestOptions]).
      */
     protected suspend fun httpGet(path: String, operationName: String? = null): HttpResponse =
-        http.requestWithRetry(HttpMethod.Get, accountUrl(path), operationName = operationName, requestOptions = currentRequestOptions())
+        http.requestWithRetry(HttpMethod.Get, accountUrl(path), operationName = operationName, requestOptions = currentRequestOptions(), operation = currentOperation())
 
     /**
      * Executes a POST request with a JSON body.
      */
     protected suspend fun httpPost(path: String, body: String? = null, operationName: String? = null): HttpResponse =
-        http.requestWithRetry(HttpMethod.Post, accountUrl(path), body, operationName = operationName, requestOptions = currentRequestOptions())
+        http.requestWithRetry(HttpMethod.Post, accountUrl(path), body, operationName = operationName, requestOptions = currentRequestOptions(), operation = currentOperation())
 
     /**
      * Executes a PUT request with a JSON body.
      */
     protected suspend fun httpPut(path: String, body: String? = null, operationName: String? = null): HttpResponse =
-        http.requestWithRetry(HttpMethod.Put, accountUrl(path), body, operationName = operationName, requestOptions = currentRequestOptions())
+        http.requestWithRetry(HttpMethod.Put, accountUrl(path), body, operationName = operationName, requestOptions = currentRequestOptions(), operation = currentOperation())
 
     /**
      * Executes a DELETE request.
      */
     protected suspend fun httpDelete(path: String, operationName: String? = null): HttpResponse =
-        http.requestWithRetry(HttpMethod.Delete, accountUrl(path), operationName = operationName, requestOptions = currentRequestOptions())
+        http.requestWithRetry(HttpMethod.Delete, accountUrl(path), operationName = operationName, requestOptions = currentRequestOptions(), operation = currentOperation())
 
     /**
      * Executes a POST request with binary body data.
      */
     protected suspend fun httpPostBinary(path: String, data: ByteArray, contentType: String): HttpResponse =
-        http.requestBinaryWithRetry(HttpMethod.Post, accountUrl(path), data, contentType, requestOptions = currentRequestOptions())
+        http.requestBinaryWithRetry(HttpMethod.Post, accountUrl(path), data, contentType, requestOptions = currentRequestOptions(), operation = currentOperation())
+
+    /**
+     * Executes a POST request with a [RequestBody] — a file or stream sent as
+     * it is read, never held in memory — and its upload progress.
+     */
+    protected suspend fun httpPostBody(path: String, body: RequestBody, operationName: String? = null): HttpResponse =
+        http.requestBodyWithRetry(HttpMethod.Post, accountUrl(path), body, operationName, currentRequestOptions(), currentOperation())
 
     /**
      * Executes a PUT request with multipart/form-data body.
@@ -166,6 +173,7 @@ abstract class BaseService(
             "multipart/form-data; boundary=$boundary",
             operationName = operationName,
             requestOptions = currentRequestOptions(),
+            operation = currentOperation(),
         )
     }
 
@@ -177,13 +185,19 @@ abstract class BaseService(
      * by [callWithRequestOptions], which sets even the default over an
      * enclosing element, so no call can read another call's options.
      */
-    private class RequestOptionsElement(val options: RequestOptions) :
+    private class RequestOptionsElement(val options: RequestOptions, val operation: OperationInfo?) :
         AbstractCoroutineContextElement(RequestOptionsElement) {
         companion object : CoroutineContext.Key<RequestOptionsElement>
     }
 
     private suspend fun currentRequestOptions(): RequestOptions =
         currentCoroutineContext()[RequestOptionsElement]?.options ?: RequestOptions.Default
+
+    /** The operation the running entry point describes; an app executor receives it (SPEC §13). */
+    private suspend fun currentOperation(): OperationInfo? =
+        currentCoroutineContext()[RequestOptionsElement]?.operation
+
+    private val hasAppExecutor: Boolean get() = accountClient.parent.executor != null
 
     /**
      * Validates [requestOptions] once, up front — a refused header is a usage
@@ -193,17 +207,28 @@ abstract class BaseService(
      */
     private suspend fun callWithRequestOptions(
         requestOptions: RequestOptions,
+        info: OperationInfo?,
         fn: suspend () -> HttpResponse,
     ): HttpResponse {
         requestOptions.validate()
+        // configure mutates the default stack's native request, which an app
+        // executor never builds: refused before execute (SPEC §13).
+        if (hasAppExecutor && requestOptions.configure != null) {
+            throw BasecampException.Usage(
+                "Request options configure is not supported with an app request executor; " +
+                    "the executor receives the whole request and the call's options instead"
+            )
+        }
         // The default call runs exactly as it did before request options
         // existed — no extra coroutine scope, so an exception reaches the
         // caller as the same instance — unless an enclosing element would
-        // otherwise be read; then the empty options are set over it.
-        return if (requestOptions.isEmpty && currentCoroutineContext()[RequestOptionsElement] == null) {
+        // otherwise be read; then the empty options are set over it. Under an
+        // app executor the element always carries the operation, which every
+        // ExecutorRequest names.
+        return if (!hasAppExecutor && requestOptions.isEmpty && currentCoroutineContext()[RequestOptionsElement] == null) {
             fn()
         } else {
-            withContext(RequestOptionsElement(requestOptions)) { fn() }
+            withContext(RequestOptionsElement(requestOptions, info)) { fn() }
         }
     }
 
@@ -236,7 +261,7 @@ abstract class BaseService(
         hooks.safeOnOperationStart(info)
 
         try {
-            val response = callWithRequestOptions(requestOptions, fn)
+            val response = callWithRequestOptions(requestOptions, info, fn)
             val duration = (currentTimeMillis() - startTime).millisToDuration()
 
             if (!response.status.isSuccess()) {
@@ -306,7 +331,7 @@ abstract class BaseService(
         hooks.safeOnOperationStart(info)
 
         try {
-            val response = callWithRequestOptions(requestOptions, fn)
+            val response = callWithRequestOptions(requestOptions, info, fn)
 
             if (!response.status.isSuccess()) {
                 val error = errorFromResponse(response)
@@ -361,7 +386,7 @@ abstract class BaseService(
                 }
 
                 currentResponse = http.requestWithRetry(
-                    HttpMethod.Get, nextUrl, operationName = info.operation, requestOptions = requestOptions,
+                    HttpMethod.Get, nextUrl, operationName = info.operation, requestOptions = requestOptions, operation = info,
                 )
 
                 if (!currentResponse.status.isSuccess()) {
@@ -452,7 +477,7 @@ abstract class BaseService(
         hooks.safeOnOperationStart(info)
 
         try {
-            val response = callWithRequestOptions(requestOptions, fn)
+            val response = callWithRequestOptions(requestOptions, info, fn)
 
             if (!response.status.isSuccess()) {
                 val error = errorFromResponse(response)
@@ -506,7 +531,7 @@ abstract class BaseService(
                 }
 
                 currentResponse = http.requestWithRetry(
-                    HttpMethod.Get, nextUrl, operationName = info.operation, requestOptions = requestOptions,
+                    HttpMethod.Get, nextUrl, operationName = info.operation, requestOptions = requestOptions, operation = info,
                 )
 
                 if (!currentResponse.status.isSuccess()) {
@@ -600,12 +625,24 @@ abstract class BaseService(
         info: OperationInfo,
         fn: suspend () -> HttpResponse,
         parseItems: (String) -> List<T>,
+    ): Flow<T> = requestPaginatedAsFlow(info, RequestOptions.Default, fn, parseItems)
+
+    /**
+     * [requestPaginatedAsFlow] carrying the caller's [RequestOptions] to every
+     * request the walk makes, as [requestPaginated] does: the first page, each
+     * page after it, and each retry attempt.
+     */
+    protected fun <T> requestPaginatedAsFlow(
+        info: OperationInfo,
+        requestOptions: RequestOptions,
+        fn: suspend () -> HttpResponse,
+        parseItems: (String) -> List<T>,
     ): Flow<T> = flow {
         val startTime = currentTimeMillis()
         hooks.safeOnOperationStart(info)
 
         try {
-            var currentResponse = fn()
+            var currentResponse = callWithRequestOptions(requestOptions, info, fn)
 
             if (!currentResponse.status.isSuccess()) {
                 throw errorFromResponse(currentResponse)
@@ -628,7 +665,9 @@ abstract class BaseService(
                     )
                 }
 
-                currentResponse = http.requestWithRetry(HttpMethod.Get, nextUrl, operationName = info.operation)
+                currentResponse = http.requestWithRetry(
+                    HttpMethod.Get, nextUrl, operationName = info.operation, requestOptions = requestOptions, operation = info,
+                )
 
                 if (!currentResponse.status.isSuccess()) {
                     throw errorFromResponse(currentResponse)
@@ -745,6 +784,7 @@ abstract class BaseService(
             requestId = response.headers["X-Request-Id"],
             retryAfter = parseRetryAfter(response.headers["Retry-After"]),
             json = json,
+            onlyIfCached = carriesOnlyIfCached(response.request.headers),
         )
     }
 
