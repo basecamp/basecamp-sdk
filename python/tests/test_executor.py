@@ -855,3 +855,197 @@ class TestExecutorConformance:
 
         report = await run_executor_conformance_async(Swallowing())
         assert report.case("cancellation").status == FAILED
+
+
+# -- second-review findings ---------------------------------------------------
+
+
+class _Ends(BasecampHooks):
+    def __init__(self):
+        self.events = []
+
+    def on_request_start(self, info):
+        self.events.append("start")
+
+    def on_request_end(self, info, result):
+        self.events.append(("end", type(result.error).__name__ if result.error else None))
+
+
+def _boom(request):
+    raise ValueError("configure failed")
+
+
+class TestRequestEndAlwaysFires:
+    def test_a_configure_error_ends_the_request_hook(self):
+        hooks = _Ends()
+        client = Client(
+            access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(lambda r: httpx.Response(200))
+        )
+        with pytest.raises(ValueError):
+            client.http.get("/999/projects.json", request_options=RequestOptions(configure=_boom))
+        assert hooks.events == ["start", ("end", "ValueError")]
+
+    def test_an_unopenable_file_body_ends_the_request_hook(self, tmp_path):
+        hooks = _Ends()
+
+        def handler(request):
+            request.read()
+            return httpx.Response(201, json={})
+
+        client = Client(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(handler))
+        with pytest.raises(OSError):
+            client.http.execute(
+                ExecutorRequest(
+                    method="POST",
+                    url=f"{BASE}/999/attachments.json",
+                    headers={"User-Agent": "u", "Content-Type": "application/octet-stream"},
+                    body=RequestBody.from_file(tmp_path / "missing.bin"),
+                )
+            )
+        assert hooks.events == ["start", ("end", "FileNotFoundError")]
+
+    @pytest.mark.asyncio
+    async def test_async_a_configure_error_ends_the_request_hook(self):
+        hooks = _Ends()
+        client = AsyncClient(
+            access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(lambda r: httpx.Response(200))
+        )
+        with pytest.raises(ValueError):
+            await client.http.get("/999/projects.json", request_options=RequestOptions(configure=_boom))
+        assert hooks.events == ["start", ("end", "ValueError")]
+
+
+class TestHandleErrorWithoutARequest:
+    def test_sync(self):
+        error = Client(access_token="t", config=FAST).http._handle_error(httpx.Response(500))
+        assert isinstance(error, ApiError)
+
+    def test_async(self):
+        error = AsyncClient(access_token="t", config=FAST).http._handle_error(httpx.Response(500))
+        assert isinstance(error, ApiError)
+
+
+class TestConfigureOrigin:
+    def _client(self, calls):
+        return Client(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200, json=[])),
+        )
+
+    def test_moving_to_port_zero_is_refused(self):
+        calls = []
+
+        def to_port_zero(request):
+            request.url = request.url.copy_with(port=0)
+
+        with pytest.raises(UsageError, match="origin"):
+            self._client(calls).http.get("/999/projects.json", request_options=RequestOptions(configure=to_port_zero))
+        assert calls == []
+
+    def test_an_undecodable_host_is_a_usage_error(self):
+        calls = []
+
+        def to_bad_host(request):
+            request.url = httpx.URL("https://xn--a.example/999/projects.json")
+
+        with pytest.raises(UsageError):
+            self._client(calls).http.get("/999/projects.json", request_options=RequestOptions(configure=to_bad_host))
+        assert calls == []
+
+
+class TestDownloadFailureKeepsNoContext:
+    SIGNED = "https://signed.storage.example/doc.pdf?sig=secret"
+
+    def test_sync(self):
+        ex = Recording(ConnectionError(self.SIGNED))
+        with pytest.raises(NetworkError) as info:
+            account(ex).download_url(f"{BASE}/999/blobs/abc/download/doc.pdf")
+        assert info.value.__cause__ is None
+        assert info.value.__context__ is None
+
+    @pytest.mark.asyncio
+    async def test_async(self):
+        class Raising:
+            async def execute(self, request):
+                raise ConnectionError(TestDownloadFailureKeepsNoContext.SIGNED)
+
+        with pytest.raises(NetworkError) as info:
+            await (
+                AsyncClient(executor=Raising(), config=FAST)
+                .for_account("999")
+                .download_url(f"{BASE}/999/blobs/abc/download/doc.pdf")
+            )
+        assert info.value.__cause__ is None
+        assert info.value.__context__ is None
+
+
+class TestWithContentType:
+    @pytest.mark.parametrize("bad", ["text/plain\r\nX-Injected: 1", "a\nb", "a\0b", 7])
+    def test_refuses_what_the_constructor_refuses(self, bad):
+        with pytest.raises(UsageError):
+            RequestBody.from_bytes(b"x").with_content_type(bad)
+
+    def test_keeps_a_valid_type(self):
+        assert RequestBody.from_bytes(b"x").with_content_type("text/plain").content_type == "text/plain"
+
+
+class TestRevalidatingRefusesNonOptions:
+    def test_direct(self):
+        from basecamp.services._merge_safe import revalidating
+
+        with pytest.raises(UsageError):
+            revalidating({"headers": {}})  # type: ignore[arg-type]
+
+
+class TestCacheMissCountsServerHits:
+    def _retrying(self, inner):
+        class RetryingOn504:
+            def execute(self, request):
+                response = inner.execute(request)
+                for _ in range(2):
+                    if response.status != 504:
+                        break
+                    response = inner.execute(request)
+                return response
+
+        return RetryingOn504()
+
+    def test_an_executor_that_retries_a_cache_miss_fails(self):
+        report = run_executor_conformance(self._retrying(DefaultExecutor(access_token="t", config=LOOPBACK)))
+        assert report.case("cache-miss").status == FAILED
+        assert report.case("sends-as-given").status == PASSED
+
+    def test_an_executor_that_retries_only_the_clients_miss_fails(self):
+        # The second half on its own: the raw-request half sees one hit, so
+        # only the client-path count can catch this executor.
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RetryingProjects:
+            def execute(self, request):
+                response = inner.execute(request)
+                if "/projects/" in request.url and response.status == 504:
+                    inner.execute(request)
+                    response = inner.execute(request)
+                return response
+
+        case = run_executor_conformance(RetryingProjects()).case("cache-miss")
+        assert case.status == FAILED
+        assert "client's only-if-cached miss reached the server 3 times" in case.detail
+
+    @pytest.mark.asyncio
+    async def test_async_an_executor_that_retries_a_cache_miss_fails(self):
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RetryingOn504:
+            async def execute(self, request):
+                response = await inner.execute(request)
+                for _ in range(2):
+                    if response.status != 504:
+                        break
+                    response = await inner.execute(request)
+                return response
+
+        report = await run_executor_conformance_async(RetryingOn504())
+        assert report.case("cache-miss").status == FAILED
+        assert report.case("sends-as-given").status == PASSED

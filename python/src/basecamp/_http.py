@@ -498,21 +498,36 @@ class HttpClient:
             if not download:
                 raise error from e
             severed = error
+        except Exception as e:
+            # Anything else the send raised (a configure hook, a body file
+            # that will not open, a stream factory) is the caller's own error,
+            # raised as it is; the request still ends for the hooks.
+            safe_hook(self._hooks.on_request_end, info, RequestResult(duration=time.monotonic() - start, error=e))
+            raise
+        except BaseException:
+            # An interrupt propagates as it is; the request still ends.
+            safe_hook(self._hooks.on_request_end, info, RequestResult(duration=time.monotonic() - start))
+            raise
 
         raise severed
 
     def _handle_error(self, response: httpx.Response) -> BasecampError:
         body = response.content[: _security.MAX_ERROR_BODY_BYTES] if response.content else None
+        # A response built without a request (a test double, a transport's
+        # own) has none to read: no Cache-Control decision, no URL to resolve
+        # a Location against.
         try:
             cache_control = response.request.headers.get("cache-control")
+            request_url: str | None = str(response.request.url)
         except RuntimeError:
             cache_control = None
+            request_url = None
         return error_from_response(
             response.status_code,
             body,
             dict(response.headers),
             request_only_if_cached=only_if_cached(cache_control),
-            request_url=str(response.request.url),
+            request_url=request_url,
         )
 
     def _request_headers(self, accept: str | None = "application/json") -> dict[str, str]:

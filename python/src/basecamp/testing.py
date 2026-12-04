@@ -70,6 +70,7 @@ STATUS_CODES = {
 
 _ACCOUNT = "1"
 _CACHE_PROJECT = 7
+_CACHE_PATH = f"/{_ACCOUNT}/projects/{_CACHE_PROJECT}"
 _HOLD_PROJECT = 9
 #: The project revalidation reads: 200 with ETag "v1", 304 to If-None-Match "v1".
 _ETAG_PROJECT = 8
@@ -469,7 +470,8 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
             _check(counting.calls == 1, f"the client called execute {counting.calls} times for one call")
 
         def cache_miss() -> None:
-            request = _get(base, f"/cache/{uuid.uuid4().hex}", {"Cache-Control": "only-if-cached"})
+            path = f"/cache/{uuid.uuid4().hex}"
+            request = _get(base, path, {"Cache-Control": "only-if-cached"})
             try:
                 response = executor.execute(request)
             except ExecutorCacheMiss:
@@ -479,6 +481,10 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                     isinstance(response, ExecutorResponse) and response.status == 504,
                     f"an only-if-cached miss came back {getattr(response, 'status', response)!r}, not 504 or CacheMiss",
                 )
+            # A miss is final: an executor that retries it, or that answers
+            # it by going to the origin again, reaches the server more than once.
+            _check(state.count(path) <= 1, f"an only-if-cached miss reached the server {state.count(path)} times")
+            before = state.count(_CACHE_PATH)
             error: BaseException | None = None
             try:
                 account(executor).projects.get(
@@ -487,6 +493,8 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 )
             except BaseException as e:  # noqa: BLE001
                 error = e
+            hits = state.count(_CACHE_PATH) - before
+            _check(hits <= 1, f"the client's only-if-cached miss reached the server {hits} times")
             _check(
                 isinstance(error, BasecampError) and error.code == "cache_miss",
                 f"the client surfaced {error!r}, not cache_miss",
@@ -584,7 +592,8 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
             _check(counting.calls == 1, f"the client called execute {counting.calls} times for one call")
 
         async def cache_miss() -> None:
-            request = _get(base, f"/cache/{uuid.uuid4().hex}", {"Cache-Control": "only-if-cached"})
+            path = f"/cache/{uuid.uuid4().hex}"
+            request = _get(base, path, {"Cache-Control": "only-if-cached"})
             try:
                 response = await executor.execute(request)
             except ExecutorCacheMiss:
@@ -594,6 +603,10 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                     isinstance(response, ExecutorResponse) and response.status == 504,
                     f"an only-if-cached miss came back {getattr(response, 'status', response)!r}, not 504 or CacheMiss",
                 )
+            # A miss is final: an executor that retries it, or that answers
+            # it by going to the origin again, reaches the server more than once.
+            _check(state.count(path) <= 1, f"an only-if-cached miss reached the server {state.count(path)} times")
+            before = state.count(_CACHE_PATH)
             error: BaseException | None = None
             try:
                 await account(executor).projects.get(
@@ -602,6 +615,8 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                 )
             except Exception as e:  # noqa: BLE001
                 error = e
+            hits = state.count(_CACHE_PATH) - before
+            _check(hits <= 1, f"the client's only-if-cached miss reached the server {hits} times")
             _check(
                 isinstance(error, BasecampError) and error.code == "cache_miss",
                 f"the client surfaced {error!r}, not cache_miss",

@@ -211,9 +211,14 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
 def _origin(url: object) -> tuple[str, str, int | None]:
+    # Parsing and decoding both inside the guard: httpx.URL accepts a raw
+    # host whose IDNA decoding (.host) then raises UnicodeError.
     try:
         parsed = url if isinstance(url, httpx.URL) else httpx.URL(str(url))
+        scheme = parsed.scheme.lower()
+        host = parsed.host.lower()
+        port = parsed.port
     except Exception as e:  # noqa: BLE001 - any unparseable URL is not the origin it was
         raise UsageError("request_options configure left the request with an unparseable URL") from e
-    scheme = parsed.scheme.lower()
-    return (scheme, parsed.host.lower(), parsed.port or _DEFAULT_PORTS.get(scheme))
+    # Port 0 is a port, not "the scheme's default".
+    return (scheme, host, port if port is not None else _DEFAULT_PORTS.get(scheme))
