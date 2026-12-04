@@ -2251,7 +2251,16 @@ RECORD ExecutorRequest
   headers        : Headers            -- User-Agent, Accept, Content-Type and the caller's validated headers; no Authorization
   body           : RequestBody?       -- see "Bodies" below
   idempotent     : Boolean            -- whether resending it after a lost answer is safe (§7's method set or the operation's idempotent trait)
+  retryPolicy    : RetryPolicy        -- the operation's own §7 policy, read-only: what the default executor would do
   requestOptions : RequestOptions     -- the call's options, values untouched (Per-Call Request Options above)
+END
+
+RECORD RetryPolicy                    -- §7's per-operation values (behavior-model.json), for an executor to honour
+  maxAttempts    : Integer            -- 1 when the operation is not retry-eligible (not idempotent)
+  retryOn        : Set<Integer>       -- statuses the default executor retries
+  baseDelayMs    : Integer
+  backoff        : "exponential" | "linear" | "constant"
+  -- plus §7's rule that a Retry-After at a retried status replaces the computed delay
 END
 
 RECORD RequestBody
@@ -2288,7 +2297,10 @@ the SDK's own policy steps aside entirely:
    executor authenticates. A client given an executor needs no token or token provider.
 2. **No retry.** Each call (each page of a walk) is exactly one `execute`. The SDK never
    resends, whatever comes back: a 429, a 503, a network error and a 401 are all
-   answered once. `idempotent` tells the executor whether a resend of its own is safe.
+   answered once. `idempotent` tells the executor whether a resend of its own is safe,
+   and `retryPolicy` is the operation's own §7 policy, so an executor that wants the
+   SDK's retry behaviour can honour it exactly rather than guess. The SDK does not
+   check what the executor did with it.
 3. **No cache.** Neither the ETag cache nor a response cache (§17) is consulted or
    written. The executor owns caching, and reads the call's cache policy from its options:
    the SDK's own cache-policy value ("Cache Policy and Reactive Reads" below) reaches the executor in `requestOptions` like any
@@ -2304,6 +2316,13 @@ belong to the default executor, and silently ignoring one would leave a caller b
 it applied. The default executor is public, so an app can wrap it (to log, or to route
 some operations to its own runtime) rather than replace it.
 
+**Headers are the complete set.** `headers` is every header the SDK means the request to
+carry. An executor sets each of them, replacing any value its own stack would add under the
+same name (an interceptor that appends `User-Agent` or `Accept` doubles the header); it may
+add headers of its own, such as `Authorization`, that the request does not carry. The
+executor conformance suite checks that `User-Agent`, `Accept` and `Content-Type` each
+arrive exactly once.
+
 **What still happens under either executor.** The SDK builds the request (path and query
 from the operation, body compaction §18, the three descriptive headers), validates and
 applies the caller's headers (Per-Call Request Options above: refusals are still `usage`
@@ -2311,7 +2330,10 @@ before `execute`), maps the response (§6, §11), decodes it, follows a walk's n
 (§8, with its same-origin validation and page caps against `url` when the executor sets
 it) and fires the hooks (§12): `onOperationStart`/`onOperationEnd` around the call, and
 `onRequestStart`/`onRequestEnd` once around each `execute`, with attempt 1.
-`onRetry` never fires under an app executor. Composites (§18) call generated operations, so
+`onRetry` never fires under an app executor. The request hooks count `execute` calls, not
+wire requests: a cache-only read the executor answers, or misses, from its own store is
+one `onRequestStart`/`onRequestEnd` pair with no traffic behind it, and a retry or redirect
+inside the executor is invisible to them. Read hook counts as calls, never as network load. Composites (§18) call generated operations, so
 each of their constituent requests is one `execute`.
 
 **`configure` under an app executor** is refused with `usage` before `execute`: it
@@ -2359,7 +2381,7 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 
 | Case | Proves |
 |---|---|
-| `sends-as-given` | Method, URL with query, every header (caller headers included) and the body reach the server unchanged, and the response's status, headers and body come back unchanged. |
+| `sends-as-given` | Method, URL with query, every header (caller headers included) and the body reach the server unchanged, `User-Agent`, `Accept` and `Content-Type` each exactly once, and the response's status, headers and body come back unchanged. |
 | `statuses-pass-through` | 304, 401, 403, 404, 422, 429 (with `Retry-After`), 500 and 503 come back as responses, not errors, and a client on the executor maps each as §6 does. |
 | `non-idempotent-once` | A request with `idempotent: false` answered 503 reaches the server exactly once; a client on the executor makes exactly one `execute` per call even for an idempotent 503. |
 | `cache-miss` | A GET carrying `Cache-Control: only-if-cached` for a URL never fetched ends in `CacheMiss` or a 504, and a client on the executor surfaces `cache_miss`. |
@@ -3414,6 +3436,7 @@ All wire operations are generated (rubric 1A.6). One narrow exception is sanctio
 4. **Conformance-covered.** The composite's behavior is encoded in `conformance/tests/` fixtures run by every runner. All seven SDKs now have one, so a native test mirror is no longer a substitute for fixture coverage.
 5. **Declared placement.** The composite lives in the language's designated hand-written extension point (Kotlin generator `EXTENSIBLE_SERVICES`/`HAND_WRITTEN_SERVICES`, TS `src/services/*-extensions.ts` wired in `client.ts`, Ruby zeitwerk `prepend` module, Python service subclass re-exported by the client, Swift same-module extension, Rust `src/services/*.rs` extension impls) so regeneration can never silently drop or fork it.
 6. **The raw operation stays reachable.** When a composite takes over the plain method name, the generated single-request method is renamed (via `METHOD_NAME_OVERRIDES`) rather than hidden, and gets its own conformance case asserting it makes exactly one request with no read-before-write. Without that second case, later generator drift could silently turn both public methods into composite behavior and nothing would notice.
+7. **Request options reach every constituent call, and a read before a write revalidates.** A composite takes the caller's request options (§13) and passes them to every generated call it makes. One override: the read a read-modify-write composite makes before its write (a merge-safe `update`/`edit`'s GET) always goes to the origin, whatever the caller's cache policy. It carries the caller's headers, values and `configure`, but its cache policy is replaced with networkOnly and it sends `Cache-Control: no-cache` (replacing a caller `Cache-Control`), so any HTTP cache beneath it revalidates: the SDK store, a transport's URLCache or OkHttp cache, and an app executor that ignores the SDK's policy key but honours the header. A merge read served from a cache writes stale fields back over a concurrent change: a read after a networkOnly refresh, held fresh for days by an app cache, overwrote another client's edit in a measured Android run. A read-only composite (`recordings.summarize`, the mention helpers) keeps the caller's policy, and the write is unchanged. Conformance: `request_options.json` "A merge-safe update's read revalidates whatever the caller's cache policy".
 
 ### Replace-Semantic Operation Naming `[static]`
 
