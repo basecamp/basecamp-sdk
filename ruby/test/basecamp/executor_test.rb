@@ -961,7 +961,8 @@ class ExecutorTest < Minitest::Test
 
   def test_a_malformed_executor_reply_is_a_usage_error_and_ends_the_request
     malformed = {
-      "status 0" => reply(0), "status 101" => reply(101), "status 600" => reply(600),
+      "status 0" => reply(0), "status 100" => reply(100), "status 101" => reply(101),
+      "status 103" => reply(103), "status 199" => reply(199), "status 600" => reply(600),
       "headers a String" => Basecamp::ExecutorResponse.new(status: 200, headers: "Content-Type: x", body: "{}")
     }
     malformed.each do |label, response|
