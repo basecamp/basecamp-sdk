@@ -408,13 +408,17 @@ class ExecutorHttpClient(_ExecutorHttpBase):
             self._end(info, start, error=failure)
             if failure is e:
                 raise
-            if prepared.download:
-                raise failure from None
-            raise failure from e
+            if not prepared.download:
+                raise failure from e
         except BaseException:
             # Cancellation and interrupts propagate unwrapped.
             self._end(info, start)
             raise
+        if failure is not None:
+            # SPEC section 9: download hop 1's executor error may render the
+            # signed URL. Raised here, outside the handler, so neither
+            # __cause__ nor __context__ keeps it (as _http.py severs it).
+            raise failure
         try:
             response = self._response(prepared, result)
         except BasecampError as e:
@@ -530,13 +534,17 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
             self._end(info, start, error=failure)
             if failure is e:
                 raise
-            if prepared.download:
-                raise failure from None
-            raise failure from e
+            if not prepared.download:
+                raise failure from e
         except BaseException:
             # asyncio.CancelledError propagates unwrapped.
             self._end(info, start)
             raise
+        if failure is not None:
+            # SPEC section 9: download hop 1's executor error may render the
+            # signed URL. Raised here, outside the handler, so neither
+            # __cause__ nor __context__ keeps it (as _http.py severs it).
+            raise failure
         try:
             response = self._response(prepared, result)
         except BasecampError as e:

@@ -193,6 +193,8 @@ class RequestBody:
 
     def with_content_type(self, content_type: str) -> RequestBody:
         """A copy carrying ``content_type`` (the same source, opened afresh)."""
+        if not isinstance(content_type, str) or any(c in content_type for c in "\r\n\0"):
+            raise UsageError("RequestBody content_type must be a string without CR, LF or NUL")
         copy = RequestBody.__new__(RequestBody)
         for name in RequestBody.__slots__:
             object.__setattr__(copy, name, getattr(self, name))

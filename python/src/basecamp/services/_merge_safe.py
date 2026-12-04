@@ -37,7 +37,7 @@ from typing import Any
 
 from basecamp._person_id import Refusal, parse_int64
 from basecamp._security import truncate as _truncate
-from basecamp.errors import ApiError
+from basecamp.errors import ApiError, UsageError
 from basecamp.request_options import RequestOptions
 
 # The wire's person id is an `int64`. Named here rather than imported, because
@@ -336,6 +336,8 @@ def revalidating(options: RequestOptions | None) -> RequestOptions:
     """
     if options is None:
         return RequestOptions(headers={"Cache-Control": "no-cache"})
+    if not isinstance(options, RequestOptions):
+        raise UsageError(f"request_options must be a RequestOptions, got {type(options).__name__}")
     headers = {name: value for name, value in options.headers.items() if name.lower() != "cache-control"}
     headers["Cache-Control"] = "no-cache"
     return RequestOptions(values=options.values, headers=headers, configure=options.configure)
