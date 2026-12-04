@@ -72,6 +72,21 @@ func TestRequestCountDoesNotApplyToLinkHeaderFixtures(t *testing.T) {
 	}
 }
 
+// A page read sends exactly the requests its case counts, so a page-read
+// fixture keeps its requestCount even when it also carries link-header; the
+// tag order must not matter.
+func TestRequestCountAppliesToPageReadFixtures(t *testing.T) {
+	for _, tags := range [][]string{
+		{"pagination", "page-read"},
+		{"pagination", "page-read", "link-header"},
+		{"link-header", "page-read"},
+	} {
+		if !requestCountApplies(tags) {
+			t.Fatalf("requestCount must be asserted for page-read tags %v", tags)
+		}
+	}
+}
+
 func TestRequestCountAppliesToEveryOtherFixture(t *testing.T) {
 	for _, tags := range [][]string{nil, {}, {"pagination"}, {"retry", "idempotent"}} {
 		if !requestCountApplies(tags) {

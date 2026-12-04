@@ -758,17 +758,26 @@ function summarizeSearch(
  */
 async function readPageChain<R>(
   tc: TestCase,
-  read: (continuation: string | undefined) => Promise<R>,
+  read: (continuation: string | undefined, first: boolean) => Promise<R>,
   pageOf: (result: R) => Page<unknown> = (result) => result as unknown as Page<unknown>,
 ): Promise<R> {
-  let result = await read(tc.continuation);
+  let result = await read(tc.continuation, true);
   for (let i = 0; i < (tc.followNext ?? 0); i++) {
     const next = pageOf(result).next;
     if (next === null) break;
     const stored = JSON.parse(JSON.stringify(next)) as string;
-    result = await read(stored);
+    result = await read(stored, false);
   }
   return result;
+}
+
+/**
+ * A page-read case's `configOverrides.page`, when positive: it pins the FIRST
+ * call only (later calls follow `next`, whose own query carries the page).
+ */
+function positivePage(tc: TestCase): number | undefined {
+  const page = tc.configOverrides?.page;
+  return typeof page === "number" && page > 0 ? page : undefined;
 }
 
 /**
@@ -821,18 +830,26 @@ async function executeOperation(
       }
 
       case "ListProjectsPage": {
-        const page = await readPageChain(tc, (continuation) =>
-          client.projects.listPage(continuation === undefined ? undefined : { continuation }),
+        const firstPage = positivePage(tc);
+        const page = await readPageChain(tc, (continuation, first) =>
+          client.projects.listPage({
+            ...(continuation === undefined ? {} : { continuation }),
+            ...(first && firstPage !== undefined ? { page: firstPage } : {}),
+          }),
         );
         return { meta: pageReadMeta(tc, page) };
       }
 
       case "GetPersonProgressPage": {
         const personId = Number(params.personId);
+        const firstPage = positivePage(tc);
         const result = await readPageChain(
           tc,
-          (continuation) =>
-            client.reports.personProgressPage(personId, continuation === undefined ? undefined : { continuation }),
+          (continuation, first) =>
+            client.reports.personProgressPage(personId, {
+              ...(continuation === undefined ? {} : { continuation }),
+              ...(first && firstPage !== undefined ? { page: firstPage } : {}),
+            }),
           (r) => r.events,
         );
         return { meta: { ...pageReadMeta(tc, result.events), personId: result.person.id } };

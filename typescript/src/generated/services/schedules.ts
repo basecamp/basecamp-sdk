@@ -383,7 +383,7 @@ export class SchedulesService extends BaseService {
         this.client.GET("/schedules/{scheduleId}/entries.json", {
           params: {
             path: { scheduleId },
-            query: { status: options?.status, page: options?.page },
+            query: { status: options?.status, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -396,8 +396,12 @@ export class SchedulesService extends BaseService {
    * The single-page read of {@link listEntries}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
    * @param scheduleId - The schedule ID
-   * @param options - Optional query parameters and the continuation
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -422,7 +426,7 @@ export class SchedulesService extends BaseService {
         this.client.GET("/schedules/{scheduleId}/entries.json", {
           params: {
             path: { scheduleId },
-            query: { status: options?.status, page: options?.page },
+            query: { status: options?.status, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation

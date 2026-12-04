@@ -311,6 +311,11 @@ class ServiceEmitter(private val api: OpenApiParser) {
         sb.appendLine("     *")
         sb.appendLine("     * Sends exactly one request and returns that page's items with the")
         sb.appendLine("     * continuation for the next page; [${op.methodName}] walks every page instead.")
+        sb.appendLine("     *")
+        val ignored = if (op.queryParams.any { !it.required && it.name == "page" }) "filters and `page` are" else "filters are"
+        sb.appendLine("     * A non-empty [continuation] wins: this call's $ignored ignored")
+        sb.appendLine("     * and the request is the continuation as given, carrying its own query. An")
+        sb.appendLine("     * empty or null continuation reads the first page from this call's arguments.")
         for (p in op.pathParams) {
             sb.appendLine("     * @param ${p.name.snakeToCamelCase()} ${p.description ?: "The ${p.name.toHumanReadable()}"}")
         }
@@ -318,7 +323,10 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("     * @param ${q.name.snakeToCamelCase()} ${q.description ?: q.name.toHumanReadable()}")
         }
         if (hasOptionalQuery) {
-            sb.appendLine("     * @param options Optional query parameters for the first page; ignored when [continuation] is given")
+            sb.appendLine("     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.")
+            if (op.queryParams.any { !it.required && it.name == "page" }) {
+                sb.appendLine("     *   A positive `page` starts the page reads at that page; zero or negative pins none.")
+            }
         }
         sb.appendLine("     * @param continuation The [Page.next] of a previous page of this operation, or null")
         sb.appendLine("     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any")
@@ -333,7 +341,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         val pathExpr = buildPathExpression(op)
         val hasQueryParams = op.queryParams.isNotEmpty()
         if (hasQueryParams) {
-            sb.append(generateQueryBuilding(op, "options?."))
+            sb.append(generateQueryBuilding(op, "options?.", positivePageOnly = true))
         }
         val pathWithQuery = if (hasQueryParams) "$pathExpr + qs" else pathExpr
 
@@ -442,13 +450,25 @@ class ServiceEmitter(private val api: OpenApiParser) {
      *         "query" to query,
      *         "sort" to options?.sort,
      *     )
+     *
+     * @param positivePageOnly send an optional `page` only when it is
+     *   positive, as the page sibling does: zero and negative pin no page,
+     *   which is how the walk reads them (SPEC section 8).
      */
-    private fun generateQueryBuilding(op: ParsedOperation, optionsPrefix: String = optionsAccess(op)): String {
+    private fun generateQueryBuilding(
+        op: ParsedOperation,
+        optionsPrefix: String = optionsAccess(op),
+        positivePageOnly: Boolean = false,
+    ): String {
         val sb = StringBuilder()
         sb.appendLine("        val qs = buildQueryString(")
         for (q in op.queryParams) {
             val camelName = q.name.snakeToCamelCase()
-            val accessor = if (q.required) camelName else "$optionsPrefix$camelName"
+            val accessor = when {
+                q.required -> camelName
+                positivePageOnly && q.name == "page" -> "$optionsPrefix$camelName?.takeIf { it > 0 }"
+                else -> "$optionsPrefix$camelName"
+            }
             sb.appendLine("            \"${q.name}\" to $accessor,")
         }
         sb.appendLine("        )")
@@ -643,9 +663,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         return result
     }
 
-    /** True for an operation whose walk is generated, so it gets a page sibling too. */
-    private fun hasPageSibling(op: ParsedOperation): Boolean =
-        op.hasPagination && (op.returnsArray || op.paginationKey != null)
+    private fun hasPageSibling(op: ParsedOperation): Boolean = hasPageSiblingOp(op)
 
     /**
      * Refuses a service in which a page sibling's name is already taken by a
@@ -680,22 +698,11 @@ class ServiceEmitter(private val api: OpenApiParser) {
     /** The page sibling's method name: the walking method's, with `Page` appended. */
     internal fun pageSiblingName(op: ParsedOperation): String = "${op.methodName}Page"
 
-    /** E.g. "GetPersonProgress" → "PersonProgressPageResult". */
-    private fun buildPageResultClassName(op: ParsedOperation): String =
-        buildWrappedResultClassName(op).removeSuffix("Result") + "PageResult"
+    private fun buildPageResultClassName(op: ParsedOperation): String = pageResultClassName(op)
 
-    private fun buildPageOptionsClassName(op: ParsedOperation): String = "${op.operationId}PageOptions"
+    private fun buildPageOptionsClassName(op: ParsedOperation): String = pageOptionsClassName(op)
 
-    /**
-     * Builds a result class name for wrapped pagination operations.
-     * E.g., "GetPersonProgress" → "PersonProgressResult"
-     */
-    private fun buildWrappedResultClassName(op: ParsedOperation): String {
-        val base = op.operationId
-            .removePrefix("Get")
-            .removePrefix("List")
-        return "${base}Result"
-    }
+    private fun buildWrappedResultClassName(op: ParsedOperation): String = wrappedResultClassName(op)
 
     /**
      * Generates a data class for wrapped pagination results.
@@ -818,4 +825,70 @@ private fun String.toHumanReadable(): String {
     return replace("_", " ")
         .replace(Regex("([a-z])([A-Z])"), "$1 $2")
         .lowercase()
+}
+
+
+/** True for an operation whose walk is generated, so it gets a page sibling too. */
+internal fun hasPageSiblingOp(op: ParsedOperation): Boolean =
+    op.hasPagination && (op.returnsArray || op.paginationKey != null)
+
+/**
+ * The result class name of a wrapped or array-envelope operation.
+ * E.g., "GetPersonProgress" → "PersonProgressResult"
+ */
+internal fun wrappedResultClassName(op: ParsedOperation): String {
+    val base = op.operationId
+        .removePrefix("Get")
+        .removePrefix("List")
+    return "${base}Result"
+}
+
+/** A wrapped page sibling's result class. E.g. "GetPersonProgress" → "PersonProgressPageResult". */
+internal fun pageResultClassName(op: ParsedOperation): String =
+    wrappedResultClassName(op).removeSuffix("Result") + "PageResult"
+
+/** A page sibling's options class. E.g. "ListProjects" → "ListProjectsPageOptions". */
+internal fun pageOptionsClassName(op: ParsedOperation): String = "${op.operationId}PageOptions"
+
+/**
+ * Refuses a spec in which a page sibling's class name (its `<Op>PageOptions`,
+ * or a wrapped sibling's `<Base>PageResult`) is also an ordinary generated
+ * name — any operation's `<Op>Options`, `<Op>Body` or result class, or an
+ * operation id — or another page sibling's class name.
+ *
+ * Every generated service class and Types.kt share one package, so the check
+ * spans all services. It runs before anything is emitted, from both
+ * [ServiceEmitter]'s caller and [TypeEmitter.generateTypes], because the
+ * emitters dedupe options classes by name: checking while emitting only works
+ * in one order, and in the other an ordinary `<Op>PageOptions` is silently
+ * skipped behind the sibling's class of the same name, leaving code that does
+ * not compile.
+ *
+ * Ordinary result names are taken from every operation, not only those that
+ * emit one today, so the check does not depend on how a later spec change
+ * reclassifies an operation.
+ */
+internal fun checkPageSiblingClassNames(services: Collection<ServiceDefinition>) {
+    val ops = services.flatMap { it.operations }.distinctBy { it.operationId }
+    val ordinary = linkedMapOf<String, String>()
+    for (op in ops) {
+        ordinary.putIfAbsent(op.operationId, "the operation id ${op.operationId}")
+        ordinary.putIfAbsent("${op.operationId}Options", "the options class of ${op.operationId}")
+        ordinary.putIfAbsent("${op.operationId}Body", "the body class of ${op.operationId}")
+        ordinary.putIfAbsent(wrappedResultClassName(op), "the result class of ${op.operationId}")
+    }
+    val pageNames = linkedMapOf<String, String>()
+    for (op in ops.filter(::hasPageSiblingOp)) {
+        val names = listOfNotNull(
+            pageResultClassName(op).takeIf { op.paginationKey != null && !op.returnsArray },
+            pageOptionsClassName(op).takeIf { op.queryParams.any { q -> !q.required } },
+        )
+        for (name in names) {
+            val clash = ordinary[name] ?: pageNames[name]?.let { "the page sibling class of $it" }
+            require(clash == null) {
+                "page sibling class $name of ${op.operationId} collides with $clash"
+            }
+            pageNames[name] = op.operationId
+        }
+    }
 }

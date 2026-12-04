@@ -510,6 +510,15 @@ function nextPageUrl(response: Response, answeredUrl: string, originUrl: string)
 }
 
 /**
+ * A Page over `items`, frozen along with its items array: a page is a
+ * snapshot of one response, so neither it nor its item list is mutable
+ * through it. Always an object, so never falsy, even with no items.
+ */
+function makePage<T>(items: T[], next: string | null, totalCount: number | null): Page<T> {
+  return Object.freeze({ items: Object.freeze(items), next, totalCount, hasNext: next !== null });
+}
+
+/**
  * Checks a caller-held page continuation before anything is sent (SPEC section
  * 8, "Single-Page Reads" step 2): it must parse as an absolute URL and be
  * same-origin with the configured base URL, so a tampered or foreign
@@ -1018,10 +1027,8 @@ export abstract class BaseService {
     fn: () => Promise<FetchResponse<T[]>>,
     continuation?: string,
   ): Promise<Page<T>> {
-    return this.readOnePage<T[], Page<T>>(info, fn, continuation, (data, next, totalCount) => {
-      const items: T[] = data ?? [];
-      return { items, next, totalCount, hasNext: next !== null };
-    });
+    return this.readOnePage<T[], Page<T>>(info, fn, continuation, (data, next, totalCount) =>
+      makePage(data ?? [], next, totalCount));
   }
 
   /**
@@ -1040,8 +1047,7 @@ export abstract class BaseService {
       for (const [k, v] of Object.entries(body)) {
         if (k !== key) wrapper[k] = v;
       }
-      const items: TItem[] = (body[key] as TItem[]) ?? [];
-      const page: Page<TItem> = { items, next, totalCount, hasNext: next !== null };
+      const page = makePage((body[key] as TItem[] | undefined) ?? [], next, totalCount);
       return { ...wrapper, [key]: page } as Omit<Record<string, unknown>, K> & Record<K, Page<TItem>>;
     });
   }
@@ -1084,10 +1090,18 @@ export abstract class BaseService {
 
       if (data !== undefined) processResponsePersonIds(data, info);
 
+      // SPEC section 8 step 5: `next` resolves against the URL that answered
+      // (after any redirect the transport followed), and its origin is checked
+      // against the URL this call REQUESTED: the validated continuation, or the
+      // first-page URL, which is built from the configured base URL. Checking
+      // against the answered URL instead would let a redirect off-origin carry
+      // the next page with it. A service constructed without a base URL has no
+      // other record of where its first request went than the answer.
       // A synthesized response (a cache hit) can carry no URL; the request's
       // own URL is then the one it answered.
-      const answeredUrl = response.url || target?.href || this.baseUrl;
-      const next = nextPageUrl(response, answeredUrl, answeredUrl);
+      const requestUrl = target?.href || this.baseUrl;
+      const answeredUrl = response.url || requestUrl;
+      const next = nextPageUrl(response, answeredUrl, requestUrl || answeredUrl);
       return build(data, next, parseOptionalTotalCount(response));
     } catch (err) {
       result.durationMs = Math.round(performance.now() - start);

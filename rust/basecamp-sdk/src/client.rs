@@ -67,7 +67,8 @@ pub struct Response {
     pub headers: HeaderMap,
     /// The body, read whole.
     pub body: Bytes,
-    /// The URL the answer came from.
+    /// The URL the answer came from: the URL the request was sent to, since the transport
+    /// follows no redirect.
     pub url: Url,
 }
 
@@ -329,8 +330,9 @@ impl AccountClient {
     /// Sends a paginated read and keeps the cursor Basecamp answered with.
     pub async fn send_page<T: DeserializeOwned>(
         &self,
-        operation: Operation,
+        mut operation: Operation,
     ) -> Result<Page<T>, Error> {
+        operation.drop_unpinned_page();
         let route = operation.route;
         let info = operation.info.clone();
         let pinned = operation.pins_a_page();

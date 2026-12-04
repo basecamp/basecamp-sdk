@@ -32,14 +32,16 @@ class WebhooksService(BaseService):
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
         The result's ``next`` is the continuation for the following page (SPEC section 8,
-        Single-Page Reads).
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters given here are ignored
+        and the continuation's own query is used. None or an empty string reads the first page.
 
         Args:
             bucket_id: The bucket id.
-            continuation: The continuation a previous page returned as its ``next``, as a string.
-                None or empty reads the first page. When given, the request is a GET to it verbatim
-                and the query arguments are ignored; one that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters given here are ignored. None or an empty
+                string reads the first page. One that is not an absolute URL on the configured base
+                URL's origin raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="webhooks", operation="list", is_mutation=False, project_id=bucket_id),
@@ -140,14 +142,16 @@ class AsyncWebhooksService(AsyncBaseService):
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
         The result's ``next`` is the continuation for the following page (SPEC section 8,
-        Single-Page Reads).
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters given here are ignored
+        and the continuation's own query is used. None or an empty string reads the first page.
 
         Args:
             bucket_id: The bucket id.
-            continuation: The continuation a previous page returned as its ``next``, as a string.
-                None or empty reads the first page. When given, the request is a GET to it verbatim
-                and the query arguments are ignored; one that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters given here are ignored. None or an empty
+                string reads the first page. One that is not an absolute URL on the configured base
+                URL's origin raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="webhooks", operation="list", is_mutation=False, project_id=bucket_id),

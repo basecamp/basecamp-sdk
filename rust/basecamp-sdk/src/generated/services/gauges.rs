@@ -103,11 +103,13 @@ impl<'a> GaugesService<'a> {
 
     /// One page of [`Self::list_gauge_needles`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::list_gauge_needles`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_gauge_needles`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn list_gauge_needles_page(
         &self,
         project_id: i64,
@@ -139,11 +141,13 @@ impl<'a> GaugesService<'a> {
 
     /// One page of [`Self::list_gauges`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::list_gauges`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_gauges`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn list_gauges_page(
         &self,
         params: &ListGaugesParams,

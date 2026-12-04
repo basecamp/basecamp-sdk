@@ -773,6 +773,47 @@
     ]
   },
   {
+    "name": "A continuation on another localhost origin is refused before any request",
+    "description": "The transport's HTTPS rule lets any localhost origin through, so this is the one input only the continuation's own same-origin check refuses: the mock server is a localhost origin too, on another port. It is refused with a usage error and no request.",
+    "operation": "ListProjectsPage",
+    "method": "GET",
+    "path": "/projects.json",
+    "continuation": "http://localhost:1/999/projects.json?page=2",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "security",
+      "cross-origin",
+      "continuation"
+    ]
+  },
+  {
     "name": "A relative continuation is refused before any request",
     "description": "A continuation is an absolute URL. One with no scheme or host cannot be checked against the configured origin, so it is refused with a usage error before any request rather than resolved against anything.",
     "operation": "ListProjectsPage",

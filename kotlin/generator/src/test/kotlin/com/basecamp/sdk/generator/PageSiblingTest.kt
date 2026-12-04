@@ -26,6 +26,7 @@ class PageSiblingTest {
         methodName: String,
         pagination: Boolean = true,
         queryParams: List<QueryParam> = emptyList(),
+        paginationKey: String? = null,
     ) = ParsedOperation(
         operationId = operationId,
         methodName = methodName,
@@ -39,19 +40,34 @@ class PageSiblingTest {
         bodyRequired = false,
         bodyContentType = null,
         responseSchemaRef = null,
-        returnsArray = true,
+        returnsArray = paginationKey == null,
         returnsVoid = false,
         isMutation = false,
         resourceType = "widget",
         hasPagination = pagination,
-        paginationKey = null,
+        paginationKey = paginationKey,
         multipartFieldName = null,
     )
 
-    private fun service(vararg ops: ParsedOperation) =
-        ServiceDefinition("Widgets", "WidgetsService", ops.toMutableList(), mutableSetOf())
+    private fun service(vararg ops: ParsedOperation) = service("Widgets", *ops)
+
+    private fun service(name: String, vararg ops: ParsedOperation) =
+        ServiceDefinition(name, "${name}Service", ops.toMutableList(), mutableSetOf())
 
     private val page = QueryParam("page", "Long", required = false, description = null)
+    private val status = QueryParam("status", "String", required = false, description = null)
+
+    /** The walk with a page sibling, and an ordinary operation named `<walk>Page` whose options class takes the sibling's name. */
+    private val walk = op("ListWidgets", "list", queryParams = listOf(page))
+    private val ordinaryNamedPage = op("ListWidgetsPage", "listPaged", pagination = false, queryParams = listOf(status))
+
+    private fun assertOptionsCollisionRefused(services: Map<String, ServiceDefinition>) {
+        val failure = assertFailsWith<IllegalArgumentException> { TypeEmitter().generateTypes(services) }
+        assertEquals(
+            "page sibling class ListWidgetsPageOptions of ListWidgets collides with the options class of ListWidgetsPage",
+            failure.message,
+        )
+    }
 
     @Test
     fun `a link-paginated operation gets a page sibling beside its walk`() {
@@ -92,6 +108,59 @@ class PageSiblingTest {
             "Widgets: page sibling listPage() of ListWidgets collides with the method of ListWidgetPages",
             failure.message,
         )
+    }
+
+    @Test
+    fun `a page options class taken by an ordinary options class is refused when the walk emits first`() {
+        assertOptionsCollisionRefused(mapOf("Widgets" to service(walk, ordinaryNamedPage)))
+    }
+
+    @Test
+    fun `a page options class taken by an ordinary options class is refused when the ordinary operation emits first`() {
+        assertOptionsCollisionRefused(mapOf("Widgets" to service(ordinaryNamedPage, walk)))
+    }
+
+    @Test
+    fun `a page options class is checked across services in either order`() {
+        assertOptionsCollisionRefused(mapOf("A" to service("A", walk), "B" to service("B", ordinaryNamedPage)))
+        assertOptionsCollisionRefused(mapOf("A" to service("A", ordinaryNamedPage), "B" to service("B", walk)))
+    }
+
+    @Test
+    fun `a page result class taken by an ordinary result class is refused in either order`() {
+        val wrapped = op("GetGadgets", "gadgets", paginationKey = "events")
+        val ordinary = op("GetGadgetsPage", "gadgetsPaged", pagination = false)
+        for (ops in listOf(listOf(wrapped, ordinary), listOf(ordinary, wrapped))) {
+            val failure = assertFailsWith<IllegalArgumentException> {
+                checkPageSiblingClassNames(listOf(service(*ops.toTypedArray())))
+            }
+            assertEquals(
+                "page sibling class GadgetsPageResult of GetGadgets collides with the result class of GetGadgetsPage",
+                failure.message,
+            )
+        }
+    }
+
+    @Test
+    fun `a page options class equal to an operation id is refused`() {
+        val failure = assertFailsWith<IllegalArgumentException> {
+            checkPageSiblingClassNames(listOf(service(walk, op("ListWidgetsPageOptions", "odd", pagination = false))))
+        }
+        assertEquals(
+            "page sibling class ListWidgetsPageOptions of ListWidgets collides with the operation id ListWidgetsPageOptions",
+            failure.message,
+        )
+    }
+
+    @Test
+    fun `the sibling sends page only when positive and documents that a continuation wins`() {
+        val out = ServiceEmitter(api).generateService(service(walk))
+        val sibling = out.substringAfter("— one page.")
+
+        assertTrue("\"page\" to options?.page?.takeIf { it > 0 }," in sibling, sibling)
+        assertTrue("\"page\" to options?.page," in out.substringBefore("— one page."), "the walk's query is unchanged")
+        assertTrue("A non-empty [continuation] wins" in sibling, sibling)
+        assertTrue("An\n     * empty or null continuation reads the first page" in sibling, sibling)
     }
 
     @Test

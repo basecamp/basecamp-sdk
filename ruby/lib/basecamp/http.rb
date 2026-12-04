@@ -458,7 +458,9 @@ module Basecamp
     def paginated_enumerator(path, params:, operation:, max_items:, key: nil)
       max_items = nil if max_items && max_items <= 0
       single_page = single_page_selected?(params)
-      base_url, first_response, first_data = fetch_first_page(path, params: params, operation: operation)
+      base_url = build_url(path)
+      @hooks.on_paginate(base_url, 1)
+      first_response, first_data = fetch_first_page(base_url, params: params, operation: operation)
       yield first_data if block_given?
       first_items = extract_page_items(first_data, key: key, page: 1)
 
@@ -471,7 +473,8 @@ module Basecamp
           response = first_response
           items = first_items
         else
-          _, response, data = fetch_first_page(path, params: params, operation: operation)
+          @hooks.on_paginate(base_url, 1)
+          response, data = fetch_first_page(base_url, params: params, operation: operation)
           items = extract_page_items(data, key: key, page: 1)
           meta.restart!(total_count: parse_total_count(response.headers))
         end
@@ -509,7 +512,7 @@ module Basecamp
           break if single_page
           break if next_link.nil?
 
-          next_url = resolve_next_link!(url, next_link, origin: base_url)
+          next_url = resolve_next_link!(response.url || url, next_link, origin: base_url)
 
           if page >= @config.max_pages
             meta.mark_truncated!
@@ -525,15 +528,15 @@ module Basecamp
     end
 
     # The walk's first request, shared by the walk and the page read so the two
-    # cannot disagree about what page 1 is: the URL built from +path+, the
-    # +on_paginate+ hook, the operation's GET, and the whole-page parse and
-    # person-id decode the reference gives a first page.
-    # @return [Array(String, Response, Object)] request URL, response, parsed body
-    def fetch_first_page(path, params:, operation:)
-      url = build_url(path)
-      @hooks.on_paginate(url, 1)
+    # cannot disagree about what page 1 is: the operation's GET of the URL
+    # built from the walk's path, and the whole-page parse and person-id decode
+    # the reference gives a first page. The +on_paginate+ hook is the walk's
+    # alone (SPEC §8: a page read never fires it), so the walk fires it before
+    # calling this.
+    # @return [Array(Response, Object)] response, parsed body
+    def fetch_first_page(url, params:, operation:)
       response = get(url, params: params, operation: operation)
-      [ url, response, parse_page(response, page: 1, operation: operation) ]
+      [ response, parse_page(response, page: 1, operation: operation) ]
     end
 
     # A followed page's request, shared by the walk and a continuation read.
@@ -551,7 +554,9 @@ module Basecamp
     end
 
     # Resolves a raw Link rel="next" target against the URL the response
-    # answered and refuses one off +origin+ — the check the walk makes before
+    # answered (+request_url+; callers pass {Response#url}, which is the
+    # request URL unless the transport followed a redirect) and refuses one off
+    # +origin+, the REQUEST's origin — the check the walk makes before
     # following a link and the page read makes before handing one out.
     # @return [String] the absolute next-page URL
     # @raise [ApiError] when the resolved URL is not same-origin with +origin+
@@ -572,7 +577,11 @@ module Basecamp
     # @return [Array(Object, Page)] the parsed body (for wrapper fields) and the page
     def read_one_page(path, key:, params:, operation:, continuation:)
       if continuation.nil? || continuation == ""
-        url, response, data = fetch_first_page(path, params: params, operation: operation)
+        url = build_url(path)
+        # A non-positive page is no pin, as in the walk, so it stays off the
+        # wire rather than reaching the server as page=0 (SPEC §8 step 1).
+        params = params.reject { |k, _| k.to_s == "page" } unless single_page_selected?(params)
+        response, data = fetch_first_page(url, params: params, operation: operation)
         items = extract_page_items(data, key: key, page: 1)
       else
         url = validate_continuation!(continuation)
@@ -587,9 +596,11 @@ module Basecamp
         end
       end
 
+      # SPEC §8 step 5: resolve against the URL that answered, check the
+      # origin against the URL this read requested.
       raw_next = parse_next_link(response.headers["Link"])
-      next_url = raw_next && resolve_next_link!(url, raw_next, origin: url)
-      [ data, Page.new(items: items, next_continuation: next_url, total_count: parse_optional_total_count(response.headers)) ]
+      next_url = raw_next && resolve_next_link!(response.url || url, raw_next, origin: url)
+      [ data, Page.new(items: items, next_continuation: next_url, total_count: parse_page_total_count(response.headers)) ]
     end
 
     # A continuation is caller-held input, so it is checked before any request:
@@ -731,17 +742,23 @@ module Basecamp
       end
     end
 
-    # Parses the X-Total-Count header, returning 0 when absent or malformed.
-    def parse_total_count(headers)
-      count = parse_optional_total_count(headers)
-      count&.positive? ? count : 0
+    # Parses the X-Total-Count header for a page read (SPEC §8 step 6): a
+    # non-negative decimal integer — ASCII digits, optionally surrounded by
+    # whitespace — or nil when the header is absent or anything else (a sign,
+    # a "_" separator, junk, an overflow). Unlike {#parse_total_count}, which
+    # ListMeta reads, nil and 0 stay apart: a page read tells "absent" from
+    # "empty".
+    def parse_page_total_count(headers)
+      raw = headers["X-Total-Count"] || headers["x-total-count"]
+      digits = raw.is_a?(String) && raw.b[/\A\s*(\d+)\s*\z/n, 1]
+      count = digits && Ids.bounded_decimal(digits, signed: false)
+      count.is_a?(Integer) ? count : nil
     end
 
-    # Parses the X-Total-Count header for a page read, returning nil when it is
-    # absent or malformed: a page read tells "absent" from "empty" (SPEC §8).
-    def parse_optional_total_count(headers)
+    # Parses the X-Total-Count header, returning 0 when absent or malformed.
+    def parse_total_count(headers)
       raw = headers["X-Total-Count"] || headers["x-total-count"]
-      return nil unless raw.is_a?(String)
+      return 0 unless raw.is_a?(String)
 
       # The reference reads this with Atoi, which takes a signed decimal and
       # returns 0 on anything else — so a negative, an overflow or a padded
@@ -750,7 +767,7 @@ module Basecamp
       # the sites the person-id sweep hardened, reached on the first response of
       # every paginated call.
       count = Ids.bounded_decimal(raw)
-      count.is_a?(Integer) && !count.negative? ? count : nil
+      count.is_a?(Integer) && count.positive? ? count : 0
     end
 
     def build_faraday_client
@@ -918,7 +935,8 @@ module Basecamp
           body: response.body,
           status: response.status,
           headers: response.headers,
-          embedded_people: Http.embedded_people_url?(url)
+          embedded_people: Http.embedded_people_url?(url),
+          url: response.env&.url&.to_s
         )
       rescue Faraday::TimeoutError => e
         # Faraday::TimeoutError < Faraday::ServerError: named before the status
@@ -1324,11 +1342,18 @@ module Basecamp
     # @return [Boolean]
     attr_reader :embedded_people
 
-    def initialize(body:, status:, headers:, embedded_people: false)
+    # The URL that answered: the request URL, or where the transport ended up
+    # if it followed a redirect. Pagination resolves a relative Link against it
+    # (SPEC §8). nil when the transport did not report one.
+    # @return [String, nil]
+    attr_reader :url
+
+    def initialize(body:, status:, headers:, embedded_people: false, url: nil)
       @body = body
       @status = status
       @headers = headers
       @embedded_people = embedded_people
+      @url = url
     end
 
     # Parses the response body as JSON, normalizing Person-shaped objects.

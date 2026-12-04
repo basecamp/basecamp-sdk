@@ -100,8 +100,12 @@ export class ListResult<T> extends Array<T> {
  * ```
  */
 export interface Page<T> {
-  /** This page's items, decoded as the walking method decodes them. */
-  readonly items: T[];
+  /**
+   * This page's items, decoded as the walking method decodes them. Frozen, as
+   * is the Page itself. A Page is always truthy, even with no items: an empty
+   * page can still carry a `next`.
+   */
+  readonly items: readonly T[];
   /**
    * The continuation for the page after this one: the absolute URL of this
    * response's `Link: rel="next"` target, resolved against the URL the
@@ -110,8 +114,9 @@ export interface Page<T> {
    */
   readonly next: string | null;
   /**
-   * X-Total-Count as an integer, or `null` when the header is absent or not an
-   * integer. Unlike `ListMeta.totalCount`, absent is not reported as 0.
+   * X-Total-Count as a non-negative decimal integer (digits only, optionally
+   * surrounded by whitespace), or `null` when the header is absent or anything
+   * else (`-3`, `+3`, `1_000`, `abc`). Unlike `ListMeta.totalCount`, absent is not reported as 0.
    */
   readonly totalCount: number | null;
   /** `next !== null`. */

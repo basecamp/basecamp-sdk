@@ -691,12 +691,24 @@ def build_params(op: dict) -> list[dict]:
 #: Suffix naming an operation's single-page sibling (SPEC section 8, Single-Page Reads).
 PAGE_SIBLING_SUFFIX = "_page"
 
-PAGE_CONTINUATION_DOC = (
-    "The continuation a previous page returned as its ``next``, as a string. "
-    "None or empty reads the first page. When given, the request is a GET to it "
-    "verbatim and the query arguments are ignored; one that is not an absolute "
-    "URL on the configured base URL's origin raises UsageError before any request."
-)
+def _takes_page(op: dict) -> bool:
+    return any(q["python_name"] == "page" for q in op["query_params"])
+
+
+def _ignored_on_continuation(op: dict) -> str:
+    """What a continuation overrides, named only as the operation's own arguments allow."""
+    return "the filters and ``page``" if _takes_page(op) else "the filters"
+
+
+def page_continuation_doc(op: dict) -> str:
+    """The ``continuation`` argument's documentation (SPEC section 8: a continuation wins)."""
+    return (
+        "The continuation a previous page returned as its ``next``, as a string. "
+        "A non-empty continuation wins: the request is a GET to it verbatim, using the "
+        f"continuation's own query, and {_ignored_on_continuation(op)} given here are ignored. "
+        "None or an empty string reads the first page. One that is not an absolute "
+        "URL on the configured base URL's origin raises UsageError before any request."
+    )
 
 
 def page_sibling_name(op: dict) -> str:
@@ -714,7 +726,7 @@ def build_page_params(op: dict) -> list[dict]:
         {
             "sig": "continuation: str | None = None",
             "python_name": "continuation",
-            "description": PAGE_CONTINUATION_DOC,
+            "description": page_continuation_doc(op),
         }
     )
     return params
@@ -724,7 +736,10 @@ def page_sibling_docstring(op: dict, params: list[dict]) -> list[str]:
     extra = (
         f"Single-page read of ``{op['method_name']}``: sends exactly one request and does not follow "
         "the Link header. The result's ``next`` is the continuation for the following page "
-        "(SPEC section 8, Single-Page Reads)."
+        "(SPEC section 8, Single-Page Reads). A non-empty ``continuation`` wins: "
+        f"{_ignored_on_continuation(op)} given here are ignored and the continuation's own query "
+        "is used. None or an empty string reads the first page"
+        + (", where a positive ``page`` starts the reads." if _takes_page(op) else ".")
     )
     paragraph = textwrap.fill(extra, width=92, break_long_words=False, break_on_hyphens=False)
     return method_docstring(op, params, extra_paragraphs=[paragraph])

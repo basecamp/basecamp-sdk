@@ -145,6 +145,20 @@ type Response struct {
 	StatusCode int
 	Headers    http.Header
 	FromCache  bool
+
+	// answeredURL is the URL that answered, after any redirect the client
+	// followed; "" when unknown. Page reads resolve a relative next link
+	// against it.
+	answeredURL string
+}
+
+// answeredURLOr returns the URL that answered the request, or fallback when
+// the response does not record one.
+func (r *Response) answeredURLOr(fallback string) string {
+	if r == nil || r.answeredURL == "" {
+		return fallback
+	}
+	return r.answeredURL
 }
 
 // UnmarshalData unmarshals the response data into the given value.
@@ -552,7 +566,7 @@ func (c *Client) GetAllWithLimit(ctx context.Context, path string, limit int) ([
 		// Check for next page: resolved against the current page URL (handles
 		// path-relative links) and validated same-origin with it, and so with
 		// the initial baseURL, to prevent SSRF / token leakage.
-		nextURL, err := nextPageURL(url, resp.Headers.Get("Link"))
+		nextURL, err := nextPageURL(url, url, resp.Headers.Get("Link"))
 		if err != nil {
 			return nil, err
 		}
@@ -614,7 +628,7 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 
 	// Resolve the Link against the page it came from and validate same-origin
 	// before making any request (nextPageURL, shared with the page siblings).
-	nextURL, err := nextPageURL(httpResp.Request.URL.String(), httpResp.Header.Get("Link"))
+	nextURL, err := nextPageURL(httpResp.Request.URL.String(), httpResp.Request.URL.String(), httpResp.Header.Get("Link"))
 	if err != nil {
 		return nil, false, err
 	}
@@ -655,7 +669,7 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 
 		// Get next page URL, resolved against the current page and validated
 		// same-origin with it (and so, by induction, with the first request).
-		nextURL, err = nextPageURL(currentPageURL, resp.Headers.Get("Link"))
+		nextURL, err = nextPageURL(currentPageURL, currentPageURL, resp.Headers.Get("Link"))
 		if err != nil {
 			return nil, false, err
 		}
@@ -841,10 +855,11 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		if cached != nil {
 			c.logger.Debug("cache hit", "status", 304)
 			return &Response{
-				Data:       cached,
-				StatusCode: http.StatusOK,
-				Headers:    resp.Header,
-				FromCache:  true,
+				Data:        cached,
+				StatusCode:  http.StatusOK,
+				Headers:     resp.Header,
+				FromCache:   true,
+				answeredURL: responseRequestURL(resp),
 			}, nil
 		}
 		return nil, ErrAPI(304, "304 received but no cached response available").withRequestID(requestID)
@@ -875,9 +890,10 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		}
 
 		return &Response{
-			Data:       respBody,
-			StatusCode: resp.StatusCode,
-			Headers:    resp.Header,
+			Data:        respBody,
+			StatusCode:  resp.StatusCode,
+			Headers:     resp.Header,
+			answeredURL: responseRequestURL(resp),
 		}, nil
 
 	case http.StatusTooManyRequests: // 429

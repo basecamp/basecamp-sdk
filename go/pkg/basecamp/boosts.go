@@ -139,10 +139,13 @@ func (s *BoostsService) ListRecording(ctx context.Context, recordingID int64, op
 
 // ListRecordingPage returns one page of what ListRecording walks: exactly one
 // request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends ListRecording's
-// first request (a positive page starts there); with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListRecording's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins:
+// it is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
 // continuation that is not an absolute URL on the client's base-URL origin
 // fails with a usage error before any request.
 func (s *BoostsService) ListRecordingPage(ctx context.Context, recordingID int64, opts *BoostListOptions, continuation string) (result *Page[Boost], err error) {
@@ -267,12 +270,15 @@ func (s *BoostsService) ListEvent(ctx context.Context, recordingID, eventID int6
 	return &BoostListResult{Boosts: boosts, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
-// ListEventPage returns one page of what ListEvent walks: exactly one
-// request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends ListEvent's
-// first request (a positive page starts there); with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
+// ListEventPage returns one page of what ListEvent walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListEvent's first request, with
+// this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins:
+// it is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
 // continuation that is not an absolute URL on the client's base-URL origin
 // fails with a usage error before any request.
 func (s *BoostsService) ListEventPage(ctx context.Context, recordingID, eventID int64, opts *BoostListOptions, continuation string) (result *Page[Boost], err error) {

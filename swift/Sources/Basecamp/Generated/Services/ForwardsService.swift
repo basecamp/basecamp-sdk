@@ -103,10 +103,12 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `listReplies` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions? = nil, continuation: String? = nil) async throws -> Page<ForwardReply> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -140,7 +142,9 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `list` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func listPage(inboxId: Int, options: ListPageForwardOptions? = nil, continuation: String? = nil) async throws -> Page<Forward> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
@@ -149,7 +153,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         if let direction = options?.direction {
             queryItems.append(URLQueryItem(name: "direction", value: direction))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(

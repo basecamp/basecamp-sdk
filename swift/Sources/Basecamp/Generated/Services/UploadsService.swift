@@ -71,7 +71,9 @@ public final class UploadsService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `listVersions` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func listVersionsPage(uploadId: Int, continuation: String? = nil) async throws -> Page<UploadVersion> {
         return try await requestPage(
             OperationInfo(service: "Uploads", operation: "ListUploadVersions", resourceType: "upload_version", isMutation: false, resourceId: uploadId),
@@ -97,10 +99,12 @@ public final class UploadsService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `list` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func listPage(vaultId: Int, options: ListPageUploadOptions? = nil, continuation: String? = nil) async throws -> Page<Upload> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(

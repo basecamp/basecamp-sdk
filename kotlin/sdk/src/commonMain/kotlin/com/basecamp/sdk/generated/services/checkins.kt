@@ -53,7 +53,12 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [reminders] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -68,7 +73,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/my/question_reminders.json" + qs, operationName = info.operation)
@@ -181,8 +186,13 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listQuestions] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
      * @param questionnaireId The questionnaire ID
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -197,7 +207,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
             resourceId = questionnaireId,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/questionnaires/${questionnaireId}/questions.json" + qs, operationName = info.operation)
@@ -317,8 +327,13 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listAnswers] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
      * @param questionId The question ID
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -333,7 +348,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
             resourceId = questionId,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/questions/${questionId}/answers.json" + qs, operationName = info.operation)
@@ -392,6 +407,10 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [answerers] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
      * @param questionId The question ID
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
@@ -456,9 +475,14 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [byPerson] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
      * @param questionId The question ID
      * @param personId The person ID
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -473,7 +497,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
             resourceId = personId,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/questions/${questionId}/answers/by/${personId}" + qs, operationName = info.operation)

@@ -113,11 +113,13 @@ impl<'a> TimesheetsService<'a> {
 
     /// One page of [`Self::for_project`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::for_project`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::for_project`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn for_project_page(
         &self,
         project_id: i64,
@@ -156,11 +158,13 @@ impl<'a> TimesheetsService<'a> {
 
     /// One page of [`Self::for_recording`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::for_recording`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::for_recording`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn for_recording_page(
         &self,
         recording_id: i64,

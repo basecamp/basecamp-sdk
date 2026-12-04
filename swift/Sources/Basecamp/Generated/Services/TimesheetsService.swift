@@ -145,7 +145,9 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `forProject` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func forProjectPage(projectId: Int, options: ForProjectPageTimesheetOptions? = nil, continuation: String? = nil) async throws -> Page<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
         if let from = options?.from {
@@ -157,7 +159,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         if let personId = options?.personId {
             queryItems.append(URLQueryItem(name: "person_id", value: String(personId)))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -194,7 +196,9 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `forRecording` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func forRecordingPage(recordingId: Int, options: ForRecordingPageTimesheetOptions? = nil, continuation: String? = nil) async throws -> Page<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
         if let from = options?.from {
@@ -206,7 +210,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         if let personId = options?.personId {
             queryItems.append(URLQueryItem(name: "person_id", value: String(personId)))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(

@@ -441,14 +441,20 @@ class OperationMapper
     # fixture's continuation verbatim; each follow passes the previous page's
     # `next` through its string form, as a caller persisting it would, and
     # stops early on the last page. Assertions read the LAST page.
+    #
+    # configOverrides.page, when positive, goes to the FIRST call only; a
+    # followed call's continuation already carries its page.
     when "ListProjectsPage"
-      page = follow_pages(continuation, follow_next) do |c|
-        @account.projects.list_page(continuation: c)
+      first_page = page.to_i.positive? ? page.to_i : nil
+      last = follow_pages(continuation, follow_next) do |c, first|
+        @account.projects.list_page(page: first ? first_page : nil, continuation: c)
       end
-      summarize_page(page)
+      summarize_page(last)
     when "GetPersonProgressPage"
-      result = follow_pages(continuation, follow_next, key: "events") do |c|
-        @account.reports.person_progress_page(person_id: path_params["personId"], continuation: c)
+      first_page = page.to_i.positive? ? page.to_i : nil
+      result = follow_pages(continuation, follow_next, key: "events") do |c, first|
+        @account.reports.person_progress_page(person_id: path_params["personId"], page: first ? first_page : nil,
+          continuation: c)
       end
       summarize_page(result["events"]).merge("personId" => result.dig("person", "id"))
     when "DownloadURL"
@@ -1203,33 +1209,16 @@ class OperationMapper
     summary
   end
 
-  # Flatten an accumulated project list into top-level scalars.
-  #
-  # Flat and scalar because that is the only path form every runner can
-  # resolve: Go and TypeScript read a responseBody path as a top-level key with
-  # no dot splitting, and the Swift and Kotlin navigators descend through
-  # objects only, so neither a dotted path nor an array index is portable.
-  #
-  # It exists so a fixture can prove the items of a followed page were
-  # ACCUMULATED, not merely fetched. requestCount only sees that the second
-  # request happened, and meta.totalCount is the X-Total-Count header rather
-  # than the item count, so an SDK that fetched page 2 and discarded its body
-  # satisfies both.
-  #
-  # The returned Hash replaces the enumerator for BOTH assertion families, so
-  # it carries the two responseMeta fields under their JSON names as well; the
-  # responseMeta arm falls back to a Hash lookup when the result has no #meta.
-  # `truncated` is final only after the enumeration completes, which #to_a is.
   # Calls a page sibling, then follows its continuation +follow_next+ times.
   # The continuation crosses each call as a String rebuilt from its JSON
   # encoding, so nothing but its string form carries over.
   def follow_pages(continuation, follow_next, key: nil)
-    result = yield continuation
+    result = yield continuation, true
     follow_next.to_i.times do
-      page = key ? result[key] : result
-      break unless page.has_next?
+      current = key ? result[key] : result
+      break unless current.has_next?
 
-      result = yield JSON.parse(JSON.generate([ page.next ])).first
+      result = yield JSON.parse(JSON.generate([ current.next ])).first, false
     end
     result
   end
@@ -1252,6 +1241,23 @@ class OperationMapper
     url.start_with?(origin) ? "{origin}#{url.delete_prefix(origin)}" : url
   end
 
+  # Flatten an accumulated project list into top-level scalars.
+  #
+  # Flat and scalar because that is the only path form every runner can
+  # resolve: Go and TypeScript read a responseBody path as a top-level key with
+  # no dot splitting, and the Swift and Kotlin navigators descend through
+  # objects only, so neither a dotted path nor an array index is portable.
+  #
+  # It exists so a fixture can prove the items of a followed page were
+  # ACCUMULATED, not merely fetched. requestCount only sees that the second
+  # request happened, and meta.totalCount is the X-Total-Count header rather
+  # than the item count, so an SDK that fetched page 2 and discarded its body
+  # satisfies both.
+  #
+  # The returned Hash replaces the enumerator for BOTH assertion families, so
+  # it carries the two responseMeta fields under their JSON names as well; the
+  # responseMeta arm falls back to a Hash lookup when the result has no #meta.
+  # `truncated` is final only after the enumeration completes, which #to_a is.
   def summarize_projects(enum)
     items = enum.to_a
     {

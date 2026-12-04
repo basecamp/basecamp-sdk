@@ -147,11 +147,13 @@ impl<'a> PeopleService<'a> {
 
     /// One page of [`Self::list`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::list`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn list_page(
         &self,
         params: &ListPeopleParams,
@@ -192,11 +194,13 @@ impl<'a> PeopleService<'a> {
 
     /// One page of [`Self::list_for_project`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::list_for_project`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_for_project`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn list_for_project_page(
         &self,
         project_id: i64,
@@ -225,11 +229,13 @@ impl<'a> PeopleService<'a> {
 
     /// One page of [`Self::list_pingable`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::list_pingable`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_pingable`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn list_pingable_page(
         &self,
         continuation: Option<&str>,

@@ -73,8 +73,13 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
      * @param todolistId The todolist ID
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -91,7 +96,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "status" to options?.status,
             "completed" to options?.completed,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/todolists/${todolistId}/todos.json" + qs, operationName = info.operation)

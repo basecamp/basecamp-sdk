@@ -38,6 +38,10 @@ class WebhooksService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
      * @param bucketId The bucket ID
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any

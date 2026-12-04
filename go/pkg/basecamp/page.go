@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -46,21 +47,24 @@ func (p *Page[T]) HasNext() bool {
 // nextPageURL is the one next-link resolution every Link-following path in this
 // package shares: the walks (followPagination, GetAllWithLimit, PersonProgress)
 // and the page siblings. It parses rel="next" from linkHeader, resolves it
-// against requestURL (the URL the response answered), and refuses a target off
-// requestURL's origin, so a walk and a page read cannot disagree about what the
-// next page is. It returns "" when there is no next link.
+// against responseURL (the URL that answered, after any redirect the transport
+// followed), and refuses a target off requestURL's origin (the URL the request
+// was sent to), so a walk and a page read cannot disagree about what the next
+// page is and a redirect cannot move the origin a Link is checked against. The
+// walks pass the URL they sent for both. It returns "" when there is no next
+// link.
 //
 // Each walk calls it where it is about to follow a link, not merely where it
 // asks whether one exists: a pinned page or an exhausted Limit only reports
 // truncation, and must not start failing on a link it never follows.
-func nextPageURL(requestURL, linkHeader string) (string, error) {
+func nextPageURL(requestURL, responseURL, linkHeader string) (string, error) {
 	raw := parseNextLink(linkHeader)
 	if raw == "" {
 		return "", nil
 	}
-	next := resolveURL(requestURL, raw)
+	next := resolveURL(responseURL, raw)
 	if u, err := url.Parse(next); err != nil || !u.IsAbs() {
-		return "", fmt.Errorf("failed to resolve Link header URL %q against %q", raw, requestURL)
+		return "", fmt.Errorf("failed to resolve Link header URL %q against %q", raw, responseURL)
 	}
 	if !isSameOrigin(requestURL, next) {
 		return "", fmt.Errorf("pagination Link header points to different origin: %s", next)
@@ -68,9 +72,10 @@ func nextPageURL(requestURL, linkHeader string) (string, error) {
 	return next, nil
 }
 
-// responseRequestURL returns the URL a response answered, or "" when the
-// response carries no request. nextPageURL fails closed on "" for any Link it
-// would have to resolve, since same-origin cannot be checked without it.
+// responseRequestURL returns the URL a response answered (after any redirect
+// the client followed), or "" when the response carries no request.
+// nextPageURL fails closed on "" for any Link it would have to resolve, since
+// same-origin cannot be checked without it.
 func responseRequestURL(resp *http.Response) string {
 	if resp == nil || resp.Request == nil || resp.Request.URL == nil {
 		return ""
@@ -78,16 +83,50 @@ func responseRequestURL(resp *http.Response) string {
 	return resp.Request.URL.String()
 }
 
-// pageTotalCount parses X-Total-Count for a Page: nil when the header is
-// absent or not a non-negative integer. parseTotalCount, which feeds ListMeta,
-// keeps its 0-when-absent contract.
+// originalRequestURL returns the URL the first request of a response's
+// redirect chain was sent to: net/http records each hop's predecessor in
+// Request.Response, so walking that back reaches the request the caller
+// built. "" when the response carries no request.
+func originalRequestURL(resp *http.Response) string {
+	if resp == nil || resp.Request == nil {
+		return ""
+	}
+	req := resp.Request
+	for req.Response != nil && req.Response.Request != nil {
+		req = req.Response.Request
+	}
+	if req.URL == nil {
+		return ""
+	}
+	return req.URL.String()
+}
+
+// positivePage is the page parameter a first request sends: the page when it
+// is positive, nil (no pin) for 0 and negative values.
+func positivePage(page int32) *int32 {
+	if page <= 0 {
+		return nil
+	}
+	return &page
+}
+
+// pageTotalCount parses X-Total-Count for a Page: a non-negative decimal
+// integer, ASCII digits only, optionally surrounded by whitespace. nil when the
+// header is absent or is anything else (a sign, "1_000", "abc", a value past
+// int). parseTotalCount, which feeds ListMeta, keeps its 0-when-absent
+// contract.
 func pageTotalCount(h http.Header) *int {
-	v := h.Get("X-Total-Count")
+	v := strings.TrimSpace(h.Get("X-Total-Count"))
 	if v == "" {
 		return nil
 	}
+	for i := 0; i < len(v); i++ {
+		if v[i] < '0' || v[i] > '9' {
+			return nil
+		}
+	}
 	n, err := strconv.Atoi(v)
-	if err != nil || n < 0 {
+	if err != nil {
 		return nil
 	}
 	return &n
@@ -112,8 +151,8 @@ func (c *Client) checkContinuation(continuation string) error {
 // fetchContinuation validates a continuation and sends the one GET for it,
 // through the same request path the walks use for every page after the first
 // (doRequestURL: authentication, headers, transport hooks, retry policy and
-// error mapping). It returns the response with the continuation the request
-// was sent to, which the next link resolves against.
+// error mapping). The response's answeredURL is where the next link resolves;
+// the continuation is the origin it is checked against.
 func (c *Client) fetchContinuation(ctx context.Context, continuation string) (*Response, error) {
 	if err := c.checkContinuation(continuation); err != nil {
 		return nil, err
@@ -121,10 +160,11 @@ func (c *Client) fetchContinuation(ctx context.Context, continuation string) (*R
 	return c.doRequestURL(ctx, "GET", continuation, nil)
 }
 
-// newPage assembles a Page from one response: its items, the validated next
-// link resolved against requestURL, and X-Total-Count.
-func newPage[T any](requestURL string, header http.Header, items []T) (*Page[T], error) {
-	next, err := nextPageURL(requestURL, header.Get("Link"))
+// newPage assembles a Page from one response: its items, the next link
+// resolved against responseURL (the URL that answered) and checked against
+// requestURL's origin (the URL the request was sent to), and X-Total-Count.
+func newPage[T any](requestURL, responseURL string, header http.Header, items []T) (*Page[T], error) {
+	next, err := nextPageURL(requestURL, responseURL, header.Get("Link"))
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +195,7 @@ func readPage[T any](
 		if err != nil {
 			return nil, err
 		}
-		return newPage(continuation, resp.Headers, items)
+		return newPage(continuation, resp.answeredURLOr(continuation), resp.Headers, items)
 	}
 	// first returns the response of a generated *WithResponse call, which has
 	// already read and closed the body.
@@ -167,7 +207,7 @@ func readPage[T any](
 	if httpResp != nil {
 		header = httpResp.Header
 	}
-	return newPage(responseRequestURL(httpResp), header, items)
+	return newPage(originalRequestURL(httpResp), responseRequestURL(httpResp), header, items)
 }
 
 // convertAll converts a generated list body (a JSON200 pointer, nil when the

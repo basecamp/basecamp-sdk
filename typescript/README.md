@@ -673,8 +673,10 @@ if (continuation) {
 ```
 
 A continuation is opaque: hand it back only to the page method that produced
-it. With one, the request goes to exactly that URL and the other query options
-are ignored. One that is not an absolute URL on the client's configured
+it. A non-empty continuation wins: the request goes to exactly that URL, the
+call's filters and `page` are ignored, and the continuation's own query is
+used. An absent or empty continuation reads the first page (from a positive
+`page`, where the method takes one). One that is not an absolute URL on the client's configured
 origin is refused with a `usage` error before anything is sent. A wrapped
 operation keeps its wrapper: `personProgressPage(id)` returns
 `{ person, events: Page<TimelineEvent> }`.

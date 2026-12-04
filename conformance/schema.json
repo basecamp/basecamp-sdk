@@ -19,6 +19,11 @@
         "not": { "required": ["mockResponses"] },
         "required": ["liveAssertions"]
       }
+    },
+    {
+      "$comment": "continuation and followNext drive page siblings only (SPEC section 8 Single-Page Reads). On any other operation every runner would ignore them, so a case carrying one on the wrong operation fails here instead of passing while testing nothing.",
+      "if": { "anyOf": [ { "required": ["continuation"] }, { "required": ["followNext"] } ] },
+      "then": { "properties": { "operation": { "pattern": "Page$" } } }
     }
   ],
   "properties": {

@@ -12,7 +12,8 @@ module Basecamp
   # change, and nothing but the page sibling of the operation that produced it
   # should read it. See SPEC.md section 8, "Single-Page Reads".
   #
-  # Enumerable over {#items}.
+  # Enumerable over {#items}. A Page is truthy even with no items: a page with
+  # zero items and a {#next} is still a page, so test {#has_next?} or {#size}.
   #
   # @example
   #   page = account.projects.list_page
@@ -23,7 +24,8 @@ module Basecamp
   class Page
     include Enumerable
 
-    # @return [Array<Hash>] this page's items, decoded as the walk decodes them
+    # @return [Array<Hash>] this page's items (a frozen Array), decoded as the
+    #   walk decodes them
     attr_reader :items
 
     # @return [String, nil] the continuation for the next page (an absolute
@@ -38,7 +40,9 @@ module Basecamp
     # @param next_continuation [String, nil] the continuation for the next page
     # @param total_count [Integer, nil] X-Total-Count, or nil when absent
     def initialize(items:, next_continuation:, total_count:)
-      @items = items
+      # A frozen copy: the page's items cannot be added, removed or replaced
+      # through the Page (the item Hashes themselves stay the caller's).
+      @items = items.dup.freeze
       @next = next_continuation
       @total_count = total_count
       freeze

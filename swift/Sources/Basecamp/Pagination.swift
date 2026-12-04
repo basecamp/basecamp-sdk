@@ -218,11 +218,24 @@ func parseTotalCount(_ response: HTTPURLResponse) -> Int {
     return count
 }
 
-/// Parses the `X-Total-Count` header, or nil when it is absent or not an
-/// integer. The page read's reading: a `Page` must tell "no header" from 0,
-/// where `parseTotalCount` (and `ListMeta`) report both as 0.
+/// Parses the `X-Total-Count` header for `Page.totalCount` (SPEC section 8,
+/// Single-Page Reads, step 6): a non-negative decimal integer, digits only,
+/// optionally surrounded by whitespace. Returns nil when the header is absent
+/// or holds anything else (a sign, a separator, a negative or non-numeric
+/// value, or a number too large for `Int`), so a `Page` can tell "no count"
+/// from 0. `parseTotalCount`, which `ListMeta` uses, reports both as 0.
 func parseTotalCountIfPresent(_ response: HTTPURLResponse) -> Int? {
-    response.value(forHTTPHeaderField: "X-Total-Count").flatMap { Int($0) }
+    response.value(forHTTPHeaderField: "X-Total-Count").flatMap(parseNonNegativeCount)
+}
+
+/// The digits-only reading behind `parseTotalCountIfPresent`. `Int(_:)` alone
+/// would accept a leading `+` or `-`, and reject surrounding whitespace.
+func parseNonNegativeCount(_ value: String) -> Int? {
+    let trimmed = value.trimmingCharacters(in: .whitespaces)
+    guard !trimmed.isEmpty, trimmed.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) }) else {
+        return nil
+    }
+    return Int(trimmed)
 }
 
 private func defaultPort(for scheme: String?) -> Int? {

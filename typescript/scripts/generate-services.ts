@@ -1690,6 +1690,10 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
   lines.push(`   * The single-page read of {@link ${op.methodName}}: exactly one request, no`);
   lines.push(`   * Link following. Pass the returned \`${isWrapped ? `${op.paginationKey}.next` : "next"}\` back as`);
   lines.push(`   * \`options.continuation\` to read the page after it.`);
+  lines.push(`   *`);
+  lines.push(`   * A non-empty continuation wins: this call's filters${op.queryParams.some((q) => q.name === "page") ? " and \`page\`" : ""} are`);
+  lines.push(`   * ignored, and the continuation's own query is used. An absent or empty`);
+  lines.push(`   * continuation reads the first page.`);
   for (const p of op.pathParams) {
     const paramDesc = p.description || `The ${toHumanReadable(p.name)}`;
     lines.push(`   * @param ${p.name} - ${paramDesc}`);
@@ -1697,7 +1701,7 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
   for (const q of op.queryParams.filter((qp) => qp.required)) {
     lines.push(`   * @param ${toCamelCase(q.name)} - ${q.description || toHumanReadable(q.name)}`);
   }
-  lines.push(`   * @param options - Optional query parameters and the continuation`);
+  lines.push(`   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation`);
   lines.push(isWrapped
     ? `   * @returns Wrapper with ${op.paginationKey} as a Page of this page's items`
     : `   * @returns One page of results, with the continuation for the next`);
@@ -1875,6 +1879,12 @@ function buildQueryObject(op: ParsedOperation): string {
     // Special-case: bucket param is number[] → join as CSV string
     if (q.name === "bucket" && !q.required) {
       return `${key}: options?.${camelName}?.join(",")`;
+    }
+    // A link-paginated operation's page pin is sent only when positive: 0 and
+    // negative mean "no pin" to the walk (isPageSelected) and to its page
+    // sibling alike, so neither puts them on the wire (SPEC section 8).
+    if (q.name === "page" && !q.required && hasPageSibling(op)) {
+      return `${key}: (options?.${camelName} ?? 0) > 0 ? options?.${camelName} : undefined`;
     }
     return `${key}: ${value}`;
   });

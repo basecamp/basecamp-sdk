@@ -82,11 +82,13 @@ impl<'a> WidgetsService<'a> {
 
     /// One page of [`Self::list_widgets`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::list_widgets`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_widgets`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     #[allow(deprecated)]
     pub async fn list_widgets_page(
         &self,
@@ -144,11 +146,13 @@ impl<'a> WidgetsService<'a> {
 
     /// One page of [`Self::widget_progress`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::widget_progress`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::widget_progress`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn widget_progress_page(
         &self,
         widget_id: i64,

@@ -325,7 +325,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/cards/completed.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -338,7 +338,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingCompletedCards}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -361,7 +365,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/cards/completed.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -389,7 +393,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/cards/no_due_date.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -402,7 +406,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingNoDueDateCards}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -425,7 +433,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/cards/no_due_date.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -453,7 +461,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/cards/not_now.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -466,7 +474,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingNotNowCards}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -489,7 +501,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/cards/not_now.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -517,7 +529,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/cards/open.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -530,7 +542,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingOpenCards}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -553,7 +569,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/cards/open.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -609,7 +625,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/cards/unassigned.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -622,7 +638,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingUnassignedCards}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -645,7 +665,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/cards/unassigned.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -673,7 +693,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/checkins.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -686,7 +706,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingCheckins}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -709,7 +733,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/checkins.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -737,7 +761,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/comments.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -750,7 +774,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingComments}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -773,7 +801,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/comments.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -801,7 +829,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/files.json", {
           params: {
-            query: { kind: options?.kind, "people_ids[]": options?.peopleIds, page: options?.page },
+            query: { kind: options?.kind, "people_ids[]": options?.peopleIds, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -814,7 +842,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingFiles}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -837,7 +869,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/files.json", {
           params: {
-            query: { kind: options?.kind, "people_ids[]": options?.peopleIds, page: options?.page },
+            query: { kind: options?.kind, "people_ids[]": options?.peopleIds, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -865,7 +897,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/forwards.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -878,7 +910,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingForwards}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -901,7 +937,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/forwards.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -929,7 +965,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/messages.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -942,7 +978,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingMessages}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -965,7 +1005,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/messages.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -993,7 +1033,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/todos/completed.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -1006,7 +1046,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingCompletedTodos}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -1029,7 +1073,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/todos/completed.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -1057,7 +1101,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/todos/no_due_date.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -1070,7 +1114,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingNoDueDateTodos}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -1093,7 +1141,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/todos/no_due_date.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -1121,7 +1169,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/todos/open.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -1134,7 +1182,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingOpenTodos}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -1157,7 +1209,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/todos/open.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -1213,7 +1265,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/todos/unassigned.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -1226,7 +1278,11 @@ export class EverythingService extends BaseService {
    * The single-page read of {@link everythingUnassignedTodos}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -1249,7 +1305,7 @@ export class EverythingService extends BaseService {
       () =>
         this.client.GET("/todos/unassigned.json", {
           params: {
-            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: options?.page },
+            query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation

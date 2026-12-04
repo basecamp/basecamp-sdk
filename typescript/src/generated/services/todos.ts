@@ -195,7 +195,7 @@ export class TodosService extends BaseService {
         this.client.GET("/todolists/{todolistId}/todos.json", {
           params: {
             path: { todolistId },
-            query: { status: options?.status, completed: options?.completed, page: options?.page },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -208,8 +208,12 @@ export class TodosService extends BaseService {
    * The single-page read of {@link list}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
    * @param todolistId - The todolist ID
-   * @param options - Optional query parameters and the continuation
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -234,7 +238,7 @@ export class TodosService extends BaseService {
         this.client.GET("/todolists/{todolistId}/todos.json", {
           params: {
             path: { todolistId },
-            query: { status: options?.status, completed: options?.completed, page: options?.page },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation

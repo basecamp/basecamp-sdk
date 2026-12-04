@@ -264,12 +264,13 @@ func (s *ProjectsService) List(ctx context.Context, opts *ProjectListOptions) (r
 // that page's items, and a continuation for the page after it (SPEC §8
 // "Single-Page Reads").
 //
-// With an empty continuation it sends List's first request: opts.Status
-// filters, and a positive opts.Page starts at that page. With a continuation
-// (a previous Page.Next) it GETs that URL verbatim and ignores opts. opts.Limit
-// does not apply: a page read takes no item cap. A continuation that is not an
-// absolute URL on the client's base-URL origin fails with a usage error before
-// any request.
+// An empty continuation reads the first page: List's first request, where
+// opts.Status filters and a positive opts.Page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins:
+// it is sent verbatim with its own query, and opts.Status and opts.Page are
+// ignored. opts.Limit does not apply: a page read takes no item cap. A
+// continuation that is not an absolute URL on the client's base-URL origin
+// fails with a usage error before any request.
 func (s *ProjectsService) ListPage(ctx context.Context, opts *ProjectListOptions, continuation string) (result *Page[Project], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Projects", Operation: "List",

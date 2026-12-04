@@ -213,11 +213,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_checkins`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_checkins`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_checkins`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_checkins_page(
         &self,
         params: &GetEverythingCheckinsParams,
@@ -245,11 +247,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_comments`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_comments`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_comments`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_comments_page(
         &self,
         params: &GetEverythingCommentsParams,
@@ -280,11 +284,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_completed_cards`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_completed_cards`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_completed_cards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_completed_cards_page(
         &self,
         params: &GetEverythingCompletedCardsParams,
@@ -319,11 +325,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_completed_todos`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_completed_todos`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_completed_todos`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_completed_todos_page(
         &self,
         params: &GetEverythingCompletedTodosParams,
@@ -361,11 +369,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_files`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_files`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_files`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_files_page(
         &self,
         params: &GetEverythingFilesParams,
@@ -395,11 +405,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_forwards`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_forwards`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_forwards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_forwards_page(
         &self,
         params: &GetEverythingForwardsParams,
@@ -427,11 +439,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_messages`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_messages`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_messages`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_messages_page(
         &self,
         params: &GetEverythingMessagesParams,
@@ -462,11 +476,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_no_due_date_cards`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_no_due_date_cards`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_no_due_date_cards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_no_due_date_cards_page(
         &self,
         params: &GetEverythingNoDueDateCardsParams,
@@ -501,11 +517,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_no_due_date_todos`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_no_due_date_todos`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_no_due_date_todos`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_no_due_date_todos_page(
         &self,
         params: &GetEverythingNoDueDateTodosParams,
@@ -540,11 +558,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_not_now_cards`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_not_now_cards`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_not_now_cards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_not_now_cards_page(
         &self,
         params: &GetEverythingNotNowCardsParams,
@@ -580,11 +600,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_open_cards`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_open_cards`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_open_cards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_open_cards_page(
         &self,
         params: &GetEverythingOpenCardsParams,
@@ -620,11 +642,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_open_todos`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_open_todos`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_open_todos`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_open_todos_page(
         &self,
         params: &GetEverythingOpenTodosParams,
@@ -691,11 +715,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_unassigned_cards`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_unassigned_cards`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_unassigned_cards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_unassigned_cards_page(
         &self,
         params: &GetEverythingUnassignedCardsParams,
@@ -730,11 +756,13 @@ impl<'a> EverythingService<'a> {
 
     /// One page of [`Self::everything_unassigned_todos`] (SPEC §8, Single-Page Reads).
     ///
-    /// Exactly one request, never followed. With no `continuation` (or an empty one) it
-    /// reads the first page, as [`Self::everything_unassigned_todos`] would; pass a page's
-    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it, sent
-    /// verbatim, the other parameters ignored. A continuation that is not an absolute URL on
-    /// the client's `base_url` origin is refused with a `usage` error before anything is sent.
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_unassigned_todos`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
+    /// with a `usage` error before anything is sent.
     pub async fn everything_unassigned_todos_page(
         &self,
         params: &GetEverythingUnassignedTodosParams,

@@ -695,8 +695,13 @@ if saved is not None:
     later = account.projects.list_page(continuation=saved)
 ```
 
-A continuation is an absolute URL on the configured base URL's origin; anything
-else raises `UsageError` before a request is sent. Treat it as opaque. Wrapped
+A non-empty continuation wins: the call's filters and `page` are ignored and
+the continuation's own query is used. `None` or an empty string reads the first
+page, where a positive `page` starts the reads (0 or a negative `page` pins
+nothing and is not sent). A continuation is an absolute URL on the configured
+base URL's origin; anything else raises `UsageError` before a request is sent.
+Treat it as opaque. A `Page` is a value: its `items` are a tuple, and an empty
+page is still truthy, since it can carry a `next`. Wrapped
 lists return their usual dict with the paginated member as a `Page`
 (`account.reports.person_progress_page(person_id=1)["events"]`).
 

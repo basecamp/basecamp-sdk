@@ -485,8 +485,15 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
     // literal continuation; each `followNext` call passes the previous page's
     // `next` back through its string form, stopping at the last page.
     // Assertions read the last page.
+    //
+    // A positive configOverrides.page rides on the FIRST call only, as the
+    // options a caller would pass; the followed calls carry the continuation,
+    // which wins over any page.
     case "ListProjectsPage":
-        var page = try await account.projects.listPage(continuation: tc.continuation)
+        let firstPage = tc.configOverrides?.page ?? 0
+        var page = try await account.projects.listPage(
+            options: firstPage > 0 ? ListPageProjectOptions(page: firstPage) : nil,
+            continuation: tc.continuation)
         for _ in 0..<(tc.followNext ?? 0) {
             guard let next = page.next else { break }
             page = try await account.projects.listPage(continuation: String(next))
@@ -495,8 +502,11 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
 
     case "GetPersonProgressPage":
         let personId = try pathParams.longParam("personId")
+        let firstPage = tc.configOverrides?.page ?? 0
         var result = try await account.reports.personProgressPage(
-            personId: personId, continuation: tc.continuation)
+            personId: personId,
+            options: firstPage > 0 ? PersonProgressPageReportOptions(page: firstPage) : nil,
+            continuation: tc.continuation)
         for _ in 0..<(tc.followNext ?? 0) {
             guard let next = result.events.next else { break }
             result = try await account.reports.personProgressPage(

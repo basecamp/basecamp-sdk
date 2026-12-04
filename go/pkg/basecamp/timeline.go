@@ -234,12 +234,15 @@ func (s *TimelineService) Progress(ctx context.Context, opts *TimelineListOption
 	return &TimelineListResult{Events: events, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
-// ProgressPage returns one page of what Progress walks: exactly one
-// request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends Progress's
-// first request (a positive page starts there); with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
+// ProgressPage returns one page of what Progress walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: Progress's first request, with
+// this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins:
+// it is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
 // continuation that is not an absolute URL on the client's base-URL origin
 // fails with a usage error before any request.
 func (s *TimelineService) ProgressPage(ctx context.Context, opts *TimelineListOptions, continuation string) (result *Page[TimelineEvent], err error) {
@@ -356,12 +359,15 @@ func (s *TimelineService) ProjectTimeline(ctx context.Context, projectID int64, 
 	return &TimelineListResult{Events: events, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
-// ProjectTimelinePage returns one page of what ProjectTimeline walks: exactly one
-// request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends ProjectTimeline's
-// first request (a positive page starts there); with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
+// ProjectTimelinePage returns one page of what ProjectTimeline walks: exactly
+// one request, that page's items, and a continuation for the page after it
+// (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ProjectTimeline's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins:
+// it is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
 // continuation that is not an absolute URL on the client's base-URL origin
 // fails with a usage error before any request.
 func (s *TimelineService) ProjectTimelinePage(ctx context.Context, projectID int64, opts *TimelineListOptions, continuation string) (result *Page[TimelineEvent], err error) {
@@ -480,7 +486,7 @@ func (s *TimelineService) PersonProgress(ctx context.Context, personID int64, op
 		for page := 2; nextLink != "" && page <= s.client.parent.httpOpts.MaxPages; page++ {
 			// Resolve against the current page and validate same-origin
 			// (nextPageURL, shared with PersonProgressPage).
-			nextURL, linkErr := nextPageURL(currentPageURL, nextLinkHeader)
+			nextURL, linkErr := nextPageURL(currentPageURL, currentPageURL, nextLinkHeader)
 			if linkErr != nil {
 				return nil, linkErr
 			}
@@ -551,12 +557,13 @@ type PersonProgressPageResult struct {
 // walks: exactly one request, that page's person and events, and a
 // continuation for the page after it (SPEC §8 "Single-Page Reads").
 //
-// With an empty continuation it sends PersonProgress's first request; a
-// positive opts.Page starts at that page. With a continuation (a previous
-// Events.Next) it GETs that URL verbatim; personID and opts are then not
-// consulted. opts.Limit and DefaultTimelineLimit do not apply: a page read
-// takes no item cap. A continuation that is not an absolute URL on the
-// client's base-URL origin fails with a usage error before any request.
+// An empty continuation reads the first page: PersonProgress's first request,
+// where a positive opts.Page starts at that page (0 or negative pins none). A
+// non-empty continuation (a previous Events.Next) wins: it is sent verbatim
+// with its own query, and opts.Page is ignored; personID is still required but
+// not compared against it. opts.Limit and DefaultTimelineLimit do not apply: a
+// page read takes no item cap. A continuation that is not an absolute URL on
+// the client's base-URL origin fails with a usage error before any request.
 func (s *TimelineService) PersonProgressPage(ctx context.Context, personID int64, opts *TimelineListOptions, continuation string) (result *PersonProgressPageResult, err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Timeline", Operation: "PersonProgress",
@@ -569,9 +576,10 @@ func (s *TimelineService) PersonProgressPage(ctx context.Context, personID int64
 	defer done(&err)
 
 	var (
-		requestURL string
-		header     http.Header
-		body       *generated.GetPersonProgressResponseContent
+		requestURL  string
+		responseURL string
+		header      http.Header
+		body        *generated.GetPersonProgressResponseContent
 	)
 	if continuation != "" {
 		resp, err := s.client.parent.fetchContinuation(ctx, continuation)
@@ -582,18 +590,18 @@ func (s *TimelineService) PersonProgressPage(ctx context.Context, personID int64
 		if err := json.Unmarshal(resp.Data, body); err != nil {
 			return nil, fmt.Errorf("failed to parse person progress page: %w", err)
 		}
-		requestURL, header = continuation, resp.Headers
+		requestURL, responseURL, header = continuation, resp.answeredURLOr(continuation), resp.Headers
 	} else {
 		resp, err := s.personProgressFirst(ctx, personID, opts)
 		if err != nil {
 			return nil, err
 		}
 		body = resp.JSON200
-		requestURL, header = responseRequestURL(resp.HTTPResponse), resp.HTTPResponse.Header
+		requestURL, responseURL, header = originalRequestURL(resp.HTTPResponse), responseRequestURL(resp.HTTPResponse), resp.HTTPResponse.Header
 	}
 
 	person, events := personProgressFromGenerated(body)
-	page, err := newPage(requestURL, header, events)
+	page, err := newPage(requestURL, responseURL, header, events)
 	if err != nil {
 		return nil, err
 	}

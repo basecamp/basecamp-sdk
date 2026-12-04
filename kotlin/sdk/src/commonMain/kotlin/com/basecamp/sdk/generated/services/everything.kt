@@ -42,7 +42,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingCompletedCards] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -59,7 +64,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/cards/completed.json" + qs, operationName = info.operation)
@@ -98,7 +103,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingNoDueDateCards] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -115,7 +125,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/cards/no_due_date.json" + qs, operationName = info.operation)
@@ -154,7 +164,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingNotNowCards] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -171,7 +186,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/cards/not_now.json" + qs, operationName = info.operation)
@@ -210,7 +225,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingOpenCards] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -227,7 +247,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/cards/open.json" + qs, operationName = info.operation)
@@ -290,7 +310,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingUnassignedCards] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -307,7 +332,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/cards/unassigned.json" + qs, operationName = info.operation)
@@ -344,7 +369,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingCheckins] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -359,7 +389,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/checkins.json" + qs, operationName = info.operation)
@@ -396,7 +426,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingComments] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -411,7 +446,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/comments.json" + qs, operationName = info.operation)
@@ -450,7 +485,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingFiles] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -467,7 +507,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "kind" to options?.kind,
             "people_ids[]" to options?.peopleIds,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/files.json" + qs, operationName = info.operation)
@@ -504,7 +544,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingForwards] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -519,7 +564,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/forwards.json" + qs, operationName = info.operation)
@@ -556,7 +601,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingMessages] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -571,7 +621,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/messages.json" + qs, operationName = info.operation)
@@ -610,7 +660,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingCompletedTodos] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -627,7 +682,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/todos/completed.json" + qs, operationName = info.operation)
@@ -666,7 +721,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingNoDueDateTodos] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -683,7 +743,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/todos/no_due_date.json" + qs, operationName = info.operation)
@@ -722,7 +782,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingOpenTodos] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -739,7 +804,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/todos/open.json" + qs, operationName = info.operation)
@@ -802,7 +867,12 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [everythingUnassignedTodos] walks every page instead.
-     * @param options Optional query parameters for the first page; ignored when [continuation] is given
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin.
@@ -819,7 +889,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, {
             httpGet("/todos/unassigned.json" + qs, operationName = info.operation)

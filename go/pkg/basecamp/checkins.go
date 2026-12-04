@@ -373,10 +373,13 @@ func (s *CheckinsService) ListQuestions(ctx context.Context, questionnaireID int
 
 // ListQuestionsPage returns one page of what ListQuestions walks: exactly one
 // request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends ListQuestions's
-// first request (a positive page starts there); with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListQuestions's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins:
+// it is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
 // continuation that is not an absolute URL on the client's base-URL origin
 // fails with a usage error before any request.
 func (s *CheckinsService) ListQuestionsPage(ctx context.Context, questionnaireID int64, opts *QuestionListOptions, continuation string) (result *Page[Question], err error) {
@@ -735,10 +738,13 @@ func (s *CheckinsService) ListAnswers(ctx context.Context, questionID int64, opt
 
 // ListAnswersPage returns one page of what ListAnswers walks: exactly one
 // request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends ListAnswers's
-// first request (a positive page starts there); with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListAnswers's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins:
+// it is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
 // continuation that is not an absolute URL on the client's base-URL origin
 // fails with a usage error before any request.
 func (s *CheckinsService) ListAnswersPage(ctx context.Context, questionID int64, opts *AnswerListOptions, continuation string) (result *Page[QuestionAnswer], err error) {
@@ -852,12 +858,15 @@ func (s *CheckinsService) ListAnswersByPerson(ctx context.Context, questionID, p
 	return &AnswerListResult{Answers: answers, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
-// ListAnswersByPersonPage returns one page of what ListAnswersByPerson walks: exactly one
-// request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends ListAnswersByPerson's
-// first request (a positive page starts there); with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
+// ListAnswersByPersonPage returns one page of what ListAnswersByPerson walks:
+// exactly one request, that page's items, and a continuation for the page
+// after it (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListAnswersByPerson's first
+// request, with this call's filters, where a positive page starts at that page
+// (0 or negative pins none). A non-empty continuation (a previous Page.Next)
+// wins: it is sent verbatim with its own query, and this call's filters and
+// page are ignored. No item cap (Limit or a per-operation default) applies. A
 // continuation that is not an absolute URL on the client's base-URL origin
 // fails with a usage error before any request.
 func (s *CheckinsService) ListAnswersByPersonPage(ctx context.Context, questionID, personID int64, opts *AnswerListOptions, continuation string) (result *Page[QuestionAnswer], err error) {
@@ -976,10 +985,13 @@ func (s *CheckinsService) ListAnswerers(ctx context.Context, questionID int64, o
 
 // ListAnswerersPage returns one page of what ListAnswerers walks: exactly one
 // request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends ListAnswerers's
-// first request; with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListAnswerers's first request.
+// opts is unused: it is taken only so a caller switches from ListAnswerers by
+// adding Page, and none of its fields (Limit, Page) applies. A non-empty
+// continuation (a previous Page.Next) wins: it is sent verbatim with its own
+// query. No item cap (Limit or a per-operation default) applies. A
 // continuation that is not an absolute URL on the client's base-URL origin
 // fails with a usage error before any request.
 func (s *CheckinsService) ListAnswerersPage(ctx context.Context, questionID int64, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
@@ -1222,12 +1234,15 @@ func (s *CheckinsService) ListQuestionReminders(ctx context.Context, opts *Quest
 	return &QuestionReminderListResult{Reminders: reminders, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
-// ListQuestionRemindersPage returns one page of what ListQuestionReminders walks: exactly one
-// request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends ListQuestionReminders's
-// first request (a positive page starts there); with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
+// ListQuestionRemindersPage returns one page of what ListQuestionReminders
+// walks: exactly one request, that page's items, and a continuation for the
+// page after it (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListQuestionReminders's first
+// request, with this call's filters, where a positive page starts at that page
+// (0 or negative pins none). A non-empty continuation (a previous Page.Next)
+// wins: it is sent verbatim with its own query, and this call's filters and
+// page are ignored. No item cap (Limit or a per-operation default) applies. A
 // continuation that is not an absolute URL on the client's base-URL origin
 // fails with a usage error before any request.
 func (s *CheckinsService) ListQuestionRemindersPage(ctx context.Context, opts *QuestionReminderListOptions, continuation string) (result *Page[QuestionReminder], err error) {

@@ -446,6 +446,10 @@ if (continuation = store["projects_next"])
 end
 ```
 
+A non-empty continuation wins: the call's filters and `page` are ignored, and the
+continuation's own query is used. A `nil` or empty continuation reads the first
+page, starting at `page` when that is positive.
+
 The continuation must be an absolute URL on the client's configured origin; any
 other value raises `Basecamp::UsageError` before a request is sent. Treat it as
 opaque, and pass it only to the method that produced it. A wrapped list returns

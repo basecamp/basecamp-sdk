@@ -50,15 +50,18 @@ class ForwardsService(BaseService):
 
         Single-page read of ``list_replies``: sends exactly one request and does not follow the Link
         header. The result's ``next`` is the continuation for the following page (SPEC section 8,
-        Single-Page Reads).
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
 
         Args:
             forward_id: The forward id.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
-            continuation: The continuation a previous page returned as its ``next``, as a string.
-                None or empty reads the first page. When given, the request is a GET to it verbatim
-                and the query arguments are ignored; one that is not an absolute URL on the
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
                 configured base URL's origin raises UsageError before any request.
         """
         return self._request_page(
@@ -138,7 +141,9 @@ class ForwardsService(BaseService):
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
         The result's ``next`` is the continuation for the following page (SPEC section 8,
-        Single-Page Reads).
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
 
         Args:
             inbox_id: The inbox id.
@@ -146,9 +151,10 @@ class ForwardsService(BaseService):
             direction: asc|desc
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
-            continuation: The continuation a previous page returned as its ``next``, as a string.
-                None or empty reads the first page. When given, the request is a GET to it verbatim
-                and the query arguments are ignored; one that is not an absolute URL on the
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
                 configured base URL's origin raises UsageError before any request.
         """
         return self._request_page(
@@ -202,15 +208,18 @@ class AsyncForwardsService(AsyncBaseService):
 
         Single-page read of ``list_replies``: sends exactly one request and does not follow the Link
         header. The result's ``next`` is the continuation for the following page (SPEC section 8,
-        Single-Page Reads).
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
 
         Args:
             forward_id: The forward id.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
-            continuation: The continuation a previous page returned as its ``next``, as a string.
-                None or empty reads the first page. When given, the request is a GET to it verbatim
-                and the query arguments are ignored; one that is not an absolute URL on the
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
                 configured base URL's origin raises UsageError before any request.
         """
         return await self._request_page(
@@ -290,7 +299,9 @@ class AsyncForwardsService(AsyncBaseService):
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
         The result's ``next`` is the continuation for the following page (SPEC section 8,
-        Single-Page Reads).
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
 
         Args:
             inbox_id: The inbox id.
@@ -298,9 +309,10 @@ class AsyncForwardsService(AsyncBaseService):
             direction: asc|desc
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
-            continuation: The continuation a previous page returned as its ``next``, as a string.
-                None or empty reads the first page. When given, the request is a GET to it verbatim
-                and the query arguments are ignored; one that is not an absolute URL on the
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
                 configured base URL's origin raises UsageError before any request.
         """
         return await self._request_page(

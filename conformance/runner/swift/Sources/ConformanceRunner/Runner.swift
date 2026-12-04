@@ -16,7 +16,9 @@ private let operationsHonoringMaxItems: Set<String> = ["ListProjects"]
 /// fixture setting it asserts a SINGLE request, so an unthreaded page would
 /// let the SDK walk the whole collection while the fixture believed it had
 /// pinned one page.
-private let operationsHonoringPage: Set<String> = ["ListProjects"]
+private let operationsHonoringPage: Set<String> = [
+    "ListProjects", "ListProjectsPage", "GetPersonProgressPage",
+]
 
 /// Temporary capability skips, keyed by exact test name.
 ///

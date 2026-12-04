@@ -25,7 +25,11 @@ class PageReadTest {
 
     private val origin = "https://3.basecampapi.com"
 
-    private class Recorded(val urls: MutableList<String> = mutableListOf(), val operations: MutableList<String> = mutableListOf())
+    private class Recorded(
+        val urls: MutableList<String> = mutableListOf(),
+        val operations: MutableList<String> = mutableListOf(),
+        val requestHooks: MutableList<String> = mutableListOf(),
+    )
 
     private fun mockClient(recorded: Recorded, handler: MockRequestHandler): BasecampClient {
         val engine = MockEngine { request ->
@@ -38,6 +42,10 @@ class PageReadTest {
             hooks = object : BasecampHooks {
                 override fun onOperationStart(info: OperationInfo) {
                     recorded.operations += info.operation
+                }
+
+                override fun onRequestStart(info: RequestInfo) {
+                    recorded.requestHooks += info.url
                 }
             }
         }
@@ -114,6 +122,57 @@ class PageReadTest {
         client.forAccount("12345").projects.listPage(ListProjectsPageOptions(status = "archived", page = 3))
 
         assertEquals(listOf("$origin/12345/projects.json?status=archived&page=3"), recorded.urls)
+        client.close()
+    }
+
+    @Test
+    fun aZeroOrNegativePageIsNotSent() = runTest {
+        // The walk reads page <= 0 as no pin; the sibling does not send it.
+        val recorded = Recorded()
+        val client = mockClient(recorded) { request ->
+            if (request.url.encodedPath.contains("/progress/")) json(progressJson()) else json("[]")
+        }
+        val projects = client.forAccount("12345").projects
+
+        projects.listPage(ListProjectsPageOptions(page = 0))
+        projects.listPage(ListProjectsPageOptions(status = "archived", page = -2))
+        client.forAccount("12345").reports.personProgressPage(456, GetPersonProgressPageOptions(page = 0))
+
+        assertEquals(
+            listOf(
+                "$origin/12345/projects.json",
+                "$origin/12345/projects.json?status=archived",
+                "$origin/12345/reports/users/progress/456.json",
+            ),
+            recorded.urls,
+        )
+        client.close()
+    }
+
+    @Test
+    fun aPositivePageIsSentOnTheWrappedSibling() = runTest {
+        val recorded = Recorded()
+        val client = mockClient(recorded) { json(progressJson(1)) }
+
+        client.forAccount("12345").reports.personProgressPage(456, GetPersonProgressPageOptions(page = 2))
+
+        assertEquals(listOf("$origin/12345/reports/users/progress/456.json?page=2"), recorded.urls)
+        client.close()
+    }
+
+    @Test
+    fun aPageReadFiresOperationAndRequestHooksForTheFirstPageAndAContinuation() = runTest {
+        // SPEC section 8: operation and request hooks fire, named as the walking
+        // operation. BasecampHooks has no per-page pagination hook to fire.
+        val recorded = Recorded()
+        val client = mockClient(recorded) { json("[]") }
+        val projects = client.forAccount("12345").projects
+
+        projects.listPage()
+        projects.listPage(continuation = "$origin/12345/projects.json?page=2")
+
+        assertEquals(listOf("ListProjects", "ListProjects"), recorded.operations)
+        assertEquals(recorded.urls, recorded.requestHooks)
         client.close()
     }
 
@@ -204,6 +263,22 @@ class PageReadTest {
     }
 
     @Test
+    fun aLocalhostContinuationOffTheBaseUrlsOriginIsRefusedBeforeAnyRequest() = runTest {
+        // The transport lets any localhost origin through its HTTPS rule, so
+        // only the continuation's own same-origin check refuses this one.
+        val recorded = Recorded()
+        val client = mockClient(recorded) { json("[]") }
+
+        val error = assertFailsWith<BasecampException.Usage> {
+            client.forAccount("12345").projects.listPage(continuation = "http://localhost/12345/projects.json?page=2")
+        }
+
+        assertEquals("usage", error.code)
+        assertEquals(emptyList(), recorded.urls)
+        client.close()
+    }
+
+    @Test
     fun aRelativeContinuationIsRefusedBeforeAnyRequest() = runTest {
         val recorded = Recorded()
         val client = mockClient(recorded) { json("[]") }
@@ -252,6 +327,67 @@ class PageReadTest {
 
         assertEquals(listOf(1L, 2L), all.map { it.id })
         assertEquals("$origin/12345/projects.json?page=2", recorded.urls[1])
+        client.close()
+    }
+
+    // =========================================================================
+    // Redirects: resolve against the URL that answered, check the origin of
+    // the URL requested (SPEC section 8, step 5)
+    // =========================================================================
+
+    @Test
+    fun aSameOriginRedirectResolvesNextAgainstTheUrlThatAnswered() = runTest {
+        val recorded = Recorded()
+        val client = mockClient(recorded) { request ->
+            if (request.url.encodedPath == "/12345/projects.json") {
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "$origin/12345/moved/projects.json"))
+            } else {
+                json("[${projectJson(1)}]", "Link" to """<projects.json?page=2>; rel="next"""")
+            }
+        }
+
+        val page = client.forAccount("12345").projects.listPage()
+
+        assertEquals(listOf("$origin/12345/projects.json", "$origin/12345/moved/projects.json"), recorded.urls)
+        assertEquals("$origin/12345/moved/projects.json?page=2", page.next)
+        client.close()
+    }
+
+    /** First page redirected off the origin, answering with a relative Link that resolves there. */
+    private fun crossOriginRedirectClient(recorded: Recorded) = mockClient(recorded) { request ->
+        when (request.url.host) {
+            "3.basecampapi.com" ->
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://other.example/12345/projects.json"))
+            else -> when (request.url.parameters["page"]) {
+                null -> json("[${projectJson(1)}]", "Link" to """</12345/projects.json?page=2>; rel="next"""")
+                else -> json("[${projectJson(2)}]")
+            }
+        }
+    }
+
+    @Test
+    fun aNextLinkIsCheckedAgainstTheRequestedOriginNotTheRedirectTarget() = runTest {
+        val recorded = Recorded()
+        val client = crossOriginRedirectClient(recorded)
+
+        val error = assertFailsWith<BasecampException.Api> {
+            client.forAccount("12345").projects.listPage()
+        }
+
+        assertTrue(error.message!!.contains("different origin"), error.message)
+        client.close()
+    }
+
+    @Test
+    fun theWalkChecksTheSameOriginAfterARedirect() = runTest {
+        val recorded = Recorded()
+        val client = crossOriginRedirectClient(recorded)
+
+        assertFailsWith<BasecampException.Api> {
+            client.forAccount("12345").projects.list()
+        }
+
+        assertTrue(recorded.urls.none { it.contains("page=2") }, recorded.urls.toString())
         client.close()
     }
 
@@ -350,6 +486,27 @@ class PageReadTest {
     fun pageHasNextFollowsNext() {
         assertTrue(Page(listOf(1), "https://x.example/p?page=2", 3).hasNext)
         assertFalse(Page(listOf(1), null, null).hasNext)
+        assertTrue(Page(emptyList<Int>(), "https://x.example/p?page=2", null).hasNext, "an empty page with a next is still a page")
+    }
+
+    @Test
+    fun pageTotalCountIsANonNegativeDecimalIntegerOrNull() {
+        assertEquals(75, parsePageTotalCount("75"))
+        assertEquals(0, parsePageTotalCount("0"))
+        assertEquals(12, parsePageTotalCount(" 12\t"))
+        assertNull(parsePageTotalCount(null), "absent")
+        for (bad in listOf("-1", "+3", "1_000", "1,000", "abc", "1.5", "", "  ", "99999999999")) {
+            assertNull(parsePageTotalCount(bad), "'$bad'")
+        }
+    }
+
+    @Test
+    fun aNegativeOrNonNumericTotalCountReadsAsNull() = runTest {
+        for (header in listOf("-5", "abc")) {
+            val client = mockClient(Recorded()) { json("[]", "X-Total-Count" to header) }
+            assertNull(client.forAccount("12345").projects.listPage().totalCount, header)
+            client.close()
+        }
     }
 
     @Test

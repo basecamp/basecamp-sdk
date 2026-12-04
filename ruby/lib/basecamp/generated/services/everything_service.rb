@@ -25,11 +25,13 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_completed_cards_page(assignee_ids: nil, due: nil, page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_completed_cards", is_mutation: false) do
@@ -56,11 +58,13 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_no_due_date_cards_page(assignee_ids: nil, due: nil, page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_no_due_date_cards", is_mutation: false) do
@@ -87,11 +91,13 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_not_now_cards_page(assignee_ids: nil, due: nil, page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_not_now_cards", is_mutation: false) do
@@ -118,11 +124,13 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_open_cards_page(assignee_ids: nil, due: nil, page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_open_cards", is_mutation: false) do
@@ -160,11 +168,13 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_unassigned_cards_page(assignee_ids: nil, due: nil, page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_unassigned_cards", is_mutation: false) do
@@ -188,8 +198,10 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_checkins_page(page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_checkins", is_mutation: false) do
@@ -213,8 +225,10 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_comments_page(page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_comments", is_mutation: false) do
@@ -240,10 +254,12 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param kind [String, nil] Filter by file kind: all (default), images, pdfs, documents, or videos.
       # @param people_ids [Array, nil] Restrict to files created by the given people (repeatable).
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_files_page(kind: nil, people_ids: nil, page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_files", is_mutation: false) do
@@ -267,8 +283,10 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_forwards_page(page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_forwards", is_mutation: false) do
@@ -292,8 +310,10 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_messages_page(page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_messages", is_mutation: false) do
@@ -320,11 +340,13 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_completed_todos_page(assignee_ids: nil, due: nil, page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_completed_todos", is_mutation: false) do
@@ -351,11 +373,13 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_no_due_date_todos_page(assignee_ids: nil, due: nil, page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_no_due_date_todos", is_mutation: false) do
@@ -382,11 +406,13 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_open_todos_page(assignee_ids: nil, due: nil, page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_open_todos", is_mutation: false) do
@@ -424,11 +450,13 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param assignee_ids [Array, nil] Restrict to tasks assigned to at least one of the given people (repeatable).
       #   Assignees on nested steps are not considered.
       # @param due [String, nil] Filter by due date: with, without, or overdue. Unrecognized values are ignored.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def get_everything_unassigned_todos_page(assignee_ids: nil, due: nil, page: nil, continuation: nil)
         with_operation(service: "everything", operation: "get_everything_unassigned_todos", is_mutation: false) do

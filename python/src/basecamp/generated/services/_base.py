@@ -10,6 +10,8 @@ from basecamp._pagination import (
     ListMeta,
     ListResult,
     Page,
+    answered_url,
+    first_page_params,
     next_page_url,
     parse_next_link,
     parse_optional_total_count,
@@ -325,7 +327,8 @@ class BaseService:
         """Send the one request of a page read (SPEC section 8, Single-Page Reads).
 
         No continuation: the walk's own first request, ``params`` included (a
-        positive ``page`` starts the reads there). A continuation: validated
+        positive ``page`` starts the reads there; any other ``page`` pins
+        nothing and is not sent). A continuation: validated
         against the configured origin before anything is sent, then fetched
         verbatim with ``params`` ignored, since it already carries the query of
         the walk it continues.
@@ -338,6 +341,7 @@ class BaseService:
             url, params = continuation, None
         else:
             url = self._first_page_url(path)
+            params = first_page_params(params)
         response = self._get_page(url, params=params, operation=operation)
         try:
             body = response.json()
@@ -366,7 +370,7 @@ class BaseService:
             _decode_person_id_sites(items, _PERSON_ID_SITES, operation, followed_page=followed)
             result: Page[Any] = Page(
                 items=items,
-                next=next_page_url(response.headers.get("link"), url),
+                next=next_page_url(response.headers.get("link"), answered_url(response, url), url),
                 total_count=parse_optional_total_count(dict(response.headers)),
             )
             duration_ms = int((time.monotonic() - start) * 1000)
@@ -402,7 +406,7 @@ class BaseService:
             wrapper = {k: v for k, v in data.items() if k != key}
             wrapper[key] = Page(
                 items=list(decoded_envelope_array(data, key, f"the {key!r} list")),
-                next=next_page_url(response.headers.get("link"), url),
+                next=next_page_url(response.headers.get("link"), answered_url(response, url), url),
                 total_count=parse_optional_total_count(dict(response.headers)),
             )
             duration_ms = int((time.monotonic() - start) * 1000)
@@ -466,7 +470,7 @@ class BaseService:
                 all_items = all_items[:max_items]
                 break
 
-            next_url = next_page_url(response.headers.get("link"), url)
+            next_url = next_page_url(response.headers.get("link"), answered_url(response, url), url)
             if not next_url:
                 break
 
@@ -529,7 +533,7 @@ class BaseService:
                 all_items = all_items[:max_items]
                 break
 
-            next_url = next_page_url(response.headers.get("link"), url)
+            next_url = next_page_url(response.headers.get("link"), answered_url(response, url), url)
             if not next_url:
                 break
 
@@ -569,6 +573,7 @@ class BaseService:
         all_items = list(decoded_envelope_array(first_data, key, f"the {key!r} list (page 1)"))
 
         link_header = first_response.headers.get("link")
+        answered = answered_url(first_response, base_url)
         next_link = parse_next_link(link_header)
         url = base_url
         page = 1
@@ -583,7 +588,7 @@ class BaseService:
                 break
 
             page += 1
-            next_url = next_page_url(link_header, url)
+            next_url = next_page_url(link_header, answered, url)
             if next_url is None:
                 break
 
@@ -603,6 +608,7 @@ class BaseService:
             envelope = decoded_object(data, f"the paginated response body (page {page})")
             all_items.extend(decoded_envelope_array(envelope, key, f"the {key!r} list (page {page})"))
             link_header = response.headers.get("link")
+            answered = answered_url(response, next_url)
             next_link = parse_next_link(link_header)
             url = next_url
 

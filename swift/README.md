@@ -325,10 +325,16 @@ if let saved {
 }
 ```
 
+A non-empty continuation wins: the call's filters and `page` are ignored,
+and the continuation's own query is sent. A nil or empty continuation reads
+the first page, where a positive `page` starts the reads at that page (`0`
+or a negative `page` pins nothing).
+
 A continuation must be the `next` of a page read on the same base URL:
 one that is relative, or on another origin, is refused with
 `BasecampError.usage` before any request is sent. Page siblings take the
-same filters as their walking method, minus `maxItems`.
+same filters as their walking method, minus `maxItems`. A page read fires
+the operation and request hooks, named as the walking operation.
 
 ## Retry Behavior
 

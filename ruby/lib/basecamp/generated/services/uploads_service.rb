@@ -41,8 +41,10 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param upload_id [Integer] upload id ID
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def list_versions_page(upload_id:, continuation: nil)
         with_operation(service: "uploads", operation: "list_versions", is_mutation: false, resource_id: upload_id) do
@@ -84,9 +86,11 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param vault_id [Integer] vault id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def list_page(vault_id:, page: nil, continuation: nil)
         with_operation(service: "uploads", operation: "list", is_mutation: false, resource_id: vault_id) do

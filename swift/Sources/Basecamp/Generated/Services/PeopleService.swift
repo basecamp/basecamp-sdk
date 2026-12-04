@@ -158,10 +158,12 @@ public final class PeopleService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `list` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func listPage(options: ListPagePeopleOptions? = nil, continuation: String? = nil) async throws -> Page<Person> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -184,7 +186,9 @@ public final class PeopleService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `listPingable` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func listPingablePage(continuation: String? = nil) async throws -> Page<Person> {
         return try await requestPage(
             OperationInfo(service: "People", operation: "ListPingablePeople", resourceType: "pingable_people", isMutation: false),
@@ -210,10 +214,12 @@ public final class PeopleService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `listForProject` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions? = nil, continuation: String? = nil) async throws -> Page<Person> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(

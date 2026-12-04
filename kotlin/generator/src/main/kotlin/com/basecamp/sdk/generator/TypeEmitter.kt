@@ -45,6 +45,7 @@ class TypeEmitter(private val paramOrder: Map<String, List<String>> = emptyMap()
      * Returns the Kotlin source for a single file containing all types.
      */
     fun generateTypes(services: Map<String, ServiceDefinition>): String {
+        checkPageSiblingClassNames(services.values)
         val sb = StringBuilder()
 
         sb.appendLine("package com.basecamp.sdk.generated.services")

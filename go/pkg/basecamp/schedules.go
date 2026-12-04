@@ -751,10 +751,13 @@ func (s *SchedulesService) ListEntries(ctx context.Context, scheduleID int64, op
 
 // ListEntriesPage returns one page of what ListEntries walks: exactly one
 // request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends ListEntries's
-// first request (a positive page starts there); with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListEntries's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins:
+// it is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
 // continuation that is not an absolute URL on the client's base-URL origin
 // fails with a usage error before any request.
 func (s *SchedulesService) ListEntriesPage(ctx context.Context, scheduleID int64, opts *ScheduleEntryListOptions, continuation string) (result *Page[ScheduleEntry], err error) {

@@ -32,11 +32,14 @@ interface Seen {
   authorization: string | null;
 }
 
-/** Serves `responses` in order on every request to the API origin, recording each. */
+/**
+ * Serves `responses` in order on every request to ANY origin, recording each:
+ * a request that escaped to another origin is seen and counted, not lost.
+ */
 function serve(responses: Array<() => Response>): Seen[] {
   const seen: Seen[] = [];
   server.use(
-    http.all(new RegExp(`^${ORIGIN.replace(/[.]/g, "\\.")}/`), ({ request }) => {
+    http.all("*", ({ request }) => {
       seen.push({ url: request.url, authorization: request.headers.get("Authorization") });
       const next = responses[seen.length - 1];
       return next ? next() : HttpResponse.json({ error: "unexpected request" }, { status: 500 });
@@ -192,9 +195,12 @@ describe("projects.listPage", () => {
       enableRetry: false,
     });
 
+    const seen = serve([() => HttpResponse.json([project(1)])]);
+
     const err = await refusal(local.projects.listPage({ continuation: "http://localhost:9877/999/projects.json?page=2" }));
 
     expect(err.code).toBe("usage");
+    expect(seen).toHaveLength(0);
   });
 
   it("fails closed on a continuation when the service has no configured base URL", async () => {
@@ -213,6 +219,101 @@ describe("projects.listPage", () => {
     const err = await refusal(client.projects.listPage({ continuation: `${BASE_URL}/projects.json?page=9` }));
 
     expect(err.code).toBe("not_found");
+  });
+
+  it.each([0, -1])("sends no page pin for page %d, as the walk does", async (page) => {
+    const seen = serve([() => HttpResponse.json([project(1)])]);
+
+    await client.projects.listPage({ page });
+
+    expect(seen).toHaveLength(1);
+    expect(new URL(seen[0]!.url).searchParams.has("page")).toBe(false);
+  });
+
+  it.each([
+    ["42", 42],
+    [" 42 ", 42],
+    ["0", 0],
+  ])("reads X-Total-Count %j as %d", async (header, expected) => {
+    serve([() => HttpResponse.json([project(1)], { headers: { "X-Total-Count": header } })]);
+
+    const page = await client.projects.listPage();
+
+    expect(page.totalCount).toBe(expected);
+  });
+
+  it.each(["-3", "+3", "1_000", "1.5", "abc", "12abc", "", "99999999999999999999"])(
+    "reads X-Total-Count %j as null",
+    async (header) => {
+      serve([() => HttpResponse.json([project(1)], { headers: { "X-Total-Count": header } })]);
+
+      const page = await client.projects.listPage();
+
+      expect(page.totalCount).toBeNull();
+    },
+  );
+
+  it("refuses a continuation on localhost when the client is configured for another origin", async () => {
+    // The transport lets http://localhost through; only the continuation's own
+    // origin check refuses it, so this request would be sent without that check.
+    const seen = serve([() => HttpResponse.json([project(1)])]);
+
+    const err = await refusal(client.projects.listPage({ continuation: "http://localhost/12345/projects.json?page=2" }));
+
+    expect(err.code).toBe("usage");
+    expect(seen).toHaveLength(0);
+  });
+
+  it("returns a truthy, frozen page even with no items", async () => {
+    serve([() => HttpResponse.json([], { headers: { Link: `</12345/projects.json?page=2>; rel="next"` } })]);
+
+    const page = await client.projects.listPage();
+
+    expect(page).toBeTruthy();
+    expect(page.items).toHaveLength(0);
+    expect(page.hasNext).toBe(true);
+    expect(Object.isFrozen(page)).toBe(true);
+    expect(Object.isFrozen(page.items)).toBe(true);
+    expect(() => (page.items as unknown[]).push(project(9))).toThrow(TypeError);
+  });
+
+  it("resolves next against the URL a same-origin redirect answered", async () => {
+    const moved = `${BASE_URL}/moved/projects.json`;
+    const seen = serve([
+      () => new Response(null, { status: 302, headers: { Location: moved } }),
+      () => HttpResponse.json([project(1)], { headers: { Link: `<projects.json?page=2>; rel="next"` } }),
+    ]);
+
+    const page = await client.projects.listPage();
+
+    expect(seen.map((s) => s.url)).toEqual([`${BASE_URL}/projects.json`, moved]);
+    expect(page.next).toBe(`${BASE_URL}/moved/projects.json?page=2`);
+  });
+
+  it("checks next against the requested origin, not a redirect's", async () => {
+    const elsewhere = "https://elsewhere.example.com/12345/projects.json";
+    const seen = serve([
+      () => new Response(null, { status: 302, headers: { Location: elsewhere } }),
+      () => HttpResponse.json([project(1)], { headers: { Link: `<?page=2>; rel="next"` } }),
+    ]);
+
+    const err = await refusal(client.projects.listPage());
+
+    expect(seen.map((s) => s.url)).toEqual([`${BASE_URL}/projects.json`, elsewhere]);
+    expect(err.code).toBe("api_error");
+    expect(err.message).toContain("different origin");
+  });
+
+  it("checks a continuation's next against the continuation's origin", async () => {
+    const continuation = `${BASE_URL}/projects.json?page=2`;
+    serve([
+      () => new Response(null, { status: 302, headers: { Location: "https://elsewhere.example.com/12345/projects.json?page=2" } }),
+      () => HttpResponse.json([project(2)], { headers: { Link: `<?page=3>; rel="next"` } }),
+    ]);
+
+    const err = await refusal(client.projects.listPage({ continuation }));
+
+    expect(err.code).toBe("api_error");
   });
 
   it("leaves the walk following the same links", async () => {

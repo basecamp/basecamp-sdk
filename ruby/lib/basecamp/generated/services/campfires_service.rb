@@ -24,9 +24,11 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param bucket_id [Integer] bucket id ID
       # @param campfire_id [Integer] campfire id ID
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def list_chatbots_page(bucket_id:, campfire_id:, continuation: nil)
         with_operation(service: "campfires", operation: "list_chatbots", is_mutation: false, project_id: bucket_id, resource_id: campfire_id) do
@@ -97,8 +99,10 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def list_page(page: nil, continuation: nil)
         with_operation(service: "campfires", operation: "list", is_mutation: false) do
@@ -134,11 +138,13 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param campfire_id [Integer] campfire id ID
       # @param sort [String, nil] created_at|updated_at
       # @param direction [String, nil] asc|desc
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def list_lines_page(campfire_id:, sort: nil, direction: nil, page: nil, continuation: nil)
         with_operation(service: "campfires", operation: "list_lines", is_mutation: false, resource_id: campfire_id) do
@@ -209,11 +215,13 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param campfire_id [Integer] campfire id ID
       # @param sort [String, nil] created_at|updated_at
       # @param direction [String, nil] asc|desc
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def list_uploads_page(campfire_id:, sort: nil, direction: nil, page: nil, continuation: nil)
         with_operation(service: "campfires", operation: "list_uploads", is_mutation: false, resource_id: campfire_id) do

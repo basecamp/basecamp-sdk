@@ -632,6 +632,11 @@ if (saved != null) {
 }
 ```
 
+A non-empty continuation wins: the call's filters and `page` are ignored, and
+the request is the continuation as given, carrying its own query. An empty
+continuation is the same as none and reads the first page. A positive `page`
+in the options starts the page reads at that page; zero or negative pins none.
+
 A page sibling takes no `maxItems`. A continuation that is not an absolute URL
 on the configured base URL's origin is refused with `BasecampException.Usage`
 before any request is sent. A wrapped operation's sibling returns its wrapper

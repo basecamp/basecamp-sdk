@@ -339,6 +339,9 @@ def check_request_count(actual: int, expected: int) -> str | None:
 #: auto-paginating SDK cannot satisfy.
 LINK_HEADER_TAG = "link-header"
 
+#: Marks a single-page read case, whose requestCount always applies.
+PAGE_READ_TAG = "page-read"
+
 
 def request_count_applies(tags: list[str]) -> bool:
     """Whether a fixture's ``requestCount`` assertion is meaningful for this SDK.
@@ -354,8 +357,12 @@ def request_count_applies(tags: list[str]) -> bool:
     one layer down. Only the count is inapplicable; the status code and the
     absence of an error are not, and they are the assertions that catch an
     auto-paginating SDK that walked the Link header into an error.
+
+    A ``page-read`` case is the exception: a page sibling sends exactly one
+    request per call and never follows ``Link``, so its count is exactly what
+    the case says, ``link-header`` tag or not (SPEC section 8, Single-Page Reads).
     """
-    return LINK_HEADER_TAG not in tags
+    return PAGE_READ_TAG in tags or LINK_HEADER_TAG not in tags
 
 
 @dataclass
@@ -820,18 +827,23 @@ class OperationMapper:
         self._account = account_client
 
     @staticmethod
-    def _page_chain(read: Any, continuation: str | None, follow_next: int, page_of: Any = None) -> Any:
+    def _page_chain(
+        read: Any, continuation: str | None, follow_next: int, first_page: int | None, page_of: Any = None
+    ) -> Any:
         """Read a page, then follow its next ``follow_next`` times, stopping early on the last page.
 
-        Every continuation is passed back through ``str``, the form a caller
-        persists. Returns the last result read.
+        ``read(continuation, page)`` sends one page read. Only the first call
+        gets the case's ``configOverrides.page`` (when positive); every
+        followed continuation is passed back through ``str``, the form a
+        caller persists, with no page. Returns the last result read.
         """
-        result = read(continuation)
+        pinned = first_page if isinstance(first_page, int) and first_page > 0 else None
+        result = read(continuation, pinned)
         for _ in range(follow_next or 0):
-            page = page_of(result) if page_of else result
-            if page.next is None:
+            current = page_of(result) if page_of else result
+            if current.next is None:
                 break
-            result = read(str(page.next))
+            result = read(str(current.next), None)
         return result
 
     def _summarize_page(self, page: Any) -> dict[str, Any]:
@@ -1225,16 +1237,20 @@ class OperationMapper:
             # string form followNext times. Assertions read the last page.
             case "ListProjectsPage":
                 page_result = self._page_chain(
-                    lambda c: self._account.projects.list_page(continuation=c), continuation, follow_next
+                    lambda c, p: self._account.projects.list_page(page=p, continuation=c),
+                    continuation,
+                    follow_next,
+                    page,
                 )
                 return self._summarize_page(page_result)
             case "GetPersonProgressPage":
                 wrapper = self._page_chain(
-                    lambda c: self._account.reports.person_progress_page(
-                        person_id=path_params["personId"], continuation=c
+                    lambda c, p: self._account.reports.person_progress_page(
+                        person_id=path_params["personId"], page=p, continuation=c
                     ),
                     continuation,
                     follow_next,
+                    page,
                     page_of=lambda w: w["events"],
                 )
                 summary = self._summarize_page(wrapper["events"])

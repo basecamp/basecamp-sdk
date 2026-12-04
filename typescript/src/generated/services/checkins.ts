@@ -176,7 +176,7 @@ export class CheckinsService extends BaseService {
       () =>
         this.client.GET("/my/question_reminders.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -189,7 +189,11 @@ export class CheckinsService extends BaseService {
    * The single-page read of {@link reminders}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -212,7 +216,7 @@ export class CheckinsService extends BaseService {
       () =>
         this.client.GET("/my/question_reminders.json", {
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -346,7 +350,7 @@ export class CheckinsService extends BaseService {
         this.client.GET("/questionnaires/{questionnaireId}/questions.json", {
           params: {
             path: { questionnaireId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -359,8 +363,12 @@ export class CheckinsService extends BaseService {
    * The single-page read of {@link listQuestions}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
    * @param questionnaireId - The questionnaire ID
-   * @param options - Optional query parameters and the continuation
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -385,7 +393,7 @@ export class CheckinsService extends BaseService {
         this.client.GET("/questionnaires/{questionnaireId}/questions.json", {
           params: {
             path: { questionnaireId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -526,7 +534,7 @@ export class CheckinsService extends BaseService {
         this.client.GET("/questions/{questionId}/answers.json", {
           params: {
             path: { questionId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -539,8 +547,12 @@ export class CheckinsService extends BaseService {
    * The single-page read of {@link listAnswers}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
    * @param questionId - The question ID
-   * @param options - Optional query parameters and the continuation
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -565,7 +577,7 @@ export class CheckinsService extends BaseService {
         this.client.GET("/questions/{questionId}/answers.json", {
           params: {
             path: { questionId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -649,8 +661,12 @@ export class CheckinsService extends BaseService {
    * The single-page read of {@link answerers}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
    * @param questionId - The question ID
-   * @param options - Optional query parameters and the continuation
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -706,7 +722,7 @@ export class CheckinsService extends BaseService {
         this.client.GET("/questions/{questionId}/answers/by/{personId}", {
           params: {
             path: { questionId, personId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -719,9 +735,13 @@ export class CheckinsService extends BaseService {
    * The single-page read of {@link byPerson}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
    * @param questionId - The question ID
    * @param personId - The person ID
-   * @param options - Optional query parameters and the continuation
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -746,7 +766,7 @@ export class CheckinsService extends BaseService {
         this.client.GET("/questions/{questionId}/answers/by/{personId}", {
           params: {
             path: { questionId, personId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation

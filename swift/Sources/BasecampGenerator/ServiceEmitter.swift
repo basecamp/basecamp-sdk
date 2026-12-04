@@ -177,7 +177,9 @@ private func emitMethod(
     if pageSibling {
         lines.append("    /// Reads one page of `\(op.methodName)` in exactly one request (SPEC section 8,")
         lines.append("    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the")
-        lines.append("    /// page after it; nil reads the first page.")
+        lines.append("    /// page after it. A non-empty `continuation` wins: this call's filters and")
+        lines.append("    /// `page` are ignored and the continuation's own query is sent. A nil or")
+        lines.append("    /// empty `continuation` reads the first page.")
     }
 
     // Required query params are emitted directly in the signature (optional ones
@@ -225,7 +227,12 @@ private func emitMethod(
         }
         for q in optionalQueryParams {
             let camelName = toCamelCase(q.name)
-            lines.append("        if let \(camelName) = options?.\(camelName) {")
+            // A page sibling sends `page` only when it pins one, as the walk
+            // reads it: 0 and negative mean no pin (SPEC section 8).
+            let pinsPage = pageSibling && q.name == "page"
+            lines.append(pinsPage
+                ? "        if let \(camelName) = options?.\(camelName), \(camelName) > 0 {"
+                : "        if let \(camelName) = options?.\(camelName) {")
             lines += queryItemAppendLines(q, accessor: camelName, indent: "            ")
             lines.append("        }")
         }

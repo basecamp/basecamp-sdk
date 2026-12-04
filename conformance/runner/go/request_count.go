@@ -36,6 +36,11 @@ func checkRequestCount(actual, expected int) string {
 // only, which an auto-paginating SDK cannot satisfy.
 const linkHeaderTag = "link-header"
 
+// pageReadTag marks a fixture that drives a page sibling (SPEC §8
+// "Single-Page Reads"). A page read sends exactly the requests the case
+// counts, so its requestCount always applies, even beside link-header.
+const pageReadTag = "page-read"
+
 // requestCountApplies reports whether a fixture's `requestCount` assertion is
 // meaningful for this SDK.
 //
@@ -51,10 +56,14 @@ const linkHeaderTag = "link-header"
 // are the assertions that catch an auto-paginating SDK that walked the Link
 // header into an error.
 func requestCountApplies(tags []string) bool {
+	applies := true
 	for _, tag := range tags {
-		if tag == linkHeaderTag {
-			return false
+		switch tag {
+		case pageReadTag:
+			return true
+		case linkHeaderTag:
+			applies = false
 		}
 	}
-	return true
+	return applies
 }

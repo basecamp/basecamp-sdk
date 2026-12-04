@@ -31,12 +31,21 @@ def _service(*ops: dict) -> dict:
     return {"name": "Widgets", "operations": list(ops)}
 
 
+def _sync_sibling(source: str, name: str) -> str:
+    """The sync sibling's text alone: it ends at the next sync method or, as the
+    class's last method, at the async class header, never running into the
+    async class (whose methods are `    async def`, not `    def`)."""
+    assert "\nclass Async" in source, "the async class header bounds the sync class"
+    sync_class = source.split("\nclass Async", 1)[0]
+    return sync_class.split(f"    def {name}(", 1)[1].split("\n    def ", 1)[0]
+
+
 def test_link_operation_gets_a_page_sibling_without_max_items():
     source = generate_service_file(_service(_list_op("ListWidgets", "/{accountId}/widgets.json", "list")))
     signature = "list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:"
     assert f"    def {signature}" in source
     assert f"    async def {signature}" in source
-    sibling = source.split("def list_page(", 1)[1].split("\n    def ", 1)[0]
+    sibling = _sync_sibling(source, "list_page")
     assert "max_items" not in sibling.split('"""')[0]
     assert "self._request_page(" in sibling
     assert 'operation="ListWidgets"' in sibling
@@ -47,10 +56,21 @@ def test_wrapped_operation_sibling_returns_the_wrapper():
     source = generate_service_file(
         _service(_list_op("GetWidgetProgress", "/{accountId}/widgets/progress.json", "progress", key="events"))
     )
-    sibling = source.split("    def progress_page(", 1)[1].split("\n    def ", 1)[0]
+    sibling = _sync_sibling(source, "progress_page")
     assert sibling.startswith("self, *, page: int | None = None, continuation: str | None = None) -> dict[str, Any]:")
     assert "self._request_page_wrapped(" in sibling
     assert '"events",' in sibling
+
+
+def test_sibling_documents_that_a_continuation_wins():
+    source = generate_service_file(_service(_list_op("ListWidgets", "/{accountId}/widgets.json", "list")))
+    doc = " ".join(_sync_sibling(source, "list_page").split('"""')[1].split())
+    assert "A non-empty ``continuation`` wins: the filters and ``page`` given here are ignored" in doc
+    assert "the continuation's own query is used" in doc
+    assert "None or an empty string reads the first page" in doc
+    # The Args entry says it too.
+    assert "continuation: The continuation a previous page returned" in doc
+    assert "A non-empty continuation wins" in doc
 
 
 def test_cursor_and_unpaginated_operations_get_no_sibling():

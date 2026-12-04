@@ -35,6 +35,8 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param q [String] q
       # @param type_names [Array, nil] Recording types to include. Use `key` values from the metadata
       #   endpoint's `recording_search_types`. Available since Basecamp 5.
@@ -49,7 +51,7 @@ module Basecamp
       # @param bucket_id [Integer, nil] Deprecated: prefer bucket_ids[].
       # @param creator_id [Integer, nil] Deprecated: prefer creator_ids[].
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def search_page(q:, type_names: nil, bucket_ids: nil, creator_ids: nil, file_type: nil, exclude_chat: nil, since: nil, sort: nil, type: nil, bucket_id: nil, creator_id: nil, page: nil, continuation: nil)
         with_operation(service: "search", operation: "search", is_mutation: false) do

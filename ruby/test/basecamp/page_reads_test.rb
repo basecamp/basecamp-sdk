@@ -14,6 +14,10 @@ class PageReadsTest < Minitest::Test
   PROGRESS_URL = "#{ORIGIN}/12345/reports/users/progress/456.json"
 
   def setup
+    # Only this test's requests: a test elsewhere that skipped WebMock's reset
+    # would otherwise leave its requests in the registry for the
+    # zero-request assertions below to count.
+    WebMock::RequestRegistry.instance.reset!
     @account = create_account_client(account_id: "12345")
   end
 
@@ -77,6 +81,29 @@ class PageReadsTest < Minitest::Test
     assert_not_requested :get, PROJECTS_URL
     assert_equal [ 3 ], page.map { |p| p["id"] }
     assert_nil page.next
+  end
+
+  def test_non_positive_page_is_not_sent
+    stub = stub_request(:get, PROJECTS_URL).to_return(status: 200, body: projects(1).to_json, headers: json_headers)
+
+    [ 0, -1 ].each { |page| @account.projects.list_page(page: page) }
+
+    assert_requested stub, times: 2
+    assert_not_requested :get, /page=/
+  end
+
+  def test_total_count_is_a_non_negative_decimal_or_nil
+    {
+      "75" => 75, " 12 " => 12, "0" => 0, nil => nil,
+      "-3" => nil, "+3" => nil, "1_000" => nil, "abc" => nil, "12abc" => nil, "" => nil
+    }.each do |header, expected|
+      WebMock.reset!
+      headers = header.nil? ? json_headers : json_headers("X-Total-Count" => header)
+      stub_request(:get, PROJECTS_URL).to_return(status: 200, body: projects(1).to_json, headers: headers)
+
+      actual = @account.projects.list_page.total_count
+      expected.nil? ? assert_nil(actual, header.inspect) : assert_equal(expected, actual, header.inspect)
+    end
   end
 
   def test_positive_page_selects_the_starting_page
@@ -145,6 +172,17 @@ class PageReadsTest < Minitest::Test
     assert_not_requested :any, /.*/
   end
 
+  # The transport's own credential guard lets localhost through, so only the
+  # continuation's same-origin check refuses this one.
+  def test_localhost_continuation_off_the_configured_origin_is_refused_before_any_request
+    continuation = "http://localhost/12345/projects.json?page=2"
+    stub = stub_request(:get, continuation).to_return(status: 200, body: projects(2).to_json, headers: json_headers)
+
+    error = assert_raises(Basecamp::UsageError) { @account.projects.list_page(continuation: continuation) }
+    assert_equal "usage", error.code
+    assert_not_requested stub
+  end
+
   def test_relative_or_malformed_continuation_is_refused_before_any_request
     stub_request(:any, /.*/)
 
@@ -180,6 +218,46 @@ class PageReadsTest < Minitest::Test
 
     assert_equal [ [ "projects", "list" ] ], hooks.started
     assert_equal 1, hooks.ended
+  end
+
+  def test_page_reads_fire_request_hooks_but_never_the_pagination_hook
+    hooks = RecordingHooks.new
+    account = create_account_client(account_id: "12345", hooks: hooks)
+    stub_request(:get, PROJECTS_URL).to_return(
+      status: 200, body: projects(1).to_json, headers: json_headers("Link" => "<#{PROJECTS_URL}?page=2>; rel=\"next\"")
+    )
+    stub_request(:get, "#{PROJECTS_URL}?page=2").to_return(status: 200, body: projects(2).to_json, headers: json_headers)
+
+    account.projects.list_page(continuation: account.projects.list_page.next)
+
+    assert_equal [], hooks.paginated
+    assert_equal 2, hooks.requests
+    assert_equal [ [ "projects", "list" ] ] * 2, hooks.started
+  end
+
+  def test_the_walk_still_fires_the_pagination_hook
+    hooks = RecordingHooks.new
+    account = create_account_client(account_id: "12345", hooks: hooks)
+    stub_request(:get, PROJECTS_URL).to_return(
+      status: 200, body: projects(1).to_json, headers: json_headers("Link" => "<#{PROJECTS_URL}?page=2>; rel=\"next\"")
+    )
+    stub_request(:get, "#{PROJECTS_URL}?page=2").to_return(status: 200, body: projects(2).to_json, headers: json_headers)
+
+    account.projects.list.to_a
+
+    assert_equal [ 1, 2 ], hooks.paginated
+  end
+
+  def test_an_empty_page_with_a_next_is_truthy_and_its_items_are_frozen
+    items = []
+    page = Basecamp::Page.new(items: items, next_continuation: "#{PROJECTS_URL}?page=2", total_count: nil)
+
+    assert page, "a Page with no items is still truthy"
+    assert page.has_next?
+    assert_predicate page.items, :frozen?
+    assert_raises(FrozenError) { page.items << { "id" => 1 } }
+    items << { "id" => 1 }
+    assert_equal 0, page.size, "the Page holds a copy, not the caller's array"
   end
 
   def test_page_is_enumerable_over_its_items
@@ -284,12 +362,22 @@ class PageReadsTest < Minitest::Test
   end
 
   class RecordingHooks < Basecamp::NoopHooks
-    attr_reader :started, :ended
+    attr_reader :started, :ended, :paginated, :requests
 
     def initialize
       super
       @started = []
       @ended = 0
+      @paginated = []
+      @requests = 0
+    end
+
+    def on_paginate(_url, page)
+      @paginated << page
+    end
+
+    def on_request_start(_info)
+      @requests += 1
     end
 
     def on_operation_start(info)

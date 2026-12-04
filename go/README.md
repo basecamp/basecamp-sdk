@@ -1073,9 +1073,11 @@ if page.HasNext() {
 ```
 
 `Page[T]` carries `Items` (never nil), `Next` (empty on the last page) and
-`TotalCount` (nil when the server sent no `X-Total-Count`). With a continuation
-the other arguments are not consulted: the URL already encodes them. A
-continuation must be an absolute URL on the client's base-URL origin, or the call
+`TotalCount` (nil when the server sent no `X-Total-Count`, or sent anything but a
+non-negative integer). An empty continuation reads the first page, where a
+positive `Page` option starts at that page. A non-empty continuation wins: the
+call's filters and `Page` are ignored and the continuation's own query is used,
+since it already carries the query of the walk it continues. A continuation must be an absolute URL on the client's base-URL origin, or the call
 fails with a usage error before sending anything; a `Link` header pointing at
 another origin fails the read, as it fails the walk.
 `Timeline().PersonProgressPage` returns the person alongside a `*Page` of events.

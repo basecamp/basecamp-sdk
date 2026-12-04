@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+import re
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Generic, TypeVar
 
@@ -40,7 +41,10 @@ class Page(Generic[T]):
     back as the same method's ``continuation`` argument.
 
     Attributes:
-        items: This page's items, decoded as the walking method decodes them.
+        items: This page's items, decoded as the walking method decodes them,
+            as a tuple: a page is a value, so its items cannot be changed
+            through it. A page is truthy even with no items, since an empty
+            page can still carry a ``next``.
         next: The continuation for the following page: an absolute URL string,
             safe to persist as is and hand back later. Opaque: its form may
             change, and only the ``*_page`` method of the operation that
@@ -50,9 +54,14 @@ class Page(Generic[T]):
             which reports an absent header as ``0``).
     """
 
-    items: list[T] = field(default_factory=list)
+    items: tuple[T, ...] = field(default_factory=tuple)
     next: str | None = None
     total_count: int | None = None
+
+    def __init__(self, items: Iterable[T] = (), next: str | None = None, total_count: int | None = None) -> None:
+        object.__setattr__(self, "items", tuple(items))
+        object.__setattr__(self, "next", next)
+        object.__setattr__(self, "total_count", total_count)
 
     @property
     def has_next(self) -> bool:
@@ -61,9 +70,6 @@ class Page(Generic[T]):
 
     def __iter__(self) -> Iterator[T]:
         return iter(self.items)
-
-    def __len__(self) -> int:
-        return len(self.items)
 
 
 def validate_continuation(continuation: str, base_url: str) -> None:
@@ -87,20 +93,35 @@ def validate_continuation(continuation: str, base_url: str) -> None:
         )
 
 
-def next_page_url(link_header: str | None, request_url: str) -> str | None:
-    """The absolute URL of the page after the one ``request_url`` answered, or None.
+def next_page_url(link_header: str | None, response_url: str, request_url: str) -> str | None:
+    """The absolute URL of the page after this one, or None.
 
-    The one next-link step every walk and page read shares: parse
-    ``rel="next"``, resolve it against the request URL, and refuse a target
-    off that URL's origin rather than drop it.
+    The one next-link step every walk and page read shares (SPEC section 8,
+    Single-Page Reads, step 5): parse ``rel="next"``, resolve it against
+    ``response_url`` (the URL that actually answered, after any redirect the
+    transport followed), and refuse a target off ``request_url``'s origin (the
+    URL the SDK chose to send: the first-page URL built from the base URL, or a
+    validated continuation) rather than drop it. Checking against the request
+    rather than the answering URL keeps a redirect from widening the boundary.
     """
     raw = parse_next_link(link_header)
     if not raw:
         return None
-    resolved = _security.resolve_url(request_url, raw)
+    resolved = _security.resolve_url(response_url, raw)
     if not _security.same_origin(resolved, request_url):
         raise ApiError(f"Pagination Link header points to different origin: {_security.truncate(resolved)}")
     return resolved
+
+
+def answered_url(response: httpx.Response, request_url: str) -> str:
+    """The URL that answered ``response``: its final URL, after any redirect the transport followed.
+
+    Falls back to ``request_url`` for a response built without a request.
+    """
+    try:
+        return str(response.url)
+    except RuntimeError:
+        return request_url
 
 
 def _extract_angle_bracketed(part: str) -> str | None:
@@ -142,6 +163,18 @@ def parse_next_link(link_header: str | None) -> str | None:
     return None
 
 
+def first_page_params(params: dict | None) -> dict | None:
+    """A page read's first-request query: ``params`` without a ``page`` that pins nothing.
+
+    A page sibling sends ``page`` only when it is positive, as the walk reads
+    it (``selects_single_page``): 0, a negative number or a bool is no pin,
+    so it is dropped rather than sent.
+    """
+    if not params or "page" not in params or selects_single_page(params):
+        return params
+    return {k: v for k, v in params.items() if k != "page"}
+
+
 def selects_single_page(params: dict | None) -> bool:
     """Report whether the outgoing query pins a single page (SPEC section 8).
 
@@ -160,15 +193,23 @@ def selects_single_page(params: dict | None) -> bool:
     return isinstance(page, int) and not isinstance(page, bool) and page > 0
 
 
+#: A non-negative decimal integer, optionally surrounded by whitespace. ASCII
+#: only: ``int()`` alone would also take a sign, ``1_000`` and non-ASCII digits.
+_TOTAL_COUNT = re.compile(r"[ \t]*([0-9]+)[ \t]*")
+
+
 def parse_optional_total_count(headers: dict[str, str]) -> int | None:
-    """Parse X-Total-Count header, returning None when it is missing or not an integer."""
+    """Parse X-Total-Count as a non-negative decimal integer; None when absent or anything else.
+
+    The page reads' count (SPEC section 8, Single-Page Reads, step 6): a
+    negative, signed, underscored or otherwise non-decimal value is not a
+    count, so it reads as absent rather than as a number.
+    """
     value = headers.get("X-Total-Count") or headers.get("x-total-count")
-    if value is None:
+    if not isinstance(value, str):
         return None
-    try:
-        return int(value)
-    except (ValueError, TypeError):
-        return None
+    match = _TOTAL_COUNT.fullmatch(value)
+    return int(match.group(1)) if match else None
 
 
 def parse_total_count(headers: dict[str, str]) -> int:

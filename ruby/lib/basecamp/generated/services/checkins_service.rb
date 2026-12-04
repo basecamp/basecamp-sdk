@@ -22,8 +22,10 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def reminders_page(page: nil, continuation: nil)
         with_operation(service: "checkins", operation: "reminders", is_mutation: false) do
@@ -78,9 +80,11 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param questionnaire_id [Integer] questionnaire id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def list_questions_page(questionnaire_id:, page: nil, continuation: nil)
         with_operation(service: "checkins", operation: "list_questions", is_mutation: false, resource_id: questionnaire_id) do
@@ -137,9 +141,11 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param question_id [Integer] question id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def list_answers_page(question_id:, page: nil, continuation: nil)
         with_operation(service: "checkins", operation: "list_answers", is_mutation: false, resource_id: question_id) do
@@ -173,8 +179,10 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param question_id [Integer] question id ID
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def answerers_page(question_id:, continuation: nil)
         with_operation(service: "checkins", operation: "answerers", is_mutation: false, resource_id: question_id) do
@@ -199,10 +207,12 @@ module Basecamp
       #
       # Reads ONE page with one request. Pass the returned page's #next back as
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
       # @param question_id [Integer] question id ID
       # @param person_id [Integer] person id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
-      # @param continuation [String, nil] a previous page's #next from this method; nil or empty reads the first page
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
       def by_person_page(question_id:, person_id:, page: nil, continuation: nil)
         with_operation(service: "checkins", operation: "by_person", is_mutation: false, resource_id: person_id) do

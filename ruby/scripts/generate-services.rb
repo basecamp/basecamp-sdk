@@ -958,8 +958,10 @@ class ServiceGenerator
     lines << '      #'
     lines << '      # Reads ONE page with one request. Pass the returned page\'s #next back as'
     lines << '      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").'
+    lines << '      # A non-empty continuation wins: this call\'s filters and page are ignored and'
+    lines << '      # the continuation\'s own query is used. A nil or empty one reads the first page.'
     lines.concat(param_doc_lines(op))
-    lines << '      # @param continuation [String, nil] a previous page\'s #next from this method; nil or empty reads the first page'
+    lines << '      # @param continuation [String, nil] a previous page\'s #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page'
     lines << if op[:pagination_key]
       "      # @return [Hash] this response's wrapper fields merged with a Basecamp::Page of its #{op[:pagination_key].inspect}"
     else

@@ -202,6 +202,83 @@ async fn a_cross_origin_continuation_is_refused_before_any_request() {
     assert_eq!(error.code(), ErrorCode::Usage);
 }
 
+/// The input only the continuation check refuses: plain-HTTP localhost passes the
+/// HTTPS-or-localhost guard, so this rests on step 2's origin check against `base_url`, which
+/// runs before the operation starts — no hook fires, nothing is sent, and the refusal names
+/// the continuation. Without that check the request would get as far as the transport's
+/// own same-origin guard, inside the operation, and fail there with another message.
+#[tokio::test]
+async fn a_continuation_on_another_localhost_origin_is_refused_before_any_request() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(projects(&[1], None, None))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let log = std::sync::Arc::new(HookLog::default());
+    let client =
+        basecamp_sdk::Client::builder(basecamp_sdk::Config::default().with_base_url(server.uri()))
+            .access_token("t")
+            .hooks(log.clone())
+            .build()
+            .unwrap()
+            .for_account("999");
+    let error = client
+        .projects()
+        .list_page(
+            &ListProjectsParams::default(),
+            Some("http://localhost:1/999/projects.json?page=2"),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage);
+    assert!(error.message().contains("continuation"), "{error}");
+    assert!(log.lines().is_empty(), "{:?}", log.lines());
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+/// `+3` is the input that tells the page read's strict `X-Total-Count` parse from the walk's
+/// lenient one (Rust's integer parse accepts a leading `+`), so it pins which one is wired.
+#[tokio::test]
+async fn a_signed_total_count_is_none_on_a_page_read() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/projects.json"))
+        .respond_with(projects(&[1], None, Some("+3")))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let page = account(&server)
+        .projects()
+        .list_page(&ListProjectsParams::default(), None)
+        .await
+        .unwrap();
+    assert_eq!(page.total_count, None);
+}
+
+#[tokio::test]
+async fn a_page_that_is_not_positive_is_not_sent() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/projects.json"))
+        .respond_with(projects(&[1], None, None))
+        .expect(4)
+        .mount(&server)
+        .await;
+    let client = account(&server);
+    for page in [0, -1] {
+        let params = ListProjectsParams {
+            page: Some(page),
+            ..Default::default()
+        };
+        client.projects().list_page(&params, None).await.unwrap();
+        client.projects().list(&params).await.unwrap();
+    }
+    for request in server.received_requests().await.unwrap() {
+        assert_eq!(request.url.query(), None, "{}", request.url);
+    }
+}
+
 #[tokio::test]
 async fn a_relative_or_hostless_continuation_is_refused_before_any_request() {
     let server = MockServer::start().await;

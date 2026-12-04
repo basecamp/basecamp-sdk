@@ -186,12 +186,85 @@ final class PageReadTests: XCTestCase {
             _ = try await account.projects.listPage(
                 continuation: "https://3.basecampapi.com:8443/999999999/projects.json?page=2")
         }
-        // And so is localhost, which the transport's own guard would wave through.
+        XCTAssertEqual(transport.requests.count, 0)
+    }
+
+    /// Only the continuation check refuses this one: the transport's own guard
+    /// waves any localhost URL through, so without that check the mock would
+    /// answer and the read would succeed.
+    func testAContinuationOnALocalhostOriginIsRefusedBeforeAnyRequest() async {
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(1)])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
         await assertUsage {
             _ = try await account.projects.listPage(
-                continuation: "http://localhost:3000/999999999/projects.json?page=2")
+                continuation: "http://localhost:1/999999999/projects.json?page=2")
         }
         XCTAssertEqual(transport.requests.count, 0)
+    }
+
+    func testAZeroOrNegativePageIsNotSent() async throws {
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(1)])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.projects.listPage(options: .init(status: "archived", page: 0))
+        _ = try await account.projects.listPage(options: .init(page: -1))
+
+        XCTAssertEqual(transport.requests.count, 2)
+        for recorded in transport.requests {
+            let items = URLComponents(url: recorded.request.url!, resolvingAgainstBaseURL: false)?
+                .queryItems ?? []
+            XCTAssertFalse(items.contains { $0.name == "page" }, "\(items)")
+        }
+    }
+
+    // MARK: - Redirects (step 5)
+
+    /// `next` resolves against the URL that answered, not the one requested:
+    /// a path-relative Link after a same-origin redirect lands beside the
+    /// redirect target.
+    func testNextResolvesAgainstTheURLThatAnsweredAfterARedirect() async throws {
+        let transport = MockTransport { request in
+            let answered = URL(string: "\(origin)/999999999/moved/projects.json")!
+            let response = HTTPURLResponse(
+                url: answered, statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Link": "<projects.json?page=2>; rel=\"next\""])!
+            return (try JSONSerialization.data(withJSONObject: [projectJSON(1)]), response)
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        let page = try await account.projects.listPage()
+
+        XCTAssertEqual(page.next, "\(origin)/999999999/moved/projects.json?page=2")
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    /// The origin check is against the REQUEST URL: a response answered from
+    /// another origin cannot vouch for a Link on that origin.
+    func testNextIsOriginCheckedAgainstTheRequestNotTheAnsweringURL() async throws {
+        let transport = MockTransport { request in
+            let answered = URL(string: "https://elsewhere.example.com/999999999/projects.json")!
+            let response = HTTPURLResponse(
+                url: answered, statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Link": "</999999999/projects.json?page=2>; rel=\"next\""])!
+            return (try JSONSerialization.data(withJSONObject: [projectJSON(1)]), response)
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            let page = try await account.projects.listPage()
+            XCTFail("a Link resolved onto the redirect's origin must be refused, got \(String(describing: page.next))")
+        } catch let error as BasecampError {
+            guard case .api(let message, _, _, _, _, _) = error else {
+                return XCTFail("expected the walk's .api refusal, got \(error)")
+            }
+            XCTAssertTrue(message.contains("different origin"), message)
+        }
+        XCTAssertEqual(transport.requests.count, 1)
     }
 
     func testRelativeContinuationIsRefusedBeforeAnyRequest() async {
@@ -337,6 +410,35 @@ final class PageReadTests: XCTestCase {
         XCTAssertEqual(hooks.failed, ["GetPersonProgress"])
     }
 
+    // MARK: - X-Total-Count (step 6)
+
+    private func totalCount(_ header: String?) -> Int? {
+        let response = HTTPURLResponse(
+            url: URL(string: "\(origin)/1/projects.json")!, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: header.map { ["X-Total-Count": $0] } ?? [:])!
+        return parseTotalCountIfPresent(response)
+    }
+
+    func testTotalCountReadsANonNegativeDecimalInteger() {
+        XCTAssertEqual(totalCount("75"), 75)
+        XCTAssertEqual(totalCount("0"), 0, "zero is a count, not absence")
+        XCTAssertEqual(totalCount(" 42\t"), 42, "surrounding whitespace is allowed")
+    }
+
+    func testTotalCountIsNilWhenAbsent() {
+        XCTAssertNil(totalCount(nil))
+    }
+
+    func testTotalCountIsNilWhenNegative() {
+        XCTAssertNil(totalCount("-3"))
+    }
+
+    func testTotalCountIsNilWhenNotDigitsOnly() {
+        for value in ["abc", "1_000", "+3", "1,000", "1.5", "", " ", "3 4", "99999999999999999999999"] {
+            XCTAssertNil(totalCount(value), "\(value.debugDescription) must not parse")
+        }
+    }
+
     // MARK: - Page
 
     func testPageIsACollectionAndEquatable() {
@@ -346,6 +448,8 @@ final class PageReadTests: XCTestCase {
         XCTAssertTrue(page.hasNext)
         XCTAssertEqual(page, Page([1, 2, 3], next: page.next, totalCount: nil))
         XCTAssertFalse(Page<Int>([], next: nil, totalCount: 0).hasNext)
+        // An empty page with a continuation is still a page with a next one.
+        XCTAssertTrue(Page<Int>([], next: "https://3.basecampapi.com/1/x.json?page=2", totalCount: nil).hasNext)
     }
 }
 

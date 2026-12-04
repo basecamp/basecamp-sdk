@@ -97,10 +97,12 @@ public final class BoostsService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `listForEvent` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func listForEventPage(recordingId: Int, eventId: Int, options: ListForEventPageBoostOptions? = nil, continuation: String? = nil) async throws -> Page<Boost> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -128,10 +130,12 @@ public final class BoostsService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `listForRecording` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func listForRecordingPage(recordingId: Int, options: ListForRecordingPageBoostOptions? = nil, continuation: String? = nil) async throws -> Page<Boost> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(

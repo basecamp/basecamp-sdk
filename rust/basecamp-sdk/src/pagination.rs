@@ -350,11 +350,24 @@ fn next_link(response: &Response) -> Option<Result<Url, String>> {
         .map(|target| response.url.join(&target).map_err(|_| target))
 }
 
-/// `X-Total-Count`, when the response carried one that reads as a count.
+/// `X-Total-Count`, when the response carried one that reads as a count. The walk's
+/// [`ListMeta::total_count`] reads it here; a page read is stricter
+/// ([`page_total_count`]).
 fn total_count_of(response: &Response) -> Option<u64> {
     response
         .header("x-total-count")
         .and_then(|value| value.trim().parse().ok())
+}
+
+/// SPEC §8 step 6: `X-Total-Count` as a non-negative decimal integer — ASCII digits only,
+/// optionally surrounded by whitespace — or `None` when the header is absent or anything
+/// else (a sign, a separator, a fraction, a value past `u64`).
+fn page_total_count(value: Option<&str>) -> Option<u64> {
+    let digits = value?.trim();
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 /// The refusal for a `rel="next"` target that does not resolve to a URL.
@@ -387,6 +400,9 @@ pub(crate) fn require_same_origin_next(next: &Url, origin: &Url) -> Result<(), E
 ///
 /// Unlike [`ListMeta::total_count`], [`PageRead::total_count`] tells an absent
 /// `X-Total-Count` (`None`) apart from an empty collection (`Some(0)`).
+///
+/// SPEC §8 calls this record `Page<T>`; here it is `PageRead` because [`Page`] is
+/// already the walk's public cursor type, and renaming that would break every walking caller.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PageRead<T> {
@@ -395,7 +411,8 @@ pub struct PageRead<T> {
     /// The continuation for the page after this one: the absolute URL Basecamp's `Link`
     /// header named, already checked to share this page's origin. `None` on the last page.
     pub next: Option<String>,
-    /// `X-Total-Count`, or `None` when the response carried none.
+    /// `X-Total-Count` as a non-negative decimal integer; `None` when the response carried
+    /// none, or one that is not such an integer.
     pub total_count: Option<u64>,
 }
 
@@ -473,6 +490,11 @@ impl AccountClient {
     ) -> Result<(T, PageCursor), Error> {
         let operation = self.continue_at(operation, continuation)?;
         self.run(operation, |response| {
+            // SPEC §8 step 5: `next` resolves against the URL that answered and must share
+            // the request URL's origin. `response.url` is both: it is the URL the request was
+            // built for (the base-URL path or the validated continuation), and the
+            // [`HttpClient`](crate::http::HttpClient) contract forbids following a redirect,
+            // so no other URL can have answered.
             let next = match next_link(&response) {
                 None => None,
                 Some(Err(_)) => return Err(unresolvable_next()),
@@ -481,14 +503,16 @@ impl AccountClient {
                     Some(next.to_string())
                 }
             };
-            let total_count = total_count_of(&response);
+            let total_count = page_total_count(response.header("x-total-count"));
             Ok((response.json()?, PageCursor { next, total_count }))
         })
         .await
     }
 
-    /// The request a page read sends: `operation` itself for the first page, or a GET to the
-    /// continuation once it has been checked as an absolute URL on the configured origin.
+    /// The request a page read sends: `operation` itself for the first page (a `page` that is
+    /// not positive dropped, as the walk drops it), or a GET to the continuation once it has
+    /// been checked as an absolute URL on the configured origin — the continuation wins, and
+    /// `operation`'s filters and `page` are not sent.
     fn continue_at(
         &self,
         operation: Operation,
@@ -496,6 +520,8 @@ impl AccountClient {
     ) -> Result<Operation, Error> {
         let Some(continuation) = continuation.filter(|continuation| !continuation.is_empty())
         else {
+            let mut operation = operation;
+            operation.drop_unpinned_page();
             return Ok(operation);
         };
         let url = Url::parse(continuation)
@@ -543,6 +569,28 @@ fn extract_angle_bracketed(part: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_reads_x_total_count_as_a_non_negative_decimal_integer_only() {
+        assert_eq!(page_total_count(Some("75")), Some(75));
+        assert_eq!(page_total_count(Some("0")), Some(0));
+        assert_eq!(page_total_count(Some(" 12\t")), Some(12));
+        assert_eq!(page_total_count(None), None);
+        for refused in [
+            "",
+            "  ",
+            "-3",
+            "+3",
+            "1_000",
+            "1,000",
+            "1.5",
+            "abc",
+            "12abc",
+            "99999999999999999999999",
+        ] {
+            assert_eq!(page_total_count(Some(refused)), None, "{refused:?}");
+        }
+    }
 
     #[test]
     fn finds_the_next_link_among_others() {

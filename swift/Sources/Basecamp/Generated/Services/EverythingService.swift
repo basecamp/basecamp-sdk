@@ -493,10 +493,12 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingCheckins` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingCheckinsPage(options: EverythingCheckinsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -524,10 +526,12 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingComments` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingCommentsPage(options: EverythingCommentsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -563,7 +567,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingCompletedCards` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingCompletedCardsPage(options: EverythingCompletedCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -574,7 +580,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -610,7 +616,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingCompletedTodos` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingCompletedTodosPage(options: EverythingCompletedTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -621,7 +629,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -657,7 +665,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingFiles` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingFilesPage(options: EverythingFilesPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<EverythingFile> {
         var queryItems: [URLQueryItem] = []
         if let kind = options?.kind {
@@ -668,7 +678,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
                 queryItems.append(URLQueryItem(name: "people_ids[]", value: String(item)))
             }
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -696,10 +706,12 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingForwards` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingForwardsPage(options: EverythingForwardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -727,10 +739,12 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingMessages` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingMessagesPage(options: EverythingMessagesPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -766,7 +780,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingNoDueDateCards` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingNoDueDateCardsPage(options: EverythingNoDueDateCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -777,7 +793,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -813,7 +829,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingNoDueDateTodos` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingNoDueDateTodosPage(options: EverythingNoDueDateTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -824,7 +842,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -860,7 +878,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingNotNowCards` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingNotNowCardsPage(options: EverythingNotNowCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -871,7 +891,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -907,7 +927,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingOpenCards` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingOpenCardsPage(options: EverythingOpenCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -918,7 +940,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -954,7 +976,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingOpenTodos` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingOpenTodosPage(options: EverythingOpenTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -965,7 +989,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -1037,7 +1061,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingUnassignedCards` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingUnassignedCardsPage(options: EverythingUnassignedCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1048,7 +1074,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -1084,7 +1110,9 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `everythingUnassignedTodos` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func everythingUnassignedTodosPage(options: EverythingUnassignedTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1095,7 +1123,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(

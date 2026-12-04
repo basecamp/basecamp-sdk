@@ -276,11 +276,10 @@ abstract class BaseService(
             // Follow pagination
             val allItems = firstPageItems.toMutableList()
             var currentResponse = response
-            val initialUrl = response.request.url.toString()
 
             for (page in 1 until maxPages) {
                 // Resolves the next link and refuses one off the origin (SSRF / token leakage).
-                val nextUrl = nextPageUrl(currentResponse, initialUrl) ?: break
+                val nextUrl = nextPageUrl(currentResponse, firstRequestOrigin) ?: break
                 currentResponse = fetchNextPage(info, nextUrl)
                 val pageItems = decodePage(info, currentResponse, parseItems).items
                 allItems.addAll(pageItems)
@@ -392,10 +391,9 @@ abstract class BaseService(
             // Follow pagination
             val allItems = firstPageItems.toMutableList()
             var currentResponse = response
-            val initialUrl = response.request.url.toString()
 
             for (page in 1 until maxPages) {
-                val nextUrl = nextPageUrl(currentResponse, initialUrl) ?: break
+                val nextUrl = nextPageUrl(currentResponse, firstRequestOrigin) ?: break
                 currentResponse = fetchNextPage(info, nextUrl)
                 val pageItems = decodePage(info, currentResponse, parseItems).items
                 allItems.addAll(pageItems)
@@ -492,15 +490,15 @@ abstract class BaseService(
         hooks.safeOnOperationStart(info)
 
         try {
-            val response = if (continuation.isNullOrEmpty()) {
-                fn()
-            } else {
-                fetchNextPage(info, checkedContinuation(continuation))
-            }
+            // The URL this read requests, before any redirect the transport
+            // follows: the validated continuation, or the first-page URL, which
+            // [fn] builds from the base URL (see [firstRequestOrigin]).
+            val requestUrl = if (continuation.isNullOrEmpty()) firstRequestOrigin else checkedContinuation(continuation)
+            val response = if (continuation.isNullOrEmpty()) fn() else fetchNextPage(info, requestUrl)
             val decoded = decodePage(info, response, parseItems)
             val page = Page(
                 items = decoded.items,
-                next = nextPageUrl(response, response.request.url.toString()),
+                next = nextPageUrl(response, requestUrl),
                 totalCount = parsePageTotalCount(response.headers["X-Total-Count"]),
             )
             val result = decodeOrApiError(info.operation) { buildResult(decoded.body, page) }
@@ -561,11 +559,22 @@ abstract class BaseService(
         http.requestWithRetry(HttpMethod.Get, url, operationName = info.operation)
 
     /**
+     * The origin of a walk's or page read's first request. Generated code
+     * hands [httpGet] an account-relative path, which [accountUrl] places
+     * under the configured base URL, so the first request is on the base URL's
+     * origin; the response's own URL is not used, because after a redirect the
+     * transport followed it names wherever the redirect went (SPEC section 8,
+     * "Single-Page Reads", step 5).
+     */
+    private val firstRequestOrigin: String get() = accountClient.parent.config.baseUrl
+
+    /**
      * The absolute URL of [response]'s `Link: rel="next"` target, resolved
-     * against the URL the response answered, or null when there is none.
-     * Throws the cross-origin error when it is not on [originOf]'s origin. The
-     * walks and the page read all go through this, so they agree on the next
-     * page.
+     * against the URL the response answered (after any redirect the transport
+     * followed), or null when there is none. Throws the cross-origin error when
+     * it is not on [originOf]'s origin, which callers pass as the URL they
+     * requested, never the post-redirect one. The walks and the page read all
+     * go through this, so they agree on the next page.
      */
     private fun nextPageUrl(response: HttpResponse, originOf: String): String? {
         val raw = parseNextLink(response.headers["Link"]) ?: return null
@@ -626,10 +635,8 @@ abstract class BaseService(
             val firstPageItems = decodeOrApiError(info.operation) { parseItems(bodyText) }
             for (item in firstPageItems) emit(item)
 
-            val initialUrl = currentResponse.request.url.toString()
-
             for (page in 1 until maxPages) {
-                val nextUrl = nextPageUrl(currentResponse, initialUrl) ?: break
+                val nextUrl = nextPageUrl(currentResponse, firstRequestOrigin) ?: break
                 currentResponse = fetchNextPage(info, nextUrl)
                 val pageItems = decodePage(info, currentResponse, parseItems).items
                 for (item in pageItems) emit(item)

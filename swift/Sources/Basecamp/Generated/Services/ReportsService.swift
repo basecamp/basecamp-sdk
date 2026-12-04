@@ -123,10 +123,12 @@ public final class ReportsService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `personProgress` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func personProgressPage(personId: Int, options: PersonProgressPageReportOptions? = nil, continuation: String? = nil) async throws -> PersonProgressPageResult {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         struct Wrapper: Decodable {
@@ -161,10 +163,12 @@ public final class ReportsService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `progress` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func progressPage(options: ProgressPageReportOptions? = nil, continuation: String? = nil) async throws -> Page<TimelineEvent> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(

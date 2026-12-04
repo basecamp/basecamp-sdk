@@ -247,7 +247,7 @@ export class GaugesService extends BaseService {
         this.client.GET("/projects/{projectId}/gauge/needles.json", {
           params: {
             path: { projectId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -260,8 +260,12 @@ export class GaugesService extends BaseService {
    * The single-page read of {@link listGaugeNeedles}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
    * @param projectId - The project ID
-   * @param options - Optional query parameters and the continuation
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -286,7 +290,7 @@ export class GaugesService extends BaseService {
         this.client.GET("/projects/{projectId}/gauge/needles.json", {
           params: {
             path: { projectId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation
@@ -356,7 +360,7 @@ export class GaugesService extends BaseService {
       () =>
         this.client.GET("/reports/gauges.json", {
           params: {
-            query: { "bucket_ids": options?.bucketIds, page: options?.page },
+            query: { "bucket_ids": options?.bucketIds, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -369,7 +373,11 @@ export class GaugesService extends BaseService {
    * The single-page read of {@link listGauges}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
-   * @param options - Optional query parameters and the continuation
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -392,7 +400,7 @@ export class GaugesService extends BaseService {
       () =>
         this.client.GET("/reports/gauges.json", {
           params: {
-            query: { "bucket_ids": options?.bucketIds, page: options?.page },
+            query: { "bucket_ids": options?.bucketIds, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation

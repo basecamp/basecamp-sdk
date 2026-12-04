@@ -1488,13 +1488,22 @@ FUNCTION readPage(operation, params, continuation?) → Page<T>
      Otherwise next ← resolveURL(response.url, raw); if not
      isSameOrigin(next, request.url) → ⊥ BasecampError (the error the walk
      raises for a cross-origin Link).
-  6. total_count ← X-Total-Count parsed as an integer, or null.
+  6. total_count ← X-Total-Count parsed as a non-negative decimal integer; null
+     when the header is absent or is anything else.
   7. → Page(items, next, total_count).
 END
 ```
 
 Rules that follow from it:
 
+- **Hooks.** A page read fires the operation hooks and the request hooks, named
+  as the walking operation. It never fires a per-page pagination hook
+  (`on_paginate` and the like): that hook reports a walk's progress by page
+  number, and a page read is not a walk and, read from a continuation, has no
+  page number.
+- **A continuation wins.** When one is given, the call's filters and `page`
+  are ignored, and each sibling's documentation says so. An empty string is
+  the same as none: the first page.
 - **No item cap.** A page sibling takes no `max_items` / `Limit`, and Go's
   per-operation `Default*Limit` values do not apply to it: trimming a page and
   then handing out its continuation would skip the trimmed items for good.

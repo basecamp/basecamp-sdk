@@ -24,6 +24,9 @@ class GenerateServicesPageSiblingTest < Minitest::Test
       "hooks name the walking operation")
     assert_match(/read_page\("\/widgets\.json", params: params, operation: "ListWidgets", continuation: continuation\)/, sibling)
     assert_no_match(/max_items/, sibling)
+    sibling_doc = emitted[/((?:      #.*\n)+)      def list_widgets_page/, 1]
+    assert_match(/A non-empty continuation wins: this call's filters and page are ignored/, sibling_doc)
+    assert_match(/A nil or empty one reads the first page/, sibling_doc)
   end
 
   def test_a_wrapped_walk_gets_a_wrapped_page_sibling
@@ -41,10 +44,13 @@ class GenerateServicesPageSiblingTest < Minitest::Test
     assert_no_match(/_page\(/, emitted)
   end
 
+  # An object response without the pagination trait: a real single-request
+  # read, not a bare array the walking path would still take.
   def test_an_unpaginated_operation_gets_no_page_sibling
-    emitted = render_service([ operation("GetWidget", style: nil) ])
+    emitted = render_service([ operation("GetWidget", style: nil, key: "widget") ])
 
-    assert_no_match(/_page\(/, emitted)
+    assert_match(/def get_widget\(\)/, emitted)
+    assert_no_match(/paginate|read_page|_page\(/, emitted)
   end
 
   def test_a_sibling_name_colliding_with_an_operation_is_refused

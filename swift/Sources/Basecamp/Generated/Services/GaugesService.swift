@@ -93,10 +93,12 @@ public final class GaugesService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `listGaugeNeedles` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func listGaugeNeedlesPage(projectId: Int, options: ListGaugeNeedlesPageGaugeOptions? = nil, continuation: String? = nil) async throws -> Page<GaugeNeedle> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(
@@ -127,13 +129,15 @@ public final class GaugesService: BaseService, @unchecked Sendable {
 
     /// Reads one page of `listGauges` in exactly one request (SPEC section 8,
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
-    /// page after it; nil reads the first page.
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page.
     public func listGaugesPage(options: ListGaugesPageGaugeOptions? = nil, continuation: String? = nil) async throws -> Page<Gauge> {
         var queryItems: [URLQueryItem] = []
         if let bucketIds = options?.bucketIds {
             queryItems.append(URLQueryItem(name: "bucket_ids", value: bucketIds))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPage(

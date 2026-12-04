@@ -9,6 +9,8 @@ import pytest
 import respx
 
 from basecamp import AsyncClient, Client, Page
+from basecamp._pagination import next_page_url, parse_optional_total_count
+from basecamp.config import Config
 from basecamp.errors import ApiError, ErrorCode, UsageError
 from basecamp.hooks import BasecampHooks
 
@@ -41,9 +43,66 @@ class TestPage:
     def test_is_frozen_and_iterable(self):
         page = Page(items=[1, 2], next=None, total_count=None)
         assert list(page) == [1, 2]
-        assert len(page) == 2
         with pytest.raises(dataclasses.FrozenInstanceError):
             page.next = "x"  # type: ignore[misc]
+
+    def test_items_cannot_be_changed_through_the_page(self):
+        source = [1, 2]
+        page = Page(items=source)
+        assert page.items == (1, 2)
+        source.append(3)
+        assert page.items == (1, 2)
+        with pytest.raises(AttributeError):
+            page.items.append(3)  # type: ignore[attr-defined]
+
+    def test_an_empty_page_is_still_truthy(self):
+        # A page with no items can still carry a next: it is a page, not a falsy collection.
+        assert Page(items=[], next="https://x/2")
+        assert Page()
+        assert list(Page(items=[], next="https://x/2")) == []
+
+
+class TestTotalCount:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("75", 75),
+            ("0", 0),
+            (" 12 ", 12),
+            ("-1", None),
+            ("+3", None),
+            ("1_000", None),
+            ("abc", None),
+            ("1.5", None),
+            ("", None),
+            ("\u0661", None),  # ARABIC-INDIC DIGIT ONE: int() takes it, a decimal header does not
+        ],
+    )
+    def test_parses_only_a_non_negative_decimal_integer(self, value, expected):
+        assert parse_optional_total_count({"x-total-count": value}) == expected
+
+    def test_absent_is_none(self):
+        assert parse_optional_total_count({}) is None
+
+    @respx.mock
+    @pytest.mark.parametrize("value", ["-5", "1_000", "abc"])
+    def test_a_page_read_reports_a_malformed_count_as_none(self, account, value):
+        respx.get(PROJECTS).mock(return_value=httpx.Response(200, json=[], headers={"X-Total-Count": value}))
+        assert account.projects.list_page().total_count is None
+
+
+class TestNextPageUrl:
+    """SPEC step 5: resolve against the URL that answered, check against the request URL."""
+
+    def test_relative_link_resolves_against_the_answering_url(self):
+        answered = f"{ORIGIN}/12345/moved/projects.json"
+        assert next_page_url('<?page=2>; rel="next"', answered, PROJECTS) == f"{answered}?page=2"
+
+    def test_origin_is_checked_against_the_request_url_not_the_answering_url(self):
+        # A redirect to another origin must not widen what a next link may name.
+        elsewhere = "https://elsewhere.example.com/12345/projects.json"
+        with pytest.raises(ApiError, match="different origin"):
+            next_page_url('<?page=2>; rel="next"', elsewhere, PROJECTS)
 
 
 class TestProjectsListPage:
@@ -79,6 +138,14 @@ class TestProjectsListPage:
         account.projects.list_page(status="archived", page=3)
         assert route.calls.last.request.url.params["status"] == "archived"
         assert route.calls.last.request.url.params["page"] == "3"
+
+    @respx.mock
+    @pytest.mark.parametrize("page", [0, -1])
+    def test_a_page_that_pins_nothing_is_not_sent(self, account, page):
+        route = respx.get(PROJECTS).mock(return_value=httpx.Response(200, json=[]))
+        account.projects.list_page(status="archived", page=page)
+        assert "page" not in route.calls.last.request.url.params
+        assert route.calls.last.request.url.params["status"] == "archived"
 
     @respx.mock
     def test_following_a_continuation_sends_one_request_to_that_url_verbatim(self, account):
@@ -123,6 +190,10 @@ class TestProjectsListPage:
             "/12345/projects.json?page=2",
             "projects.json?page=2",
             "//3.basecampapi.com/12345/projects.json",
+            # Localhost is exempt from the transport's HTTPS guard, so only the
+            # continuation's own origin check refuses these.
+            "http://localhost/12345/projects.json?page=2",
+            "http://localhost:1/12345/projects.json?page=2",
         ],
     )
     def test_bad_continuation_is_refused_with_usage_before_any_request(self, account, continuation):
@@ -130,6 +201,20 @@ class TestProjectsListPage:
             route = router.route().mock(return_value=httpx.Response(200, json=[]))
             with pytest.raises(UsageError) as exc:
                 account.projects.list_page(continuation=continuation)
+        assert exc.value.code == ErrorCode.USAGE
+        assert route.call_count == 0
+
+    def test_continuation_on_another_localhost_origin_is_refused_before_any_request(self):
+        client = Client(config=Config(base_url="http://localhost:3000"), access_token="test-token")
+        try:
+            with respx.mock(assert_all_called=False) as router:
+                route = router.route().mock(return_value=httpx.Response(200, json=[]))
+                with pytest.raises(UsageError) as exc:
+                    client.for_account("12345").projects.list_page(
+                        continuation="http://localhost:1/12345/projects.json?page=2"
+                    )
+        finally:
+            client.close()
         assert exc.value.code == ErrorCode.USAGE
         assert route.call_count == 0
 
@@ -154,6 +239,41 @@ class TestProjectsListPage:
         finally:
             client.close()
         assert seen == ["list"]
+
+    @respx.mock
+    def test_never_fires_the_pagination_hook(self):
+        seen: list[str] = []
+
+        class Hooks(BasecampHooks):
+            def on_operation_start(self, info):
+                seen.append(f"operation:{info.operation}")
+
+            def on_request_start(self, info):
+                seen.append(f"request:{info.url}")
+
+            def on_paginate(self, url, page):
+                seen.append(f"paginate:{page}")
+
+        respx.get(PROJECTS).mock(
+            side_effect=[
+                httpx.Response(200, json=[_project(1)], headers={"Link": '<?page=2>; rel="next"'}),
+                httpx.Response(200, json=[_project(2)]),
+            ]
+        )
+        client = Client(access_token="test-token", hooks=Hooks())
+        try:
+            projects = client.for_account("12345").projects
+            first = projects.list_page()
+            projects.list_page(continuation=first.next)
+        finally:
+            client.close()
+        assert not [s for s in seen if s.startswith("paginate:")]
+        assert seen == [
+            "operation:list",
+            f"request:{PROJECTS}",
+            "operation:list",
+            f"request:{PROJECTS}?page=2",
+        ]
 
     @respx.mock
     def test_walk_is_unchanged(self, account):

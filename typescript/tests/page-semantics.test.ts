@@ -110,7 +110,8 @@ describe("page option semantics", () => {
 
     const result = await projects.list({ page: 0 });
 
-    expect(requested).toEqual(["0", "2"]);
+    // Not on the wire either: the page sibling shares this first request.
+    expect(requested).toEqual(["(none)", "2"]);
     expect(result.length).toBe(2);
     expect(result.meta.truncated).toBe(false);
   });

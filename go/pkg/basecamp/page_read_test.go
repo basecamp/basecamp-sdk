@@ -202,6 +202,7 @@ func TestProjectsListPage_RefusesCrossOriginContinuation(t *testing.T) {
 
 	for _, continuation := range []string{
 		other.URL + "/12345/projects.json?page=2",
+		"http://localhost:1/12345/projects.json?page=2",
 		"https://evil.example.com/12345/projects.json?page=2",
 		strings.Replace(ps.URL, "http://", "https://", 1) + "/12345/projects.json?page=2",
 	} {
@@ -346,5 +347,164 @@ func TestPageSiblingsShareTheWalksFirstRequest(t *testing.T) {
 				t.Errorf("OperationInfo: walk %+v, page sibling %+v", walkOps, pageOps)
 			}
 		})
+	}
+}
+
+func TestPageTotalCount(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		header []string // nil: absent
+		want   *int
+	}{
+		{"absent", nil, nil},
+		{"zero", []string{"0"}, ptr(0)},
+		{"present", []string{"75"}, ptr(75)},
+		{"surrounding whitespace", []string{" 12\t"}, ptr(12)},
+		{"empty", []string{""}, nil},
+		{"negative", []string{"-1"}, nil},
+		{"negative zero", []string{"-0"}, nil},
+		{"plus sign", []string{"+3"}, nil},
+		{"underscore", []string{"1_000"}, nil},
+		{"non-numeric", []string{"abc"}, nil},
+		{"fraction", []string{"1.5"}, nil},
+		{"inner space", []string{"1 2"}, nil},
+		{"overflow", []string{"99999999999999999999999"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := http.Header{}
+			if tc.header != nil {
+				h["X-Total-Count"] = tc.header
+			}
+			got := pageTotalCount(h)
+			switch {
+			case tc.want == nil && got != nil:
+				t.Fatalf("pageTotalCount = %d, want nil", *got)
+			case tc.want != nil && (got == nil || *got != *tc.want):
+				t.Fatalf("pageTotalCount = %v, want %d", got, *tc.want)
+			}
+		})
+	}
+}
+
+// A page read sends page only when it is positive, exactly as the walk does:
+// 0 and negative pin nothing. Covers an opts.Page sibling and an Everything
+// sibling, whose first requests are built differently.
+func TestPageSiblingsSendOnlyAPositivePage(t *testing.T) {
+	for _, p := range []int{0, -1} {
+		ps := newPageServer(t, pageResponse{body: oneProject}, pageResponse{body: "[]"})
+		ac := ps.account()
+		if _, err := ac.Projects().ListPage(t.Context(), &ProjectListOptions{Page: p}, ""); err != nil {
+			t.Fatalf("Projects.ListPage(page %d): %v", p, err)
+		}
+		// With a filter, so the params struct is built and page reaches it.
+		if _, err := ac.Everything().OpenTodosPage(t.Context(), int32(p), &EverythingTaskFilters{Due: "overdue"}, ""); err != nil {
+			t.Fatalf("Everything.OpenTodosPage(page %d): %v", p, err)
+		}
+		seen := ps.seen()
+		if len(seen) != 2 || !strings.Contains(seen[1], "due=overdue") {
+			t.Fatalf("page %d: requests = %v, want the two first requests", p, seen)
+		}
+		for _, uri := range seen {
+			if strings.Contains(uri, "page=") {
+				t.Errorf("page %d: request %q pins a page", p, uri)
+			}
+		}
+	}
+}
+
+// redirectServer answers every path in redirects with a 307 to its target
+// (relative to the server, or absolute) and every other path with a page body
+// and the given Link, recording the request URIs it saw.
+func redirectServer(t *testing.T, link func(r *http.Request) string, redirects map[string]func() string) *pageServer {
+	t.Helper()
+	ps := &pageServer{}
+	ps.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ps.mu.Lock()
+		ps.requests = append(ps.requests, r.URL.RequestURI())
+		ps.mu.Unlock()
+		if target, ok := redirects[r.URL.Path]; ok {
+			http.Redirect(w, r, target(), http.StatusTemporaryRedirect)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if l := link(r); l != "" {
+			w.Header().Set("Link", l)
+		}
+		_, _ = w.Write([]byte(oneProject))
+	}))
+	t.Cleanup(ps.Close)
+	return ps
+}
+
+// SPEC §8 step 5: the next link resolves against the URL that answered, after
+// the redirect the transport followed, for the first page and a continuation.
+func TestProjectsListPage_ResolvesNextAgainstTheRedirectedURL(t *testing.T) {
+	var ps *pageServer
+	ps = redirectServer(t,
+		func(*http.Request) string { return `<projects.json?page=9>; rel="next"` },
+		map[string]func() string{
+			"/12345/projects.json":     func() string { return "/12345/moved/projects.json" },
+			"/12345/old/projects.json": func() string { return ps.URL + "/12345/moved/projects.json?page=2" },
+		})
+	projects := ps.account().Projects()
+
+	first, err := projects.ListPage(t.Context(), nil, "")
+	if err != nil {
+		t.Fatalf("first page: %v", err)
+	}
+	if want := ps.URL + "/12345/moved/projects.json?page=9"; first.Next != want {
+		t.Errorf("first Next = %q, want %q", first.Next, want)
+	}
+
+	cont, err := projects.ListPage(t.Context(), nil, ps.URL+"/12345/old/projects.json?page=2")
+	if err != nil {
+		t.Fatalf("continuation: %v", err)
+	}
+	if want := ps.URL + "/12345/moved/projects.json?page=9"; cont.Next != want {
+		t.Errorf("continuation Next = %q, want %q (resolved against the redirect target, not the continuation)", cont.Next, want)
+	}
+}
+
+// SPEC §8 step 5: the next link's origin is checked against the URL the
+// request was sent to. A redirect to another origin whose Link stays on that
+// other origin is refused, for the first page and a continuation; checking
+// against the post-redirect URL would wave it through.
+func TestProjectsListPage_ChecksNextAgainstTheRequestOrigin(t *testing.T) {
+	other := redirectServer(t,
+		func(*http.Request) string { return `</12345/projects.json?page=2>; rel="next"` }, nil)
+	ps := redirectServer(t,
+		func(*http.Request) string { return "" },
+		map[string]func() string{
+			"/12345/projects.json": func() string { return other.URL + "/12345/projects.json" },
+		})
+	projects := ps.account().Projects()
+
+	for _, continuation := range []string{"", ps.URL + "/12345/projects.json?page=2"} {
+		_, err := projects.ListPage(t.Context(), nil, continuation)
+		if err == nil || !strings.Contains(err.Error(), "different origin") {
+			t.Errorf("continuation %q: err = %v, want the cross-origin Link error", continuation, err)
+		}
+	}
+	if got := len(other.seen()); got != 2 {
+		t.Errorf("redirect target saw %d requests, want 2 (one per read; the Link is never followed)", got)
+	}
+}
+
+func TestTimelinePersonProgressPage_ChecksNextAgainstTheRequestOrigin(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Link", `<?page=2>; rel="next"`)
+		_, _ = w.Write([]byte(progressPage1))
+	}))
+	t.Cleanup(other.Close)
+	ps := redirectServer(t, func(*http.Request) string { return "" }, map[string]func() string{
+		"/12345/reports/users/progress/45678.json": func() string { return other.URL + "/12345/reports/users/progress/45678.json" },
+	})
+	timeline := ps.account().Timeline()
+	for _, continuation := range []string{"", ps.URL + "/12345/reports/users/progress/45678.json?page=2"} {
+		_, err := timeline.PersonProgressPage(t.Context(), 45678, nil, continuation)
+		if err == nil || !strings.Contains(err.Error(), "different origin") {
+			t.Errorf("continuation %q: err = %v, want the cross-origin Link error", continuation, err)
+		}
 	}
 }

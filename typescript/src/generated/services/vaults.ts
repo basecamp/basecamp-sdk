@@ -149,7 +149,7 @@ export class VaultsService extends BaseService {
         this.client.GET("/vaults/{vaultId}/vaults.json", {
           params: {
             path: { vaultId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
@@ -162,8 +162,12 @@ export class VaultsService extends BaseService {
    * The single-page read of {@link list}: exactly one request, no
    * Link following. Pass the returned `next` back as
    * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
    * @param vaultId - The vault ID
-   * @param options - Optional query parameters and the continuation
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
    *
@@ -188,7 +192,7 @@ export class VaultsService extends BaseService {
         this.client.GET("/vaults/{vaultId}/vaults.json", {
           params: {
             path: { vaultId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation

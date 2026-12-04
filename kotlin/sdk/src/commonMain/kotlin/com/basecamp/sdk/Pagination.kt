@@ -115,10 +115,13 @@ data class Page<T>(
 }
 
 /**
- * Parses an X-Total-Count header value for a [Page]: the integer, or null when
- * the header is absent or not an integer.
+ * Parses an X-Total-Count header value for a [Page]: a non-negative decimal
+ * integer (ASCII digits, optionally surrounded by whitespace), or null when the
+ * header is absent or is anything else — a sign, a separator, a negative
+ * count, or a number too large for an [Int].
  */
-internal fun parsePageTotalCount(value: String?): Int? = value?.trim()?.toIntOrNull()
+internal fun parsePageTotalCount(value: String?): Int? =
+    value?.trim()?.takeIf { s -> s.isNotEmpty() && s.all { it in '0'..'9' } }?.toIntOrNull()
 
 /**
  * Parses the X-Total-Count header value.

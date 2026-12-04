@@ -474,8 +474,9 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     enumerable: false,
   });
 
-  // Every service receives baseUrl: page reads (SPEC section 8) check a
-  // caller-held continuation against the configured origin before sending it.
+  // Every service below except authorization (which has no page reads)
+  // receives baseUrl: page reads (SPEC section 8) check a caller-held
+  // continuation against the configured origin before sending it.
   defineService("projects", () => new ProjectsService(client, hooks, fetchPage, maxPages, authenticatedFetch, baseUrl, enableRetry));
   defineService("todos", () => new TodosService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("todolists", () => new TodolistsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));

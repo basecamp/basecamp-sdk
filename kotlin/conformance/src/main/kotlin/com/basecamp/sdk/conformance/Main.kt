@@ -1269,9 +1269,11 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         // Page siblings (SPEC §8, "Single-Page Reads"). The first call takes the
         // case's continuation verbatim; each follow passes the previous page's
         // next through its string form, as a caller persisting it would.
+        // configOverrides.page (when positive) goes to the first call only;
+        // follows carry the continuation alone.
         "ListProjectsPage" -> {
-            val page = tc.configOverrides?.page
-            val opts = if (page != null && page > 0) ListProjectsPageOptions(page = page) else null
+            val firstPage = tc.configOverrides?.page?.takeIf { it > 0 }
+            val opts = firstPage?.let { ListProjectsPageOptions(page = it) }
             var result = account.projects.listPage(opts, tc.continuation)
             repeat(tc.followNext) {
                 val next = result.next ?: return@repeat
@@ -1282,7 +1284,9 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
 
         "GetPersonProgressPage" -> {
             val personId = tc.pathParams.longParam("personId")
-            var result = account.reports.personProgressPage(personId, continuation = tc.continuation)
+            val firstPage = tc.configOverrides?.page?.takeIf { it > 0 }
+            val opts = firstPage?.let { GetPersonProgressPageOptions(page = it) }
+            var result = account.reports.personProgressPage(personId, opts, tc.continuation)
             repeat(tc.followNext) {
                 val next = result.events.next ?: return@repeat
                 result = account.reports.personProgressPage(personId, continuation = next.toString())

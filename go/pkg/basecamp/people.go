@@ -214,14 +214,17 @@ func (s *PeopleService) List(ctx context.Context, opts *PeopleListOptions) (resu
 	return &PeopleListResult{People: people, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
-// ListPage returns one page of what List walks: exactly one
-// request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends List's
-// first request (a positive page starts there); with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored.
+// No item cap (Limit or a per-operation default) applies. A continuation that
+// is not an absolute URL on the client's base-URL origin fails with a usage
+// error before any request.
 func (s *PeopleService) ListPage(ctx context.Context, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "People", Operation: "List",
@@ -515,12 +518,15 @@ func (s *PeopleService) ListProjectPeople(ctx context.Context, projectID int64, 
 	return &PeopleListResult{People: people, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
-// ListProjectPeoplePage returns one page of what ListProjectPeople walks: exactly one
-// request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends ListProjectPeople's
-// first request (a positive page starts there); with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
+// ListProjectPeoplePage returns one page of what ListProjectPeople walks:
+// exactly one request, that page's items, and a continuation for the page
+// after it (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListProjectPeople's first
+// request, with this call's filters, where a positive page starts at that page
+// (0 or negative pins none). A non-empty continuation (a previous Page.Next)
+// wins: it is sent verbatim with its own query, and this call's filters and
+// page are ignored. No item cap (Limit or a per-operation default) applies. A
 // continuation that is not an absolute URL on the client's base-URL origin
 // fails with a usage error before any request.
 func (s *PeopleService) ListProjectPeoplePage(ctx context.Context, projectID int64, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
@@ -642,14 +648,17 @@ func (s *PeopleService) Pingable(ctx context.Context, opts *PeopleListOptions) (
 	return &PeopleListResult{People: people, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
-// PingablePage returns one page of what Pingable walks: exactly one
-// request, that page's items, and a continuation for the page after it (SPEC
-// §8 "Single-Page Reads"). With an empty continuation it sends Pingable's
-// first request; with a continuation from a
-// previous Page.Next it GETs that URL verbatim, and the other arguments are not
-// consulted. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// PingablePage returns one page of what Pingable walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: Pingable's first request. opts
+// is unused: it is taken only so a caller switches from Pingable by adding
+// Page, and none of its fields (Limit, Page) applies. A non-empty continuation
+// (a previous Page.Next) wins: it is sent verbatim with its own query. No item
+// cap (Limit or a per-operation default) applies. A continuation that is not
+// an absolute URL on the client's base-URL origin fails with a usage error
+// before any request.
 func (s *PeopleService) PingablePage(ctx context.Context, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "People", Operation: "Pingable",
