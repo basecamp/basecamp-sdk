@@ -6,12 +6,14 @@
  * a test DOM under Node, Deno, Bun, an Electron renderer, a browser main
  * thread, a worker, an edge runtime) is exercised without that runtime.
  */
-import { describe, it, expect } from "vitest";
-import { http, HttpResponse } from "msw";
+import { afterAll, beforeAll, beforeEach, describe, it, expect } from "vitest";
+import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { http, HttpResponse, passthrough } from "msw";
 import { server } from "./setup.js";
-import { createDefaultTransport, isBrowserRuntime, MAX_REDIRECTS } from "../src/redirect.js";
+import { createDefaultTransport, isBrowserRuntime, MAX_REDIRECTS, recordCredentialHeaders } from "../src/redirect.js";
 import { bindRequestOptions, type RequestOptions } from "../src/request-options.js";
-import { BasecampError, createBasecampClient } from "../src/index.js";
+import { BasecampError, createBasecampClient, defaultExecutor, type AuthStrategy } from "../src/index.js";
 
 const API = "https://3.basecampapi.com/999";
 const OTHER = "https://elsewhere.example";
@@ -207,5 +209,101 @@ describe("the client's default transport (no fetch option)", () => {
     expect(error).toBeInstanceOf(BasecampError);
     expect((error as BasecampError).code).toBe("usage");
     expect(hops).toBe(1);
+  });
+});
+
+describe("a cross-origin redirect carries no credential the auth strategy set (SPEC §13)", () => {
+  // A strategy that authenticates with a session cookie and a signed header,
+  // beside the bearer token.
+  const strategy: AuthStrategy = {
+    async authenticate(headers) {
+      headers.set("Authorization", "Bearer tok");
+      headers.set("Cookie", "session=s3cret");
+      headers.set("X-Signature", "sig");
+    },
+  };
+
+  it("records every header the strategy adds or changes, and only those", async () => {
+    const names = new Set<string>();
+    const headers = new Headers({ Accept: "application/json", "X-Tenant": "t1" });
+    await recordCredentialHeaders(strategy, names).authenticate(headers);
+    expect([...names].sort()).toEqual(["authorization", "cookie", "x-signature"]);
+  });
+
+  it("outside a browser, a cross-origin hop loses Cookie and the strategy's headers", async () => {
+    const t = scripted([redirect(302, OTHER + "/file"), ok]);
+    const request = apiRequest("/projects.json", { headers: { "X-Tenant": "t1" } }, { headers: { Cookie: "session=s3cret", "X-Signature": "sig" } });
+    await createDefaultTransport(t.fetchImpl, () => false, new Set(["x-signature"]))(request);
+    expect(t.sent[0]!.headers["cookie"]).toBe("session=s3cret");
+    expect(Object.keys(t.sent[1]!.headers).sort()).toEqual(["user-agent"]);
+  });
+
+  it("in a browser, a request carrying a header the strategy set is sent with redirect: error", async () => {
+    const t = scripted([ok, ok]);
+    const transport = createDefaultTransport(t.fetchImpl, () => true, new Set(["authorization", "x-signature"]));
+    await transport(apiRequest("/projects.json", undefined, { headers: { "X-Signature": "sig" } }));
+    await transport(apiRequest("/projects.json"));
+    expect(t.sent[0]!.init?.redirect).toBe("error");
+    expect(t.sent[1]!.init).toBeUndefined();
+  });
+
+  describe("over two loopback origins", () => {
+    let api: Server, foreign: Server;
+    let apiOrigin = "", foreignOrigin = "";
+    const foreignSaw: IncomingHttpHeaders[] = [];
+    const project = { id: 1, name: "P", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" };
+    const listen = (server: Server) => new Promise<string>((resolve) => {
+      server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
+    });
+
+    beforeAll(async () => {
+      foreign = createServer((req, res) => {
+        foreignSaw.push(req.headers);
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(project));
+      });
+      foreignOrigin = await listen(foreign);
+      api = createServer((req, res) => {
+        res.writeHead(302, { Location: foreignOrigin + "/p.json" }).end();
+      });
+      apiOrigin = await listen(api);
+    });
+    afterAll(async () => {
+      await Promise.all([api, foreign].map((s) => new Promise((resolve) => s.close(resolve))));
+    });
+    beforeEach(() => {
+      foreignSaw.length = 0;
+      server.use(http.all(/^http:\/\/127\.0\.0\.1:\d+\//, () => passthrough()));
+    });
+
+    const assertClean = () => {
+      expect(foreignSaw).toHaveLength(1);
+      const seen = foreignSaw[0]!;
+      expect(seen["authorization"]).toBeUndefined();
+      expect(seen["cookie"]).toBeUndefined();
+      expect(seen["x-signature"]).toBeUndefined();
+      expect(seen["x-tenant"]).toBeUndefined();
+    };
+
+    it("the client's default stack", async () => {
+      const client = createBasecampClient({ accountId: "999", auth: strategy, baseUrl: apiOrigin + "/999", enableRetry: false });
+      const result = await client.projects.get(1, { headers: { "X-Tenant": "t1" } });
+      expect(result.id).toBe(1);
+      assertClean();
+    });
+
+    it("defaultExecutor", async () => {
+      const execute = defaultExecutor({ auth: strategy, enableRetry: false });
+      const response = await execute({
+        operation: { service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false },
+        method: "GET",
+        url: apiOrigin + "/999/projects/1.json",
+        headers: new Headers({ Accept: "application/json", "User-Agent": "ua" }),
+        body: null,
+        idempotent: true,
+        requestOptions: { headers: { "X-Tenant": "t1" } },
+      });
+      expect(response.status).toBe(200);
+      assertClean();
+    });
   });
 });

@@ -75,7 +75,7 @@ public struct URLSessionTransport: Transport, Sendable {
     }
 
     public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        // The task-level delegate strips the Authorization header when a
+        // The task-level delegate strips every credential header when a
         // redirect leaves the original request's origin — URLSession would
         // otherwise forward it, leaking the bearer token to the foreign
         // Location target. A task delegate only shadows the session delegate
@@ -142,17 +142,32 @@ public struct URLSessionTransport: Transport, Sendable {
     }
 }
 
+/// The only headers a redirect that leaves the API origin keeps: the SDK's
+/// descriptive ones. Everything else is dropped, because an `AuthStrategy` is
+/// caller code and anything it set (`Authorization`, `Cookie`, a signature
+/// header) is a credential whatever its name (SPEC §13 "Redirect Handling").
+/// Keeping a short list of what may cross, rather than recording what the
+/// strategy added, holds for a strategy that overwrote a descriptive header too.
+let crossOriginRedirectHeaders: Set<String> = ["user-agent", "accept", "content-type"]
+
 /// Strips credentials from a redirect request when it leaves the origin of the
-/// original request, mirroring the Go SDK's redirect policy: `Authorization`
-/// always, plus `callerHeaderNames` — the request-options headers the caller
-/// added (SPEC §13), which never cross an origin either. Factored out of the
-/// delegate so the policy is unit-testable without a live URLSession.
+/// original request: every header but `crossOriginRedirectHeaders` (so
+/// `Authorization`, `Cookie` and anything else the auth strategy set), plus
+/// `callerHeaderNames` — the request-options headers the caller added
+/// (SPEC §13), which never cross an origin either, even under a descriptive
+/// name. Factored out of the delegate so the policy is unit-testable without
+/// a live URLSession.
 func sanitizedRedirectRequest(
     _ request: URLRequest, originalURL: URL?, callerHeaderNames: [String] = []
 ) -> URLRequest {
     guard isSameOriginRedirect(request, originalURL: originalURL) else {
         var stripped = request
-        stripped.setValue(nil, forHTTPHeaderField: "Authorization")
+        // Each name is removed explicitly: assigning `allHTTPHeaderFields` a
+        // filtered dictionary leaves the old fields in place.
+        for name in (request.allHTTPHeaderFields ?? [:]).keys
+        where !crossOriginRedirectHeaders.contains(name.lowercased()) {
+            stripped.setValue(nil, forHTTPHeaderField: name)
+        }
         for name in callerHeaderNames {
             stripped.setValue(nil, forHTTPHeaderField: name)
         }
@@ -180,11 +195,11 @@ private func isSameOriginRedirect(_ request: URLRequest, originalURL: URL?) -> B
     return isSameOrigin(target, original)
 }
 
-/// URLSession delegate that follows redirects but strips the Authorization
-/// header — and, for a call with request options, the caller's headers — when
-/// the redirect target is a different origin than the original request, so
-/// neither the bearer token nor what the caller added travels to a foreign
-/// host. With `refusesCrossOrigin` it does not follow such a redirect.
+/// URLSession delegate that follows redirects but, when the target is a
+/// different origin than the original request, keeps only the SDK's
+/// descriptive headers (and drops a caller header even under one of those
+/// names), so neither a credential the auth strategy set nor what the caller
+/// added travels to a foreign host. With `refusesCrossOrigin` it does not follow such a redirect.
 private final class CredentialSanitizingRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let callerHeaderNames: [String]
     private let refusesCrossOrigin: Bool

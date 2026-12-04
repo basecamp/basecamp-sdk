@@ -73,7 +73,17 @@ module Basecamp
       @hooks = hooks || NoopHooks.new
       @http = Http.new(config: config, token_provider: token_provider, auth_strategy: auth_strategy, hooks: @hooks, \
         faraday: faraday, executor: executor)
+      @executor = executor
       @mutex = Mutex.new
+    end
+
+    # Whether upload progress ({RequestBody} +on_progress+) is reported on
+    # this client: always on the default stack, and on an app executor only
+    # when it declares +supports_upload_progress?+. Show an indeterminate
+    # state when false; the SDK never depends on progress firing.
+    # @return [Boolean]
+    def supports_upload_progress?
+      @executor ? Executor.supports_upload_progress?(@executor) : true
     end
 
     # Returns an AccountClient bound to the specified Basecamp account.
@@ -178,6 +188,11 @@ module Basecamp
     # @return [Config] client configuration
     def config
       @parent.config
+    end
+
+    # @return [Boolean] see {Client#supports_upload_progress?}
+    def supports_upload_progress?
+      @parent.supports_upload_progress?
     end
 
     # @api private

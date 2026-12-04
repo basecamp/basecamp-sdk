@@ -16,7 +16,7 @@ import { isLocalhost, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
-import { createDefaultTransport, setBodyReopener } from "./redirect.js";
+import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
 import { CACHE_POLICY, observe, policyOf, type Observed } from "./cache.js";
 import {
   bodyLength,
@@ -467,14 +467,20 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     assertValidMaxPages(maxPages);
   }
 
-  const authStrategy: AuthStrategy = auth ?? (accessToken ? bearerAuth(accessToken) : missingAuth);
+  // Every header the strategy sets is recorded, so the default transport can
+  // strip each one from a redirect that leaves the API origin (SPEC §13).
+  const credentialHeaders = new Set<string>();
+  const authStrategy: AuthStrategy = recordCredentialHeaders(
+    auth ?? (accessToken ? bearerAuth(accessToken) : missingAuth),
+    credentialHeaders,
+  );
 
   // The transport. globalThis.fetch is resolved per request rather than
   // captured here, so test interceptors that patch it (MSW) are honored.
   // The default transport follows redirects itself, under the SDK's origin
   // policy (SPEC §13 "Never across an origin"); an injected one keeps its own.
   const transport: (request: Request) => Promise<Response> =
-    customFetch ?? createDefaultTransport();
+    customFetch ?? createDefaultTransport(undefined, undefined, credentialHeaders);
 
   // Validate configuration (skip HTTPS check for localhost in dev/test)
   if (baseUrl) {

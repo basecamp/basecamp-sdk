@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "faraday"
 require "net/http"
 require "stringio"
 require "tempfile"
@@ -708,8 +709,15 @@ class ExecutorTest < Minitest::Test
   # +extra_user_agent+ makes it the broken one: it appends a second
   # User-Agent where it should set the request's.
   class NetHttpExecutor
-    def initialize(extra_user_agent: false)
+    def initialize(extra_user_agent: false, app_user_agent: nil, reports_progress: true, declares_progress: false)
       @extra_user_agent = extra_user_agent
+      @app_user_agent = app_user_agent
+      @reports_progress = reports_progress
+      @declares_progress = declares_progress
+    end
+
+    def supports_upload_progress?
+      @declares_progress
     end
 
     def call(request)
@@ -717,6 +725,7 @@ class ExecutorTest < Minitest::Test
       wire = Net::HTTPGenericRequest.new(request.method, !request.body.nil?, true, uri.request_uri)
       request.headers.each { |name, value| wire[name] = value }
       wire.add_field("User-Agent", "app-stack/1.0") if @extra_user_agent
+      wire["User-Agent"] = "#{@app_user_agent} #{request.header("User-Agent")}" if @app_user_agent
       stream = attach_body(wire, request.body)
       response = Net::HTTP.start(uri.host, uri.port) { |http| http.request(wire) }
       Basecamp::ExecutorResponse.new(status: response.code.to_i, headers: response.to_hash.transform_values(&:first),
@@ -736,11 +745,12 @@ class ExecutorTest < Minitest::Test
       else
         io = body.open
         sent = 0
+        reports = @reports_progress
         reader = Object.new
         reader.define_singleton_method(:read) do |len = nil, buf = nil|
           chunk = io.read(len, buf)
           sent += chunk.bytesize if chunk
-          body.on_progress&.call(sent, body.length)
+          body.on_progress&.call(sent, body.length) if reports
           chunk
         end
         wire.body_stream = reader
@@ -754,6 +764,32 @@ class ExecutorTest < Minitest::Test
     report = with_loopback { Basecamp::ExecutorConformance.run(NetHttpExecutor.new) }
 
     assert report.passed?, report.to_s
+  end
+
+  def test_an_executor_that_replaces_the_user_agent_with_its_own_passes_sends_as_given
+    executor = NetHttpExecutor.new(app_user_agent: "BC3 Ruby/5.0")
+    report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[sends-as-given]) }
+
+    assert report.passed?, report.to_s
+  end
+
+  def test_upload_progress_is_checked_only_for_an_executor_that_declares_it
+    silent = NetHttpExecutor.new(reports_progress: false)
+    report = with_loopback { Basecamp::ExecutorConformance.run(silent, cases: %w[streaming-body]) }
+    assert report.passed?, report.to_s
+
+    claims = NetHttpExecutor.new(reports_progress: false, declares_progress: true)
+    report = with_loopback { Basecamp::ExecutorConformance.run(claims, cases: %w[streaming-body]) }
+    assert_not report.passed?
+    assert_match(/never called on_progress/, report["streaming-body"].message)
+  end
+
+  def test_upload_progress_capability
+    assert Basecamp::DefaultExecutor.new(config: config, token_provider: token_provider).supports_upload_progress?
+    assert create_client.supports_upload_progress?, "the default stack reports progress"
+    assert_not account_on(FakeExecutor.new).supports_upload_progress?, "undeclared means false"
+    assert account_on(NetHttpExecutor.new(declares_progress: true)).supports_upload_progress?
+    assert_not Basecamp::Executor.supports_upload_progress?(->(_request) { })
   end
 
   def test_an_executor_that_appends_a_second_user_agent_fails_conformance

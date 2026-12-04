@@ -222,16 +222,23 @@ private struct Suite {
         }
         if seen.method != "POST" { failures.append("method: sent POST, server saw \(seen.method)") }
         if seen.target != target { failures.append("URL: sent \(target), server saw \(seen.target)") }
-        for (name, value) in headers where seen.header(name) != value {
+        // User-Agent is the one header the executor may replace with the
+        // app's own (ideally with the SDK's token appended); every other one
+        // arrives as sent.
+        for (name, value) in headers where name != "User-Agent" && seen.header(name) != value {
             failures.append("header \(name): sent \(value), server saw \(seen.header(name) ?? "nothing")")
         }
         // The request's headers are the complete set: the executor sets each
         // one, never appends to what its own stack adds (SPEC §13 "Headers are
-        // the complete set").
+        // the complete set"). URLSession joins an appended value into one
+        // comma-separated line, so a comma outside a comment counts as a
+        // second value: User-Agent's grammar has none.
         for name in ["User-Agent", "Accept", "Content-Type"] {
             let lines = seen.headers.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
             if lines.count != 1 {
                 failures.append("header \(name) arrived \(lines.count) times, not once")
+            } else if name == "User-Agent", Self.isJoinedList(lines[0].value) {
+                failures.append("header User-Agent arrived as a joined list (\(lines[0].value)): appended, not set")
             }
         }
         if seen.body != body { failures.append("body: sent \(body.count) bytes, server saw \(seen.body.count) different bytes") }
@@ -356,6 +363,21 @@ private struct Suite {
         return failures
     }
 
+    /// Whether a User-Agent value holds a comma outside a parenthesized
+    /// comment, i.e. is two values joined.
+    static func isJoinedList(_ value: String) -> Bool {
+        var depth = 0
+        for character in value {
+            switch character {
+            case "(": depth += 1
+            case ")": depth = max(0, depth - 1)
+            case "," where depth == 0: return true
+            default: break
+            }
+        }
+        return false
+    }
+
     // streaming-body
 
     func streamingBody() async -> [String] {
@@ -379,11 +401,14 @@ private struct Suite {
         } catch {
             return ["execute threw \(error)"]
         }
+        // Progress is a declared capability: checked only when the executor
+        // says it reports (SPEC §13 "Bodies").
+        guard executor.supportsUploadProgress else { return failures }
         let reports = log.all
         if let last = reports.last {
             if last.0 != Int64(payload.count) { failures.append("last progress report: sent \(last.0) of \(payload.count)") }
         } else {
-            failures.append("onProgress was set but never called")
+            failures.append("supportsUploadProgress is true but onProgress was never called")
         }
         return failures
     }

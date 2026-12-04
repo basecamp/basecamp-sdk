@@ -439,7 +439,13 @@ class HttpClient:
                 _request_options.apply(request, request_options, set_headers=prepared_headers is None)
             response = self._client.send(request)
 
-            if response.status_code >= 400:
+            # A 3xx is an error too, except on download hop 1, whose redirect the
+            # download flow follows itself (SPEC section 14). The client never
+            # follows a redirect of an API request (follow_redirects=False), so a
+            # cross-origin one carries no credential anywhere; it is surfaced and
+            # mapped (SPEC section 13 "Redirect Handling", section 6), never
+            # handed to a decoder as if it were the answer.
+            if response.status_code >= 400 or (response.status_code >= 300 and not download):
                 error = self._handle_error(response)
                 # DefaultExecutor.execute returns the final response for any
                 # status rather than raising; the loop's last word carries it.
