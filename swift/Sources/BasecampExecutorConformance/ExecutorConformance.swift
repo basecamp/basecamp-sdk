@@ -61,7 +61,13 @@ public enum ExecutorConformance {
 
     static let passThroughStatuses = [304, 401, 403, 404, 422, 429, 500, 503]
     static let streamLength = 1 << 20
-    static let holdSeconds = 5.0
+    /// Far past `cancellationBound`, so an executor that ignores
+    /// cancellation is still waiting when the bound expires; `stop()` ends
+    /// the hold early.
+    static let holdSeconds = 30.0
+
+    /// How long a cancelled call may take to end.
+    static let cancellationBound: Double = 2
 
     /// The stream body's bytes: position-dependent, so a reordered or
     /// dropped chunk does not compare equal.
@@ -392,9 +398,8 @@ private struct Suite {
             let response = try await executor.execute(request)
             if response.status != 504 { failures.append("a cache-only read of an unfetched URL returned \(response.status), not CacheMiss or 504") }
         } catch ExecutorError.cacheMiss {
-            // The typed miss.
-        } catch let error as BasecampError {
-            if case .cacheMiss = error {} else { failures.append("cache-only read threw \(error), not CacheMiss") }
+            // The typed miss (SPEC §13): the only error that means "nothing
+            // stored", whoever wrote the executor.
         } catch {
             failures.append("cache-only read threw \(error), not CacheMiss")
         }
@@ -488,7 +493,7 @@ private struct Suite {
         task.cancel()
         switch await bounded(task) {
         case nil:
-            failures.append("a cancelled execute did not end within \(Int(Self.cancellationBound)) seconds")
+            failures.append("a cancelled execute did not end within \(Int(ExecutorConformance.cancellationBound)) seconds")
         case .success(let response)?:
             failures.append("a cancelled execute returned \(response.status)")
         case .failure(let error)?:
@@ -507,7 +512,7 @@ private struct Suite {
             call.cancel()
             switch await bounded(call) {
             case nil:
-                failures.append("client: a cancelled call did not end within \(Int(Self.cancellationBound)) seconds")
+                failures.append("client: a cancelled call did not end within \(Int(ExecutorConformance.cancellationBound)) seconds")
             case .success?:
                 failures.append("client: a cancelled call succeeded")
             case .failure(let error)?:
@@ -519,8 +524,6 @@ private struct Suite {
         return failures
     }
 
-    /// How long a cancelled call may take to end.
-    static let cancellationBound: Double = 5
 
     /// The task's result, or nil when it has not ended `cancellationBound`
     /// seconds after this is called: an executor that ignores cancellation
@@ -534,7 +537,7 @@ private struct Suite {
                 if once.claim() { continuation.resume(returning: result) }
             }
             Task {
-                try? await Task.sleep(nanoseconds: UInt64(Self.cancellationBound * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(ExecutorConformance.cancellationBound * 1_000_000_000))
                 if once.claim() { continuation.resume(returning: nil) }
             }
         }

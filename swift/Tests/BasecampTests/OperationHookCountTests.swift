@@ -1,7 +1,8 @@
 import XCTest
 @testable import Basecamp
 
-/// onOperationStart and onOperationEnd fire exactly once per call (SPEC §12),
+/// onOperationStart and onOperationEnd fire exactly once per call, and
+/// onRequestStart and onRequestEnd once per request (SPEC §12),
 /// whatever the outcome, on the default stack and under an app executor.
 final class OperationHookCountTests: XCTestCase {
     private enum Outcome: CaseIterable { case success, httpError, transportError, cancellation }
@@ -28,6 +29,8 @@ final class OperationHookCountTests: XCTestCase {
             try await Self.call(outcome, entered: entered) { _ = try await todos.get(todoId: 42) }
             XCTAssertEqual(hooks.counts.starts, 1, "default stack, \(outcome): onOperationStart")
             XCTAssertEqual(hooks.counts.ends, 1, "default stack, \(outcome): onOperationEnd")
+            XCTAssertEqual(hooks.requestCounts.starts, 1, "default stack, \(outcome): onRequestStart")
+            XCTAssertEqual(hooks.requestCounts.ends, 1, "default stack, \(outcome): onRequestEnd")
         }
     }
 
@@ -50,6 +53,8 @@ final class OperationHookCountTests: XCTestCase {
             try await Self.call(outcome, entered: entered) { _ = try await todos.get(todoId: 42) }
             XCTAssertEqual(hooks.counts.starts, 1, "app executor, \(outcome): onOperationStart")
             XCTAssertEqual(hooks.counts.ends, 1, "app executor, \(outcome): onOperationEnd")
+            XCTAssertEqual(hooks.requestCounts.starts, 1, "app executor, \(outcome): onRequestStart")
+            XCTAssertEqual(hooks.requestCounts.ends, 1, "app executor, \(outcome): onRequestEnd")
         }
     }
 
@@ -76,14 +81,12 @@ private final class OperationCounter: BasecampHooks, @unchecked Sendable {
     private let lock = NSLock()
     private var starts = 0
     private var ends = 0
+    private var requestStarts = 0
+    private var requestEnds = 0
     var counts: (starts: Int, ends: Int) { lock.withLock { (starts, ends) } }
+    var requestCounts: (starts: Int, ends: Int) { lock.withLock { (requestStarts, requestEnds) } }
     func onOperationStart(_ info: OperationInfo) { lock.withLock { starts += 1 } }
     func onOperationEnd(_ info: OperationInfo, result: OperationResult) { lock.withLock { ends += 1 } }
-}
-
-private final class Flag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
-    var isSet: Bool { lock.withLock { value } }
-    func set() { lock.withLock { value = true } }
+    func onRequestStart(_ info: RequestInfo) { lock.withLock { requestStarts += 1 } }
+    func onRequestEnd(_ info: RequestInfo, result: RequestResult) { lock.withLock { requestEnds += 1 } }
 }

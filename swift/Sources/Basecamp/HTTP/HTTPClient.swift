@@ -281,10 +281,10 @@ package final class HTTPClient: Sendable {
         // SPEC §13: refused caller headers are a usage error before anything
         // is sent. Validated once here; the pages of a walk reuse the verdict.
         try requestOptions.validate()
-        // A caller If-None-Match is its own conditional GET: the ETag cache
-        // adds nothing, answers no 304 from its store and stores nothing.
-        let cacheApplies = !requestOptions.hasConditionalHeader
-            && !additionalHeaders.keys.contains { RequestOptions.isConditionalHeaderName($0) }
+        // The ETag store takes part only in a plain call (SPEC §13): with
+        // configure, a caller header or a conditional header it adds nothing,
+        // answers nothing and stores nothing.
+        let storeApplies = Self.storeApplies(requestOptions, additionalHeaders)
 
         let effectiveConfig = retryConfig ?? .default
 
@@ -302,12 +302,14 @@ package final class HTTPClient: Sendable {
         _ = try await Self.authenticateRecording(authStrategy, &request)
 
         // The ETag cache is a store (SPEC §13 "Cache Policy and Reactive
-        // Reads"), keyed by URL and the identity just authenticated. A
-        // cacheOnly GET is answered from it, or is a cache miss, and nothing
-        // is sent either way.
-        let usesStore = method.uppercased() == "GET" && cacheApplies && cache != nil
-        if usesStore, requestOptions[CachePolicy.Key.self] == .cacheOnly {
-            return try storedAnswer(Self.storeKey(url, request), url: requestURL)
+        // Reads"), keyed by URL and the identity just authenticated. With
+        // one, a cacheOnly GET never reaches the network: it is answered from
+        // the store, or is a cache miss — always a miss when the store steps
+        // aside for this call.
+        let isGET = method.uppercased() == "GET"
+        let usesStore = isGET && storeApplies && cache != nil
+        if isGET, cache != nil, requestOptions[CachePolicy.Key.self] == .cacheOnly {
+            return try cacheOnlyAnswer(usesStore: usesStore, url: url, request: request, requestOptions: requestOptions)
         }
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -333,17 +335,19 @@ package final class HTTPClient: Sendable {
         // SDK itself put a validator on may have its 304 answered from the
         // store: a 304 to anything else (a PUT, the caller's own conditional
         // GET) is that response, not a cached success.
+        // The entry whose validator was sent is captured with it, and a 304
+        // is answered from that entry, never from a second lookup that could
+        // find another response stored in between.
         var storeKey: String?
-        var sdkValidated = false
+        var validated: ETagCache.Entry?
         // Re-run after a retry's re-authentication: a refreshed credential is
         // a different key, so the validator follows it.
         func applyValidator(_ request: inout URLRequest) {
             guard usesStore, let cache else { return }
             let key = Self.storeKey(url, request)
             storeKey = key
-            let etag = cache.etag(for: key)
-            request.setValue(etag, forHTTPHeaderField: "If-None-Match")
-            sdkValidated = etag != nil
+            validated = cache.entry(for: key)
+            request.setValue(validated?.etag, forHTTPHeaderField: "If-None-Match")
         }
         applyValidator(&request)
 
@@ -376,7 +380,7 @@ package final class HTTPClient: Sendable {
             // start hook and outside the do/catch below: a configure that moved
             // the origin is a usage error, not a transport failure to retry,
             // and no attempt was started.
-            let outgoing = try requestOptions.applied(to: request)
+            let outgoing = try requestOptions.configured(request)
 
             // Notify hooks
             safeInvokeHooks { $0.onRequestStart(info) }
@@ -399,8 +403,8 @@ package final class HTTPClient: Sendable {
 
                 // Handle 304 Not Modified — return cached data with a synthetic 200 response
                 // so callers don't need to special-case 304 in their status checks.
-                if httpResponse.statusCode == 304, sdkValidated, let storeKey,
-                   let stored = storedResponse(storeKey, url: requestURL, over: httpResponse) {
+                if httpResponse.statusCode == 304, let validated {
+                    let stored = Self.storedResponse(validated, url: requestURL, over: httpResponse)
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
                             statusCode: 200, durationMs: durationMs, fromCache: true))
@@ -546,15 +550,15 @@ package final class HTTPClient: Sendable {
         try assertSameOrigin(url)
         _ = try await Self.authenticateRecording(authStrategy, &request)
 
-        // A follow-up page goes through the store as the first page does
-        // (SPEC §13 "Cache Policy and Reactive Reads"): a cacheOnly walk is
-        // answered page by page from it, or misses, sending nothing.
-        let usesStore = cache != nil && !requestOptions.hasConditionalHeader
-            && !additionalHeaders.keys.contains { RequestOptions.isConditionalHeaderName($0) }
-        let storeKey = usesStore ? Self.storeKey(url, request) : nil
-        if let storeKey, requestOptions[CachePolicy.Key.self] == .cacheOnly {
-            return try storedAnswer(storeKey, url: requestURL)
+        // A follow-up page goes through the store as the first page does,
+        // under the same rule (SPEC §13 "Cache Policy and Reactive Reads"): a
+        // cacheOnly walk is answered page by page from it, or misses, sending
+        // nothing.
+        let usesStore = cache != nil && Self.storeApplies(requestOptions, additionalHeaders)
+        if cache != nil, requestOptions[CachePolicy.Key.self] == .cacheOnly {
+            return try cacheOnlyAnswer(usesStore: usesStore, url: url, request: request, requestOptions: requestOptions)
         }
+        let storeKey = usesStore ? Self.storeKey(url, request) : nil
 
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -562,12 +566,12 @@ package final class HTTPClient: Sendable {
         for (name, value) in additionalHeaders {
             request.setValue(value, forHTTPHeaderField: name)
         }
-        let etag = storeKey.flatMap { cache?.etag(for: $0) }
-        if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        let validated = storeKey.flatMap { cache?.entry(for: $0) }
+        if let validated { request.setValue(validated.etag, forHTTPHeaderField: "If-None-Match") }
 
         // Outside the do/catch: a configure that moved the origin is a usage
         // error, thrown before the page is sent, not a transport failure.
-        let outgoing = try requestOptions.applied(to: request)
+        let outgoing = try requestOptions.configured(request)
 
         let data: Data
         let response: URLResponse
@@ -602,10 +606,9 @@ package final class HTTPClient: Sendable {
             throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504)
         }
         guard let storeKey else { return (data, httpResponse) }
-        if httpResponse.statusCode == 304, etag != nil,
-           let stored = storedResponse(storeKey, url: requestURL, over: httpResponse) {
+        if httpResponse.statusCode == 304, let validated {
             Revalidation.record(notModified: true)
-            return stored
+            return Self.storedResponse(validated, url: requestURL, over: httpResponse)
         }
         store(httpResponse, data, key: storeKey)
         Revalidation.record(notModified: false)
@@ -633,28 +636,44 @@ package final class HTTPClient: Sendable {
         }
     }
 
-    /// A cacheOnly read's answer from the store: the entry as a 200, or a
-    /// cache miss.
-    private func storedAnswer(_ key: String, url: URL) throws -> (Data, HTTPURLResponse) {
-        guard let stored = storedResponse(key, url: url) else {
-            throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
-        }
-        return stored
+    /// Whether the store takes part in a call: not when it carries
+    /// `configure` (the request as sent is not the SDK's), any caller header
+    /// (the response may depend on it), or a conditional header (the caller's
+    /// own conditional GET). One rule for the first page and every other.
+    static func storeApplies(_ requestOptions: RequestOptions, _ additionalHeaders: [String: String]) -> Bool {
+        requestOptions.configure == nil && requestOptions.headers.isEmpty
+            && !additionalHeaders.keys.contains { RequestOptions.isConditionalHeaderName($0) }
     }
 
-    /// The entry for `key` as a 200: the headers of `response` (a 304) when
-    /// given, with the entry's stored headers wherever it lacks them.
-    private func storedResponse(
-        _ key: String, url: URL, over response: HTTPURLResponse? = nil
-    ) -> (Data, HTTPURLResponse)? {
-        guard let entry = cache?.entry(for: key) else { return nil }
+    /// A cacheOnly GET under a client with a store: the entry as a 200, or a
+    /// cache miss, nothing sent. When the store steps aside it is a miss, after
+    /// `configure` has run and been checked as it would be before a send.
+    private func cacheOnlyAnswer(
+        usesStore: Bool, url: String, request: URLRequest, requestOptions: RequestOptions
+    ) throws -> (Data, HTTPURLResponse) {
+        guard usesStore else {
+            _ = try requestOptions.configured(request)
+            throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
+        }
+        guard let entry = cache?.entry(for: Self.storeKey(url, request)) else {
+            throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
+        }
+        return Self.storedResponse(entry, url: request.url!)
+    }
+
+    /// An entry as a 200: the headers of `response` (a 304) when given, with
+    /// the entry's stored headers wherever it lacks them, at the URL the
+    /// response came from (a 304's own, else the entry's).
+    private static func storedResponse(
+        _ entry: ETagCache.Entry, url: URL, over response: HTTPURLResponse? = nil
+    ) -> (Data, HTTPURLResponse) {
         var headers = response?.allHeaderFields as? [String: String] ?? ["Content-Type": "application/json"]
         for (name, value) in entry.headers
         where !headers.keys.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
             headers[name] = value
         }
         let synthetic = HTTPURLResponse(
-            url: response?.url ?? url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+            url: response?.url ?? entry.url ?? url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
         return (entry.data, synthetic)
     }
 
@@ -666,7 +685,7 @@ package final class HTTPClient: Sendable {
             for name in Self.storedHeaderNames {
                 if let value = response.value(forHTTPHeaderField: name) { headers[name] = value }
             }
-            cache.store(url: key, data: data, etag: etag, headers: headers)
+            cache.store(url: key, data: data, etag: etag, headers: headers, responseURL: response.url)
         } else if Self.evictingStatuses.contains(response.statusCode) {
             cache.remove(key)
         }

@@ -12,10 +12,13 @@ import Foundation
 package final class ETagCache: Sendable {
     package static let defaultMaxEntries = 1000
 
-    private struct Entry: Sendable {
-        let etag: String
-        let data: Data
-        let headers: [String: String]
+    /// One stored response: its validator, body, the headers it answers
+    /// with, and the URL it finally came from.
+    package struct Entry: Sendable {
+        package let etag: String
+        package let data: Data
+        package let headers: [String: String]
+        package let url: URL?
     }
 
     private let lock = NSLock()
@@ -42,10 +45,10 @@ package final class ETagCache: Sendable {
         }
     }
 
-    /// The stored body and headers for a key, or nil if not cached.
-    package func entry(for url: String) -> (data: Data, headers: [String: String])? {
+    /// The whole stored entry for a key, read once, or nil if not cached.
+    package func entry(for url: String) -> Entry? {
         lock.withLock {
-            entries[url].map { ($0.data, $0.headers) }
+            entries[url]
         }
     }
 
@@ -59,7 +62,9 @@ package final class ETagCache: Sendable {
     }
 
     /// Stores a response with its ETag (and the headers to answer with) for a key.
-    package func store(url: String, data: Data, etag: String, headers: [String: String] = [:]) {
+    package func store(
+        url: String, data: Data, etag: String, headers: [String: String] = [:], responseURL: URL? = nil
+    ) {
         lock.withLock {
             let isUpdate = entries[url] != nil
 
@@ -74,7 +79,7 @@ package final class ETagCache: Sendable {
                 insertionOrder.removeFirst()
             }
 
-            entries[url] = Entry(etag: etag, data: data, headers: headers)
+            entries[url] = Entry(etag: etag, data: data, headers: headers, url: responseURL)
             insertionOrder.append(url)
         }
     }
