@@ -78,8 +78,9 @@ type ExecutorRequest struct {
 	// safe: GET, HEAD, PUT and DELETE, or an operation the spec marks
 	// idempotent.
 	Idempotent bool
-	// RetryPolicy is the operation's own SPEC §7 retry policy, read-only:
-	// what the default executor would do. The SDK never retries under an app
+	// RetryPolicy is the operation's own SPEC §7 retry policy (§14's
+	// download set on download hop 1): what the default executor does, which
+	// retries the statuses in RetryOn. The SDK never retries under an app
 	// executor; an executor that wants the SDK's behaviour can honour it.
 	RetryPolicy RetryPolicy
 	// RequestOptions are the call's options (WithRequestOptions). Opaque
@@ -158,6 +159,11 @@ func retryPolicyFor(operationID string, idempotent bool) RetryPolicy {
 		p.MaxAttempts = 1
 	}
 	return p
+}
+
+// downloadRetryOn is SPEC §14's hop-1 retry set.
+func downloadRetryOn() []int {
+	return []int{http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout}
 }
 
 // isDownloadHop reports whether req is DownloadURL's hop 1, by what it says
@@ -353,6 +359,11 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 		er.Idempotent = idempotent
 	}
 	er.RetryPolicy = retryPolicyFor(er.OperationID, er.Idempotent)
+	if download {
+		// SPEC §14 "Hop-1 Retry": the download set, whatever an operation
+		// default would say.
+		er.RetryPolicy.RetryOn = downloadRetryOn()
+	}
 	if opts, ok := RequestOptionsFromContext(ctx); ok {
 		er.RequestOptions = opts
 	}
@@ -516,7 +527,15 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			}
 		}
 	}
-	retryOn := retryPolicyFor(req.OperationID, req.Idempotent).RetryOn
+	// The set is the request's own (SPEC §7, and §14 on download hop 1). A
+	// request built by hand, with no policy, gets the operation's.
+	retryOn := req.RetryPolicy.RetryOn
+	if req.RetryPolicy.MaxAttempts == 0 {
+		retryOn = retryPolicyFor(req.OperationID, req.Idempotent).RetryOn
+		if req.isDownloadHop() {
+			retryOn = downloadRetryOn()
+		}
+	}
 
 	// The call's options ride the request; a wrapper may hand it on under a
 	// context of its own.
