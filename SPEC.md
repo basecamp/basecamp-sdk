@@ -1984,7 +1984,7 @@ the SDK does not know yet.
 | SDK | Shape |
 |-----|-------|
 | Go | named string type with constants (`generated.RecordingStatus`, `generated.RecordingStatusActive`); any string converts |
-| Rust | enum with `Unknown(String)`, `#[non_exhaustive]`, serde through the raw string; `Default` is `Unknown("")` (Go's zero value), never a declared value |
+| Rust | enum with `Unknown(String)`, `#[non_exhaustive]`, serde through the raw string; `From<&str>`/`From<String>` (an unknown `String` is kept, not copied), `is_known()`; `Default` is `Unknown("")` (Go's zero value), never a declared value |
 | Swift | `struct X: RawRepresentable` over the raw string with a never-failing `init(rawValue:)` and a `static let` per known value camel-cased from it (`.kanbanCard`, `.companyHq`), `allKnown`, `isKnown`/`isUnknown`: an open set has no exhaustive `switch` |
 | Kotlin | `@JvmInline value class X(val value: String)` with companion constants (`RecordingType.CHAT_LINES_TEXT`), `entries`, `isKnown`: an open set has no exhaustive `when`, and a known value has one spelling |
 | TypeScript | the literal union widened with `(string & {})` in `schema.d.ts`, plus `as const` value objects in `enums.ts`; the raw openapi-fetch client is typed over `WirePaths`, where open enums are plain `string`, because openapi-fetch's `Readable`/`Writable` recurse into `string & {}` and mangle it |

@@ -81,8 +81,10 @@ for an unset date or a made-up value for an unset enum. Build it with `new`,
 which takes the required fields in declaration order (a `String` field as
 anything `Into<String>`) and leaves every optional field `None`; set optional
 fields by struct update. Request structs whose fields are all optional, query
-parameter structs and response structs keep `Default`. An open enum's
-`Default` is `Unknown("")`, never a value the API declares.
+parameter structs and response structs keep `Default`. A required field that may
+be `null` is a `new` argument too, taken as an `Option` (`None` sends `null`).
+An open enum's `Default` is `Unknown("")`, never a value the API declares;
+enums gain `is_known()` and `From<String>`.
 
 | Was | Now |
 |---|---|
