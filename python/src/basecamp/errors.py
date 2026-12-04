@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from enum import IntEnum, StrEnum
 from typing import Any
 
+import httpx
+
 from basecamp.generated.types import TemplateLibraryConfirmationPerson
 
 
@@ -631,14 +633,34 @@ def only_if_cached(cache_control: str | None) -> bool:
     return False
 
 
+def _redirect_message(status: int, location: str | None, request_url: str | None) -> str:
+    if not location:
+        return f"Redirect {status} with no Location was not followed"
+    try:
+        target = httpx.URL(request_url).join(location) if request_url else httpx.URL(location)
+        host = target.host
+        scheme = target.scheme
+    except Exception:  # noqa: BLE001 - an unparseable Location is named as such, never echoed
+        return f"Redirect {status} to an unparsable location was not followed"
+    if not scheme or not host:
+        return f"Redirect {status} to a location with no origin was not followed"
+    host = f"[{host}]" if ":" in host else host
+    port = f":{target.port}" if target.port is not None else ""
+    return f"Redirect {status} to {scheme}://{host}{port} was not followed"
+
+
 def error_from_response(
     status: int,
     body: str | bytes | None,
     headers: dict[str, str] | None = None,
     *,
     request_only_if_cached: bool = False,
+    request_url: str | None = None,
 ) -> BasecampError:
     """Create an appropriate error from an HTTP response.
+
+    ``request_url``: the URL the response answered, against which a relative
+    redirect ``Location`` resolves. A 3xx names only the Location's origin.
 
     ``request_only_if_cached``: the request this response answered carried
     ``Cache-Control: only-if-cached``, so a 504 is RFC 9111's "nothing stored"
@@ -692,6 +714,12 @@ def error_from_response(
         err = CacheMissError("Cache-only read found nothing cached (504)", http_status=504, hint=hint)
     elif status in (502, 503, 504):
         err = ApiError(f"Gateway error ({status})", retryable=True, http_status=status, hint=hint)
+    elif 300 <= status < 400 and status != 304:
+        # SPEC section 13 "Redirect Handling": a redirect of an API request is
+        # never success. The message names the Location's ORIGIN only: its path
+        # or query may be signed.
+        location = headers.get("Location") or headers.get("location")
+        err = ApiError(_redirect_message(status, location, request_url), retryable=False, http_status=status, hint=hint)
     else:
         # SPEC section 6 step 12: any other 5xx is retryable; the 507 arm
         # above is the deliberate exception.
