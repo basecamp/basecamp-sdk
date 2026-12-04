@@ -412,7 +412,7 @@ module Basecamp
             retry_after: http.parse_retry_after_header(response.headers["Retry-After"] || response.headers["retry-after"])
           )
         end
-      rescue => e
+      rescue Exception => e # rubocop:disable Lint/RescueException -- a cancellation ends the operation too
         duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
         safe_hook { hooks.on_operation_end(op, OperationResult.new(duration_ms: duration, error: e)) }
         raise

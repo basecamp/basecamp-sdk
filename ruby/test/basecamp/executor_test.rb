@@ -887,6 +887,94 @@ class ExecutorTest < Minitest::Test
     end
   end
 
+  # --- request hooks pair on cancellation; malformed replies --------------
+
+  class RequestCounter
+    include Basecamp::Hooks
+
+    attr_reader :events
+
+    def initialize
+      @events = []
+    end
+
+    def on_request_start(info)
+      @events << [ :start, info.method ]
+    end
+
+    def on_request_end(_info, result)
+      @events << [ :end, result.error&.class ]
+    end
+
+    def on_operation_start(info)
+      @events << [ :op_start, info.operation ]
+    end
+
+    def on_operation_end(_info, result)
+      @events << [ :op_end, result.error&.class ]
+    end
+  end
+
+  def cancel(seconds = 0.3)
+    Timeout.timeout(seconds) { yield }
+  rescue Timeout::Error
+    nil
+  end
+
+  def assert_paired(events, label, kinds: %i[start end])
+    kinds.each_slice(2) do |start, finish|
+      assert_equal 1, events.count { |e| e.first == start }, "#{label}: #{start} in #{events.inspect}"
+      assert_equal 1, events.count { |e| e.first == finish }, "#{label}: #{finish} in #{events.inspect}"
+    end
+  end
+
+  def test_request_hooks_pair_on_cancellation_on_the_default_stack
+    with_server do |server|
+      [ :get, :post_raw ].each do |call|
+        hooks = RequestCounter.new
+        http = loopback_http(server, hooks: hooks)
+        cancel do
+          call == :get ? http.get("/hold") : http.post_raw("/hold", body: "x", content_type: "text/plain")
+        end
+        server.release_held
+        assert_paired(hooks.events, "default stack #{call}")
+      end
+    end
+  end
+
+  def test_request_hooks_pair_on_cancellation_on_an_app_executor
+    hooks = RequestCounter.new
+    cancel { account_on(FakeExecutor.new { sleep 3 }, hooks: hooks).projects.get(project_id: 1) }
+
+    assert_paired(hooks.events, "app executor", kinds: %i[start end op_start op_end])
+  end
+
+  def test_operation_hooks_end_once_on_a_cancelled_wrapped_walk_and_download
+    hooks = RequestCounter.new
+    cancel { account_on(FakeExecutor.new { sleep 3 }, hooks: hooks).reports.person_progress(person_id: 1) }
+    assert_paired(hooks.events, "wrapped walk", kinds: %i[op_start op_end])
+
+    hooks = RequestCounter.new
+    cancel { account_on(FakeExecutor.new { sleep 3 }, hooks: hooks).download_url("#{BASE_URL}/#{ACCOUNT_ID}/blobs/a/download/f.pdf") }
+    assert_paired(hooks.events, "download", kinds: %i[op_start op_end])
+  end
+
+  def test_a_malformed_executor_reply_is_a_usage_error_and_ends_the_request
+    malformed = {
+      "status 0" => reply(0), "status 101" => reply(101), "status 600" => reply(600),
+      "headers a String" => Basecamp::ExecutorResponse.new(status: 200, headers: "Content-Type: x", body: "{}")
+    }
+    malformed.each do |label, response|
+      hooks = RequestCounter.new
+      error = assert_raises(Basecamp::UsageError, label) do
+        account_on(FakeExecutor.new { response }, hooks: hooks).projects.get(project_id: 1)
+      end
+      assert_match(/executor/, error.message, label)
+      assert_equal [ [ :start, "GET" ], [ :end, Basecamp::UsageError ] ],
+        hooks.events.reject { |e| e.first.to_s.start_with?("op_") }, label
+    end
+  end
+
   def test_request_options_values_are_a_frozen_copy
     values = { app: 1 }
     options = Basecamp::RequestOptions.new(values: values)
