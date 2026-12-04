@@ -11,6 +11,41 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Response cache and cached-then-fresh reads
+
+Additive in Swift, Kotlin and TypeScript, apart from the new error code below.
+SPEC.md §17 "Response Cache and Reactive Reads" is the contract. The store is
+still opt-in, and `enableCache` keeps working: it now turns on an
+`InMemoryCache`.
+
+- Swift: `ETagCache` was package-internal and is replaced by the public
+  `ResponseCache` protocol, `InMemoryCache` and `FileCache`.
+- TypeScript: a store-answered 304 still reports `fromCache` to hooks, but the
+  `X-From-Cache` response header the old middleware set is gone.
+- Kotlin: `enableCache` used to be accepted and ignored. It now caches GETs, so
+  repeated reads send `If-None-Match`.
+- A `FileCache`, or any store whose `persistent` is true, needs a
+  `cacheIdentity`. Without one, construction fails (Swift: precondition
+  failure).
+
+### `cache_miss` is source-breaking in three SDKs
+
+A cache-only read that finds nothing stored raises the new `cache_miss` code
+(exit code 11, not retryable). Nothing else raises it, so you only see it if
+you ask for cache-only reads. Adding the member still breaks exhaustive
+handling:
+
+| SDK | what changed | how it breaks |
+|---|---|---|
+| TypeScript | `ErrorCode` union gains `"cache_miss"` | a `Record<ErrorCode, T>` map, or a `switch` the compiler checks for exhaustiveness, stops compiling until it has a branch |
+| Swift | `BasecampError` gains `case cacheMiss` | a `switch` over the enum without a `default` stops compiling |
+| Kotlin | `BasecampException` gains `CacheMiss` | a `when` over the sealed class used as an expression stops compiling |
+
+This SDK's own Swift conformance runner hit the compile error. Go, Ruby, Python
+and Rust do not have the code yet.
+
 # v0.40.0
 
 ### Recordings: reading any recording by id

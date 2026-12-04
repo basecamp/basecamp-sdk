@@ -3198,9 +3198,10 @@ FUNCTION cachedSend(request, options, store) → Response
          request.headers["Cache-Control"] ← directive(policy)
        → send(request)                                -- §13 then applies caller headers
   2. If request.method ≠ GET → send(request).
-  3. If the caller's headers name If-None-Match (§13) → send(request), and neither
-     read nor write the store. This precedes the policy, cacheOnly included: a caller
-     doing its own conditional GET has said it wants the wire.
+  3. If policy ≠ cacheOnly and the caller's headers name If-None-Match (§13) →
+     send(request), and neither read nor write the store: a caller doing its own
+     conditional GET gets the wire. cacheOnly never sends, whatever the headers, so
+     `observe`'s cache emission can only come from the store.
   4. key ← (partition, request.url); entry ← store.get(key), a miss on any failure.
   5. If policy = cacheOnly:
        entry ≠ null → (cached response: status 200, entry.headers, entry.body); no
