@@ -182,6 +182,11 @@ private func emitMethod(
         lines.append("    /// empty `continuation` reads the first page. One not on the configured base")
         lines.append("    /// URL's origin, or whose path is not the one this call's path parameters")
         lines.append("    /// build, throws a usage error before any request.")
+        let required = op.queryParams.filter { $0.required }.map { "`\(toCamelCase($0.name))`" }
+        if !required.isEmpty {
+            lines.append("    /// \(required.joined(separator: ", ")) may be nil when a continuation is given: it carries the")
+            lines.append("    /// query. Nil with no continuation throws a usage error before any request.")
+        }
     }
 
     // Required query params are emitted directly in the signature (optional ones
@@ -225,7 +230,16 @@ private func emitMethod(
     if hasQueryItems {
         lines.append("        var queryItems: [URLQueryItem] = []")
         for q in requiredQueryParams {
-            lines += queryItemAppendLines(q, accessor: toCamelCase(q.name), indent: "        ")
+            let camelName = toCamelCase(q.name)
+            if pageSibling {
+                lines.append("        if let \(camelName) {")
+                lines += queryItemAppendLines(q, accessor: camelName, indent: "            ")
+                lines.append("        } else if continuation?.isEmpty ?? true {")
+                lines.append("            throw BasecampError.usage(message: \"\(camelName) is required unless a continuation is given\", hint: nil)")
+                lines.append("        }")
+            } else {
+                lines += queryItemAppendLines(q, accessor: camelName, indent: "        ")
+            }
         }
         for q in optionalQueryParams {
             let camelName = toCamelCase(q.name)
@@ -492,7 +506,9 @@ private func buildSignature(
     let requiredQueryParams = op.queryParams.filter { $0.required }
     for q in requiredQueryParams {
         let camelName = toCamelCase(q.name)
-        params.append("\(camelName): \(q.swiftType)")
+        // In a page sibling a walk-required query parameter is optional: a
+        // continuation carries the query (SPEC section 8, steps 1 and 2d).
+        params.append(pageSibling ? "\(camelName): \(q.swiftType)? = nil" : "\(camelName): \(q.swiftType)")
     }
 
     // Optional query params / pagination → options struct

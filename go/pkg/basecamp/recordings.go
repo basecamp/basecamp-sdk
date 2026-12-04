@@ -276,6 +276,8 @@ func (s *RecordingsService) List(ctx context.Context, recordingType RecordingTyp
 // item cap (Limit or a per-operation default) applies. A continuation that is
 // not an absolute URL on the client's base-URL origin, or whose path is not the
 // one this call's arguments build, fails with a usage error before any request.
+// recordingType is needed only for the first page: with a continuation, "" is
+// fine, since the continuation carries the query; with none, "" is a usage error.
 func (s *RecordingsService) ListPage(ctx context.Context, recordingType RecordingType, opts *RecordingsListOptions, continuation string) (result *Page[Recording], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Recordings", Operation: "List",

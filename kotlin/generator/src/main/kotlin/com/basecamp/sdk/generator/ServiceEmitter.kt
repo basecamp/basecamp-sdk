@@ -302,7 +302,9 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
         val parts = mutableListOf<String>()
         for (p in op.pathParams) parts += "${p.name.snakeToCamelCase()}: ${p.type}"
-        for (q in op.queryParams.filter { it.required }) parts += "${q.name.snakeToCamelCase()}: ${q.type}"
+        // A walk-required query parameter is nullable here: a continuation
+        // carries the query (SPEC section 8, steps 1 and 2d).
+        for (q in op.queryParams.filter { it.required }) parts += "${q.name.snakeToCamelCase()}: ${q.type}? = null"
         val hasOptionalQuery = op.queryParams.any { !it.required }
         if (hasOptionalQuery) parts += "options: ${buildPageOptionsClassName(op)}? = null"
         parts += "continuation: String? = null"
@@ -322,7 +324,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("     * @param ${p.name.snakeToCamelCase()} ${p.description ?: "The ${p.name.toHumanReadable()}"}")
         }
         for (q in op.queryParams.filter { it.required }) {
-            sb.appendLine("     * @param ${q.name.snakeToCamelCase()} ${q.description ?: q.name.toHumanReadable()}")
+            sb.appendLine("     * @param ${q.name.snakeToCamelCase()} ${q.description ?: q.name.toHumanReadable()}. Required unless a")
+            sb.appendLine("     *   [continuation] is given: it carries the query. Missing with none, a [BasecampException.Usage].")
         }
         if (hasOptionalQuery) {
             sb.appendLine("     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.")
@@ -339,6 +342,10 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("    @Suppress(\"DEPRECATION\")")
         }
         sb.appendLine("    suspend fun $name(${parts.joinToString(", ")}): $returnType {")
+        for (q in op.queryParams.filter { it.required }) {
+            val camel = q.name.snakeToCamelCase()
+            sb.appendLine("        requireUnlessContinuation(continuation, \"$camel\", $camel)")
+        }
         appendOperationInfo(sb, op, serviceName)
 
         val pathExpr = buildPathExpression(op)

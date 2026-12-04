@@ -106,15 +106,23 @@ impl<'a> SearchService<'a> {
     /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
     /// path is not the one these path parameters build, is refused with a `usage` error
     /// before anything is sent.
+    ///
+    /// `q` may be `None` when a `continuation` is given: it carries the query. `None`
+    /// with no continuation is a `usage` error before anything is sent.
     #[allow(deprecated)]
     pub async fn search_page(
         &self,
-        q: &str,
+        q: Option<&str>,
         params: &SearchParams,
         continuation: Option<&str>,
     ) -> Result<PageRead<SearchResult>, Error> {
+        if q.is_none() && continuation.is_none_or(str::is_empty) {
+            return Err(Error::usage("q is required unless a continuation is given"));
+        }
         let mut operation = self.client.operation(&routes::SEARCH, &[]);
-        operation.query("q", q);
+        if let Some(q) = q {
+            operation.query("q", q);
+        }
         operation.query_list_optional("type_names[]", params.type_names.as_deref());
         operation.query_list_optional("bucket_ids[]", params.bucket_ids.as_deref());
         operation.query_list_optional("creator_ids[]", params.creator_ids.as_deref());

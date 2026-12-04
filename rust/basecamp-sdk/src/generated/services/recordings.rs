@@ -165,14 +165,24 @@ impl<'a> RecordingsService<'a> {
     /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
     /// path is not the one these path parameters build, is refused with a `usage` error
     /// before anything is sent.
+    ///
+    /// `r#type` may be `None` when a `continuation` is given: it carries the query. `None`
+    /// with no continuation is a `usage` error before anything is sent.
     pub async fn list_page(
         &self,
-        r#type: &str,
+        r#type: Option<&str>,
         params: &ListRecordingsParams,
         continuation: Option<&str>,
     ) -> Result<PageRead<Recording>, Error> {
+        if r#type.is_none() && continuation.is_none_or(str::is_empty) {
+            return Err(Error::usage(
+                "type is required unless a continuation is given",
+            ));
+        }
         let mut operation = self.client.operation(&routes::LIST_RECORDINGS, &[]);
-        operation.query("type", r#type);
+        if let Some(r#type) = r#type {
+            operation.query("type", r#type);
+        }
         operation.query_optional("bucket", params.bucket.as_ref());
         operation.query_optional("status", params.status.as_ref());
         operation.query_optional("sort", params.sort.as_ref());

@@ -102,6 +102,19 @@ describe("projects.listPage", () => {
     expect(page.next).toBe(`${BASE_URL}/projects.json?page=2`);
   });
 
+  it("needs a walk-required query option only without a continuation", async () => {
+    const seen = serve([() => HttpResponse.json([])]);
+
+    await client.search.searchPage({ continuation: `${BASE_URL}/search.json?q=hello&page=2` });
+
+    expect(seen.map((s) => s.url)).toEqual([`${BASE_URL}/search.json?q=hello&page=2`]);
+    const err = await refusal(client.search.searchPage());
+    expect(err.code).toBe("usage");
+    expect(err.message).toContain("q is required unless a continuation is given");
+    await expect(client.recordings.listPage({ continuation: "" })).rejects.toMatchObject({ code: "usage" });
+    expect(seen).toHaveLength(1);
+  });
+
   it("follows the continuation it returned under a base URL with a doubled trailing slash", async () => {
     // openapi-fetch drops one trailing slash from the base URL, so the first
     // request keeps the other; step 2c must expect the path it really sent.

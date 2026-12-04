@@ -450,6 +450,18 @@ abstract class BaseService(
     }
 
     /**
+     * A page sibling's walk-required query argument (SPEC section 8, steps 1
+     * and 2d): a continuation carries the query, so the argument is needed only
+     * for the first page. Missing with no continuation, a [BasecampException.Usage]
+     * before any request.
+     */
+    protected fun requireUnlessContinuation(continuation: String?, name: String, value: Any?) {
+        if (value == null && continuation.isNullOrEmpty()) {
+            throw BasecampException.Usage("$name is required unless a continuation is given")
+        }
+    }
+
+    /**
      * Reads one page of a link-paginated operation: the primitive behind every
      * generated page sibling (SPEC section 8, "Single-Page Reads").
      *

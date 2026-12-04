@@ -57,7 +57,8 @@ class SearchService(client: AccountClient) : BaseService(client) {
      * A non-empty [continuation] wins: this call's filters and `page` are ignored
      * and the request is the continuation as given, carrying its own query. An
      * empty or null continuation reads the first page from this call's arguments.
-     * @param q q
+     * @param q q. Required unless a
+     *   [continuation] is given: it carries the query. Missing with none, a [BasecampException.Usage].
      * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
@@ -66,7 +67,8 @@ class SearchService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      */
     @Suppress("DEPRECATION")
-    suspend fun searchPage(q: String, options: SearchPageOptions? = null, continuation: String? = null): Page<SearchResult> {
+    suspend fun searchPage(q: String? = null, options: SearchPageOptions? = null, continuation: String? = null): Page<SearchResult> {
+        requireUnlessContinuation(continuation, "q", q)
         val info = OperationInfo(
             service = "Search",
             operation = "Search",

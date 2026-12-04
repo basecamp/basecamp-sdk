@@ -58,7 +58,10 @@ endpoint's `file_search_types`. */
  * Options for searchPage: those of search without `maxItems`, plus
  * the continuation from an earlier page.
  */
-export interface SearchPageSearchOptions extends Omit<SearchSearchOptions, "maxItems">, PageReadOptions {}
+export interface SearchPageSearchOptions extends Omit<SearchSearchOptions, "maxItems">, PageReadOptions {
+  /** Required unless a continuation is given: it carries the query. */
+  q?: string;
+}
 
 
 // =============================================================================
@@ -109,21 +112,22 @@ export class SearchService extends BaseService {
    * A non-empty continuation wins: this call's filters and `page` are
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
-   * @param q - q
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   *   (`q` is required unless a continuation is given: it carries the query)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
-   *   or whose path is not the one this call's path parameters build
+   *   or whose path is not the one this call's path parameters build, or for no continuation and a missing required query option
    *
    * @example
    * ```ts
-   * const first = await client.search.searchPage("q");
+   * const first = await client.search.searchPage({ q: "q" });
    * if (first.next) {
-   *   const second = await client.search.searchPage("q", { continuation: first.next });
+   *   const second = await client.search.searchPage({ continuation: first.next });
    * }
    * ```
    */
-  async searchPage(q: string, options?: SearchPageSearchOptions): Promise<Page<components["schemas"]["SearchResult"]>> {
+  async searchPage(options?: SearchPageSearchOptions): Promise<Page<components["schemas"]["SearchResult"]>> {
+    const q = this.requireUnlessContinuation(options?.continuation, "q", options?.q);
     return this.requestPage(
       {
         service: "Search",

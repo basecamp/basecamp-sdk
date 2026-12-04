@@ -380,6 +380,8 @@ func (s *SearchService) Search(ctx context.Context, query string, opts *SearchOp
 // item cap (Limit or a per-operation default) applies. A continuation that is
 // not an absolute URL on the client's base-URL origin, or whose path is not the
 // one this call's arguments build, fails with a usage error before any request.
+// query is needed only for the first page: with a continuation, "" is fine, since
+// the continuation carries the query; with none, "" is a usage error.
 func (s *SearchService) SearchPage(ctx context.Context, query string, opts *SearchOptions, continuation string) (result *Page[SearchResult], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Search", Operation: "Search",

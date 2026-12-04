@@ -7,6 +7,7 @@ from urllib.parse import quote
 from basecamp import _security
 from basecamp._decoding import decoded_array, decoded_envelope_array, decoded_object
 from basecamp._pagination import (
+    require_unless_continuation,
     ListMeta,
     ListResult,
     Page,
@@ -305,6 +306,9 @@ class BaseService:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
             raise
+
+    def _require_unless_continuation(self, continuation: str | None, **required: object) -> None:
+        require_unless_continuation(continuation, **required)
 
     def _first_page_url(self, path: str) -> str:
         """The absolute URL of a list's first page: the request a walk and its page read share."""

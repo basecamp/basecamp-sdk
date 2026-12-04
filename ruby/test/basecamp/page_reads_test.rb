@@ -104,6 +104,20 @@ class PageReadsTest < Minitest::Test
     assert_not_requested :any, /basecampapi/
   end
 
+  # A continuation carries the query, so a page sibling's required query
+  # parameters are needed only for the first page.
+  def test_a_continuation_needs_no_required_query_parameter
+    continuation = "#{ORIGIN}/12345/search.json?q=hello&page=2"
+    followed = stub_request(:get, continuation).to_return(status: 200, body: [].to_json, headers: json_headers)
+
+    @account.search.search_page(continuation: continuation)
+
+    assert_requested followed, times: 1
+    error = assert_raises(Basecamp::UsageError) { @account.search.search_page }
+    assert_match(/q is required unless a continuation is given/, error.message)
+    assert_raises(Basecamp::UsageError) { @account.recordings.list_page(continuation: "") }
+  end
+
   def test_non_positive_page_is_not_sent
     stub = stub_request(:get, PROJECTS_URL).to_return(status: 200, body: projects(1).to_json, headers: json_headers)
 

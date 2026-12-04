@@ -170,6 +170,18 @@ class TestProjectsListPage:
         assert page.next is None
 
     @respx.mock
+    def test_a_continuation_needs_no_required_query_argument(self, account):
+        route = respx.get(f"{ORIGIN}/12345/search.json").mock(return_value=httpx.Response(200, json=[]))
+        account.search.search_page(continuation=f"{ORIGIN}/12345/search.json?q=hello&page=2")
+        assert route.call_count == 1
+        assert route.calls.last.request.url.params["q"] == "hello"
+        with pytest.raises(UsageError, match="q is required unless a continuation is given"):
+            account.search.search_page()
+        with pytest.raises(UsageError, match="type is required"):
+            account.recordings.list_page(continuation="")
+        assert route.call_count == 1
+
+    @respx.mock
     @pytest.mark.parametrize(
         "continuation",
         [

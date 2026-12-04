@@ -195,6 +195,26 @@ final class PageReadTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 0)
     }
 
+    /// A walk-required query parameter is needed only for the first page: a
+    /// continuation carries the query (SPEC section 8, steps 1 and 2d).
+    func testAContinuationNeedsNoWalkRequiredQueryArgument() async throws {
+        let transport = MockTransport { request in
+            try respond(request, [])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.search.searchPage(continuation: "\(origin)/999999999/search.json?q=hello&page=2")
+        XCTAssertEqual(transport.requests[0].request.url?.absoluteString, "\(origin)/999999999/search.json?q=hello&page=2")
+
+        await assertUsage {
+            _ = try await account.search.searchPage()
+        }
+        await assertUsage {
+            _ = try await account.recordings.listPage(continuation: "")
+        }
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
     func testCrossOriginContinuationIsRefusedBeforeAnyRequest() async {
         let transport = MockTransport { request in
             try respond(request, [projectJSON(1)])

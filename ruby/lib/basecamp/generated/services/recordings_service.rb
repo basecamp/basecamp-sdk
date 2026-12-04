@@ -40,6 +40,7 @@ module Basecamp
       # the continuation's own query is used. A nil or empty one reads the first page.
       # One not on the configured base URL's origin, or whose path is not the one
       # this call's path parameters build, raises UsageError before any request.
+      # type may be nil when a continuation is given: it carries the query.
       # @param type [String] Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault
       # @param bucket [String, nil] bucket
       # @param status [String, nil] active|archived|trashed
@@ -48,7 +49,10 @@ module Basecamp
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def list_page(type:, bucket: nil, status: nil, sort: nil, direction: nil, page: nil, continuation: nil)
+      def list_page(type: nil, bucket: nil, status: nil, sort: nil, direction: nil, page: nil, continuation: nil)
+        if type.nil? && (continuation.nil? || continuation.empty?)
+          raise Basecamp::UsageError.new("type is required unless a continuation is given")
+        end
         with_operation(service: "recordings", operation: "list", is_mutation: false) do
           params = compact_query_params(type: type, bucket: bucket, status: status, sort: sort, direction: direction, page: page)
           read_page("/projects/recordings.json", params: params, operation: "ListRecordings", continuation: continuation)
