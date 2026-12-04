@@ -647,8 +647,8 @@ jobs:
         working-directory: .
         run: |
           FILES=$(npm pack --ignore-scripts --json | jq -r '.[0].files[].path')
-          echo "$FILES" | grep -q '^typescript/dist/index\.js$'
-          echo "$FILES" | grep -q '^typescript/dist/index\.d\.ts$'
+          grep -q '^typescript/dist/index\.js$' <<< "$FILES"
+          grep -q '^typescript/dist/index\.d\.ts$' <<< "$FILES"
 
       # npx vitest run, not npm test: this skips the runner's pretest, which
       # asserts the SDK build is fresh — a check this job satisfies by
@@ -1858,7 +1858,7 @@ jobs:
               exit 1
             fi
 
-            printf '%s\n' "$labels" | grep -Fxq 'breaking'
+            grep -Fxq 'breaking' <<< "$labels"
           }
 
           if [ "$breaking" -eq 1 ]; then
