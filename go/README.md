@@ -1085,6 +1085,7 @@ if err != nil {
 | `ambiguous` | Multiple matches found | 8 |
 | `validation` | Validation error (400, 422) | 9 |
 | `limit_exceeded` | Account limit reached (507) — never retryable | 10 |
+| `cache_miss` | A cache-only read found nothing: an executor's `ErrCacheMiss`, or a 504 answering `Cache-Control: only-if-cached` — never retried | 11 |
 
 ### Validation Errors
 
@@ -1172,6 +1173,55 @@ projects, err := client.ForAccount(accountID).Projects().List(ctx, nil)
 ```
 
 `RequestOptions.Header` is sent on every request to the API. `Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's: naming one, or a value containing CR, LF or NUL, fails the call with a `usage` error before anything is sent. A caller `If-None-Match` turns the ETag cache off for that request. See SPEC.md §13 "Per-Call Request Options".
+
+## Bring your own executor
+
+An app with a network runtime of its own (token refresh and replay, a retry policy per method, a disk cache, several signed-in identities) should not sit *below* the SDK as a `WithTransport` round-tripper: the SDK's own retry, auth and cache loop runs above a transport, so retries multiply, a 401 is answered before the app can replay it, and a cache-only miss looks like a retryable 504. Give the client an `Executor` instead. The SDK still builds each request, validates your headers, fires the hooks, follows pagination and maps every response to a `*basecamp.Error`; the executor decides how to send it.
+
+Recipe:
+
+1. Implement `basecamp.Executor`: `Execute(ctx, *basecamp.ExecutorRequest) (*http.Response, error)`. The request carries the method, absolute URL, headers (no `Authorization`: you authenticate), the body, whether a resend is safe (`Idempotent`), the operation (`Operation`, `OperationID`) and the call's `RequestOptions`; your own per-call values ride `ctx`.
+2. Return the final response whatever its status. Return `basecamp.ErrCacheMiss` for a cache-only request you hold nothing for, `basecamp.ErrExecutorTimeout` when you gave up waiting, and `ctx.Err()` when cancelled.
+3. Build the client with `basecamp.WithExecutor(e)`. It needs no token provider, and refuses `WithTransport`, `WithHTTPClient`, `WithTransportWrapper`, `WithCache` and `Config.CacheEnabled`, which belong to the default stack.
+4. Run the conformance suite against your executor in your own tests: `executortest.Run(t, e)`.
+
+```go
+type appExecutor struct {
+    http   *http.Client           // your runtime: auth, retries, cache
+    tokens func(ctx context.Context) (string, error)
+}
+
+func (a appExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+    hreq, err := req.NewHTTPRequest(ctx) // body opened (with progress), GetBody set
+    if err != nil {
+        return nil, err
+    }
+    token, err := a.tokens(ctx)
+    if err != nil {
+        return nil, err
+    }
+    hreq.Header.Set("Authorization", "Bearer "+token)
+    // req.Idempotent tells your retry policy whether a resend is safe.
+    return a.http.Do(hreq)
+}
+
+client := basecamp.NewClient(cfg, nil, basecamp.WithExecutor(appExecutor{http: myClient, tokens: myTokens}))
+```
+
+Under an executor each call, and each page of a list, is exactly one `Execute`: the SDK never retries (a 429, 503, network error or 401 is answered once), never refreshes a token, never touches its ETag cache, and follows no redirect itself. Request hooks fire once per `Execute` with attempt 1, and `OnRetry` never fires. Download hop 1 goes through the executor; if it returns the redirect, the SDK fetches the signed URL itself without credentials. OAuth endpoints never go through it.
+
+To keep the SDK's policy and add to it (logging, routing some operations elsewhere), wrap `basecamp.NewDefaultExecutor(cfg, tokenProvider, opts...)`, which is the SDK's auth, 401 refresh-and-replay, retry and ETag cache as an `Executor`.
+
+Large uploads stream: `Attachments().CreateFromBody` and `Campfires().CreateUploadFromBody` take a `*basecamp.RequestBody` from `FileBody`, `StreamBody` (a factory reopened for every send) or `BytesBody`, with an optional `OnProgress(sent, total)`.
+
+```go
+body, err := basecamp.FileBody("video/mp4", "/path/to/clip.mp4")
+if err != nil { return err }
+body.OnProgress = func(sent, total int64) { fmt.Printf("%d/%d\n", sent, total) }
+att, err := account.Attachments().CreateFromBody(ctx, "clip.mp4", body)
+```
+
+See SPEC.md §13 "Request Executor".
 
 ## Observability
 

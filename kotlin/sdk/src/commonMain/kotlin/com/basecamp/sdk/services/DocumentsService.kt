@@ -2,6 +2,7 @@ package com.basecamp.sdk.services
 
 import com.basecamp.sdk.AccountClient
 import com.basecamp.sdk.BasecampException
+import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.models.Document
 import com.basecamp.sdk.generated.services.ReplaceDocumentBody
 import com.basecamp.sdk.generated.services.UpdateDocumentBody
@@ -54,11 +55,15 @@ class DocumentsService(client: AccountClient) :
      *
      * Not atomic — see the class docs for the GET→PUT race.
      */
-    suspend fun update(documentId: Long, body: UpdateDocumentBody): Document {
-        val fields = fieldsFromDocument(fetchDocument(documentId))
+    suspend fun update(
+        documentId: Long,
+        body: UpdateDocumentBody,
+        requestOptions: RequestOptions = RequestOptions.Default,
+    ): Document {
+        val fields = fieldsFromDocument(fetchDocument(documentId, requestOptions))
         body.title?.let { fields.title = it }
         body.content?.let { fields.content = it }
-        return putFields(documentId, fields)
+        return putFields(documentId, fields, requestOptions)
     }
 
     /**
@@ -78,10 +83,17 @@ class DocumentsService(client: AccountClient) :
      *
      * Not atomic — see the class docs for the GET→PUT race.
      */
-    suspend fun edit(documentId: Long, block: DocumentFields.() -> Unit): Document {
-        val fields = fieldsFromDocument(fetchDocument(documentId))
+    suspend fun edit(documentId: Long, block: DocumentFields.() -> Unit): Document =
+        edit(documentId, RequestOptions.Default, block)
+
+    /**
+     * [edit] carrying [requestOptions] to both of its calls, the GET and the
+     * PUT. Options come before the block so the trailing-lambda form stays.
+     */
+    suspend fun edit(documentId: Long, requestOptions: RequestOptions, block: DocumentFields.() -> Unit): Document {
+        val fields = fieldsFromDocument(fetchDocument(documentId, requestOptions))
         fields.block()
-        return putFields(documentId, fields)
+        return putFields(documentId, fields, requestOptions)
     }
 
     /**
@@ -118,9 +130,9 @@ class DocumentsService(client: AccountClient) :
      * were not until #598 removed the client-wide `isLenient`, which rendered a
      * number or boolean as a String before this composite could ever see it.)
      */
-    private suspend fun fetchDocument(documentId: Long): Document =
+    private suspend fun fetchDocument(documentId: Long, requestOptions: RequestOptions): Document =
         try {
-            get(documentId)
+            get(documentId, requestOptions = requestOptions)
         } catch (e: BasecampException.Api) {
             val decodeFailure = e.decodeFailure ?: throw e
             throw BasecampException.Api.malformedBody(
@@ -172,6 +184,6 @@ class DocumentsService(client: AccountClient) :
      * omission, which would leave the field to the server's own
      * clear-by-default and read as an accident rather than an intent.
      */
-    private suspend fun putFields(documentId: Long, fields: DocumentFields): Document =
-        replace(documentId, ReplaceDocumentBody(title = fields.title, content = fields.content))
+    private suspend fun putFields(documentId: Long, fields: DocumentFields, requestOptions: RequestOptions): Document =
+        replace(documentId, ReplaceDocumentBody(title = fields.title, content = fields.content), requestOptions = requestOptions)
 }

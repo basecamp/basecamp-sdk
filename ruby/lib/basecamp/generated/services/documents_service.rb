@@ -25,7 +25,7 @@ module Basecamp
       # @return [Hash] response data
       def replace(document_id:, title: nil, content: nil, request_options: nil)
         with_operation(service: "documents", operation: "replace", is_mutation: true, resource_id: document_id) do
-          http_put("/documents/#{document_id}", body: compact_params(title: title, content: content), request_options: request_options).json(operation: "ReplaceDocument")
+          http_put("/documents/#{document_id}", body: compact_params(title: title, content: content), operation: "ReplaceDocument", request_options: request_options).json(operation: "ReplaceDocument")
         end
       end
 
@@ -53,7 +53,7 @@ module Basecamp
       # @return [Hash] response data
       def create(vault_id:, title:, content: nil, status: nil, subscriptions: nil, visible_to_clients: nil, request_options: nil)
         with_operation(service: "documents", operation: "create", is_mutation: true, resource_id: vault_id) do
-          http_post("/vaults/#{vault_id}/documents.json", body: compact_params(title: title, content: content, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "CreateDocument")
+          http_post("/vaults/#{vault_id}/documents.json", body: compact_params(title: title, content: content, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients), operation: "CreateDocument", request_options: request_options).json(operation: "CreateDocument")
         end
       end
     end

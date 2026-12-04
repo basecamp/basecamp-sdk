@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
 
 // marshalBody encodes a map as JSON and returns an io.Reader suitable for the
@@ -67,6 +69,10 @@ func checkResponse(resp *http.Response, body []byte) error {
 	// Algorithm"): the retry loops read it off a 429 or 503, and a caller
 	// rescheduling the work themselves reads it off whatever came back.
 	retryAfter := parseRetryAfter(resp.Header.Get("Retry-After"))
+
+	if generated.IsCacheMissResponse(resp.Request, resp) {
+		return errCacheMissStatus(requestID, retryAfter)
+	}
 
 	switch resp.StatusCode {
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:

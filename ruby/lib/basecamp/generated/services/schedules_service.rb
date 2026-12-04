@@ -64,7 +64,7 @@ module Basecamp
       # @return [Hash] response data
       def replace_entry(entry_id:, starts_at:, ends_at:, summary: nil, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil, request_options: nil)
         with_operation(service: "schedules", operation: "replace_entry", is_mutation: true, resource_id: entry_id) do
-          http_put("/schedule_entries/#{entry_id}", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted), request_options: request_options).json(operation: "ReplaceScheduleEntry")
+          http_put("/schedule_entries/#{entry_id}", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted), operation: "ReplaceScheduleEntry", request_options: request_options).json(operation: "ReplaceScheduleEntry")
         end
       end
 
@@ -96,7 +96,7 @@ module Basecamp
       # @return [Hash] response data
       def update_settings(schedule_id:, include_due_assignments:, request_options: nil)
         with_operation(service: "schedules", operation: "update_settings", is_mutation: true, resource_id: schedule_id) do
-          http_put("/schedules/#{schedule_id}", body: compact_params(include_due_assignments: include_due_assignments), request_options: request_options).json(operation: "UpdateScheduleSettings")
+          http_put("/schedules/#{schedule_id}", body: compact_params(include_due_assignments: include_due_assignments), operation: "UpdateScheduleSettings", request_options: request_options).json(operation: "UpdateScheduleSettings")
         end
       end
 
@@ -175,7 +175,7 @@ module Basecamp
       # @return [Hash] response data
       def create_entry(schedule_id:, summary:, starts_at:, ends_at:, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil, status: nil, subscriptions: nil, visible_to_clients: nil, request_options: nil)
         with_operation(service: "schedules", operation: "create_entry", is_mutation: true, resource_id: schedule_id) do
-          http_post("/schedules/#{schedule_id}/entries.json", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "CreateScheduleEntry")
+          http_post("/schedules/#{schedule_id}/entries.json", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients), operation: "CreateScheduleEntry", request_options: request_options).json(operation: "CreateScheduleEntry")
         end
       end
     end

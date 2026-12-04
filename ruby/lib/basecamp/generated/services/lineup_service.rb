@@ -23,7 +23,7 @@ module Basecamp
       # @return [Hash] response data
       def create(name:, date:, request_options: nil)
         with_operation(service: "lineup", operation: "create", is_mutation: true) do
-          http_post("/lineup/markers.json", body: compact_params(name: name, date: date), request_options: request_options).json(operation: "CreateLineupMarker")
+          http_post("/lineup/markers.json", body: compact_params(name: name, date: date), operation: "CreateLineupMarker", request_options: request_options).json(operation: "CreateLineupMarker")
         end
       end
 
@@ -35,7 +35,7 @@ module Basecamp
       # @return [Hash] response data
       def update(marker_id:, name: nil, date: nil, request_options: nil)
         with_operation(service: "lineup", operation: "update", is_mutation: true, resource_id: marker_id) do
-          http_put("/lineup/markers/#{marker_id}", body: compact_params(name: name, date: date), request_options: request_options).json(operation: "UpdateLineupMarker")
+          http_put("/lineup/markers/#{marker_id}", body: compact_params(name: name, date: date), operation: "UpdateLineupMarker", request_options: request_options).json(operation: "UpdateLineupMarker")
         end
       end
 
@@ -45,7 +45,7 @@ module Basecamp
       # @return [void]
       def delete(marker_id:, request_options: nil)
         with_operation(service: "lineup", operation: "delete", is_mutation: true, resource_id: marker_id) do
-          http_delete("/lineup/markers/#{marker_id}", request_options: request_options)
+          http_delete("/lineup/markers/#{marker_id}", request_options: request_options, operation: "DeleteLineupMarker")
           nil
         end
       end

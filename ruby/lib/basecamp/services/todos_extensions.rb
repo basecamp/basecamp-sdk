@@ -47,9 +47,11 @@ module Basecamp
       # @param notify [Boolean, nil] notify assignees about this write
       # @param due_on [String, nil] due date YYYY-MM-DD (nil = keep current)
       # @param starts_on [String, nil] start date YYYY-MM-DD (nil = keep current)
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to
+      #   each generated call this makes (the read and the write)
       # @return [Hash] the updated todo
-      def update(todo_id:, content: nil, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil)
-        fields = fields_from_todo(get(todo_id: todo_id))
+      def update(todo_id:, content: nil, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
+        fields = fields_from_todo(get(todo_id: todo_id, request_options: request_options))
         fields.content = content unless content.nil?
         fields.description = description unless description.nil?
         fields.assignee_ids = assignee_ids unless assignee_ids.nil?
@@ -57,7 +59,7 @@ module Basecamp
         fields.due_on = due_on unless due_on.nil?
         fields.starts_on = starts_on unless starts_on.nil?
         fields.notify = notify unless notify.nil?
-        put_fields(todo_id, fields)
+        put_fields(todo_id, fields, request_options)
       end
 
       # Applies a read-modify-write block to a todo: GETs the current todo,
@@ -78,12 +80,13 @@ module Basecamp
       # @yieldparam fields [TodoFields] the todo's writable state, to mutate in place
       # @return [Hash] the updated todo
       # @raise [ArgumentError] if no block is given
-      def edit(todo_id:)
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
+      def edit(todo_id:, request_options: nil)
         raise ArgumentError, "edit requires a block" unless block_given?
 
-        fields = fields_from_todo(get(todo_id: todo_id))
+        fields = fields_from_todo(get(todo_id: todo_id, request_options: request_options))
         yield fields
-        put_fields(todo_id, fields)
+        put_fields(todo_id, fields, request_options)
       end
 
       private
@@ -117,7 +120,7 @@ module Basecamp
       # and both ID lists are always sent (empties included, so clears
       # survive); dates only when non-empty (the server clears an omitted
       # date, and +""+ is a format error); notify only when true.
-      def put_fields(todo_id, fields)
+      def put_fields(todo_id, fields, request_options = nil)
         %i[assignee_ids completion_subscriber_ids].each do |key|
           raise UsageError, "#{key} must be an array of person IDs; use [] to clear — a full write has no nil state" if fields[key].nil?
         end
@@ -129,7 +132,8 @@ module Basecamp
           completion_subscriber_ids: fields.completion_subscriber_ids,
           due_on: fields.due_on.to_s.empty? ? nil : fields.due_on,
           starts_on: fields.starts_on.to_s.empty? ? nil : fields.starts_on,
-          notify: fields.notify ? true : nil
+          notify: fields.notify ? true : nil,
+          request_options: request_options
         )
       end
     end

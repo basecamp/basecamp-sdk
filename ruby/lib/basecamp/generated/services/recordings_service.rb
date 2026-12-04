@@ -58,7 +58,7 @@ module Basecamp
       # @return [Hash] response data
       def copy(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil, include_comments: nil, request_options: nil)
         with_operation(service: "recordings", operation: "copy", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/copies.json", body: compact_params(filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id, include_comments: include_comments), request_options: request_options).json(operation: "CopyRecording")
+          http_post("/recordings/#{recording_id}/copies.json", body: compact_params(filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id, include_comments: include_comments), operation: "CopyRecording", request_options: request_options).json(operation: "CopyRecording")
         end
       end
 
@@ -72,7 +72,7 @@ module Basecamp
       # @return [void]
       def move_to_vault(recording_id:, parent_id:, position: nil, request_options: nil)
         with_operation(service: "recordings", operation: "move_to_vault", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/filing.json", body: compact_params(parent_id: parent_id, position: position), request_options: request_options)
+          http_post("/recordings/#{recording_id}/filing.json", body: compact_params(parent_id: parent_id, position: position), request_options: request_options, operation: "MoveRecordingToVault")
           nil
         end
       end
@@ -93,7 +93,7 @@ module Basecamp
       # @return [Hash] response data
       def move(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil, request_options: nil)
         with_operation(service: "recordings", operation: "move", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/moves.json", body: compact_params(filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id), request_options: request_options).json(operation: "MoveRecording")
+          http_post("/recordings/#{recording_id}/moves.json", body: compact_params(filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id), operation: "MoveRecording", request_options: request_options).json(operation: "MoveRecording")
         end
       end
 
@@ -103,7 +103,7 @@ module Basecamp
       # @return [Hash] response data
       def spotlight(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "spotlight", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/spotlight.json", request_options: request_options).json(operation: "SpotlightRecording")
+          http_post("/recordings/#{recording_id}/spotlight.json", operation: "SpotlightRecording", request_options: request_options).json(operation: "SpotlightRecording")
         end
       end
 
@@ -113,7 +113,7 @@ module Basecamp
       # @return [void]
       def unspotlight(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "unspotlight", is_mutation: true, resource_id: recording_id) do
-          http_delete("/recordings/#{recording_id}/spotlight.json", request_options: request_options)
+          http_delete("/recordings/#{recording_id}/spotlight.json", request_options: request_options, operation: "UnspotlightRecording")
           nil
         end
       end
@@ -124,7 +124,7 @@ module Basecamp
       # @return [void]
       def unarchive(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "unarchive", is_mutation: true, resource_id: recording_id) do
-          http_put("/recordings/#{recording_id}/status/active.json", request_options: request_options)
+          http_put("/recordings/#{recording_id}/status/active.json", request_options: request_options, operation: "UnarchiveRecording")
           nil
         end
       end
@@ -135,7 +135,7 @@ module Basecamp
       # @return [void]
       def archive(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "archive", is_mutation: true, resource_id: recording_id) do
-          http_put("/recordings/#{recording_id}/status/archived.json", request_options: request_options)
+          http_put("/recordings/#{recording_id}/status/archived.json", request_options: request_options, operation: "ArchiveRecording")
           nil
         end
       end
@@ -146,7 +146,7 @@ module Basecamp
       # @return [void]
       def trash(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "trash", is_mutation: true, resource_id: recording_id) do
-          http_put("/recordings/#{recording_id}/status/trashed.json", request_options: request_options)
+          http_put("/recordings/#{recording_id}/status/trashed.json", request_options: request_options, operation: "TrashRecording")
           nil
         end
       end

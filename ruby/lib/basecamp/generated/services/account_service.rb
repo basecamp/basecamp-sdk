@@ -24,7 +24,7 @@ module Basecamp
       # @return [void]
       def update_account_logo(io:, filename:, content_type:, request_options: nil)
         with_operation(service: "account", operation: "update_account_logo", is_mutation: true) do
-          http_put_multipart("/account/logo.json", io: io, filename: filename, content_type: content_type, field: "logo", request_options: request_options)
+          http_put_multipart("/account/logo.json", io: io, filename: filename, content_type: content_type, field: "logo", request_options: request_options, operation: "UpdateAccountLogo")
           nil
         end
       end
@@ -34,7 +34,7 @@ module Basecamp
       # @return [void]
       def remove_account_logo(request_options: nil)
         with_operation(service: "account", operation: "remove_account_logo", is_mutation: true) do
-          http_delete("/account/logo.json", request_options: request_options)
+          http_delete("/account/logo.json", request_options: request_options, operation: "RemoveAccountLogo")
           nil
         end
       end
@@ -45,7 +45,7 @@ module Basecamp
       # @return [Hash] response data
       def update_account_name(name:, request_options: nil)
         with_operation(service: "account", operation: "update_account_name", is_mutation: true) do
-          http_put("/account/name.json", body: compact_params(name: name), request_options: request_options).json(operation: "UpdateAccountName")
+          http_put("/account/name.json", body: compact_params(name: name), operation: "UpdateAccountName", request_options: request_options).json(operation: "UpdateAccountName")
         end
       end
     end

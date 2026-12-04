@@ -176,6 +176,11 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 	// errors. 500 and other non-@retryable 5xx fall through to the dispatch
 	// switch and surface as errors without retry.
 	maxAttempts := max(c.httpOpts.MaxRetries, 1)
+	if c.executor != nil {
+		// SPEC §13 "Request Executor": hop 1 is one execute; hop 2 below
+		// stays on the bare transport.
+		maxAttempts = 1
+	}
 
 	var resp *http.Response
 	var lastErr error
@@ -188,12 +193,25 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 			// nothing chained.
 			return nil, errors.New("failed to create request")
 		}
-		if authErr := c.authStrategy.Authenticate(attemptCtx, req); authErr != nil {
-			return nil, authErr
-		}
-		req.Header.Set("User-Agent", c.userAgent)
+		var (
+			r     *http.Response
+			doErr error
+		)
+		if c.executor != nil {
+			req.Header.Set("User-Agent", c.userAgent)
+			r, doErr = c.execute(req)
+			if doErr != nil {
+				// Already mapped (SPEC §13): never retried, cancellation unwrapped.
+				return nil, doErr
+			}
+		} else {
+			if authErr := c.authStrategy.Authenticate(attemptCtx, req); authErr != nil {
+				return nil, authErr
+			}
+			req.Header.Set("User-Agent", c.userAgent)
 
-		r, doErr := apiClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
+			r, doErr = apiClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
+		}
 
 		var retryAfter int
 		switch {

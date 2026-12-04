@@ -25,7 +25,7 @@ module Basecamp
       # @return [Hash] response data
       def replace(id:, name:, description: nil, request_options: nil)
         with_operation(service: "todolists", operation: "replace", is_mutation: true, resource_id: id) do
-          http_put("/todolists/#{id}", body: compact_params(name: name, description: description), request_options: request_options).json(operation: "UpdateTodolistOrGroup")
+          http_put("/todolists/#{id}", body: compact_params(name: name, description: description), operation: "UpdateTodolistOrGroup", request_options: request_options).json(operation: "UpdateTodolistOrGroup")
         end
       end
 
@@ -36,7 +36,7 @@ module Basecamp
       # @return [void]
       def reposition(todolist_id:, position:, request_options: nil)
         with_operation(service: "todolists", operation: "reposition", is_mutation: true, resource_id: todolist_id) do
-          http_put("/todosets/todolists/#{todolist_id}/position.json", body: compact_params(position: position), request_options: request_options)
+          http_put("/todosets/todolists/#{todolist_id}/position.json", body: compact_params(position: position), request_options: request_options, operation: "RepositionTodolist")
           nil
         end
       end
@@ -64,7 +64,7 @@ module Basecamp
       # @return [Hash] response data
       def create(todoset_id:, name:, description: nil, visible_to_clients: nil, request_options: nil)
         with_operation(service: "todolists", operation: "create", is_mutation: true, resource_id: todoset_id) do
-          http_post("/todosets/#{todoset_id}/todolists.json", body: compact_params(name: name, description: description, visible_to_clients: visible_to_clients), request_options: request_options).json(operation: "CreateTodolist")
+          http_post("/todosets/#{todoset_id}/todolists.json", body: compact_params(name: name, description: description, visible_to_clients: visible_to_clients), operation: "CreateTodolist", request_options: request_options).json(operation: "CreateTodolist")
         end
       end
     end

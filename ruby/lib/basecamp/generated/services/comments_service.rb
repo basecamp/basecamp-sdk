@@ -24,7 +24,7 @@ module Basecamp
       # @return [Hash] response data
       def update(comment_id:, content:, request_options: nil)
         with_operation(service: "comments", operation: "update", is_mutation: true, resource_id: comment_id) do
-          http_put("/comments/#{comment_id}", body: compact_params(content: content), request_options: request_options).json(operation: "UpdateComment")
+          http_put("/comments/#{comment_id}", body: compact_params(content: content), operation: "UpdateComment", request_options: request_options).json(operation: "UpdateComment")
         end
       end
 
@@ -48,7 +48,7 @@ module Basecamp
       # @return [Hash] response data
       def create(recording_id:, content:, request_options: nil)
         with_operation(service: "comments", operation: "create", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/comments.json", body: compact_params(content: content), request_options: request_options).json(operation: "CreateComment")
+          http_post("/recordings/#{recording_id}/comments.json", body: compact_params(content: content), operation: "CreateComment", request_options: request_options).json(operation: "CreateComment")
         end
       end
     end

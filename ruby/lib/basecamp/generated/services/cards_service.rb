@@ -30,7 +30,7 @@ module Basecamp
       # @return [Hash] response data
       def update_verbatim(card_id:, title: nil, content: nil, due_on: nil, assignee_ids: nil, notify: nil, request_options: nil)
         with_operation(service: "cards", operation: "update_verbatim", is_mutation: true, resource_id: card_id) do
-          http_put("/card_tables/cards/#{card_id}", body: compact_params(title: title, content: content, due_on: due_on, assignee_ids: assignee_ids, notify: notify), request_options: request_options).json(operation: "UpdateCard")
+          http_put("/card_tables/cards/#{card_id}", body: compact_params(title: title, content: content, due_on: due_on, assignee_ids: assignee_ids, notify: notify), operation: "UpdateCard", request_options: request_options).json(operation: "UpdateCard")
         end
       end
 
@@ -43,7 +43,7 @@ module Basecamp
       # @return [void]
       def move(card_id:, column_id:, position: nil, request_options: nil)
         with_operation(service: "cards", operation: "move", is_mutation: true, resource_id: card_id) do
-          http_post("/card_tables/cards/#{card_id}/moves.json", body: compact_params(column_id: column_id, position: position), request_options: request_options)
+          http_post("/card_tables/cards/#{card_id}/moves.json", body: compact_params(column_id: column_id, position: position), request_options: request_options, operation: "MoveCard")
           nil
         end
       end
@@ -73,7 +73,7 @@ module Basecamp
       # @return [Hash] response data
       def create(column_id:, title:, content: nil, due_on: nil, assignee_ids: nil, notify: nil, request_options: nil)
         with_operation(service: "cards", operation: "create", is_mutation: true, resource_id: column_id) do
-          http_post("/card_tables/lists/#{column_id}/cards.json", body: compact_params(title: title, content: content, due_on: due_on, assignee_ids: assignee_ids, notify: notify), request_options: request_options).json(operation: "CreateCard")
+          http_post("/card_tables/lists/#{column_id}/cards.json", body: compact_params(title: title, content: content, due_on: due_on, assignee_ids: assignee_ids, notify: notify), operation: "CreateCard", request_options: request_options).json(operation: "CreateCard")
         end
       end
     end
