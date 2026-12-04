@@ -48,6 +48,10 @@ type Client struct {
 	// stack below.
 	executor      Executor
 	httpClientSet bool
+	// credentials records every header the auth strategy has set, so the
+	// ETag store keys an entry on all of them (SPEC §13). A pointer keeps
+	// Client comparable.
+	credentials *credentialNames
 
 	// Generated client (single shared instance, account passed per operation)
 	genOnce sync.Once
@@ -269,6 +273,8 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	if c.executor != nil {
 		c.hooks = wrapExecutorHooks(c.hooks)
 	}
+
+	c.credentials = &credentialNames{}
 
 	// Default to BearerAuth if no custom auth strategy was provided
 	if c.authStrategy == nil {
@@ -920,10 +926,14 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 
 	requestID := resp.Header.Get(requestIDHeader)
 
+	if cacheKey != "" && evictingStatus(resp.StatusCode) {
+		c.cache.remove(cacheKey)
+	}
+
 	// Handle response based on status code
 	switch resp.StatusCode {
 	case http.StatusNotModified: // 304
-		if cached != nil {
+		if cached != nil && validatorReached(resp) {
 			c.logger.Debug("cache hit", "status", 304)
 			return &Response{
 				Data:       cached,

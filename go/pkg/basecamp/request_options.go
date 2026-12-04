@@ -32,8 +32,10 @@ type RequestOptions struct {
 	// containing a control character other than horizontal tab (the bytes
 	// net/http refuses to send) fails the call with a usage error before
 	// anything is sent, and so do two names that differ only by case. A
-	// redirect off the API origin carries none of these headers. A caller If-None-Match turns the client's ETag cache
-	// off for that request: the conditional GET, and its 304, are the caller's.
+	// redirect off the API origin carries none of these headers. Any header
+	// here turns the client's ETag cache off for that request (no lookup, no
+	// validator, nothing stored): a caller If-None-Match, and its 304, are the
+	// caller's.
 	Header http.Header
 }
 
@@ -147,9 +149,11 @@ func (c *Client) authenticate(ctx context.Context, req *http.Request) error {
 	for name := range crossOriginHeaders {
 		before[name] = slices.Clone(req.Header.Values(name))
 	}
+	all := req.Header.Clone()
 	if err := c.authStrategy.Authenticate(ctx, req); err != nil {
 		return err
 	}
+	c.credentials.record(all, req.Header)
 	var touched []string
 	for name := range crossOriginHeaders {
 		if !slices.Equal(before[name], req.Header.Values(name)) {
@@ -226,6 +230,20 @@ func quoteForError(s string) string {
 	return b.String()
 }
 
+// mergeReadKey marks a merge-safe composite's read; its value is whether the
+// caller's own options carried any header.
+type mergeReadKey struct{}
+
+// callerSetHeaders reports whether the call on ctx carries any header of the
+// caller's: what the options hold, less the no-cache a merge read adds.
+func callerSetHeaders(ctx context.Context) bool {
+	if callerHad, ok := ctx.Value(mergeReadKey{}).(bool); ok {
+		return callerHad
+	}
+	opts, _ := ctx.Value(requestOptionsKey{}).(RequestOptions)
+	return len(opts.Header) > 0
+}
+
 // mergeReadContext is the context for the read a merge-safe composite makes
 // before its write (SPEC §18 rule 7): the caller's options and values, with
 // Cache-Control replaced by no-cache so any HTTP cache beneath the SDK (an app
@@ -244,6 +262,9 @@ func mergeReadContext(ctx context.Context) context.Context {
 		}
 	}
 	h.Set("Cache-Control", "no-cache")
+	// The no-cache is the SDK's, not the caller's: the ETag store revalidates
+	// the read (SPEC §18 rule 7) unless the caller set headers of their own.
+	ctx = context.WithValue(ctx, mergeReadKey{}, len(opts.Header) > 0)
 	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: h})
 }
 
