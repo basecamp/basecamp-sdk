@@ -12,6 +12,7 @@ use bytes::Bytes;
 
 use crate::client::AccountClient;
 use crate::error::Error;
+use crate::executor::RequestBody;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
@@ -44,6 +45,23 @@ impl<'a> AttachmentsService<'a> {
         let mut operation = self.client.operation(&routes::CREATE_ATTACHMENT, &[]);
         operation.query("name", name);
         operation.bytes(content_type, body);
+        self.client.send(operation).await
+    }
+
+    /// Create an attachment (upload a file for embedding)
+    ///
+    /// [`Self::create`] with a [`RequestBody`]: a file or a stream, read as it is sent and
+    /// reopened for each attempt, reporting progress; its content type is the body's own.
+    ///
+    /// `POST /attachments.json` — not idempotent, sent exactly once.
+    pub async fn create_with_body(
+        &self,
+        name: &str,
+        body: RequestBody,
+    ) -> Result<CreateAttachmentResponseContent, Error> {
+        let mut operation = self.client.operation(&routes::CREATE_ATTACHMENT, &[]);
+        operation.query("name", name);
+        operation.request_body(body);
         self.client.send(operation).await
     }
 }

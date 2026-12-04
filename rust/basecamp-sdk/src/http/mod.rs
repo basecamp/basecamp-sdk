@@ -59,6 +59,32 @@ pub trait HttpClient: Send + Sync {
         let _ = options;
         self.send(request).await
     }
+
+    /// Sends a request whose body is a stream — an upload built from a file or a stream
+    /// factory (SPEC §13 "Bodies") — with the call's options, empty when it carried none.
+    /// The SDK has already set `Content-Length` when the length is known. The stream is
+    /// opened afresh for each attempt, and reading it is what reports upload progress.
+    ///
+    /// The default reads the stream whole and hands the bytes to
+    /// [`HttpClient::send_with_options`] (or [`HttpClient::send`] when the options are
+    /// empty), so an existing implementation keeps working, holding the upload in memory;
+    /// override it to send the stream as it is read, as [`ReqwestClient`] does.
+    async fn send_stream(
+        &self,
+        request: Request<Body>,
+        options: &RequestOptions,
+    ) -> Result<Response<Body>, Error> {
+        let (parts, body) = request.into_parts();
+        let bytes = body
+            .collect(usize::MAX, || Error::usage("upload body too large to hold"))
+            .await?;
+        let request = Request::from_parts(parts, bytes);
+        if options.is_empty() {
+            self.send(request).await
+        } else {
+            self.send_with_options(request, options).await
+        }
+    }
 }
 
 #[async_trait]
@@ -73,6 +99,14 @@ impl<H: HttpClient + ?Sized> HttpClient for std::sync::Arc<H> {
         options: &RequestOptions,
     ) -> Result<Response<Body>, Error> {
         (**self).send_with_options(request, options).await
+    }
+
+    async fn send_stream(
+        &self,
+        request: Request<Body>,
+        options: &RequestOptions,
+    ) -> Result<Response<Body>, Error> {
+        (**self).send_stream(request, options).await
     }
 }
 

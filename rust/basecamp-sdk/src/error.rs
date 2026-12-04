@@ -43,6 +43,9 @@ pub enum ErrorCode {
     Validation,
     /// 507: an account limit blocks the request.
     LimitExceeded,
+    /// A cache-only read found nothing: a request executor's typed miss, or a 504
+    /// answering a request that carried `Cache-Control: only-if-cached` (SPEC §6, §13).
+    CacheMiss,
 }
 
 impl ErrorCode {
@@ -59,6 +62,7 @@ impl ErrorCode {
             ErrorCode::Ambiguous => "ambiguous",
             ErrorCode::Validation => "validation",
             ErrorCode::LimitExceeded => "limit_exceeded",
+            ErrorCode::CacheMiss => "cache_miss",
         }
     }
 
@@ -75,6 +79,7 @@ impl ErrorCode {
             ErrorCode::Ambiguous => 8,
             ErrorCode::Validation => 9,
             ErrorCode::LimitExceeded => 10,
+            ErrorCode::CacheMiss => 11,
         }
     }
 }
@@ -176,6 +181,44 @@ impl Error {
             ErrorCode::ApiError,
             truncate(&format!("malformed response: {}", detail.into())),
         )
+    }
+
+    /// A cache-only read that nothing stored could answer (SPEC §6 `cache_miss`): not
+    /// retryable, since the request asked not to reach the origin and a resend cannot
+    /// change the answer.
+    pub fn cache_miss() -> Error {
+        Error::new(
+            ErrorCode::CacheMiss,
+            "cache miss: nothing stored answers this cache-only request",
+        )
+    }
+
+    /// [`Error::from_response`] for a response to a request whose own headers are known:
+    /// a 504 answering a request whose `Cache-Control` carries `only-if-cached` is
+    /// `cache_miss` with its status, not retryable (SPEC §6 step 10).
+    pub(crate) fn from_response_to(
+        status: StatusCode,
+        headers: &HeaderMap,
+        body: &[u8],
+        only_if_cached: bool,
+    ) -> Error {
+        let mut error = Error::from_response(status, headers, body);
+        if only_if_cached && status == StatusCode::GATEWAY_TIMEOUT {
+            error.inner.code = ErrorCode::CacheMiss;
+            error.inner.message = "cache miss: nothing stored answers this cache-only request".into();
+            error.inner.retryable = false;
+        }
+        error
+    }
+
+    /// The same error with a boxed cause, which `with_source` cannot take: a boxed trait
+    /// object is not itself an `std::error::Error`.
+    pub(crate) fn with_boxed_source(
+        mut self,
+        source: Box<dyn std::error::Error + Send + Sync>,
+    ) -> Error {
+        self.source = Some(source);
+        self
     }
 
     /// A body the client refused to read past its cap.
@@ -459,6 +502,17 @@ impl fmt::Debug for Error {
             .field("field_errors", &self.inner.field_errors)
             .finish_non_exhaustive()
     }
+}
+
+/// Whether a request's `Cache-Control` carries the `only-if-cached` directive (RFC 9111
+/// §5.2.1.7), in any of its values, compared without regard to ASCII case.
+pub(crate) fn only_if_cached(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(crate::http::header::CACHE_CONTROL)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"))
 }
 
 /// Cuts a message to [`MAX_ERROR_MESSAGE_LENGTH`] bytes, ending it in `...` when it was

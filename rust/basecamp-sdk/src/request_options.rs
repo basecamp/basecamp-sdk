@@ -94,6 +94,11 @@ impl RequestOptions {
             .map(|(name, value)| (name.as_str(), value.as_str()))
     }
 
+    /// Whether a `configure` hook is set.
+    pub fn has_configure(&self) -> bool {
+        self.configure.is_some()
+    }
+
     /// Whether these are the empty options: no value, no header, no hook.
     pub fn is_empty(&self) -> bool {
         self.values.is_empty() && self.headers.is_empty() && self.configure.is_none()

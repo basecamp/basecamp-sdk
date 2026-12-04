@@ -9,7 +9,8 @@ use url::Url;
 use crate::client::{AccountClient, header_value};
 use crate::deadline::Deadline;
 use crate::error::{Error, ErrorCode, parse_retry_after_header};
-use crate::hooks::{RequestInfo, RequestResult};
+use crate::executor::{ExecutorRequest, RequestExecutor};
+use crate::hooks::{OperationInfo, RequestInfo, RequestResult};
 use crate::http::header::USER_AGENT;
 use crate::http::{Body, Request, Response};
 use crate::retry::{
@@ -77,7 +78,14 @@ impl AccountClient {
         url.set_fragment(None);
         let filename = filename_of(&given);
 
-        let response = match self.download_hop_one(&url, &filename, deadline).await? {
+        let hop_one = match &self.shared().executor {
+            Some(executor) => {
+                self.download_hop_one_on(executor, &url, &filename, deadline)
+                    .await?
+            }
+            None => self.download_hop_one(&url, &filename, deadline).await?,
+        };
+        let response = match hop_one {
             HopOne::Downloaded(result) => return Ok(result),
             HopOne::Redirected(response) => response,
         };
@@ -104,6 +112,78 @@ impl AccountClient {
             return self.download_hop_two(&target, filename, deadline).await;
         }
         Err(self.download_failure(response, deadline).await)
+    }
+
+    /// Hop 1 on a client built with an executor (SPEC §13 "Downloads"): one `execute` of
+    /// the API request it is, carrying `User-Agent` alone. A 3xx it returns is hop 2's
+    /// to follow; if the executor followed the redirect itself, its answer is the file.
+    async fn download_hop_one_on(
+        &self,
+        executor: &std::sync::Arc<dyn RequestExecutor>,
+        url: &Url,
+        filename: &str,
+        deadline: &Deadline,
+    ) -> Result<HopOne, Error> {
+        let shown = Url::parse(&redact_url(url)).unwrap_or_else(|_| url.clone());
+        let hooks = self.shared().hooks.clone();
+        let mut request = ExecutorRequest::new(
+            OperationInfo::new("Downloads", "DownloadURL"),
+            crate::http::Method::GET,
+            url.clone(),
+        );
+        request
+            .headers
+            .insert(USER_AGENT, header_value(&self.shared().user_agent)?);
+        let info = RequestInfo {
+            method: crate::http::Method::GET,
+            url: shown,
+            attempt: 1,
+        };
+        crate::hooks::guarded(|| hooks.on_request_start(&info));
+        let started = Instant::now();
+        let sent = deadline
+            .bound(async {
+                executor
+                    .execute(request)
+                    .await
+                    .map_err(crate::executor::map_executor_error)
+            })
+            .await;
+        let duration = started.elapsed();
+        let (status, outcome) = match sent {
+            Err(error) => (None, Err(error)),
+            Ok(answer) => {
+                let status = answer.status;
+                let outcome = if status.is_success() {
+                    let mut response = Response::new(Body::from(answer.body));
+                    *response.status_mut() = status;
+                    *response.headers_mut() = answer.headers;
+                    self.read_download(url, filename.to_string(), response, deadline)
+                        .await
+                        .map(HopOne::Downloaded)
+                } else if REDIRECTS.contains(&status.as_u16()) {
+                    let mut response = Response::new(Body::empty());
+                    *response.status_mut() = status;
+                    *response.headers_mut() = answer.headers;
+                    Ok(HopOne::Redirected(response))
+                } else {
+                    Err(Error::from_response(status, &answer.headers, &answer.body))
+                };
+                (Some(status), outcome)
+            }
+        };
+        crate::hooks::guarded(|| {
+            hooks.on_request_end(
+                &info,
+                &RequestResult {
+                    status,
+                    duration,
+                    error: outcome.as_ref().err(),
+                    retry_after: None,
+                },
+            );
+        });
+        outcome
     }
 
     #[allow(clippy::too_many_lines)]
