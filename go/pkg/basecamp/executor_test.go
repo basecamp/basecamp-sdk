@@ -941,9 +941,24 @@ func TestExecutor_WalkStaysOnTheAPIOrigin(t *testing.T) {
 		return resp, nil
 	}}
 	_, account := executorAccount(t, f, nil)
-	_, _ = account.Projects().List(context.Background(), nil)
+	_, err := account.Projects().List(context.Background(), nil)
 	if f.count() != 1 {
 		t.Fatalf("%d executes; the walk followed a link to %s", f.count(), f.reqs[len(f.reqs)-1].URL)
+	}
+
+	// Refused as the default stack refuses it (SPEC §8), not silently ended.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Link", `<https://mirror.example.com/1/projects.json?page=2>; rel="next"`)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `[{"id":1,"name":"p"}]`)
+	}))
+	defer srv.Close()
+	_, defaultErr := NewClient(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"}).ForAccount("1").Projects().List(context.Background(), nil)
+	if defaultErr == nil || !strings.Contains(defaultErr.Error(), "different origin") {
+		t.Fatalf("default stack: %v, want the cross-origin refusal", defaultErr)
+	}
+	if err == nil || err.Error() != defaultErr.Error() {
+		t.Fatalf("executor walk returned %v, want the default stack's %v", err, defaultErr)
 	}
 	// The relative form resolves against the foreign final URL, too.
 	f2 := &fakeExecutor{respond: func(n int, req *ExecutorRequest) (*http.Response, error) {
@@ -952,9 +967,12 @@ func TestExecutor_WalkStaysOnTheAPIOrigin(t *testing.T) {
 		return resp, nil
 	}}
 	_, account2 := executorAccount(t, f2, nil)
-	_, _ = account2.Projects().List(context.Background(), nil)
+	_, err = account2.Projects().List(context.Background(), nil)
 	if f2.count() != 1 {
 		t.Fatalf("relative link: %d executes, the second to %s", f2.count(), f2.reqs[len(f2.reqs)-1].URL)
+	}
+	if err == nil || !strings.Contains(err.Error(), "pagination Link header points to different origin: https://mirror.example.com/") {
+		t.Fatalf("relative link: %v, want the cross-origin refusal", err)
 	}
 }
 
