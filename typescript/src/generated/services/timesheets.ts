@@ -10,6 +10,7 @@ import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import { isCalendarDate } from "../../calendar-date.js";
 
 // =============================================================================
 // Types
@@ -62,7 +63,7 @@ export interface ForRecordingPageTimesheetOptions extends Omit<ForRecordingTimes
  * Request parameters for create.
  */
 export interface CreateTimesheetRequest {
-  /** Date */
+  /** Date (YYYY-MM-DD) */
   date: string;
   /** Hours */
   hours: string;
@@ -88,7 +89,7 @@ export interface ReportTimesheetOptions {
  * Request parameters for update.
  */
 export interface UpdateTimesheetRequest {
-  /** Date */
+  /** Date (YYYY-MM-DD) */
   date?: string;
   /** Hours */
   hours?: string;
@@ -267,7 +268,7 @@ export class TimesheetsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.timesheets.create(123, { date: "example", hours: "example" });
+   * const result = await client.timesheets.create(123, { date: "2025-06-01", hours: "example" });
    * ```
    */
   async create(recordingId: number, req: CreateTimesheetRequest): Promise<TimesheetEntry> {
@@ -276,6 +277,9 @@ export class TimesheetsService extends BaseService {
     }
     if (!req.hours) {
       throw Errors.validation("Hours is required");
+    }
+    if (!isCalendarDate(req.date)) {
+      throw Errors.validation("Date must be in YYYY-MM-DD format");
     }
     const response = await this.request(
       {
@@ -372,6 +376,9 @@ export class TimesheetsService extends BaseService {
    * ```
    */
   async update(entryId: number, req: UpdateTimesheetRequest): Promise<TimesheetEntry> {
+    if (req.date && !isCalendarDate(req.date)) {
+      throw Errors.validation("Date must be in YYYY-MM-DD format");
+    }
     const response = await this.request(
       {
         service: "Timesheets",

@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class Templatification(
     val id: Long,
-    val status: String,
+    val status: FilingStatus,
     @SerialName("source_recording_id") val sourceRecordingId: Long,
     val url: String,
     @SerialName("destination_todolist") val destinationTodolist: Todolist? = null,

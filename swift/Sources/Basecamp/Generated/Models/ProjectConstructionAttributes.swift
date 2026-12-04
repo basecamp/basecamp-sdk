@@ -3,14 +3,14 @@ import Foundation
 
 public struct ProjectConstructionAttributes: Codable, Sendable {
     public let name: String
-    public var admissions: String?
+    public var admissions: AdmissionsPolicy?
     public var description: String?
     public var startDate: String?
     public var timesheetEnabled: Bool?
 
     public init(
         name: String,
-        admissions: String? = nil,
+        admissions: AdmissionsPolicy? = nil,
         description: String? = nil,
         startDate: String? = nil,
         timesheetEnabled: Bool? = nil

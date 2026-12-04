@@ -11,10 +11,13 @@ module Basecamp
       # @param bucket_id [Integer] bucket id ID
       # @param vault_id [Integer] vault id ID
       # @param url [String] url
-      # @param document_type [String] One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+      # @param document_type [String] One of "doc", "sheet", "slide", "other". Values from bc3
+      #   app/models/google_document.rb (`enum :document_type`). On the way in an
       #   unrecognized value is rejected up front with a field-keyed 422
       #   ({"errors": {"document_type": ["is not a valid document type"]}}) rather
       #   than reaching validation.
+      #   Open: Basecamp can add a value. A value this SDK does not list still decodes,
+      #   keeps its exact string, and is sent back unchanged.
       # @param title [String, nil] title
       # @param description [String, nil] description
       # @param status [String, nil] active|drafted — defaults to drafted
@@ -42,10 +45,13 @@ module Basecamp
       # Replace a Google document with a new complete representation.
       # @param google_document_id [Integer] google document id ID
       # @param url [String] url
-      # @param document_type [String] One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+      # @param document_type [String] One of "doc", "sheet", "slide", "other". Values from bc3
+      #   app/models/google_document.rb (`enum :document_type`). On the way in an
       #   unrecognized value is rejected up front with a field-keyed 422
       #   ({"errors": {"document_type": ["is not a valid document type"]}}) rather
       #   than reaching validation.
+      #   Open: Basecamp can add a value. A value this SDK does not list still decodes,
+      #   keeps its exact string, and is sent back unchanged.
       # @param title [String, nil] title
       # @param description [String, nil] description
       # @param status [String, nil] active|drafted

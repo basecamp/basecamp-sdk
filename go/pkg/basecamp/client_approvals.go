@@ -28,22 +28,22 @@ type ClientApprovalListOptions struct {
 
 // ClientApproval represents a Basecamp client approval request.
 type ClientApproval struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	SubscriptionURL  string    `json:"subscription_url"`
-	Parent           *Parent   `json:"parent,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	Content          string    `json:"content"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	SubscriptionURL  string          `json:"subscription_url"`
+	Parent           *Parent         `json:"parent,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	Content          string          `json:"content"`
 	// ContentAttachments holds structured metadata for the downloadable files
 	// embedded in the rich text Content. @required — the API always sends this
 	// array (empty when the content has no inline files). No omitempty, so on
@@ -63,9 +63,9 @@ type ClientApproval struct {
 
 // ClientApprovalResponse represents a response to a client approval.
 type ClientApprovalResponse struct {
-	ID               int64  `json:"id"`
-	Status           string `json:"status"`
-	VisibleToClients bool   `json:"visible_to_clients"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 	// CreatedAt and UpdatedAt are optional — nil means the API did not send
 	// them. Value types here would fabricate 0001-01-01T00:00:00Z for an absent
 	// timestamp, which no consumer can tell from a real one.

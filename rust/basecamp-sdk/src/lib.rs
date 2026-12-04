@@ -4,11 +4,41 @@
 //!
 //! # Request construction policy
 //!
-//! Request bodies, query-parameter structs and [`Config`] are plain `pub` structs with
-//! `Default` and no `#[non_exhaustive]`, so they are built literally —
-//! `CreateTodoRequestContent { content, ..Default::default() }` — from any crate. A field
-//! the model adds to one of them is therefore a source break, accepted as a `0.MINOR`
-//! release under the pre-1.0 policy. Response models and open enumerations (`ErrorCode`,
+//! Request bodies, query-parameter structs and [`Config`] are plain `pub` structs with no
+//! `#[non_exhaustive]`, so they are built literally from any crate. A request body with a
+//! required member has no `Default`, since a defaulted member would be sent as if chosen (a
+//! date as `1970-01-01`); its `new` takes the required members in declaration order, a
+//! `String` one as anything `Into<String>`, and starts every optional member at `None`.
+//! Optional members are then set by struct update:
+//!
+//! ```
+//! use basecamp_sdk::Date;
+//! use basecamp_sdk::models::CreateTimesheetEntryRequestContent;
+//!
+//! let entry = CreateTimesheetEntryRequestContent {
+//!     description: Some("Planning".into()),
+//!     ..CreateTimesheetEntryRequestContent::new(Date::parse("2024-02-29")?, "1.5")
+//! };
+//! # Ok::<(), basecamp_sdk::Error>(())
+//! ```
+//!
+//! The same request has no `Default` to fall back on:
+//!
+//! ```compile_fail,E0599
+//! use basecamp_sdk::Date;
+//! use basecamp_sdk::models::CreateTimesheetEntryRequestContent;
+//!
+//! let entry = CreateTimesheetEntryRequestContent {
+//!     description: Some("Planning".into()),
+//!     ..CreateTimesheetEntryRequestContent::default()
+//! };
+//! # Ok::<(), basecamp_sdk::Error>(())
+//! ```
+//!
+//! A request body whose members are all optional, and every query-parameter struct, keeps
+//! `Default`. An open enumeration's `Default` is its empty unknown value (`Unknown("")`),
+//! never a value the API declares. A field the model adds to a request is a source break,
+//! accepted as a `0.MINOR` release under the pre-1.0 policy. Response models and open enumerations (`ErrorCode`,
 //! the model's own string enums) are `#[non_exhaustive]`: a field or variant the API grows
 //! is not a break. A shape that requests and responses share (`QuestionSchedule`) is a
 //! request shape, and stays literal-constructible. Types with private fields ([`Error`],

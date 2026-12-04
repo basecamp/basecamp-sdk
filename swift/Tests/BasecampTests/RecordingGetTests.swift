@@ -24,10 +24,10 @@ final class RecordingGetTests: XCTestCase {
 
         XCTAssertEqual(transport.lastRequest?.request.httpMethod, "GET")
         XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/recordings/1069479351")
-        XCTAssertEqual(recording.type, "Message")
+        XCTAssertEqual(recording.type.rawValue, "Message")
         let parent = try XCTUnwrap(recording.parent)
         XCTAssertEqual(parent.id, 1069479338)
-        XCTAssertEqual(parent.type, "Message::Board")
+        XCTAssertEqual(parent.type.rawValue, "Message::Board")
         XCTAssertEqual(recording.bucket.id, 2085958499)
     }
 
@@ -37,7 +37,7 @@ final class RecordingGetTests: XCTestCase {
 
         let recording = try await account.recordings.get(recordingId: 1069479338)
 
-        XCTAssertEqual(recording.type, "Message::Board")
+        XCTAssertEqual(recording.type.rawValue, "Message::Board")
         XCTAssertNil(recording.parent)
         XCTAssertEqual(recording.bucket.id, 2085958499)
     }

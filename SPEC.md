@@ -507,7 +507,7 @@ The three-method surface:
 
 - `summary` is optional on the request but `@required` on the response — `Schedule::Entry#summary` is `super.presence || "Untitled"`, so a healthy server can never render it blank, and an absent/null/blank `summary` in a 2xx body is a malformed response. Coalescing it to `""` and PUTting that back would blank a real summary on a call that only moved the entry.
 - `all_day` is `@required` on the response (`schedule_entries.all_day` is NOT NULL, default `false`) and it is **not** carved out, so it must be resent. Its guard is the one that cannot be written as a truthiness test: the value it most needs to admit is `false`. Defaulting a missing `all_day` to `false` converts an all-day entry into a midnight-to-midnight timed one.
-- `starts_at`/`ends_at` are `@required` on both sides — `Schedule::Entry` presence-validates both and `Recording` validates the associated recordable on update, so omitting either is a `422` rather than a clear. Their wire value is a bare **date** (`2016-06-01`) for an all-day entry and a full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. `ISO8601Timestamp` is a plain string in this model so both shapes decode; the composites round-trip the value verbatim rather than parsing and re-rendering it. **`CreateScheduleEntry` takes the same two forms** — `base_schedule_entry_params` is the one permit list behind both `new_schedule_entry_params` and `update_schedule_entry_params` — so an SDK that narrows the create bound to a timestamp makes an all-day entry reachable by replace and unreachable by create (#634). Modelling it as a date-time type is wrong in both directions: it cannot parse the bare date, and it re-renders whatever it did parse.
+- `starts_at`/`ends_at` are `@required` on both sides — `Schedule::Entry` presence-validates both and `Recording` validates the associated recordable on update, so omitting either is a `422` rather than a clear. Their wire value is a bare **date** (`2016-06-01`) for an all-day entry and a full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. They target `ISO8601DateOrTimestamp`, which carries no `format` and `x-basecamp-date-or-date-time: true` (§10, Date/Time Fields), so both shapes decode; the composites round-trip the value verbatim rather than parsing and re-rendering it. **`CreateScheduleEntry` takes the same two forms** — `base_schedule_entry_params` is the one permit list behind both `new_schedule_entry_params` and `update_schedule_entry_params` — so an SDK that narrows the create bound to a timestamp makes an all-day entry reachable by replace and unreachable by create (#634). Modelling it as a date-time type is wrong in both directions: it cannot parse the bare date, and it re-renders whatever it did parse.
 - `join_url` and `highlighted` are optional on the response, and as of the `UpcomingScheduleEntry` carve-out they are **under**-modelled rather than correctly modelled. Both are emitted unconditionally by `api/schedules/entries/_entry.json.jbuilder`, which every operation still returning `ScheduleEntry` renders. They were optional because the reduced `api/schedules/calendar/_entry.json.jbuilder` reached the same shape through `GetUpcomingSchedule`; that report now has its own projection, so the reason is retired. Tightening them (`join_url` required-and-nullable, `highlighted` plain required) is a separate contract change across five operations and every inline stub, deliberately not ridden along.
 
 **Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. `time_zone_name`, `recurs_until` and `recurrence_schedule` are deliberately **not modeled** — BC3 forces `time_zone_name` to nil for any entry that is not both recurring and timed, and recurrence absorption is tracked separately.
@@ -2046,9 +2046,100 @@ synthesized `Int32?` decode refuses the noisy value (`Int32(exactly:)`), and
 Ruby's `parse_integer` truncates with `to_i`, so `751.9999999999999` reads `751`
 and `1024.5` reads `1024` instead of being refused.
 
-### Date/Time Fields `[static]`
+### Date/Time Fields `[static]` `[conformance]`
 
-Fields declared with `format: date-time` in the OpenAPI spec use ISO 8601 format. Implementations may use the language's native date/time type (Go `time.Time`, Ruby `Time`, Kotlin `Instant`) or keep them as ISO 8601 strings (TypeScript uses `string` from openapi-fetch schema types). The choice is a language adaptation.
+The OpenAPI document says which strings are dates, and nothing else does. The
+Smithy model marks the two string shapes `ISO8601Timestamp` and `ISO8601Date`,
+and the one either-or shape `ISO8601DateOrTimestamp`, with
+`@basecamp.traits#wireFormat`; the custom mapper in `spec/smithy-bare-arrays`
+(`WireFormatSchemaMapper`) projects it onto every member that names them:
+
+| Wire form | OpenAPI | What BC3 sends |
+|-----------|---------|----------------|
+| Instant | `format: date-time` | RFC 3339 date-time, usually with milliseconds and `Z` (`2022-10-28T08:23:58.169Z`); a numeric offset and a missing fraction are both legal and must decode |
+| Calendar date | `format: date` | RFC 3339 full-date (`2024-02-29`) |
+| Date or instant | no `format`; `x-basecamp-date-or-date-time: true` | a schedule entry bound: a bare date for an all-day entry, an instant otherwise (`starts_at_date_or_time`) |
+
+A generator reads the format, never a field-name suffix (`_at`, `_on`): the
+suffix rule missed every date not named `*_on` (`start_date`, `date`,
+`back_on_date`), and a name says nothing a reader can check. The date-or-instant form is not a `oneOf` of the two formats
+because JSON Schema treats `format` as an annotation by default, so a bare date
+satisfies both branches and fails `oneOf`; and it is not `format: date-time`,
+which would make a strict decoder refuse an all-day entry.
+
+**A calendar date is not an instant.** `format: date` decodes to a date-only
+type where the language has one, never to a midnight instant in some zone, and
+re-encodes as the same `YYYY-MM-DD` it read: the merge-safe composites (§5,
+§18) send back what they read, and a date that came back as a different day in
+another time zone would be a write nobody asked for.
+
+**The date-or-instant form keeps which form it is** (§5, Merge-Safe Write
+Surface (Schedule Entries)): a string, or a type that can say which form it is
+(`FlexibleTime` in Go and Rust; Rust's holds the string, Go's a `time.Time`
+whose re-encoding may spell an instant differently). Request bounds are always
+a string, the caller's or the one read off the wire, never a re-encoding.
+
+**Decoding is the type's job, not the decoder's.** Where a model field is a
+native instant or date type, decoding it must not depend on a strategy set on
+the SDK's own JSON decoder: a consumer that caches the SDK's models and decodes
+them again with its own decoder must get the same values.
+
+| SDK | `date-time` | `date` | date-or-instant |
+|-----|-------------|--------|-----------------|
+| Go | `time.Time` | `types.Date` (generated); `YYYY-MM-DD` `string` on the hand-written `basecamp` structs | `types.FlexibleTime` (response), `string` (request) |
+| Rust | `types::DateTime` (jiff `Timestamp`) | `types::Date` (jiff `civil::Date`) | `types::FlexibleTime` (response), `String` (request) |
+| Swift | `Date` (decoded and encoded by each model's own `init(from:)`/`encode(to:)`, written as UTC with milliseconds) | `CalendarDate` (its `startOfDay(in:)` and `init?(_:in:)` use its own proleptic Gregorian calendar, never Foundation's 1582 cutover) | `String` |
+| Kotlin | `kotlin.time.Instant` | `CalendarDate` (SDK-owned; `toJavaLocalDate()` on the JVM) | `String` |
+| TypeScript | `string` | `string` | `string` |
+| Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`) |
+| Ruby | `Time` in `Basecamp::Types` models, `String` in service hashes | `String` | `String` |
+
+Swift and Kotlin type dates in response models only: request bodies keep `String` dates, because the merge-safe composites clear a date by sending `""` (`CardsService` `due_on`, `TodoFields`), which a date type cannot spell. TypeScript, Python and Ruby (outside the `Basecamp::Types` models, which parse instants to `Time` as before) keep the JSON string: their generated reads return
+the decoded JSON itself (`openapi-fetch` objects, `dict`s, hashes), so a parsed
+value would need a conversion layer over every response, and a string compares
+and sorts correctly in these formats. The format is still in the generated
+types' documentation. Query parameters with a date format stay strings in every
+SDK.
+
+Conformance: `conformance/tests/typed_values.json` decodes timestamps with
+milliseconds and a numeric offset and without a fraction, asserts each
+re-encodes as the same instant, and asserts that dates re-encode unchanged;
+`schedule_entries_write.json` covers the all-day bound.
+### Open Enums `[static]` `[conformance]`
+
+A Smithy `enum` is open — adding a member is a compatible change — and BC3
+grows the sets the model names (a recording status, a recordable type). Every
+enum schema in the OpenAPI document keeps its `enum` list and carries
+`x-basecamp-open-enum: true`; `WireFormatSchemaMapper` adds it to every enum
+shape, so no enum can be declared closed by forgetting a trait. Each enum's
+Smithy documentation cites the bc3 file its values come from.
+
+An SDK decodes a value outside the list without failing the read, keeps the raw
+string, and re-encodes it unchanged; a known value always decodes as its known
+case. On the request side the raw string is sent, so a caller can send a value
+the SDK does not know yet.
+
+| SDK | Shape |
+|-----|-------|
+| Go | named string type with constants (`generated.RecordingStatus`, `generated.RecordingStatusActive`); any string converts |
+| Rust | enum with `Unknown(String)`, `#[non_exhaustive]`, serde through the raw string; `From<&str>`/`From<String>` (an unknown `String` is kept, not copied), `is_known()`; `Default` is `Unknown("")` (Go's zero value), never a declared value |
+| Swift | `struct X: RawRepresentable` over the raw string with a never-failing `init(rawValue:)` and a `static let` per known value camel-cased from it (`.kanbanCard`, `.companyHq`), `allKnown`, `isKnown`/`isUnknown`: an open set has no exhaustive `switch` |
+| Kotlin | final `class X private constructor(val value: String)` with `@JvmField` companion constants (`RecordingType.CHAT_LINES_TEXT`), `entries`, `isKnown`, `X("v")` / `X.of("v")` returning the constant for a known value, equality on the string, and a string serializer: an open set has no exhaustive `when`, and a known value has one spelling. Not a `@JvmInline value class`, which mangles every JVM signature that touches it and so shuts out Java callers |
+| TypeScript | the literal union widened with `(string & {})` in `schema.d.ts`, plus `as const` value objects in `enums.ts`; the raw openapi-fetch client is typed over `WirePaths`, where open enums are plain `string`, because openapi-fetch's `Readable`/`Writable` recurse into `string & {}` and mangle it |
+| Python | `StrEnum` of named values; fields are `X \| str`, values stay `str` at runtime |
+| Ruby | module of `String` constants plus a frozen `ALL` (`Basecamp::Types::RecordingType::KANBAN_CARD`); values stay `String` |
+
+A third-party generator reading the OpenAPI alone gets the known values from
+`enum`. Most generate a closed type from it unless told otherwise
+(openapi-generator's `enumUnknownDefaultCase`); `x-basecamp-open-enum` is the
+signal to tell it.
+
+Conformance: `conformance/tests/typed_values.json` decodes an unknown project
+status and an unknown recording type, and known values (`archived`, `guide`,
+`copying`, `Chat::Lines::Text`), and asserts each re-encodes as sent. The
+assertions compare the re-serialized string, so they cannot tell a known value
+from one decoded as unknown; each SDK's own typed-values unit tests hold that
+half, decoding every value of every enum in `openapi.json` as its known case.
 
 ### Optional Fields `[static]`
 
@@ -2058,7 +2149,7 @@ Fields not listed in the `required` array of the OpenAPI schema must be nullable
 
 **A third wire state.** A member may be *required and nullable* (`type: [T, "null"]` on a required member — e.g. `SearchType.key`, `TimelineEventData.starts_at`/`ends_at`, `Wormhole.color`/`destination_url`). This is distinct from optional: the key must be **present**, and its value may be null. It must not be encoded as though it were optional, because that would silently accept a response that omits the key. Kotlin therefore emits `T?` **with no default** for this case, versus `T? = null` for a genuinely optional member.
 
-Enforced for Kotlin arrays and primitive scalars by `make kt-check-optional-arrays-and-scalars` (object/`$ref`/enum-typed members are out of that checker's scope — reference types with no zero-value sentinel to guard against), and for Go by `make go-check-optional-pointers`.
+Enforced for Kotlin arrays and primitive scalars by `make kt-check-optional-arrays-and-scalars` (and its `Instant`, `CalendarDate` and open-enum value-class members; object-typed `$ref` members are out of that checker's scope — reference types with no zero-value sentinel to guard against), and for Go by `make go-check-optional-pointers`.
 
 **Go: absence-capability by type, no waivers.** Every optional (`omitempty`) field in the generated Go client must have a type that can represent absence:
 
@@ -3306,6 +3397,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | hill-chart-versions | `hill_chart_versions.json` | §3 Client Architecture (account path construction), §6 Error Taxonomy, §7 Retry (Gate 2: posting an update is attempted once), §10 Type Fidelity (a nullable id on an optional member) |
 | idempotency | `idempotency.json` | §7 Retry (Gate 2) |
 | integer-precision | `integer-precision.json` | §10 Type Fidelity |
+| typed-values | `typed_values.json` | §10 Date/Time Fields, §10 Open Enums |
 | live-my-surface | `live-my-surface.json` | External governance (CONTRIBUTING.md, live canary — opt-in via `BASECAMP_LIVE`) |
 | network-retry | `network-retry.json` | §7 Retry (network errors, Gate 2) |
 | pagination | `pagination.json` | §8 Pagination |
@@ -5480,7 +5572,7 @@ account, attachments, bookmarks, boosts, bubbleUps, calendars, campfires, cardCo
 | 1A.6 | §18, §23 | No hand-written wire methods; conformance-tested composites permitted; the §23 cable dial is the one sanctioned non-HTTP wire act |
 | 1B.2 | §18 | Types generated from OpenAPI schema |
 | 1B.4 | §10 | Optional fields use language optionals |
-| 1B.5 | §10 | Date fields use ISO 8601 / native types |
+| 1B.5 | §10 | Date fields use ISO 8601 / native types, typed by OpenAPI `format` |
 | 1B.6 | §10 | 64-bit integer precision |
 | 1C.1 | §3 | API paths verified against upstream |
 | 1C.3 | §3, §18 | No manual path construction |
@@ -5524,6 +5616,9 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | Test file | Test name | Primary section |
 |-----------|----------|----------------|
 | `project_logo.json` | GetProject preserves the optional authenticated project logo URL | §10 |
+| `typed_values.json` | typed values: an unknown project status decodes, and re-encodes as the value the server sent | §10 |
+| `typed_values.json` | typed values: a known project status decodes and re-encodes unchanged | §10 |
+| `typed_values.json` | typed values: an unknown recording type and a known namespaced one decode and round-trip | §10 |
 | `auth.json` | Bearer token injected | §4, §13 |
 | `auth.json` | User-Agent header present | §13 |
 | `auth.json` | Bearer token value matches | §4 |

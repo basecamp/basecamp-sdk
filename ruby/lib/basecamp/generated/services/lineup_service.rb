@@ -17,7 +17,7 @@ module Basecamp
 
       # Create a new lineup marker. Returns the created marker.
       # @param name [String] name
-      # @param date [String] date
+      # @param date [String] date (YYYY-MM-DD)
       # @return [Hash] response data
       def create(name:, date:)
         with_operation(service: "lineup", operation: "create", is_mutation: true) do
@@ -28,7 +28,7 @@ module Basecamp
       # Update an existing lineup marker. Returns the updated marker.
       # @param marker_id [Integer] marker id ID
       # @param name [String, nil] name
-      # @param date [String, nil] date
+      # @param date [String, nil] date (YYYY-MM-DD)
       # @return [Hash] response data
       def update(marker_id:, name: nil, date: nil)
         with_operation(service: "lineup", operation: "update", is_mutation: true, resource_id: marker_id) do

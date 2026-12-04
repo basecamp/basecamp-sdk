@@ -18,7 +18,8 @@ module Basecamp
 
       # Update a calendar's display color. An unknown color returns 422 with a JSON
       # @param calendar_id [Integer] calendar id ID
-      # @param calendar [Hash] calendar
+      # @param calendar [Hash] The writable calendar payload — the wire body is the nested
+      #   {calendar: {color}} envelope.
       # @return [Hash] response data
       def update_calendar(calendar_id:, calendar:)
         with_operation(service: "calendars", operation: "update_calendar", is_mutation: true, resource_id: calendar_id) do

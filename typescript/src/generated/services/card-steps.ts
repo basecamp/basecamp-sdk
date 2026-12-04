@@ -7,6 +7,7 @@
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { Errors } from "../../errors.js";
+import { isCalendarDate } from "../../calendar-date.js";
 
 // =============================================================================
 // Types
@@ -121,7 +122,7 @@ export class CardStepsService extends BaseService {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
     const response = await this.request(
@@ -190,7 +191,7 @@ export class CardStepsService extends BaseService {
    * ```
    */
   async update(stepId: number, req: UpdateCardStepRequest): Promise<Subtask> {
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
     const response = await this.request(

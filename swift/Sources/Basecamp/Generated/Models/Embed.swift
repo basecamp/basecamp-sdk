@@ -3,7 +3,7 @@ import Foundation
 
 public struct Embed: Codable, Sendable {
     public let sgid: String
-    public let status: String
+    public let status: EmbedStatus
     public let url: String
     public var content: String?
     public var contentType: String?
@@ -12,7 +12,7 @@ public struct Embed: Codable, Sendable {
 
     public init(
         sgid: String,
-        status: String,
+        status: EmbedStatus,
         url: String,
         content: String? = nil,
         contentType: String? = nil,

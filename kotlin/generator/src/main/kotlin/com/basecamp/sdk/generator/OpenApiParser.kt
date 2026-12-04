@@ -32,6 +32,49 @@ class OpenApiParser(private val root: JsonObject) {
         return ref.isString && DEPRECATED_ALIAS_KEYS.containsAll(schema.keys)
     }
 
+    /**
+     * Whether a component is an open enum: a string `enum` list carrying
+     * `x-basecamp-open-enum: true` (SPEC.md §10, Open Enums). An enum component
+     * WITHOUT the marker is refused by [openEnumSchemas] rather than read here as
+     * closed: the mapper stamps every enum shape, so a missing marker means the
+     * spec pipeline changed under this generator.
+     */
+    fun isOpenEnum(name: String): Boolean {
+        val schema = getSchema(name) ?: return false
+        return schema["enum"] is JsonArray &&
+            (schema["x-basecamp-open-enum"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
+    }
+
+    /**
+     * Every open-enum component as name -> its known values, in spec order,
+     * sorted by name. Refuses an enum component that is not marked open, or
+     * whose values are not all strings.
+     */
+    fun openEnumSchemas(): List<Pair<String, List<String>>> =
+        schemas.entries.mapNotNull { (name, value) ->
+            val schema = value as? JsonObject ?: return@mapNotNull null
+            val values = schema["enum"] as? JsonArray ?: return@mapNotNull null
+            require(isOpenEnum(name)) {
+                "enum component $name lacks x-basecamp-open-enum: true; every enum is open (SPEC.md §10)"
+            }
+            name to values.map { v ->
+                require(v is JsonPrimitive && v.isString) { "enum component $name has a non-string value $v" }
+                v.content
+            }
+        }.sortedBy { it.first }
+
+    /**
+     * The Kotlin type for a `format` on a string schema: `date-time` is an
+     * instant, `date` a calendar date. Anything else (including the
+     * date-or-instant form, which carries no format) stays a String.
+     */
+    fun stringFormatType(schema: JsonObject): String =
+        when ((schema["format"] as? JsonPrimitive)?.contentOrNull) {
+            "date-time" -> "Instant"
+            "date" -> "CalendarDate"
+            else -> "String"
+        }
+
     /** Whether a component is an object model: `type: object` with properties. */
     fun isObjectModel(schema: JsonObject?): Boolean =
         schema != null &&
@@ -95,7 +138,11 @@ class OpenApiParser(private val root: JsonObject) {
      */
     fun schemaToKotlinType(schema: JsonObject): String {
         val ref = schema["\$ref"]?.jsonPrimitive?.content
-        if (ref != null) return "JsonObject"
+        if (ref != null) {
+            // An open enum is a string on the wire; its class carries it.
+            val refName = resolveRef(ref)
+            return if (isOpenEnum(refName)) refName else "JsonObject"
+        }
 
         return when (schema["type"]?.jsonPrimitive?.content) {
             "integer" -> when (schema["format"]?.jsonPrimitive?.content) {

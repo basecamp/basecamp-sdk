@@ -171,6 +171,9 @@ final class TodosServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(body["content"] as? String, "🚨 Buy milk")
         XCTAssertEqual(body["description"] as? String, "<p>From the store</p>")
         XCTAssertEqual(body["assignee_ids"] as? [Int], [100])
+        // The dates read back as `CalendarDate` and are resent byte-identical.
+        XCTAssertEqual(body["due_on"] as? String, "2024-03-01")
+        XCTAssertEqual(body["starts_on"] as? String, "2024-02-01")
     }
 
     func testEdit_clearsDateByOmission() async throws {

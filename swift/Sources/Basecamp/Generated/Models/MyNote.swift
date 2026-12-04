@@ -5,20 +5,20 @@ public struct MyNote: Codable, Sendable {
     public let appUrl: String
     public let content: String
     public let contentAttachments: [RichTextAttachment]
-    public let createdAt: String?
+    public let createdAt: Date?
     public let id: Int?
     public let type: String
-    public let updatedAt: String?
+    public let updatedAt: Date?
     public let url: String
 
     public init(
         appUrl: String,
         content: String,
         contentAttachments: [RichTextAttachment],
-        createdAt: String?,
+        createdAt: Date?,
         id: Int?,
         type: String,
-        updatedAt: String?,
+        updatedAt: Date?,
         url: String
     ) {
         self.appUrl = appUrl
@@ -47,10 +47,10 @@ public struct MyNote: Codable, Sendable {
         self.appUrl = try container.decode(String.self, forKey: .appUrl)
         self.content = try container.decode(String.self, forKey: .content)
         self.contentAttachments = try container.decode([RichTextAttachment].self, forKey: .contentAttachments)
-        self.createdAt = try container.decode(String?.self, forKey: .createdAt)
+        self.createdAt = try container.decodeWireInstantOrNull(forKey: .createdAt)
         self.id = try container.decode(Int?.self, forKey: .id)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(String?.self, forKey: .updatedAt)
+        self.updatedAt = try container.decodeWireInstantOrNull(forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
     }
 
@@ -59,10 +59,10 @@ public struct MyNote: Codable, Sendable {
         try container.encode(self.appUrl, forKey: .appUrl)
         try container.encode(self.content, forKey: .content)
         try container.encode(self.contentAttachments, forKey: .contentAttachments)
-        try container.encode(self.createdAt, forKey: .createdAt)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
         try container.encode(self.id, forKey: .id)
         try container.encode(self.type, forKey: .type)
-        try container.encode(self.updatedAt, forKey: .updatedAt)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
         try container.encode(self.url, forKey: .url)
     }
 }

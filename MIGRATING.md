@@ -13,6 +13,148 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Typed dates and open enums, in every SDK
+
+The OpenAPI document now says which strings are instants (`format: date-time`)
+and which are calendar dates (`format: date`), and ten status and kind sets
+are enums: `RecordingStatus` (every recording's `status`), `RecordingType`
+(`Recording.type`, `parent.type`), `ProjectStatus`, `ProjectPurpose`,
+`AdmissionsPolicy`, `GoogleDocumentType`, `FilingStatus`,
+`ProjectConstructionStatus`, `EmbedStatus` and `FirstWeekDay`. Every enum is
+open: a value Basecamp adds later decodes, keeps its string and is sent back
+unchanged, so nothing here can fail a read that worked before. What changes is
+the type your code sees (SPEC.md §10, Date/Time Fields and Open Enums).
+Schedule-entry `starts_at`/`ends_at`, a date for an all-day entry and an
+instant otherwise, keep the string they arrived as.
+
+Compare enums with the SDK's constants, or with the raw string where the SDK
+gives you one; never match "the unknown case" against a specific string, which
+stops matching the day a release names that value.
+
+**Go.** `Status` fields are `basecamp.RecordingStatus` (and `ProjectStatus`,
+`ProjectConstructionStatus`, `FilingStatus`, `EmbedStatus` where those apply);
+`Type` on `Recording`, `Parent`, `FilingDestinationRecording` and the
+webhook recording and parent is `RecordingType`; `Project.Purpose` is
+`ProjectPurpose`. They are named string types, aliases of the generated ones,
+so comparing with a literal still compiles and `generated` and `basecamp`
+values mix freely.
+
+| Was | Now |
+|---|---|
+| `var s string = todo.Status` | `var s string = string(todo.Status)` |
+| `if todo.Status == "archived"` | `if todo.Status == basecamp.RecordingStatusArchived` (the literal still works) |
+| `Purpose: flag` (a `string` variable) | `Purpose: basecamp.ProjectPurpose(flag)` |
+
+Request `Purpose`, `Admissions` and `DocumentType` take the named types. In
+`generated`, 19 date fields that were `string` are `types.Date`
+(`Project.StartDate`/`EndDate`, out-of-office dates, `TimesheetEntry.Date`,
+`LineupMarker.Date`, question and project schedule dates, and their request
+bodies); the hand-written structs keep `YYYY-MM-DD` strings. The timesheet,
+lineup marker, out-of-office, project schedule, question schedule and template
+construction calls now return a usage error, without sending anything, for a
+date that is not `YYYY-MM-DD`; before, Basecamp answered `422`.
+
+Every enum constant is now named `<Type><Value>`, in `generated` and
+`basecamp` alike. The spellings earlier releases shipped still compile, as
+deprecated aliases of the same typed value, so a linter flags them:
+
+| Deprecated | Use |
+|---|---|
+| `generated.Friday` … `generated.Wednesday` | `generated.FirstWeekDayFriday` …, or `basecamp.FirstWeekDayFriday` … |
+| `basecamp.FilingCompleted`, `FilingFailed`, `FilingPending`, `FilingProcessing` | `basecamp.FilingStatusCompleted`, `FilingStatusFailed`, `FilingStatusPending`, `FilingStatusProcessing` |
+
+**Rust.** The same fields are the open enums (`RecordingStatus::Active`,
+`RecordingType::KanbanCard`, each with `Unknown(String)` and
+`#[non_exhaustive]`), and the 19 dates are `types::Date`.
+`RecordingSummary.status` is `RecordingStatus`; a default-constructed summary holds
+`Unknown("")`, not `Active`.
+
+| Was | Now |
+|---|---|
+| `todo.status == "active"` | `todo.status == RecordingStatus::Active`, or `todo.status.as_str() == "active"` |
+| `purpose: Some("team".into())` | `purpose: Some(ProjectPurpose::Team)`, or `ProjectPurpose::from("new_value")` |
+| `date: "2024-02-29".into()` | `date: Date::parse("2024-02-29")?` |
+
+A request struct with a required field no longer implements `Default`, so
+`..Default::default()` on it stops compiling rather than sending `1970-01-01`
+for an unset date or a made-up value for an unset enum. Build it with `new`,
+which takes the required fields in declaration order (a `String` field as
+anything `Into<String>`) and leaves every optional field `None`; set optional
+fields by struct update. Request structs whose fields are all optional, query
+parameter structs and response structs keep `Default`. A required field that may
+be `null` is a `new` argument too, taken as an `Option` (`None` sends `null`).
+An open enum's `Default` is `Unknown("")`, never a value the API declares;
+enums gain `is_known()` and `From<String>`.
+
+| Was | Now |
+|---|---|
+| `CreateTodoRequestContent { content: c, ..Default::default() }` | `CreateTodoRequestContent::new(c)` |
+| `CreateTimesheetEntryRequestContent { date, hours: "1.5".into(), description: Some(d), ..Default::default() }` | `CreateTimesheetEntryRequestContent { description: Some(d), ..CreateTimesheetEntryRequestContent::new(date, "1.5") }` |
+| `RecordingStatus::default()` (was `Active`) | `RecordingStatus::Unknown("".into())`; name the value you mean |
+
+**Swift.** Response instants are `Date` and calendar dates `CalendarDate`.
+Both decode under any `JSONDecoder`, with no date strategy: models code their
+instants themselves and write them back as UTC with milliseconds. Enums are
+structs over the raw string, with a constant per known value (`.kanbanCard`,
+`.companyHq`, `.notFound`), an `init(rawValue:)` that never fails, `allKnown`
+and `isKnown`/`isUnknown`. Request bodies keep string dates, so the composites
+can still clear one with `""`.
+
+| Was | Now |
+|---|---|
+| `todo.dueOn == "2024-03-01"` | `todo.dueOn == CalendarDate(year: 2024, month: 3, day: 1)`, or `todo.dueOn?.description` |
+| `project.createdAt` (a `String`) | `project.createdAt` (a `Date`) |
+| `recording.type == "Kanban::Card"` | `recording.type == .kanbanCard`; `.rawValue` gives the string |
+| `CreateProjectRequest(admissions: "team", name: n, purpose: "topic")` | `CreateProjectRequest(admissions: .team, name: n, purpose: .topic)`, or `ProjectPurpose(rawValue: "new_value")` |
+| `UpdateGoogleDocumentRequest(documentType: "doc")` | `UpdateGoogleDocumentRequest(documentType: .doc)` |
+
+A `switch` over an enum that was already a Swift enum needs a `default`, since
+the enum is now a struct, and multi-word names changed. `CalendarDate` is a new
+top-level name and can clash with your own.
+
+**Kotlin.** Response instants are `kotlin.time.Instant` (stdlib, stable since
+Kotlin 2.3, no opt-in) and calendar dates `com.basecamp.sdk.CalendarDate`, the
+SDK's own `YYYY-MM-DD` type; the SDK adds no date library. On the JVM both
+convert to java.time: `instant.toJavaInstant()` / `javaInstant.toKotlinInstant()`
+(`kotlin.time`), and `date.toJavaLocalDate()` / `localDate.toCalendarDate()`
+(`com.basecamp.sdk`; from Java, `CalendarDates.toJavaLocalDate(date)`). Enums are
+final classes over the raw string with companion constants, so `when` needs an
+`else`; `ProjectPurpose("new_value")` (Java: `ProjectPurpose.of("new_value")`)
+keeps a value the SDK doesn't list. From Java the getters keep their names
+(`project.getStatus()` now returns a `ProjectStatus`; `.getValue()` is the
+string) and the constants are static fields (`ProjectStatus.ACTIVE`). Request
+bodies keep string dates.
+
+| Was | Now |
+|---|---|
+| `val t: String = todo.createdAt` | `val t: Instant = todo.createdAt` (`.toString()` is RFC 3339 in UTC) |
+| `project.startDate == "2024-01-01"` | `project.startDate == CalendarDate.parse("2024-01-01")`, or `project.startDate?.toJavaLocalDate()` |
+| `Instant.parse(todo.createdAt)` (java.time) | `todo.createdAt.toJavaInstant()` |
+| `todo.status == "active"` | `todo.status == RecordingStatus.ACTIVE`; `.value` gives the string |
+| `CreateProjectBody(purpose = "topic")` | `CreateProjectBody(purpose = ProjectPurpose.TOPIC)`, or `ProjectPurpose("new_value")` |
+
+`RecordingSummary.status` is `RecordingStatus` and `updatedAt` an `Instant`.
+
+**TypeScript.** Dates stay strings. Enum fields in `schema.d.ts` are the literal
+union widened with `(string & {})`, so any string still type-checks and the
+known values complete; `enums.ts` exports the values (`RecordingStatus.Active`).
+The raw client is typed over the new `WirePaths`, where open enums are plain
+`string`: if you build your own openapi-fetch client, use
+`createClient<WirePaths>` rather than `createClient<paths>`. Lineup marker and
+timesheet entry create and update now check `date` before sending, and every
+date member now refuses a day that doesn't exist (`2024-02-30`), where it
+checked only the `YYYY-MM-DD` shape; an optional date left `""` still goes
+through, as the clearable `due_on` members need.
+
+**Python.** No runtime change: values stay `str`. Enum fields are annotated
+`X | str` with `X` a `StrEnum` of the known values, dates `DateTimeString` /
+`DateString` (aliases of `str`), all importable from `basecamp.generated.types`. The `first_week_day` parameter was wrongly
+annotated `dict` and is `FirstWeekDay | str`.
+
+**Ruby.** No runtime change: enum values stay `String`, with constants such as
+`Basecamp::Types::RecordingType::KANBAN_CARD` and `::ALL`; `Basecamp::Types`
+models still parse instants to `Time`, now chosen by `format: date-time`.
+
 ### Reading one page at a time
 
 Additive in every SDK. Each list that pages by `Link` header gains a sibling

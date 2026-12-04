@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use crate::client::AccountClient;
 use crate::error::{Error, ErrorCode};
 use crate::generated::types::{
-    CampfireLine, Person, RecordingBucket, RecordingParent, TodoBucket, TodoParent,
+    CampfireLine, Person, RecordingBucket, RecordingParent, RecordingStatus, TodoBucket, TodoParent,
 };
 use crate::mentions::mentioned_person_ids;
 use crate::services::campfire_index::{MAX_CAMPFIRE_CANDIDATES, SourceRead, is_listing_overflow};
@@ -92,14 +92,16 @@ impl RecordingRef {
 }
 
 /// The projection [`RecordingsService::summarize`] returns. Fields a type does not have are
-/// empty: a comment has no assignees, a vault no content.
+/// empty: a comment has no assignees, a vault no content. A default summary's `status` is
+/// `RecordingStatus`'s own default, the empty unknown value, so it claims no status.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct RecordingSummary {
     /// The recording's id.
     pub id: i64,
-    /// `active`, `archived`, `trashed`.
-    pub status: String,
+    /// `active`, `archived`, `trashed`, `drafted`, `deleted`, `copying`, or a status this
+    /// SDK does not know yet. Empty (`Unknown("")`) in a default-constructed summary.
+    pub status: RecordingStatus,
     /// The recording type as BC3 spells it (`Comment`, `Kanban::Card`).
     pub r#type: String,
     /// The recording's title.
@@ -528,7 +530,7 @@ impl RecordingsService<'_> {
 /// mentions are read off the content.
 struct Projected {
     id: i64,
-    status: String,
+    status: RecordingStatus,
     r#type: String,
     title: String,
     app_url: String,
@@ -543,7 +545,7 @@ struct Projected {
 impl Projected {
     fn new(
         id: i64,
-        status: String,
+        status: RecordingStatus,
         r#type: String,
         title: String,
         app_url: String,
@@ -1267,6 +1269,13 @@ mod tests {
         assert!(summary.assignees.is_empty());
         let json = serde_json::to_value(&summary).unwrap();
         assert_eq!(json["assignees"], serde_json::json!([]), "{json}");
+    }
+
+    #[test]
+    fn a_default_summary_claims_no_status() {
+        let summary = RecordingSummary::default();
+        assert_eq!(summary.status.as_str(), "");
+        assert_ne!(summary.status, RecordingStatus::Active);
     }
 
     #[test]

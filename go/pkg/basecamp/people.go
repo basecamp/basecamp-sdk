@@ -72,21 +72,6 @@ type ProjectClientEnablement struct {
 	ClientsEnabled bool `json:"clients_enabled"`
 }
 
-// FirstWeekDay represents the first day of the week.
-// Use the exported constants (FirstWeekDaySunday, FirstWeekDayMonday, etc.).
-type FirstWeekDay string
-
-// FirstWeekDay constants for all seven days.
-const (
-	FirstWeekDaySunday    FirstWeekDay = "Sunday"
-	FirstWeekDayMonday    FirstWeekDay = "Monday"
-	FirstWeekDayTuesday   FirstWeekDay = "Tuesday"
-	FirstWeekDayWednesday FirstWeekDay = "Wednesday"
-	FirstWeekDayThursday  FirstWeekDay = "Thursday"
-	FirstWeekDayFriday    FirstWeekDay = "Friday"
-	FirstWeekDaySaturday  FirstWeekDay = "Saturday"
-)
-
 // UpdateMyProfileRequest specifies the parameters for updating the current user's profile.
 // Use pointer fields (*string) to distinguish "not provided" (nil) from "clear field" ("").
 type UpdateMyProfileRequest struct {
@@ -360,7 +345,7 @@ func (s *PeopleService) UpdateMyProfile(ctx context.Context, req *UpdateMyProfil
 		TimeFormat:   req.TimeFormat,
 	}
 	if req.FirstWeekDay != nil {
-		day := generated.FirstWeekDay(*req.FirstWeekDay)
+		day := *req.FirstWeekDay
 		body.FirstWeekDay = &day
 	}
 
@@ -1068,10 +1053,19 @@ func (s *PeopleService) EnableOutOfOffice(ctx context.Context, personID int64, r
 		return nil, err
 	}
 
+	startDate, err := requestDate("start_date", req.StartDate)
+	if err != nil {
+		return nil, err
+	}
+	endDate, err := requestDate("end_date", req.EndDate)
+	if err != nil {
+		return nil, err
+	}
+
 	body := generated.EnableOutOfOfficeJSONRequestBody{
 		OutOfOffice: generated.OutOfOfficePayload{
-			StartDate: req.StartDate,
-			EndDate:   req.EndDate,
+			StartDate: startDate,
+			EndDate:   endDate,
 		},
 	}
 

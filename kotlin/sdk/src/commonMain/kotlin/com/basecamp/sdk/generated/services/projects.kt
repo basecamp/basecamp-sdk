@@ -109,8 +109,8 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.color?.let { put("color", kotlinx.serialization.json.JsonPrimitive(it)) }
-                body.purpose?.let { put("purpose", kotlinx.serialization.json.JsonPrimitive(it)) }
-                body.admissions?.let { put("admissions", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.purpose?.let { put("purpose", kotlinx.serialization.json.JsonPrimitive(it.value)) }
+                body.admissions?.let { put("admissions", kotlinx.serialization.json.JsonPrimitive(it.value)) }
                 body.timesheetEnabled?.let { put("timesheet_enabled", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.wallpaperMode?.let { put("wallpaper_mode", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
@@ -157,11 +157,11 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             httpPut("/projects/${projectId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
-                body.admissions?.let { put("admissions", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.admissions?.let { put("admissions", kotlinx.serialization.json.JsonPrimitive(it.value)) }
                 body.scheduleAttributes?.let { put("schedule_attributes", it) }
                 body.wallpaperMode?.let { put("wallpaper_mode", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.color?.let { put("color", kotlinx.serialization.json.JsonPrimitive(it)) }
-                body.purpose?.let { put("purpose", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.purpose?.let { put("purpose", kotlinx.serialization.json.JsonPrimitive(it.value)) }
                 body.timesheetEnabled?.let { put("timesheet_enabled", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->

@@ -34,29 +34,29 @@ type ScheduleEntryListOptions struct {
 
 // Schedule represents a Basecamp schedule (calendar) within a project.
 type Schedule struct {
-	ID                    int64     `json:"id"`
-	Status                string    `json:"status"`
-	VisibleToClients      bool      `json:"visible_to_clients"`
-	CreatedAt             time.Time `json:"created_at"`
-	UpdatedAt             time.Time `json:"updated_at"`
-	Title                 string    `json:"title"`
-	InheritsStatus        bool      `json:"inherits_status"`
-	Type                  string    `json:"type"`
-	URL                   string    `json:"url"`
-	AppURL                string    `json:"app_url"`
-	BookmarkURL           string    `json:"bookmark_url"`
-	Position              int       `json:"position"`
-	Bucket                *Bucket   `json:"bucket,omitempty"`
-	Creator               *Person   `json:"creator,omitempty"`
-	IncludeDueAssignments bool      `json:"include_due_assignments"`
-	EntriesCount          int       `json:"entries_count"`
-	EntriesURL            string    `json:"entries_url"`
+	ID                    int64           `json:"id"`
+	Status                RecordingStatus `json:"status"`
+	VisibleToClients      bool            `json:"visible_to_clients"`
+	CreatedAt             time.Time       `json:"created_at"`
+	UpdatedAt             time.Time       `json:"updated_at"`
+	Title                 string          `json:"title"`
+	InheritsStatus        bool            `json:"inherits_status"`
+	Type                  string          `json:"type"`
+	URL                   string          `json:"url"`
+	AppURL                string          `json:"app_url"`
+	BookmarkURL           string          `json:"bookmark_url"`
+	Position              int             `json:"position"`
+	Bucket                *Bucket         `json:"bucket,omitempty"`
+	Creator               *Person         `json:"creator,omitempty"`
+	IncludeDueAssignments bool            `json:"include_due_assignments"`
+	EntriesCount          int             `json:"entries_count"`
+	EntriesURL            string          `json:"entries_url"`
 }
 
 // ScheduleEntry represents an event on a Basecamp schedule.
 type ScheduleEntry struct {
 	ID               int64              `json:"id"`
-	Status           string             `json:"status"`
+	Status           RecordingStatus    `json:"status"`
 	VisibleToClients bool               `json:"visible_to_clients"`
 	CreatedAt        time.Time          `json:"created_at"`
 	UpdatedAt        time.Time          `json:"updated_at"`
