@@ -566,6 +566,7 @@ Status-mapped codes are verified per the Verification column and are `[conforman
 | `validation` | 9 | 422 | false | Request validation failed | `[conformance]` |
 | `validation` | 9 | 400 | false | Request validation failed | `[conformance]` |
 | `limit_exceeded` | 10 | 507 | false | An account limit blocks the request (file storage, webhooks) | `[conformance]` |
+| `cache_miss` | 11 | — | false | A cacheOnly read found nothing stored (§17); no request was sent. Raised only by the SDKs with §17's store (Swift, Kotlin, TypeScript) | `[conformance]` |
 
 ### HTTP Status Mapping Algorithm
 
@@ -2016,7 +2017,7 @@ END
 RECORD RequestResult
   status_code : Integer?   -- HTTP status code; language adaptation: Ruby and Rust use null for network errors, TS/Swift/Kotlin/Go use 0
   duration    : Duration   -- request duration; language adaptation: ms Integer in TS/Swift, Float seconds in Ruby, native Duration in Go/Kotlin/Rust
-  from_cache  : Boolean    -- whether response was served from ETag cache
+  from_cache  : Boolean    -- whether a 304 was answered from the response cache (§17)
   error       : Error?     -- error if the request failed (Swift omits this field; network failures reported via status_code: 0)
   retry_after : Integer?   -- Retry-After value in seconds if present (Ruby, Go and Rust; other SDKs omit this field)
 END
@@ -3019,46 +3020,263 @@ becomes nullable.
 
 ---
 
-## §17. ETag Caching
+## §17. Response Cache and Reactive Reads
 
-### Configuration
+### What This Is
 
-- **Default:** disabled (opt-in via `cache_enabled`; SDK-specific names: TS `enableCache`, Go `CacheEnabled`)
-- **Scope:** GET requests only
-- **Implementation status:** TypeScript, Go, and Swift implement ETag caching. Ruby, Kotlin, and Rust do not (Rust defers it past its first landing). New implementations may omit this or defer it.
+An app with a sophisticated runtime shows what it last saw instantly, revalidates it,
+and updates in place; an agent or CLI re-reading the same resources wants 304s rather
+than full bodies. Both need the same three things from the SDK: a store for wire
+responses, conditional revalidation against it, and a read that yields the stored value
+and then the fresh one. This section is that runtime. It replaces the per-client ETag
+cache the section used to specify and keeps its contract: opt-in, GET only, a 304
+answered from the store as a 200.
 
-### Cache Key
+Each part sits behind a seam an app can replace without forking: the store
+(`ResponseCache`), the per-call policy (the `CachePolicy` request-options key, §13),
+and the transport underneath (§13). An app that already has an HTTP cache can leave the
+SDK store off and still steer its own cache with the same policy key (see "No SDK
+store" below).
 
-The cache key must include the URL. For shared caches (caches that may serve multiple client instances or tokens), credential-scoped isolation is required to prevent one token from receiving another token's cached response. For per-client caches (each client instance has its own cache), URL-only keys are sufficient. The exact key format is a language adaptation:
+The cache holds **wire responses**: the bytes and headers the server sent, before
+decoding. A cached body is decoded on every use exactly as a fresh one is, so a change
+to the typed models never strands a stored entry, and nothing a store holds is an SDK
+type.
 
-- **TypeScript:** `SHA256(authorization_header)` first 8 bytes → 16 hex characters, then `+ ":" + url` (credential-scoped)
-- **Go:** let `tokenHash = hex(SHA256(authorization_header))[0:16]` (first 8 bytes → 16 hex characters); cache key = `SHA256(url + ":" + accountId + ":" + tokenHash)` (credential-scoped)
-- **Swift:** URL-only key (per-client isolation — each client has its own cache instance)
+**Implementation status:** Swift, Kotlin and TypeScript implement this section. Go
+keeps the ETag cache this section used to specify (its `CacheEnabled` key is
+`SHA256(url + ":" + accountId + ":" + tokenHash)`, the token hash being the first 16 hex
+characters of `SHA256(Authorization)`), and Ruby, Python and Rust have no cache yet;
+Appendix F tracks the follow-ups.
 
-### Cache Algorithm
+### ResponseCache INTERFACE
 
 ```
-FUNCTION cacheMiddleware(request, cache) → Response
-  ON REQUEST:
-    1. If method ≠ GET → pass through.
-    2. Compute cache key (see Cache Key above — format varies by SDK).
-    3. If cache has entry for key → set If-None-Match: entry.etag on request.
+RECORD CachedResponse
+  etag          : String?                    -- the ETag the response carried
+  last_modified : String?                    -- the Last-Modified it carried
+  body          : Bytes                      -- the body as received
+  headers       : Map<String, List<String>>  -- the STORED_HEADERS the response carried
+END
 
-  ON RESPONSE:
-    1. If method ≠ GET → pass through.
-    2. If status == 304 and cache has entry → return cached body as 200.
-    3. If status is 2xx and response has ETag header:
-       a. Clone response body.
-       b. Store {etag, body} in cache at key.
-       c. Evict oldest if cache.size ≥ MAX_CACHE_ENTRIES.
-    4. → response.
+INTERFACE ResponseCache
+  get(partition: String, url: String) → CachedResponse?
+  set(partition: String, url: String, response: CachedResponse) → void
+  remove(partition: String, url: String) → void
+  clear(partition: String) → void            -- forgets one partition's entries, and no other's
+  clear_all() → void
+  persistent : Boolean                       -- true when entries outlive the process
 END
 ```
 
+A language may make these suspending or throwing. A store's `get` that throws, or
+returns an entry with neither validator, is a **miss**: the SDK removes the entry (a
+removal that throws is ignored) and carries on as if nothing were stored. A `set` that
+throws is ignored: the response it would have stored is still returned. A store never
+fails a call.
+
+`clear(partition)` must not touch another partition's entries, whatever the URLs; a
+store that cannot enumerate one partition keeps each in its own namespace (FileCache: a
+directory per partition).
+
+Shipped stores:
+
+| Store | Where | Notes |
+|-------|-------|-------|
+| `InMemoryCache` | all three | Bounded to `MAX_CACHE_ENTRIES` across partitions, evicting the oldest-inserted (FIFO); `persistent` false. What `enableCache` turns on. |
+| `FileCache(directory)` | Swift, Kotlin (JVM and Android) | One file per entry under `directory/<hex SHA-256 of partition>/<hex SHA-256 of url>`; `persistent` true. A file that does not parse is a miss and is deleted. Writes go to a temporary file renamed into place, so a crash never leaves half an entry. |
+
+TypeScript ships no persistent store: browsers keep their own HTTP cache, and a Node
+file store is a follow-up. An app supplies its own (`IndexedDB`, SQLite, a keychain-backed
+store) by implementing the interface.
+
+**STORED_HEADERS** = `Content-Type`, `ETag`, `Last-Modified`, `Link`, `X-Total-Count`,
+`Cache-Control`, `Date` (case-insensitive). An allowlist, so a persistent store never
+holds `Set-Cookie` or any header nobody reviewed. `Link` and `X-Total-Count` are why
+headers are stored at all: a page read (§8 "Single-Page Reads") answered from the store
+must carry the same continuation and total it was first read with, and a 304 need not
+repeat them.
+
+### Configuration
+
+| | Swift | Kotlin | TypeScript |
+|-|-------|--------|------------|
+| Store | `BasecampConfig(cache: ResponseCache?)` | `cache = ResponseCache?` | `cache?: ResponseCache` |
+| Shorthand for `InMemoryCache()` | `enableCache: true` | `enableCache = true` | `enableCache: true` |
+| Partition | `cacheIdentity: String?` | `cacheIdentity = String?` | `cacheIdentity?: string` |
+| Clear this client's partition | `client.clearCache()` | `client.clearCache()` | `client.clearCache()` |
+
+The default is no store, as before. Setting both a store and `enableCache` uses the
+store.
+
+### Partition `[conformance]`
+
+Every entry is keyed by `(partition, url)`, where `url` is the absolute URL the GET was
+sent to, query included, and
+
+```
+partition ← config.cache_identity
+            if null: "credential:" + hex(SHA256(Authorization header value))[0:16]
+```
+
+The account is in the URL (§3), so two accounts of one identity never share an entry
+either.
+
+- **Two identities never share an entry.** With no `cacheIdentity`, the partition is
+  derived from the credential each request is signed with, so another token reads
+  nothing this one stored. It also means a refreshed token starts an empty partition:
+  fine for a memory store, wrong for a persistent one.
+- **A persistent store needs an identity.** Building a client with a store whose
+  `persistent` is true and no `cacheIdentity` is a `usage` error (§6), raised at
+  construction. The app names the identity (a user id, an account-and-user pair) so the
+  store survives token refresh, and so it can clear exactly that identity.
+- `cacheIdentity` must be non-empty and must not begin with `credential:` (`usage`
+  otherwise), so an explicit partition never collides with a derived one.
+- **Clearing.** `client.clearCache()` clears the client's partition: its
+  `cacheIdentity`, or the partition its current credential derives. The store's own
+  `clear(partition)` clears any identity by name (for example on sign-out while
+  signed in as someone else); `clear_all()` clears everything.
+
+### Cache Policy `[conformance]`
+
+The policy is a request option (§13): a value under the SDK's own key, the only key in
+`values` the SDK reads.
+
+| | Swift | Kotlin | TypeScript |
+|-|-------|--------|------------|
+| Key | `CachePolicy.Key` (a `RequestOptionKey`) | `CachePolicy.Key: AttributeKey<CachePolicy>` | exported symbol `CACHE_POLICY` |
+| Set it | `.init().with(CachePolicy.Key.self, .cacheOnly)` | `RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly)` | `{ values: { [CACHE_POLICY]: "cache-only" } }` |
+| Values | `.default`, `.cacheOnly`, `.networkOnly` | `Default`, `CacheOnly`, `NetworkOnly` | `"default"`, `"cache-only"`, `"network-only"` |
+
+Each value means what the matching HTTP request directive means (RFC 9111 §5.2.1),
+one request wide:
+
+| Policy | Directive | With the SDK store |
+|--------|-----------|--------------------|
+| default | (none) | Revalidate: send the stored validators; a 304 is answered from the store. |
+| cacheOnly | `only-if-cached` | Answer from the store without sending anything; no entry is ⊥ `cache_miss` (§6), the analogue of the 504 RFC 9111 prescribes. |
+| networkOnly | `no-cache` | Send no validators; store what comes back. For a caller that does not trust what is stored. |
+
+A value that is not one of these (a caller's own type under the key in a dynamically
+typed language) is treated as default. The policy has no effect on a request that is not
+a GET. "Cached-then-fresh" is not a policy: one request cannot be both. It is a
+sequence of two, which "Reactive Reads" below composes.
+
+**No SDK store.** When the client has no store, the SDK acts on the policy in HTTP's
+terms only: on a GET whose policy is cacheOnly or networkOnly it sets
+`Cache-Control: only-if-cached` or `Cache-Control: no-cache` before the caller's
+headers (§13 "Order on each request"), so a caller `Cache-Control` header replaces it,
+and the transport also receives the key with the rest of the options. An app whose
+transport has an HTTP cache (URLCache, OkHttp, a service worker) gets the policy with no
+glue; a custom transport may honour, reinterpret or ignore the key. What such a cache
+answers to `only-if-cached` on a miss (504, usually) is mapped as any response is (§6).
+
+### Cache Algorithm `[conformance]`
+
+```
+FUNCTION cachedSend(request, options, store) → Response
+  1. If store is null:
+       if request.method = GET and policy ∈ {cacheOnly, networkOnly}:
+         request.headers["Cache-Control"] ← directive(policy)
+       → send(request)                                -- §13 then applies caller headers
+  2. If request.method ≠ GET → send(request).
+  3. If the caller's headers name If-None-Match (§13) → send(request), and neither
+     read nor write the store.
+  4. key ← (partition, request.url); entry ← store.get(key), a miss on any failure.
+  5. If policy = cacheOnly:
+       entry ≠ null → (cached response: status 200, entry.headers, entry.body); no
+                      request is sent.
+       otherwise    → ⊥ BasecampError(code: "cache_miss"); no request is sent.
+  6. If policy = default and entry ≠ null:
+       entry.etag          ≠ null → request.headers["If-None-Match"] ← entry.etag
+       entry.last_modified ≠ null → request.headers["If-Modified-Since"] ← entry.last_modified
+  7. response ← send(request)            -- with §4 refresh, §7 retry, §12 hooks as always
+  8. Match response.status:
+       304 and entry ≠ null →
+         headers ← entry.headers, each STORED_HEADER the 304 carried replacing its namesake
+         store.set(key, entry with those headers and the 304's validators, if any)
+         → (status 200, headers, entry.body), from_cache = true
+       2xx with ETag or Last-Modified →
+         store.set(key, CachedResponse(etag, last_modified, body, STORED_HEADERS of response))
+       2xx without either → store.remove(key)          -- its old validator is stale
+       401 (after §4's refresh, if any, has failed), 403, 404, 410 → store.remove(key)
+       anything else (429, 5xx, a network error) → the entry stays
+  9. → response
+END
+```
+
+- **Every request of a call.** Each request a call makes goes through this, with the
+  call's policy: each page of a walk (§8) and each page sibling's single request, so a
+  paged list is cached and revalidated page by page, its `Link` and `X-Total-Count`
+  restored from the store on a 304.
+- **A cached response that does not decode is a miss.** If the body of a response the
+  store answered (step 5 or step 8's 304) fails to decode, the SDK removes the entry and,
+  for a 304, sends the request again under networkOnly, once; for cacheOnly the call
+  fails with `cache_miss`. A corrupt entry never surfaces as a decode error and is never
+  served twice.
+- **Hooks.** A 304 answered from the store reports `from_cache = true` (§12
+  RequestResult). A cacheOnly answer sends nothing, so no request-level hook fires; the
+  operation-level hooks fire as for any call.
+- **A 304 with no entry** (another process cleared the store mid-flight, or the caller
+  sent its own `If-None-Match`) is surfaced as §11 surfaces a 304.
+
+### Reactive Reads `[conformance]`
+
+```
+RECORD Observed<T>
+  value        : T
+  source       : "cache" | "network"
+  not_modified : Boolean   -- network only: every request of the read was answered 304 from
+                           -- the store, so value equals the cached emission's
+END
+
+FUNCTION observe(read: (RequestOptions) → T, options) → Stream<Observed<T>>
+  1. If the client has a store:
+       cached ← read(options with policy cacheOnly)
+       success → emit Observed(cached, "cache", false)
+       any error (cache_miss, a corrupt entry, …) → emit nothing for the cache
+  2. fresh ← read(options with policy default)
+     success → emit Observed(fresh, "network", not_modified); the stream ends
+     error   → the stream ends with the error, as §6 maps it (its retryable flag set);
+               a cache emission already made stands
+END
+```
+
+`observe` is one generic combinator per SDK, not a generated method per operation: it
+takes any read — a generated operation, a page sibling (§8), a composite (§18) — as a
+closure over the request options it is handed, and so covers every read the SDK has
+and every one added later. The options passed in are the caller's (headers, values,
+`configure`), with the policy key replaced; a policy the caller set on them is
+overridden.
+
+| SDK | Form | Stream |
+|-----|------|--------|
+| Swift | `client.observe { options in try await … (requestOptions: options) }` | `AsyncThrowingStream<Observed<T>, Error>` |
+| Kotlin | `client.observe { options -> … (requestOptions = options) }` | cold `Flow<Observed<T>>` |
+| TypeScript | `client.observe((options) => …(…, options))` | `AsyncIterable<Observed<T>>` |
+
+- **Two emissions when there is something stored**, one when there is not, one when
+  the client has no store (an app's own HTTP cache answers transport requests, not
+  this combinator).
+- **The network emission always comes**, even on a 304, so a caller knows revalidation
+  finished; `not_modified` lets it skip a redraw.
+- **Stale on error.** A failed revalidation ends the stream with the error after the
+  cached emission, which the caller keeps showing. The entry stays for a retryable
+  error and is removed for 401, 403, 404 and 410 (step 8 above), so the next cacheOnly
+  read misses rather than resurrecting what the server refused.
+- **Cancellation.** Cancelling the stream (dropping the iterator, cancelling the
+  collecting coroutine or task) cancels the request in flight.
+- **Pages.** Observe one page at a time: `observe { listPage(continuation, options) }`.
+  The cached and fresh emissions each carry their own `next`; follow the fresh one
+  when it arrives. If it differs from the cached one, the list shifted, and later pages
+  read from the store may overlap or skip items, so re-observe them from the fresh
+  continuation.
+
 ### Constants
 
-- `MAX_CACHE_ENTRIES` = 1000 (evict oldest-inserted entry when full; FIFO via insertion-order map, not true LRU)
-- `MAX_TOKEN_HASH_ENTRIES` = 100 (for token hash map)
+- `MAX_CACHE_ENTRIES` = 1000 (`InMemoryCache`; evict the oldest-inserted entry when full,
+  FIFO, not LRU)
+- `MAX_TOKEN_HASH_ENTRIES` = 100 (TypeScript memoizes credential hashes, bounded)
 
 ---
 
@@ -5961,15 +6179,16 @@ directories on every `make rb-check` and `make ts-check`, as #732 did for Python
 on `make py-check`. A dated number is a constant that rots, and each of these
 seven counts is now restated by something that recomputes it.
 
-### ETag Caching (§17)
+### Response Cache (§17)
 
-Opt-in everywhere it exists, and absent from three SDKs by design rather than by omission (§17 says a new implementation may defer it).
+Opt-in everywhere it exists.
 
 | SDK | Status |
 |-----|--------|
-| TypeScript, Go, Swift | Implemented; key formats differ per §17 "Cache Key" |
-| Ruby, Kotlin | Not implemented (Ruby callers add `faraday-http-cache` to the injected Faraday stack) |
-| Rust | Not in the first landing; tracked as a follow-up. The §17 constants apply unchanged when it lands |
+| Swift, Kotlin, TypeScript | §17 in full: `ResponseCache` store, partitions, the `CachePolicy` key, `observe`. `FileCache` in Swift and Kotlin only |
+| Go | The earlier per-client ETag cache (`CacheEnabled`), keyed as §17 "What This Is" records; no store seam, policy key or `observe` yet. Follow-up |
+| Ruby, Python | No cache (Ruby callers can add `faraday-http-cache` to the injected Faraday stack). Follow-up |
+| Rust | No cache. Follow-up; the §17 constants apply unchanged when it lands |
 
 ### Event Feed Connector Scenario Lane (§23)
 
