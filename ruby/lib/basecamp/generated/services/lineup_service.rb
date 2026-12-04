@@ -18,7 +18,7 @@ module Basecamp
 
       # Create a new lineup marker. Returns the created marker.
       # @param name [String] name
-      # @param date [String] date
+      # @param date [String] date (YYYY-MM-DD)
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def create(name:, date:, request_options: nil)
@@ -30,7 +30,7 @@ module Basecamp
       # Update an existing lineup marker. Returns the updated marker.
       # @param marker_id [Integer] marker id ID
       # @param name [String, nil] name
-      # @param date [String, nil] date
+      # @param date [String, nil] date (YYYY-MM-DD)
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def update(marker_id:, name: nil, date: nil, request_options: nil)

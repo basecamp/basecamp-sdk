@@ -16420,14 +16420,18 @@
             "name": "from",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
             "name": "to",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
@@ -21013,14 +21017,18 @@
             "name": "from",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
             "name": "to",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
@@ -21662,7 +21670,9 @@
             "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
             "schema": {
               "type": "string",
-              "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it."
+              "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+              "format": "date",
+              "x-go-type": "string"
             },
             "required": true
           },
@@ -21672,7 +21682,9 @@
             "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
             "schema": {
               "type": "string",
-              "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it."
+              "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+              "format": "date",
+              "x-go-type": "string"
             },
             "required": true
           }
@@ -21762,14 +21774,18 @@
             "name": "from",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
             "name": "to",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
@@ -22417,7 +22433,9 @@
             "name": "date",
             "in": "path",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             },
             "required": true
           }
@@ -29634,6 +29652,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29641,6 +29660,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29651,6 +29671,7 @@
           },
           "trial_ends_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -29751,6 +29772,16 @@
           }
         }
       },
+      "AdmissionsPolicy": {
+        "type": "string",
+        "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "invite",
+          "employee",
+          "team"
+        ],
+        "x-basecamp-open-enum": true
+      },
       "BadRequestErrorResponseContent": {
         "type": "object",
         "properties": {
@@ -29781,6 +29812,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29788,6 +29820,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29828,6 +29861,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29903,6 +29937,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29910,6 +29945,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29959,13 +29995,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29973,6 +30010,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30048,13 +30086,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30062,6 +30101,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30164,13 +30204,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30178,6 +30219,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30228,6 +30270,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -30244,6 +30287,7 @@
             "type": "string",
             "deprecated": true,
             "description": "This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30342,13 +30386,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30356,6 +30401,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30447,7 +30493,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "inherits_status": {
             "type": "boolean"
@@ -30457,6 +30503,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30464,6 +30511,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30496,13 +30544,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30510,6 +30559,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30607,6 +30657,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30614,6 +30665,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30652,13 +30704,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30666,6 +30719,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30721,6 +30775,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -30772,13 +30827,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30786,6 +30842,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30850,13 +30907,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30864,6 +30922,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30992,13 +31051,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -31006,6 +31066,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -31091,13 +31152,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -31105,6 +31167,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -31238,13 +31301,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -31252,6 +31316,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -31429,6 +31494,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -31462,6 +31528,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -31731,8 +31798,7 @@
             "type": "string"
           },
           "document_type": {
-            "type": "string",
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Backed by a Rails enum, so an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation."
+            "$ref": "#/components/schemas/GoogleDocumentType"
           },
           "title": {
             "type": "string"
@@ -31798,7 +31864,12 @@
             "type": "string"
           },
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         },
         "required": [
@@ -31938,12 +32009,11 @@
             "description": "The project's color, used for it on calendars: white, red, orange,\nyellow, green, blue, aqua, purple, gray, pink or brown. Omitted, Basecamp\nderives one from the project's name. Basecamp answers a value outside the enum\nwith a server error, not a validation error."
           },
           "purpose": {
-            "type": "string",
+            "$ref": "#/components/schemas/ProjectPurpose",
             "description": "What kind of project it is: `topic` (a regular project, the default),\n`team`, or `company_hq` (the account's Company HQ, at most one per\naccount; a second answers 422). BC3's enum also has `guide`, which marks\na project as a sample nobody can edit afterwards, so it isn't offered."
           },
           "admissions": {
-            "type": "string",
-            "description": "invite|employee|team"
+            "$ref": "#/components/schemas/AdmissionsPolicy"
           },
           "timesheet_enabled": {
             "type": "boolean",
@@ -32005,11 +32075,13 @@
           },
           "starts_at": {
             "type": "string",
-            "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp (\"2026-06-01T09:00:00Z\") otherwise — the same two forms the\nresponse renders, and the same two ReplaceScheduleEntry accepts.\n\nCreate and replace share one permit list:\n`Schedules::Entries::BaseController#base_schedule_entry_params` is what\nboth `new_schedule_entry_params` and `update_schedule_entry_params` call,\nand Schedule::Entry does no format-specific parsing of either bound, so\nwhatever one operation takes the other takes too.\n\nTreat the value as opaque and send it verbatim. Parsing it into a\ndate-time type and re-rendering rewrites an all-day entry's bounds into\nmidnight timestamps, which is why every SDK models it as a string."
+            "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp (\"2026-06-01T09:00:00Z\") otherwise — the same two forms the\nresponse renders, and the same two ReplaceScheduleEntry accepts.\n\nCreate and replace share one permit list:\n`Schedules::Entries::BaseController#base_schedule_entry_params` is what\nboth `new_schedule_entry_params` and `update_schedule_entry_params` call,\nand Schedule::Entry does no format-specific parsing of either bound, so\nwhatever one operation takes the other takes too.\n\nTreat the value as opaque and send it verbatim. Parsing it into a\ndate-time type and re-rendering rewrites an all-day entry's bounds into\nmidnight timestamps, which is why every SDK models it as a string.",
+            "x-basecamp-date-or-date-time": true
           },
           "ends_at": {
             "type": "string",
-            "description": "The entry's end. See starts_at for the date-vs-timestamp rule."
+            "description": "The entry's end. See starts_at for the date-vs-timestamp rule.",
+            "x-basecamp-date-or-date-time": true
           },
           "description": {
             "type": "string"
@@ -32101,6 +32173,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -32230,7 +32303,12 @@
         "type": "object",
         "properties": {
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "hours": {
             "type": "string"
@@ -32279,6 +32357,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -32286,6 +32365,7 @@
           },
           "starts_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -32361,6 +32441,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -32368,6 +32449,7 @@
           },
           "starts_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -32572,13 +32654,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32586,6 +32669,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32681,13 +32765,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32695,6 +32780,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32826,6 +32912,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32833,6 +32920,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32844,6 +32932,7 @@
               "null"
             ],
             "description": "Always present; `null` unless the draft is scheduled to publish later.\nRequired-presence with nullable value, like `parent`.",
+            "format": "date-time",
             "x-go-type": "time.Time"
           }
         },
@@ -32910,7 +32999,7 @@
             "type": "string"
           },
           "status": {
-            "type": "string",
+            "$ref": "#/components/schemas/EmbedStatus",
             "description": "`pending` while Basecamp asks the provider about the URL, then `active`,\nor `not_found` when the provider has nothing to embed."
           },
           "sgid": {
@@ -32940,6 +33029,16 @@
           "status",
           "url"
         ]
+      },
+      "EmbedStatus": {
+        "type": "string",
+        "description": "Whether an embed's preview has been fetched. Values from bc3\napp/models/embed.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "pending",
+          "active",
+          "not_found"
+        ],
+        "x-basecamp-open-enum": true
       },
       "EnableCardColumnOnHoldResponseContent": {
         "$ref": "#/components/schemas/CardColumn"
@@ -32980,6 +33079,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33048,13 +33148,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33062,6 +33163,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33234,6 +33336,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33352,8 +33455,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "pending|processing|completed|failed"
+            "$ref": "#/components/schemas/FilingStatus"
           },
           "type": {
             "type": "string",
@@ -33387,7 +33489,7 @@
             "format": "int64"
           },
           "type": {
-            "type": "string",
+            "$ref": "#/components/schemas/RecordingType",
             "description": "The recordable type, such as `Kanban::Card`, `Todo` or `Message`."
           },
           "url": {
@@ -33404,6 +33506,17 @@
           "url"
         ]
       },
+      "FilingStatus": {
+        "type": "string",
+        "description": "Progress of an asynchronous move, copy, template-library copy or\ntemplatification: each answers with its Filing. Values from bc3\napp/models/filing.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "pending",
+          "processing",
+          "completed",
+          "failed"
+        ],
+        "x-basecamp-open-enum": true
+      },
       "FirstWeekDay": {
         "type": "string",
         "enum": [
@@ -33414,7 +33527,8 @@
           "Thursday",
           "Friday",
           "Saturday"
-        ]
+        ],
+        "x-basecamp-open-enum": true
       },
       "Folder": {
         "type": "object",
@@ -33433,6 +33547,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33440,6 +33555,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33522,6 +33638,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33529,6 +33646,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33624,13 +33742,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33638,6 +33757,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33728,13 +33848,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33742,6 +33863,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33820,13 +33942,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33834,6 +33957,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33908,13 +34032,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33922,6 +34047,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34577,13 +34703,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34591,6 +34718,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34654,8 +34782,7 @@
             }
           },
           "document_type": {
-            "type": "string",
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Backed by a Rails enum, so an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation."
+            "$ref": "#/components/schemas/GoogleDocumentType"
           },
           "boosts_count": {
             "type": "integer",
@@ -34683,6 +34810,17 @@
           "visible_to_clients"
         ]
       },
+      "GoogleDocumentType": {
+        "type": "string",
+        "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "doc",
+          "sheet",
+          "slide",
+          "other"
+        ],
+        "x-basecamp-open-enum": true
+      },
       "HillChart": {
         "type": "object",
         "properties": {
@@ -34694,6 +34832,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34782,13 +34921,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34796,6 +34936,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34933,13 +35074,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34947,6 +35089,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35020,6 +35163,7 @@
           },
           "addressed_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35078,10 +35222,16 @@
             "type": "string"
           },
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35089,6 +35239,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35403,13 +35554,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35417,6 +35569,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35515,13 +35668,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35529,6 +35683,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35606,6 +35761,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35613,6 +35769,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35725,6 +35882,7 @@
           },
           "starts_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -35732,6 +35890,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -35861,6 +36020,7 @@
               "null"
             ],
             "description": "Null until the note is first written.",
+            "format": "date-time",
             "x-go-type": "time.Time"
           },
           "updated_at": {
@@ -35869,6 +36029,7 @@
               "null"
             ],
             "description": "Null until the note is first written.",
+            "format": "date-time",
             "x-go-type": "time.Time"
           },
           "content": {
@@ -35934,6 +36095,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35941,6 +36103,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35956,6 +36119,7 @@
           },
           "unread_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35963,6 +36127,7 @@
           },
           "read_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36017,6 +36182,7 @@
           "bubble_up_at": {
             "type": "string",
             "description": "Scheduled resurfacing time when this item is queued as a scheduled\nBubble Up (BC5 addition). Absent when there is no scheduled time.",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36075,14 +36241,29 @@
             "type": "boolean"
           },
           "start_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "end_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "back_on_date": {
             "type": "string",
-            "description": "First working day after the out-of-office window ends.\nOmitted when out of office is not enabled."
+            "description": "First working day after the out-of-office window ends.\nOmitted when out of office is not enabled.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         }
       },
@@ -36091,11 +36272,21 @@
         "properties": {
           "start_date": {
             "type": "string",
-            "description": "Start date in ISO 8601 format (YYYY-MM-DD)"
+            "description": "Start date in ISO 8601 format (YYYY-MM-DD)",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "end_date": {
             "type": "string",
-            "description": "End date in ISO 8601 format (YYYY-MM-DD)"
+            "description": "End date in ISO 8601 format (YYYY-MM-DD)",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         },
         "required": [
@@ -36241,6 +36432,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36248,6 +36440,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36328,6 +36521,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36335,6 +36529,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36565,11 +36760,11 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "active|archived|trashed"
+            "$ref": "#/components/schemas/ProjectStatus"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36577,6 +36772,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36589,13 +36785,23 @@
             "type": "string"
           },
           "purpose": {
-            "type": "string"
+            "$ref": "#/components/schemas/ProjectPurpose"
           },
           "start_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "end_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "clients_enabled": {
             "type": "boolean"
@@ -36702,7 +36908,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/ProjectConstructionStatus"
           },
           "url": {
             "type": "string"
@@ -36727,10 +36933,15 @@
           },
           "start_date": {
             "type": "string",
-            "description": "Date the new project starts on. Template dates are relative to the start\nof the template's first week, and template weeks start on a Sunday, so\nthe project's dates are anchored to the Sunday on or before this date.\nOmitted, they are anchored to the week in which the construction is\nprocessed."
+            "description": "Date the new project starts on. Template dates are relative to the start\nof the template's first week, and template weeks start on a Sunday, so\nthe project's dates are anchored to the Sunday on or before this date.\nOmitted, they are anchored to the week in which the construction is\nprocessed.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "admissions": {
-            "type": "string",
+            "$ref": "#/components/schemas/AdmissionsPolicy",
             "description": "Who can join the new project: invite, employee or team. Basecamp stores this with the construction\nand applies it when the project is built, so a value outside the enum\nisn't refused up front: the construction fails."
           },
           "timesheet_enabled": {
@@ -36741,6 +36952,17 @@
         "required": [
           "name"
         ]
+      },
+      "ProjectConstructionStatus": {
+        "type": "string",
+        "description": "Progress of a project built from a template. Values from bc3\napp/models/template/project_construction.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "pending",
+          "processing",
+          "completed",
+          "failed"
+        ],
+        "x-basecamp-open-enum": true
       },
       "ProjectLimitErrorResponseContent": {
         "type": "object",
@@ -36770,6 +36992,31 @@
           "url"
         ]
       },
+      "ProjectPurpose": {
+        "type": "string",
+        "description": "What a project is for. Values from bc3 app/models/project/purpose.rb\n(`enum_with_change_tracking :purpose`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "topic",
+          "team",
+          "company_hq",
+          "guide"
+        ],
+        "x-basecamp-open-enum": true
+      },
+      "ProjectStatus": {
+        "type": "string",
+        "description": "A project's (or template's) status: BC3's bucket status. Values from bc3\napp/models/bucket/status.rb (`enum_with_change_tracking :status`). The list\nfilter takes a narrower set (ProjectStatusFilter).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "active",
+          "drafted",
+          "archived",
+          "trashed",
+          "playgrounded",
+          "deleted",
+          "importing"
+        ],
+        "x-basecamp-open-enum": true
+      },
       "ProjectWallpaper": {
         "type": "object",
         "description": "The project's wallpaper, included only in single-project responses when attached.\nProject lists and home responses omit it.",
@@ -36796,13 +37043,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36810,6 +37058,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36889,13 +37138,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36903,6 +37153,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36953,6 +37204,7 @@
           },
           "group_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37001,6 +37253,7 @@
           },
           "group_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37019,6 +37272,7 @@
           },
           "group_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37038,6 +37292,7 @@
           },
           "remind_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37045,6 +37300,7 @@
           },
           "group_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37090,10 +37346,20 @@
             "format": "int32"
           },
           "start_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "end_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         }
       },
@@ -37119,7 +37385,12 @@
             "format": "int32"
           },
           "start_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         }
       },
@@ -37131,13 +37402,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37145,6 +37417,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37230,13 +37503,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37244,6 +37518,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37256,7 +37531,7 @@
             "type": "boolean"
           },
           "type": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingType"
           },
           "url": {
             "type": "string",
@@ -37340,6 +37615,7 @@
           "group_on": {
             "type": "string",
             "description": "Check-in grouping date (YYYY-MM-DD). Present on automatic check-in answer\n(`Question::Answer`) recordings — notably the `/checkins.json` aggregate\nfeed, whose answer partial renders `group_on`.",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37440,6 +37716,7 @@
         "properties": {
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37465,7 +37742,7 @@
             "type": "string"
           },
           "type": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingType"
           },
           "url": {
             "type": "string"
@@ -37484,6 +37761,91 @@
           "type",
           "url"
         ]
+      },
+      "RecordingStatus": {
+        "type": "string",
+        "description": "A recording's status. Values from bc3 app/models/recording/status.rb\n(`enum_with_change_tracking :status`). Every recording type shares it; the\nlist filters take a narrower set.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "active",
+          "drafted",
+          "archived",
+          "trashed",
+          "deleted",
+          "copying"
+        ],
+        "x-basecamp-open-enum": true
+      },
+      "RecordingType": {
+        "type": "string",
+        "description": "A recording's recordable type, as BC3 spells it (`recording.recordable_type`).\nValues from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);\n`Recordable::TYPES` adds any configured `extra_types`, which is one more\nreason the set is open.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "Attachment",
+          "AutolinkedImage",
+          "Chat::Transcript",
+          "Chat::Lines::Code",
+          "Chat::Lines::Integration",
+          "Chat::Lines::MembershipChange",
+          "Chat::Lines::Play",
+          "Chat::Lines::Reimaging",
+          "Chat::Lines::Renaming",
+          "Chat::Lines::RichText",
+          "Chat::Lines::Text",
+          "Chat::Lines::Upload",
+          "Client::Board",
+          "Client::Introduction",
+          "Client::Correspondence",
+          "Client::Forward",
+          "Client::Reply",
+          "Client::Approval",
+          "Client::Approval::Response",
+          "CloudFile",
+          "Comment",
+          "Dock",
+          "Document",
+          "Door",
+          "Embed",
+          "Gallery",
+          "Gauge",
+          "Gauge::Needle",
+          "GoogleDocument",
+          "Hill::Dot",
+          "Hill::Version",
+          "Inbox",
+          "Inbox::Forward",
+          "Inbox::Reply",
+          "Journal",
+          "Journal::Entry",
+          "Kanban::Boardset",
+          "Kanban::Board",
+          "Kanban::Card",
+          "Kanban::Column",
+          "Kanban::DoneColumn",
+          "Kanban::NotNowColumn",
+          "Kanban::OnHold",
+          "Kanban::Step",
+          "Kanban::Triage",
+          "Kanban::Wormhole",
+          "Message",
+          "Message::Board",
+          "Notebook::Note",
+          "Printout",
+          "Questionnaire",
+          "Question",
+          "Question::Answer",
+          "Relay",
+          "Schedule",
+          "Schedule::Entry",
+          "Schedule::Entry::Occurrence",
+          "Timeline",
+          "Timesheet",
+          "Timesheet::Entry",
+          "Todoset",
+          "Todolist",
+          "Todo",
+          "Upload",
+          "Vault"
+        ],
+        "x-basecamp-open-enum": true
       },
       "ReorderUpNextRequestContent": {
         "type": "object",
@@ -37526,11 +37888,13 @@
           },
           "starts_at": {
             "type": "string",
-            "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp otherwise. Same rule as CreateScheduleEntry: send it\nverbatim, never parsed and re-rendered."
+            "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp otherwise. Same rule as CreateScheduleEntry: send it\nverbatim, never parsed and re-rendered.",
+            "x-basecamp-date-or-date-time": true
           },
           "ends_at": {
             "type": "string",
-            "description": "The entry's end. See starts_at for the date-vs-timestamp rule."
+            "description": "The entry's end. See starts_at for the date-vs-timestamp rule.",
+            "x-basecamp-date-or-date-time": true
           },
           "description": {
             "type": "string"
@@ -37595,6 +37959,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37602,6 +37967,7 @@
           },
           "starts_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37782,13 +38148,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37796,6 +38163,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37862,10 +38230,20 @@
         "type": "object",
         "properties": {
           "start_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "end_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         }
       },
@@ -37877,13 +38255,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37891,6 +38270,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37957,7 +38337,8 @@
           },
           "starts_at": {
             "type": "string",
-            "description": "Always sent, and a date rather than a timestamp for an all-day entry:\nBC3 renders starts_at_date_or_time, which is `starts_at.to_date` unless\nthe entry is timed, so an all-day entry reads back as `2016-06-01` and a\ntimed one as a full timestamp. The sibling all_day field discriminates.\n\nISO8601Timestamp is a plain string in this model, so both shapes decode;\ntreat the value as opaque and round-trip it verbatim rather than parsing\nit into a date type and re-rendering, which would rewrite an all-day\nentry's bounds.",
+            "description": "Always sent, and a date rather than a timestamp for an all-day entry:\nBC3 renders starts_at_date_or_time, which is `starts_at.to_date` unless\nthe entry is timed, so an all-day entry reads back as `2016-06-01` and a\ntimed one as a full timestamp. The sibling all_day field discriminates.\n\nISO8601DateOrTimestamp carries no date format, so both shapes decode;\ntreat the value as opaque and round-trip it verbatim rather than parsing\nit into a date type and re-rendering, which would rewrite an all-day\nentry's bounds.",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37966,6 +38347,7 @@
           "ends_at": {
             "type": "string",
             "description": "Always sent. See starts_at for the date-vs-timestamp rendering.",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -38079,6 +38461,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38086,6 +38469,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38519,13 +38903,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38533,6 +38918,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38565,6 +38951,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -38580,6 +38967,7 @@
             "type": "string",
             "deprecated": true,
             "description": "This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38639,10 +39027,11 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/ProjectStatus"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38650,6 +39039,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38751,8 +39141,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "pending|processing|completed|failed"
+            "$ref": "#/components/schemas/FilingStatus"
           },
           "source_recording_id": {
             "type": "integer",
@@ -38811,8 +39200,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "pending|processing|completed|failed"
+            "$ref": "#/components/schemas/FilingStatus"
           },
           "source_recording_id": {
             "type": "integer",
@@ -38901,6 +39289,7 @@
           "created_at": {
             "type": "string",
             "description": "When the upload recording was created.",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38909,6 +39298,7 @@
           "updated_at": {
             "type": "string",
             "description": "When the upload recording was last updated.",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39031,6 +39421,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39091,7 +39482,7 @@
       },
       "TimelineEventData": {
         "type": "object",
-        "description": "Schedule-entry timing carried on schedule_entry_* timeline events. starts_at\nand ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed\nentries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as\nISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass\nmapping them to types.FlexibleTime so date-only values decode; the other\nSDKs type them as plain strings.",
+        "description": "Schedule-entry timing carried on schedule_entry_* timeline events. starts_at\nand ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed\nentries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as\nISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both\nforms decode, and Go and Rust read them as FlexibleTime, the other SDKs as\nstrings (SPEC.md §10, Date/Time Fields).",
         "properties": {
           "all_day": {
             "type": "boolean",
@@ -39102,6 +39493,8 @@
               "string",
               "null"
             ],
+            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule\nEntries); §10, Date/Time Fields).",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -39112,6 +39505,8 @@
               "string",
               "null"
             ],
+            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule\nEntries); §10, Date/Time Fields).",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -39132,13 +39527,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39146,6 +39542,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39182,7 +39579,12 @@
             "$ref": "#/components/schemas/Person"
           },
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "description": {
             "type": "string"
@@ -39218,14 +39620,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "active|archived|trashed"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39233,6 +39635,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39305,6 +39708,7 @@
           },
           "starts_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -39313,6 +39717,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -39416,7 +39821,7 @@
             "type": "string"
           },
           "type": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingType"
           },
           "url": {
             "type": "string"
@@ -39442,14 +39847,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "active|archived|trashed"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39457,6 +39862,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39601,13 +40007,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39615,6 +40022,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39724,13 +40132,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39738,6 +40147,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39829,7 +40239,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
@@ -39844,6 +40254,7 @@
           "starts_on": {
             "type": "string",
             "description": "The item's start date, `null` unless this is a to-do that has one:\nKanban cards and steps both define `starts_on` as a literal nil to\nduck-type Todo, and the partial reads it unconditionally.\n\nThe key is in fact always present. It is modeled optional-and-nullable\nanyway, matching the deliberate treatment of `Todo.starts_on` and\n`Todo`/`Card.due_on` (see the fifth-g pass in\n`scripts/enhance-openapi-go-types.sh`): the static SDKs then type it\n`string | null | undefined`, which accepts the null this really sends and\nalso tolerates a partial payload. Nullability rides that same pass, which\nis what keeps the Go type `types.Date` rather than a bare string.",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -39853,6 +40264,7 @@
           "due_on": {
             "type": "string",
             "description": "The item's due date, `null` when it has none. Optional-and-nullable for\nthe same reason as starts_on.",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -39922,6 +40334,7 @@
         "properties": {
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39979,7 +40392,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
@@ -40009,6 +40422,7 @@
           "starts_at": {
             "type": "string",
             "description": "A date for an all-day entry and a full timestamp for a timed one —\n`starts_at_date_or_time`, the same rendering ScheduleEntry documents.\nTreat it as opaque and round-trip it verbatim; the all_day sibling\ndiscriminates.",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -40017,6 +40431,7 @@
           "ends_at": {
             "type": "string",
             "description": "See starts_at for the date-vs-timestamp rendering.",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -40166,6 +40581,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-basecamp-clearable": {},
             "x-go-type": "types.Date",
             "x-go-type-import": {
@@ -40196,6 +40612,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-basecamp-clearable": {},
             "x-go-type": "types.Date",
             "x-go-type-import": {
@@ -40349,8 +40766,7 @@
             "type": "string"
           },
           "document_type": {
-            "type": "string",
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Backed by a Rails enum, so an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation."
+            "$ref": "#/components/schemas/GoogleDocumentType"
           },
           "title": {
             "type": "string"
@@ -40407,7 +40823,12 @@
             "type": "string"
           },
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         }
       },
@@ -40589,8 +41010,7 @@
             "type": "string"
           },
           "admissions": {
-            "type": "string",
-            "description": "invite|employee|team"
+            "$ref": "#/components/schemas/AdmissionsPolicy"
           },
           "schedule_attributes": {
             "$ref": "#/components/schemas/ScheduleAttributes"
@@ -40604,7 +41024,7 @@
             "description": "The project's color, used for it on calendars: white, red, orange,\nyellow, green, blue, aqua, purple, gray, pink or brown. An empty string clears\nit, and Basecamp derives one from the project's name again. A value\noutside the enum answers a server error, not a validation error. The\n`color` a project read returns is something else: the caller's own color\nfor the project on their home screen, null unless they set one."
           },
           "purpose": {
-            "type": "string",
+            "$ref": "#/components/schemas/ProjectPurpose",
             "description": "What kind of project it is: `topic` (a regular project), `team`, or\n`company_hq` (the account's Company HQ). Changing a `topic` to anything\nelse deletes the project's start and end dates. An account has at most\none `company_hq`; asking for a second answers 422. BC3's enum also has\n`guide`, which marks a project as a sample nobody can edit afterwards,\nso it isn't offered."
           },
           "timesheet_enabled": {
@@ -40706,6 +41126,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-basecamp-clearable": {},
             "x-go-type": "types.Date",
             "x-go-type-import": {
@@ -40742,7 +41163,12 @@
         "type": "object",
         "properties": {
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "hours": {
             "type": "string"
@@ -40861,13 +41287,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40875,6 +41302,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -41011,6 +41439,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -41094,13 +41523,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -41108,6 +41538,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -41196,6 +41627,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -41203,6 +41635,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -41279,6 +41712,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -41332,6 +41766,7 @@
           "details": {},
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -41383,13 +41818,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -41397,6 +41833,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"

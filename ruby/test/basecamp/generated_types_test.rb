@@ -239,8 +239,9 @@ class GeneratedTypesTest < Minitest::Test
 
   # Regression for #537: these three carried a pointer-spelled x-go-type
   # (`*time.Time`) so the generator's exact-string match skipped Time coercion
-  # and they decoded as raw Strings. The generator now normalizes the pointer
-  # spelling, so they coerce like every other timestamp.
+  # and they decoded as raw Strings. The generator now reads `format:
+  # date-time` instead of the Go spelling, so they coerce like every other
+  # timestamp.
   def test_nullable_timestamps_coerce_to_time
     note = Basecamp::Types::MyNote.new(
       "id" => 1,

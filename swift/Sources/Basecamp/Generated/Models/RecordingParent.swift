@@ -5,7 +5,7 @@ public struct RecordingParent: Codable, Sendable {
     public let appUrl: String
     public let id: Int
     public let title: String
-    public let type: String
+    public let type: RecordingType
     public let url: String
     public var bucket: RecordingBucket?
 
@@ -13,7 +13,7 @@ public struct RecordingParent: Codable, Sendable {
         appUrl: String,
         id: Int,
         title: String,
-        type: String,
+        type: RecordingType,
         url: String,
         bucket: RecordingBucket? = nil
     ) {

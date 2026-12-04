@@ -431,6 +431,11 @@ fn build_schemas(
             let mut fields = Vec::new();
             for (wire_name, property) in properties {
                 let mut kind = field_type(wire_name, property, naming)?;
+                // A request's date-or-instant bound is the string the caller wrote (SPEC §10,
+                // Date/Time Fields); only a response holds it as a `FlexibleTime`.
+                if role == Role::Request && kind == FieldType::FlexibleTime {
+                    kind = FieldType::String;
+                }
                 let is_required = required.contains(wire_name.as_str());
                 if property.get("x-basecamp-clearable").is_some() {
                     kind = clearable(&name, wire_name, &kind, is_required)?;
@@ -460,17 +465,20 @@ fn build_schemas(
             }
             Shape::Struct(fields)
         } else if let Some(values) = schema["enum"].as_array() {
-            Shape::Enum(
-                values
-                    .iter()
-                    .map(|value| {
-                        value
-                            .as_str()
-                            .map(str::to_string)
-                            .ok_or(format!("{name}: enum values must be strings"))
-                    })
-                    .collect::<Result<_, _>>()?,
-            )
+            // Every enum is open (SPEC §10, Open Enums: the mapper stamps
+            // `x-basecamp-open-enum` on all of them and none can be closed), so there is one
+            // Rust shape, with `Unknown(String)`, and the marker selects nothing.
+            let values: Vec<String> = values
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_string)
+                        .ok_or(format!("{name}: enum values must be strings"))
+                })
+                .collect::<Result<_, _>>()?;
+            check_variants(&name, &values)?;
+            Shape::Enum(values)
         } else if schema["contentEncoding"].as_str() == Some("byte") {
             Shape::Bytes
         } else {
@@ -485,6 +493,33 @@ fn build_schemas(
         });
     }
     Ok(schemas)
+}
+
+/// Refuses an enum whose values do not each become a distinct Rust variant: two values that
+/// case-fold to one name (`Kanban::Card` and `kanban_card`), a value that becomes the
+/// `Unknown` catch-all, or one with no identifier characters at all. Each would otherwise
+/// fail to compile far from its cause, or, for `Unknown`, shadow the open case.
+fn check_variants(name: &str, values: &[String]) -> Result<(), String> {
+    let mut seen: BTreeMap<String, &str> = BTreeMap::new();
+    for value in values {
+        let variant = crate::naming::variant_name(value);
+        if variant.is_empty() || !variant.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err(format!(
+                "{name}: enum value {value:?} has no Rust variant name"
+            ));
+        }
+        if variant == "Unknown" || variant == "Self" {
+            return Err(format!(
+                "{name}: enum value {value:?} becomes {variant}, which is the open enum's catch-all or a keyword"
+            ));
+        }
+        if let Some(other) = seen.insert(variant.clone(), value) {
+            return Err(format!(
+                "{name}: enum values {other:?} and {value:?} both become {variant}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The type of an `x-basecamp-clearable` member: one that can say leave, set or clear.
@@ -581,7 +616,7 @@ fn field_type(name: &str, property: &Value, naming: &Naming) -> Result<FieldType
     let go_type = property["x-go-type"].as_str();
     let format = property["format"].as_str();
     match scalar_type(name, property)? {
-        Some("string") => Ok(string_type(property, go_type, format)),
+        Some("string") => Ok(string_type(property, format)),
         Some("boolean") => Ok(FieldType::Bool),
         Some("integer") => Ok(match (go_type, format) {
             (Some("types.FlexInt"), _) => FieldType::FlexInt,
@@ -613,18 +648,21 @@ fn field_type(name: &str, property: &Value, naming: &Naming) -> Result<FieldType
     }
 }
 
-fn string_type(property: &Value, go_type: Option<&str>, format: Option<&str>) -> FieldType {
+fn string_type(property: &Value, format: Option<&str>) -> FieldType {
     if property.get("x-basecamp-auth-routable-url").is_some() {
         FieldType::AuthRoutableUrl
     } else if property["x-basecamp-sensitive"]["redact"].as_bool() == Some(true) {
         FieldType::SensitiveString
     } else {
-        match (go_type, format) {
-            (Some("types.FlexibleTime"), _) => FieldType::FlexibleTime,
-            (Some("time.Time" | "types.DateTime"), _) | (None, Some("date-time")) => {
-                FieldType::DateTime
+        // The OpenAPI format says which strings are dates, and nothing else does (SPEC
+        // §10, Date/Time Fields): never `x-go-type`, which is Go's spelling of the same
+        // fact, and never a field-name suffix.
+        match format {
+            Some("date-time") => FieldType::DateTime,
+            Some("date") => FieldType::Date,
+            _ if property["x-basecamp-date-or-date-time"].as_bool() == Some(true) => {
+                FieldType::FlexibleTime
             }
-            (Some("types.Date"), _) | (None, Some("date")) => FieldType::Date,
             _ => FieldType::String,
         }
     }

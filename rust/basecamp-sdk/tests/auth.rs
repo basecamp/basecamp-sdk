@@ -305,10 +305,7 @@ async fn a_401_on_a_non_idempotent_post_is_replayed_after_a_refresh() {
         .mount(&server)
         .await;
     let provider = rotating(&["stale", "fresh"], Duration::ZERO);
-    let request = CreateProjectRequestContent {
-        name: "x".into(),
-        ..Default::default()
-    };
+    let request = CreateProjectRequestContent::new("x");
     let project = client(&server, provider.clone(), 3)
         .projects()
         .create(&request)

@@ -5,6 +5,7 @@
 # and diffing against the committed file:
 #   go/pkg/generated/client.gen.go  (oapi-codegen output, AFTER the
 #                                    emit-go-deprecated-aliases.sh,
+#                                    emit-go-legacy-enum-constants.sh,
 #                                    normalize-go-deprecation-godoc.sh and
 #                                    normalize-go-error-response-parsing.sh passes)
 #
@@ -76,6 +77,11 @@ fi
 # Apply the same passes the committed file receives, in generate.go's order.
 if ! "$SCRIPT_DIR/emit-go-deprecated-aliases.sh" "$ROOT_DIR/openapi.json" "$REGEN" > "$NORM_LOG" 2>&1; then
   echo "ERROR: deprecated-alias pass failed:" >&2
+  cat "$NORM_LOG" >&2
+  exit 1
+fi
+if ! "$SCRIPT_DIR/emit-go-legacy-enum-constants.sh" "$GO_DIR/legacy-enum-constants.tsv" "$REGEN" >> "$NORM_LOG" 2>&1; then
+  echo "ERROR: legacy enum constant pass failed:" >&2
   cat "$NORM_LOG" >&2
   exit 1
 fi

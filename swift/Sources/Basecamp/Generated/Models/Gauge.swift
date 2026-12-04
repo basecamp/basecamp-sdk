@@ -2,9 +2,9 @@
 import Foundation
 
 public struct Gauge: Codable, Sendable {
-    public let createdAt: String
+    public let createdAt: Date
     public let id: Int
-    public let updatedAt: String
+    public let updatedAt: Date
     public var appUrl: String?
     public var bookmarkUrl: String?
     public var bucket: RecordingBucket?
@@ -16,16 +16,16 @@ public struct Gauge: Codable, Sendable {
     public var lastNeedleColor: String?
     public var lastNeedlePosition: Int32?
     public var previousNeedlePosition: Int32?
-    public var status: String?
+    public var status: RecordingStatus?
     public var title: String?
     public var type: String?
     public var url: String?
     public var visibleToClients: Bool?
 
     public init(
-        createdAt: String,
+        createdAt: Date,
         id: Int,
-        updatedAt: String,
+        updatedAt: Date,
         appUrl: String? = nil,
         bookmarkUrl: String? = nil,
         bucket: RecordingBucket? = nil,
@@ -37,7 +37,7 @@ public struct Gauge: Codable, Sendable {
         lastNeedleColor: String? = nil,
         lastNeedlePosition: Int32? = nil,
         previousNeedlePosition: Int32? = nil,
-        status: String? = nil,
+        status: RecordingStatus? = nil,
         title: String? = nil,
         type: String? = nil,
         url: String? = nil,
@@ -62,6 +62,74 @@ public struct Gauge: Codable, Sendable {
         self.type = type
         self.url = url
         self.visibleToClients = visibleToClients
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case createdAt
+        case id
+        case updatedAt
+        case appUrl
+        case bookmarkUrl
+        case bucket
+        case creator
+        case description
+        case descriptionAttachments
+        case enabled
+        case inheritsStatus
+        case lastNeedleColor
+        case lastNeedlePosition
+        case previousNeedlePosition
+        case status
+        case title
+        case type
+        case url
+        case visibleToClients
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
+        self.id = try container.decode(Int.self, forKey: .id)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
+        self.appUrl = try container.decodeIfPresent(String.self, forKey: .appUrl)
+        self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: .bookmarkUrl)
+        self.bucket = try container.decodeIfPresent(RecordingBucket.self, forKey: .bucket)
+        self.creator = try container.decodeIfPresent(Person.self, forKey: .creator)
+        self.description = try container.decodeIfPresent(String.self, forKey: .description)
+        self.descriptionAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: .descriptionAttachments)
+        self.enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled)
+        self.inheritsStatus = try container.decodeIfPresent(Bool.self, forKey: .inheritsStatus)
+        self.lastNeedleColor = try container.decodeIfPresent(String.self, forKey: .lastNeedleColor)
+        self.lastNeedlePosition = try container.decodeIfPresent(Int32.self, forKey: .lastNeedlePosition)
+        self.previousNeedlePosition = try container.decodeIfPresent(Int32.self, forKey: .previousNeedlePosition)
+        self.status = try container.decodeIfPresent(RecordingStatus.self, forKey: .status)
+        self.title = try container.decodeIfPresent(String.self, forKey: .title)
+        self.type = try container.decodeIfPresent(String.self, forKey: .type)
+        self.url = try container.decodeIfPresent(String.self, forKey: .url)
+        self.visibleToClients = try container.decodeIfPresent(Bool.self, forKey: .visibleToClients)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
+        try container.encode(self.id, forKey: .id)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
+        try container.encodeIfPresent(self.appUrl, forKey: .appUrl)
+        try container.encodeIfPresent(self.bookmarkUrl, forKey: .bookmarkUrl)
+        try container.encodeIfPresent(self.bucket, forKey: .bucket)
+        try container.encodeIfPresent(self.creator, forKey: .creator)
+        try container.encodeIfPresent(self.description, forKey: .description)
+        try container.encodeIfPresent(self.descriptionAttachments, forKey: .descriptionAttachments)
+        try container.encodeIfPresent(self.enabled, forKey: .enabled)
+        try container.encodeIfPresent(self.inheritsStatus, forKey: .inheritsStatus)
+        try container.encodeIfPresent(self.lastNeedleColor, forKey: .lastNeedleColor)
+        try container.encodeIfPresent(self.lastNeedlePosition, forKey: .lastNeedlePosition)
+        try container.encodeIfPresent(self.previousNeedlePosition, forKey: .previousNeedlePosition)
+        try container.encodeIfPresent(self.status, forKey: .status)
+        try container.encodeIfPresent(self.title, forKey: .title)
+        try container.encodeIfPresent(self.type, forKey: .type)
+        try container.encodeIfPresent(self.url, forKey: .url)
+        try container.encodeIfPresent(self.visibleToClients, forKey: .visibleToClients)
     }
 }
 

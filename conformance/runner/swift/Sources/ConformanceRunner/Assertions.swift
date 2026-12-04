@@ -172,10 +172,17 @@ private let knownErrorTypes: Set<String> = [
 
 /// Compares an expected fixture value against an actual JSON value,
 /// preserving 64-bit integer precision. Nil means equal.
-private func compareJSON(_ label: String, _ expected: JSON?, _ actual: JSON) -> String? {
+private func compareJSON(_ label: String, _ expected: JSON?, _ actual: JSON, side: AssertedSide) -> String? {
     guard let expected else { return "\(label): assertion has no expected value" }
     if let expInt = expected.intValue, let actInt = actual.intValue {
         return expInt == actInt ? nil : "Expected \(label) = \(expInt), got \(actInt)"
+    }
+    // On the response side two RFC 3339 date-times compare as instants
+    // (ConformanceSupport/Instants.swift), as in the Go, Rust and TypeScript
+    // runners: the SDK writes every instant in UTC with milliseconds, whatever
+    // offset the fixture spelled it in. A request is compared as sent.
+    if case .string(let e) = expected, case .string(let a) = actual, let same = sameRFC3339Instant(e, a, side: side) {
+        return same ? nil : "Expected \(label) = \(expected.display) (as an instant), got \(actual.display)"
     }
     return expected == actual ? nil : "Expected \(label) = \(expected.display), got \(actual.display)"
 }
@@ -417,7 +424,7 @@ func evaluateAssertions(
             guard let actual = result.navigate(fieldPath) else {
                 return .fail("responseBody.\(fieldPath): field not found in result")
             }
-            if let failure = compareJSON("responseBody.\(fieldPath)", assertion.expected, actual) {
+            if let failure = compareJSON("responseBody.\(fieldPath)", assertion.expected, actual, side: .response) {
                 return .fail(failure)
             }
 
@@ -505,7 +512,7 @@ func evaluateAssertions(
                 }
                 actual = navigated
             }
-            if let failure = compareJSON(label, assertion.expected, actual) {
+            if let failure = compareJSON(label, assertion.expected, actual, side: .request) {
                 return .fail(failure)
             }
 

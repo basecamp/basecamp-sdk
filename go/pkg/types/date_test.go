@@ -236,3 +236,22 @@ func TestDateIn(t *testing.T) {
 		t.Errorf("wrong location: %v", tm.Location())
 	}
 }
+
+// A JSON string may spell any character as a \u escape; the date it carries
+// is the decoded string, as encoding/json gives it to a string field.
+func TestDate_UnmarshalJSONDecodesEscapes(t *testing.T) {
+	var d Date
+	if err := json.Unmarshal([]byte(`"2024\u002d02\u002d29"`), &d); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got := d.String(); got != "2024-02-29" {
+		t.Errorf("got %q, want 2024-02-29", got)
+	}
+	if err := json.Unmarshal([]byte(`"2024-02-30"`), &d); err == nil {
+		t.Error("2024-02-30 decoded; want an error")
+	}
+	var z Date
+	if err := json.Unmarshal([]byte("null"), &z); err != nil || !z.IsZero() {
+		t.Errorf("null: err %v, zero %v", err, z.IsZero())
+	}
+}

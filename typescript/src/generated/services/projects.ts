@@ -53,9 +53,12 @@ with a server error, not a validation error. */
 `team`, or `company_hq` (the account's Company HQ, at most one per
 account; a second answers 422). BC3's enum also has `guide`, which marks
 a project as a sample nobody can edit afterwards, so it isn't offered. */
-  purpose?: string;
-  /** Admissions */
-  admissions?: "invite" | "employee" | "team";
+  purpose?: components["schemas"]["ProjectPurpose"];
+  /** Who may join a project without an invitation. Values from bc3
+app/models/project/admissible.rb (`enum :admissions`).
+Open: Basecamp can add a value. A value this SDK does not list still decodes,
+keeps its exact string, and is sent back unchanged. */
+  admissions?: components["schemas"]["AdmissionsPolicy"];
   /** Turn on the project's timesheet. Basecamp ignores this when the caller
 can't use timesheets (the account lacks them, or the caller is a client). */
   timesheetEnabled?: boolean;
@@ -72,8 +75,11 @@ export interface UpdateProjectRequest {
   name: string;
   /** Rich text description (HTML) */
   description?: string;
-  /** Admissions */
-  admissions?: "invite" | "employee" | "team";
+  /** Who may join a project without an invitation. Values from bc3
+app/models/project/admissible.rb (`enum :admissions`).
+Open: Basecamp can add a value. A value this SDK does not list still decodes,
+keeps its exact string, and is sent back unchanged. */
+  admissions?: components["schemas"]["AdmissionsPolicy"];
   /** Schedule date range settings */
   scheduleAttributes?: components["schemas"]["ScheduleAttributes"];
   /** How the project's wallpaper is laid out. Changes only the layout of a
@@ -92,7 +98,7 @@ else deletes the project's start and end dates. An account has at most
 one `company_hq`; asking for a second answers 422. BC3's enum also has
 `guide`, which marks a project as a sample nobody can edit afterwards,
 so it isn't offered. */
-  purpose?: string;
+  purpose?: components["schemas"]["ProjectPurpose"];
   /** Turn the project's timesheet on or off. Basecamp ignores this when the
 caller can't use timesheets (the account lacks them, or the caller is a
 client). */

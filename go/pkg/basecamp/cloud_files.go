@@ -11,14 +11,14 @@ import (
 // CloudFile represents a link to a file hosted on an external service
 // (Dropbox, Google Drive, Figma, Notion, …) living inside a vault.
 type CloudFile struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
 	// URL is the link on the EXTERNAL service — not this record's API URL.
 	// BC3's cloud_files jbuilder renders the shared recording partial first and
 	// then `json.(recording.recordable, :url, :service)`, which overwrites the

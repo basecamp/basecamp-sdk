@@ -6,7 +6,7 @@
 mod support;
 
 use basecamp_sdk::ErrorCode;
-use basecamp_sdk::generated::types::CreateEmbedRequestContent;
+use basecamp_sdk::generated::types::{CreateEmbedRequestContent, EmbedStatus};
 use serde_json::{Value, json};
 use support::account;
 use wiremock::matchers::{body_json, method, path};
@@ -41,7 +41,7 @@ async fn create_sends_the_url_and_decodes_the_pending_embed() {
         .create(&create_request(YOUTUBE_URL))
         .await
         .unwrap();
-    assert_eq!(embed.status, "pending");
+    assert_eq!(embed.status, EmbedStatus::Pending);
     assert_eq!(embed.sgid, fixture(PENDING)["sgid"]);
     assert!(embed.content_type.is_none() && embed.r#type.is_none() && embed.image_url.is_none());
 }
@@ -60,7 +60,7 @@ async fn create_returns_an_existing_active_embed() {
         .create(&create_request(YOUTUBE_URL))
         .await
         .unwrap();
-    assert_eq!(embed.status, "active");
+    assert_eq!(embed.status, EmbedStatus::Active);
     assert_eq!(embed.content_type.as_deref(), Some("embed/youtube-video"));
     assert!(embed.image_url.is_none());
 }
@@ -109,7 +109,7 @@ async fn get_escapes_the_sgid_as_one_path_segment() {
         .mount(&server)
         .await;
     let embed = account(&server).embeds().get(&sgid).await.unwrap();
-    assert_eq!(embed.status, "active");
+    assert_eq!(embed.status, EmbedStatus::Active);
 }
 
 #[tokio::test]

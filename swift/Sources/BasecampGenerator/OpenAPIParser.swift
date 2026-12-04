@@ -284,7 +284,9 @@ private func extractBodyProperties(schemaName: String, schemas: [String: Any]) -
 
     return properties.keys.sorted().compactMap { propName in
         guard let propSchema = properties[propName] as? [String: Any] else { return nil }
-        let swiftType = schemaToSwiftType(propSchema)
+        // A request body's dates are the strings the caller writes, as in
+        // emitRequestModel (see schemaToSwiftType's `typedDates`).
+        let swiftType = schemaToSwiftType(propSchema, typedDates: false)
         let isRef = propSchema["$ref"] != nil
             || ((propSchema["type"] as? String) == "array" && (propSchema["items"] as? [String: Any])?["$ref"] != nil)
         return BodyProperty(

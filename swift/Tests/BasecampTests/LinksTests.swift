@@ -583,7 +583,7 @@ final class LinkValueTests: XCTestCase {
 
         let bare = try BaseService.decoder.decode(
             Basecamp.Notification.self,
-            from: Data(#"{"id":1,"created_at":"x","updated_at":"x"}"#.utf8))
+            from: Data(#"{"id":1,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}"#.utf8))
         XCTAssertNil(bare.unreadLink)
         // Accessors are computed: they never reach the wire.
         let encoded = String(decoding: try BaseService.encoder.encode(bare), as: UTF8.self)

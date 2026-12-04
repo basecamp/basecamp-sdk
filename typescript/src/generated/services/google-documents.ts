@@ -22,11 +22,14 @@ export type GoogleDocument = components["schemas"]["GoogleDocument"];
 export interface CreateGoogleDocumentGoogleDocumentRequest {
   /** Url */
   url: string;
-  /** One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+  /** One of "doc", "sheet", "slide", "other". Values from bc3
+app/models/google_document.rb (`enum :document_type`). On the way in an
 unrecognized value is rejected up front with a field-keyed 422
 ({"errors": {"document_type": ["is not a valid document type"]}}) rather
-than reaching validation. */
-  documentType: string;
+than reaching validation.
+Open: Basecamp can add a value. A value this SDK does not list still decodes,
+keeps its exact string, and is sent back unchanged. */
+  documentType: components["schemas"]["GoogleDocumentType"];
   /** Title */
   title?: string;
   /** Rich text description (HTML) */
@@ -48,11 +51,14 @@ always creates client-visible records regardless of what is sent. */
 export interface UpdateGoogleDocumentGoogleDocumentRequest {
   /** Url */
   url: string;
-  /** One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+  /** One of "doc", "sheet", "slide", "other". Values from bc3
+app/models/google_document.rb (`enum :document_type`). On the way in an
 unrecognized value is rejected up front with a field-keyed 422
 ({"errors": {"document_type": ["is not a valid document type"]}}) rather
-than reaching validation. */
-  documentType: string;
+than reaching validation.
+Open: Basecamp can add a value. A value this SDK does not list still decodes,
+keeps its exact string, and is sent back unchanged. */
+  documentType: components["schemas"]["GoogleDocumentType"];
   /** Title */
   title?: string;
   /** Rich text description (HTML) */
@@ -84,7 +90,7 @@ export class GoogleDocumentsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.googleDocuments.createGoogleDocument(123, 123, { url: "example", documentType: "example" });
+   * const result = await client.googleDocuments.createGoogleDocument(123, 123, { url: "example", documentType: "doc" });
    * ```
    */
   async createGoogleDocument(bucketId: number, vaultId: number, req: CreateGoogleDocumentGoogleDocumentRequest, requestOptions?: RequestOptions): Promise<GoogleDocument> {
@@ -166,7 +172,7 @@ export class GoogleDocumentsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.googleDocuments.updateGoogleDocument(123, { url: "example", documentType: "example" });
+   * const result = await client.googleDocuments.updateGoogleDocument(123, { url: "example", documentType: "doc" });
    * ```
    */
   async updateGoogleDocument(googleDocumentId: number, req: UpdateGoogleDocumentGoogleDocumentRequest, requestOptions?: RequestOptions): Promise<GoogleDocument> {

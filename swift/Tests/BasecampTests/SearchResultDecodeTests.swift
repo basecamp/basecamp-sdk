@@ -178,7 +178,7 @@ final class SearchResultDecodeTests: XCTestCase {
         // pin is required even where the envelope keys are not.
         XCTAssertNil(hit.content)
         XCTAssertNil(hit.description)
-        XCTAssertEqual(hit.parent?.type, "Message")
+        XCTAssertEqual(hit.parent?.type, .message)
     }
 
     /// A chat upload line's `attachments` is a BESPOKE six-key aggregate the

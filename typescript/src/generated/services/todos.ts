@@ -11,6 +11,7 @@ import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import { isCalendarDate } from "../../calendar-date.js";
 import type { TodoCompletionLink } from "../links.js";
 
 // =============================================================================
@@ -137,10 +138,10 @@ export class TodosService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    if (req.startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.startsOn)) {
+    if (req.startsOn && !isCalendarDate(req.startsOn)) {
       throw Errors.validation("Starts on must be in YYYY-MM-DD format");
     }
     const response = await this.request<Todo>(
@@ -272,10 +273,10 @@ export class TodosService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    if (req.startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.startsOn)) {
+    if (req.startsOn && !isCalendarDate(req.startsOn)) {
       throw Errors.validation("Starts on must be in YYYY-MM-DD format");
     }
     const response = await this.request<Todo>(
@@ -357,10 +358,10 @@ export class TodosService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    if (req.startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.startsOn)) {
+    if (req.startsOn && !isCalendarDate(req.startsOn)) {
       throw Errors.validation("Starts on must be in YYYY-MM-DD format");
     }
     const response = await this.request<Todo>(

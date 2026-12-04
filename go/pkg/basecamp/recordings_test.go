@@ -655,7 +655,7 @@ func TestRecordingsServiceMove(t *testing.T) {
 		t.Errorf("body = %v, want only filing_destination_id 789", body)
 	}
 	want := Filing{
-		ID: 4, Status: FilingPending, Type: FilingMove, SourceRecordingID: 1069479351,
+		ID: 4, Status: FilingStatusPending, Type: FilingMove, SourceRecordingID: 1069479351,
 		URL: "https://3.basecampapi.com/195539477/filings/4.json",
 	}
 	if *filing != want {
@@ -684,7 +684,7 @@ func TestRecordingsServiceCopy(t *testing.T) {
 	if len(body) != 2 || body["destination_project_id"] != float64(2085958505) || body["include_comments"] != true {
 		t.Errorf("body = %v, want destination_project_id and include_comments", body)
 	}
-	if filing.ID != 5 || filing.Type != FilingCopy || filing.Status != FilingPending || filing.DestinationRecording != nil {
+	if filing.ID != 5 || filing.Type != FilingCopy || filing.Status != FilingStatusPending || filing.DestinationRecording != nil {
 		t.Errorf("unexpected filing: %+v", filing)
 	}
 }
@@ -776,7 +776,7 @@ func TestRecordingsServiceGetFiling(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetFiling failed: %v", err)
 	}
-	if filing.Status != FilingCompleted || filing.Type != FilingMove {
+	if filing.Status != FilingStatusCompleted || filing.Type != FilingMove {
 		t.Errorf("unexpected filing: %+v", filing)
 	}
 	want := FilingDestinationRecording{
@@ -807,7 +807,7 @@ func TestRecordingsServiceGet(t *testing.T) {
 	tests := []struct {
 		fixture    string
 		id         int64
-		wantType   string
+		wantType   RecordingType
 		wantParent *Parent
 	}{
 		{"get.json", 1069479351, "Message", &Parent{

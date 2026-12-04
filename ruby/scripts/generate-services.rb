@@ -623,11 +623,16 @@ class ServiceGenerator
     schema['properties'].map do |name, prop|
       type = schema_to_ruby_type(prop)
       format_hint = extract_format_hint(prop)
+      # A bare `$ref` member (an open enum such as ProjectPurpose) carries no
+      # description of its own; read it off the referenced schema, as the
+      # Python generator does. A sibling description on the member still wins.
+      description = prop['description']
+      description ||= resolve_schema_ref(prop)&.fetch('description', nil) if prop['$ref']
       {
         name: name,
         type: type,
         required: required_fields.include?(name),
-        description: prop['description'],
+        description: description,
         format_hint: format_hint
       }
     end

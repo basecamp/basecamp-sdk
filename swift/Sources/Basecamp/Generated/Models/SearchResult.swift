@@ -21,7 +21,7 @@ public struct SearchResult: Codable, Sendable {
     public var commentsUrl: String?
     public var contentAttachments: [RichTextAttachment]?
     public var contentType: String?
-    public var createdAt: String?
+    public var createdAt: Date?
     public var creator: Person?
     public var descriptionAttachments: [RichTextAttachment]?
     public var downloadUrl: String?
@@ -46,7 +46,7 @@ public struct SearchResult: Codable, Sendable {
     public var thumbnailUrl: String?
     public var title: String?
     public var type: String?
-    public var updatedAt: String?
+    public var updatedAt: Date?
     public var url: String?
     public var visibleToClients: Bool?
     public var width: Int32?
@@ -71,7 +71,7 @@ public struct SearchResult: Codable, Sendable {
         commentsUrl: String? = nil,
         contentAttachments: [RichTextAttachment]? = nil,
         contentType: String? = nil,
-        createdAt: String? = nil,
+        createdAt: Date? = nil,
         creator: Person? = nil,
         descriptionAttachments: [RichTextAttachment]? = nil,
         downloadUrl: String? = nil,
@@ -96,7 +96,7 @@ public struct SearchResult: Codable, Sendable {
         thumbnailUrl: String? = nil,
         title: String? = nil,
         type: String? = nil,
-        updatedAt: String? = nil,
+        updatedAt: Date? = nil,
         url: String? = nil,
         visibleToClients: Bool? = nil,
         width: Int32? = nil
@@ -223,7 +223,7 @@ public struct SearchResult: Codable, Sendable {
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: .commentsUrl)
         self.contentAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: .contentAttachments)
         self.contentType = try container.decodeIfPresent(String.self, forKey: .contentType)
-        self.createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        self.createdAt = try container.decodeWireInstantIfPresent(forKey: .createdAt)
         self.creator = try container.decodeIfPresent(Person.self, forKey: .creator)
         self.descriptionAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: .descriptionAttachments)
         self.downloadUrl = try container.decodeIfPresent(String.self, forKey: .downloadUrl)
@@ -248,7 +248,7 @@ public struct SearchResult: Codable, Sendable {
         self.thumbnailUrl = try container.decodeIfPresent(String.self, forKey: .thumbnailUrl)
         self.title = try container.decodeIfPresent(String.self, forKey: .title)
         self.type = try container.decodeIfPresent(String.self, forKey: .type)
-        self.updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decodeWireInstantIfPresent(forKey: .updatedAt)
         self.url = try container.decodeIfPresent(String.self, forKey: .url)
         self.visibleToClients = try container.decodeIfPresent(Bool.self, forKey: .visibleToClients)
         self.width = try container.decodeIfPresent(Int32.self, forKey: .width)
@@ -275,7 +275,7 @@ public struct SearchResult: Codable, Sendable {
         try container.encodeIfPresent(self.commentsUrl, forKey: .commentsUrl)
         try container.encodeIfPresent(self.contentAttachments, forKey: .contentAttachments)
         try container.encodeIfPresent(self.contentType, forKey: .contentType)
-        try container.encodeIfPresent(self.createdAt, forKey: .createdAt)
+        try container.encodeWireInstantIfPresent(self.createdAt, forKey: .createdAt)
         try container.encodeIfPresent(self.creator, forKey: .creator)
         try container.encodeIfPresent(self.descriptionAttachments, forKey: .descriptionAttachments)
         try container.encodeIfPresent(self.downloadUrl, forKey: .downloadUrl)
@@ -300,7 +300,7 @@ public struct SearchResult: Codable, Sendable {
         try container.encodeIfPresent(self.thumbnailUrl, forKey: .thumbnailUrl)
         try container.encodeIfPresent(self.title, forKey: .title)
         try container.encodeIfPresent(self.type, forKey: .type)
-        try container.encodeIfPresent(self.updatedAt, forKey: .updatedAt)
+        try container.encodeWireInstantIfPresent(self.updatedAt, forKey: .updatedAt)
         try container.encodeIfPresent(self.url, forKey: .url)
         try container.encodeIfPresent(self.visibleToClients, forKey: .visibleToClients)
         try container.encodeIfPresent(self.width, forKey: .width)

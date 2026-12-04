@@ -46,7 +46,7 @@ class SubtaskCompletionFixtureTest {
         val subtask = client.forAccount("195539477").subtasks.get(1069479879)
         assertEquals(true, subtask.completed)
         val completion = assertNotNull(subtask.completion)
-        assertEquals("2026-07-03T15:42:10.000Z", completion.createdAt)
+        assertEquals(kotlin.time.Instant.parse("2026-07-03T15:42:10.000Z"), completion.createdAt)
         assertEquals(1049715938L, completion.creator.id)
         assertEquals("Annie Bryan", completion.creator.name)
         client.close()

@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class Embed(
     val url: String,
-    val status: String,
+    val status: EmbedStatus,
     val sgid: String,
     val type: String? = null,
     @SerialName("content_type") val contentType: String? = null,

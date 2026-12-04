@@ -195,13 +195,13 @@ func (s *RecordingsService) waitForFiling(ctx context.Context, filing *Filing, o
 
 	for delay := firstFilingPoll; ; delay = min(2*delay, maxFilingPoll) {
 		switch filing.Status {
-		case FilingCompleted:
+		case FilingStatusCompleted:
 			if filing.DestinationRecording != nil {
 				return filing, nil
 			}
-		case FilingFailed:
+		case FilingStatusFailed:
 			return nil, &FilingFailedError{Filing: filing}
-		case FilingPending, FilingProcessing:
+		case FilingStatusPending, FilingStatusProcessing:
 		}
 
 		timer := time.NewTimer(delay)
