@@ -25,8 +25,11 @@ export const CACHE_POLICY: unique symbol = Symbol.for("@37signals/basecamp.cache
 /**
  * Per-call cache policy, with the meaning of the matching RFC 9111 request
  * directive: `"default"` revalidates (no directive), `"cache-only"` is
- * `only-if-cached`, `"network-only"` is `no-cache`. Anything else under the
- * key is treated as `"default"`.
+ * `only-if-cached`, `"network-only"` is `no-cache` (go to the origin; validators
+ * are allowed and a 304 confirms what is stored; store the answer). Anything
+ * else under the key is treated as `"default"`. The policy applies to GETs
+ * only: on any other method no directive is sent, and an executor receives
+ * the policy as `"default"`.
  */
 export type CachePolicy = "default" | "cache-only" | "network-only";
 

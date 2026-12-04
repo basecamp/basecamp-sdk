@@ -178,8 +178,8 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     check(got.path === "/conformance/items/1.json?page=2&q=a%20b", `path arrived as ${got.path}`);
     check(got.headers["x-conformance"] === "kept", "the caller header X-Conformance did not arrive");
     // The request's headers are the complete set: each is set, never appended to.
+    // Accept and Content-Type arrive exactly once and unchanged.
     for (const [name, value] of [
-      ["User-Agent", "basecamp-executor-conformance"],
       ["Accept", "application/json"],
       ["Content-Type", "application/json"],
     ] as const) {
@@ -189,6 +189,14 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         `${name} should arrive exactly once as ${JSON.stringify(value)}, arrived as ${JSON.stringify(seen)}`,
       );
     }
+    // User-Agent arrives exactly once. The executor may replace it with the
+    // app's own (ideally keeping the SDK's token), but not add a second one,
+    // which a fetch stack folds into one comma-joined line.
+    const agents = arrivals(got, "User-Agent");
+    check(
+      agents.length === 1 && agents[0] !== "" && !agents[0]!.includes(","),
+      `User-Agent should arrive exactly once, arrived as ${JSON.stringify(agents)}`,
+    );
     check(String(got.headers["content-type"]).startsWith("application/json"), `Content-Type arrived as ${got.headers["content-type"]}`);
     check(got.body.toString("utf8") === '{"name":"as given"}', `body arrived as ${JSON.stringify(got.body.toString("utf8"))}`);
     check(response.status === 200, `returned status ${response.status}`);
@@ -286,7 +294,11 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     );
   },
 
-  /** A stream body is pulled and sent whole, with its content type; the stream is opened per send. */
+  /**
+   * A 1 MiB stream body is pulled and sent whole and in order, with its content
+   * type; progress is checked only when the executor declares
+   * `supportsUploadProgress`.
+   */
   async "streaming-body"(executor, loopback) {
     loopback.reset(reply(201, { stored: true }));
     const chunks = Array.from({ length: 16 }, (_, i) => new Uint8Array(64 * 1024).fill(i + 1)); // 1 MiB, in order
@@ -321,8 +333,11 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     check(got.body.equals(expected), "the bytes the server received differ from the stream's");
     check(got.headers["content-type"] === "application/octet-stream", `Content-Type arrived as ${got.headers["content-type"]}`);
     check(opened >= 1, "the stream source was never opened");
-    check(reports.length > 0, "onProgress was set and never called");
-    check(reports.at(-1) === total, `the last progress report said ${reports.at(-1)} of ${total} bytes sent`);
+    // Progress is a declared capability: checked only when the executor says it reports.
+    if (executor.supportsUploadProgress === true) {
+      check(reports.length > 0, "the executor declares supportsUploadProgress and never called onProgress");
+      check(reports.at(-1) === total, `the last progress report said ${reports.at(-1)} of ${total} bytes sent`);
+    }
   },
 
   /** Aborting the request's signal while the server holds the answer rejects the call promptly, and nothing resolves. */

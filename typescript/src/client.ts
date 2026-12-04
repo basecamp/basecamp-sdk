@@ -17,7 +17,7 @@ import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValid
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
 import { createDefaultTransport, setBodyReopener } from "./redirect.js";
-import { observe, type Observed } from "./cache.js";
+import { CACHE_POLICY, observe, policyOf, type Observed } from "./cache.js";
 import {
   bodyLength,
   openBody,
@@ -296,6 +296,14 @@ export interface BasecampClient extends RawClient {
    * ```
    */
   observe<T>(read: (options: RequestOptions) => Promise<T>, options?: RequestOptions): AsyncIterable<Observed<T>>;
+
+  /**
+   * Whether a RequestBody's `onProgress` fires on this client: true on the
+   * SDK's own stack, and under an executor what it declares
+   * (`supportsUploadProgress`, false when absent). Show an indeterminate
+   * state when false.
+   */
+  readonly supportsUploadProgress: boolean;
 }
 
 /**
@@ -607,6 +615,11 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry,
     ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none") } : {}),
   });
+  Object.defineProperty(enhancedClient, "supportsUploadProgress", {
+    value: executor ? executor.supportsUploadProgress === true : true,
+    writable: false,
+    enumerable: false,
+  });
   Object.defineProperty(enhancedClient, "observe", {
     value: <T>(read: (options: RequestOptions) => Promise<T>, observeOptions?: RequestOptions) =>
       observe(read, observeOptions, executor !== undefined),
@@ -792,7 +805,10 @@ async function executeOnce(
     body: await executorBody(prepared, headers),
     idempotent,
     retryPolicy: retryPolicyFor(operation.operation, idempotent),
-    requestOptions: options ?? {},
+    // The cache policy applies to GETs only: a mutation is always sent.
+    requestOptions: method !== "GET" && policyOf(options) !== "default"
+      ? { ...options, values: { ...options?.values, [CACHE_POLICY]: "default" } }
+      : options ?? {},
     signal: options?.signal,
   };
 

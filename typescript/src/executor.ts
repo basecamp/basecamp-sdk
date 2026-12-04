@@ -131,7 +131,17 @@ export function retryPolicyFor(operation: string, idempotent: boolean): RetryPol
  * throw is a failure to send. A `Response` built by hand has an empty `url`;
  * the SDK then takes `request.url` as where it came from.
  */
-export type RequestExecutor = (request: ExecutorRequest) => Promise<Response>;
+export interface RequestExecutor {
+  (request: ExecutorRequest): Promise<Response>;
+  /**
+   * Whether this executor calls a body's `onProgress` as bytes go out
+   * (SPEC §13 "Bodies"); absent means false. Set it as a property on the
+   * function. The SDK never depends on progress firing: a caller showing
+   * progress reads `client.supportsUploadProgress` and shows an indeterminate
+   * state otherwise.
+   */
+  readonly supportsUploadProgress?: boolean;
+}
 
 /** An executor's typed miss: a cache-only read found nothing stored. Maps to `cache_miss`. */
 export class CacheMissError extends Error {
@@ -330,7 +340,7 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
   const authStrategy: AuthStrategy = auth ?? bearerAuth(accessToken!);
   const transport = options.fetch ?? createDefaultTransport();
 
-  return async (request) => {
+  const execute = async (request: ExecutorRequest): Promise<Response> => {
     const declared = retryConfigFor(request);
     const config: RetryConfig = { ...declared, maxAttempts: enableRetry ? declared.maxAttempts : 1 };
     const timeout = AbortSignal.timeout(requestTimeoutMs);
@@ -375,4 +385,7 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       throw reason;
     }
   };
+  // It reports a stream body per chunk as the platform pulls it, and bytes or a
+  // Blob once, whole, when the response arrives.
+  return Object.assign(execute, { supportsUploadProgress: true });
 }

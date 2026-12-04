@@ -49,6 +49,30 @@ describe("runExecutorConformance", () => {
     ["cancellation", (r) => base({ ...r, signal: undefined, requestOptions: {} })],
   ];
 
+  it("an executor that replaces User-Agent with the app's own passes sends-as-given", async () => {
+    const replacing: RequestExecutor = (r) => {
+      const headers = new Headers(r.headers);
+      headers.set("User-Agent", `my-app/1.0 ${r.headers.get("User-Agent")}`);
+      return base({ ...r, headers });
+    };
+    const report = await runExecutorConformance(replacing, { only: ["sends-as-given"] });
+    expect(report.failed).toEqual([]);
+  });
+
+  it("progress is checked only when the executor declares it", async () => {
+    const silent = (r: Parameters<RequestExecutor>[0]) => base({ ...r, body: r.body && { ...r.body, onProgress: undefined } });
+    const undeclared: RequestExecutor = silent;
+    expect((await runExecutorConformance(undeclared, { only: ["streaming-body"] })).failed).toEqual([]);
+    const declared: RequestExecutor = Object.assign(silent, { supportsUploadProgress: true });
+    const report = await runExecutorConformance(declared, { only: ["streaming-body"] });
+    expect(report.failed).toEqual(["streaming-body"]);
+    expect(report.cases[0]?.detail).toMatch(/never called onProgress/);
+  });
+
+  it("the default executor declares upload progress", () => {
+    expect(base.supportsUploadProgress).toBe(true);
+  });
+
   for (const [index, [name, executor]] of broken.entries()) {
     it(`broken executor ${index + 1} fails ${name}`, async () => {
       const report = await runExecutorConformance(executor, { only: [name], caseTimeoutMs: 20_000 });

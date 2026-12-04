@@ -141,6 +141,21 @@ describe("request executor (SPEC §13)", () => {
       expect(t.seen).toHaveLength(3);
     });
 
+    it("a mutation's cache policy reaches the executor as default", async () => {
+      const t = recorder([json(project(2), { status: 201 })]);
+      await client(t.executor).projects.create({ name: "x" }, { values: { [CACHE_POLICY]: "cache-only" } });
+      expect(t.seen[0]!.requestOptions.values?.[CACHE_POLICY]).toBe("default");
+      expect(t.seen[0]!.headers.get("Cache-Control")).toBeNull();
+    });
+
+    it("reports upload progress support: the SDK's stack yes, an executor as it declares", () => {
+      const t = recorder([json(project(1))]);
+      expect(createBasecampClient({ accountId: "999", accessToken: "tok" }).supportsUploadProgress).toBe(true);
+      expect(client(t.executor).supportsUploadProgress).toBe(false);
+      expect(client(Object.assign(t.executor, { supportsUploadProgress: true })).supportsUploadProgress).toBe(true);
+      expect(client(defaultExecutor({ accessToken: "tok" })).supportsUploadProgress).toBe(true);
+    });
+
     it("never runs the token provider", async () => {
       let calls = 0;
       const t = recorder([json(project(1))]);
@@ -593,7 +608,7 @@ describe("a merge-safe composite's read revalidates (SPEC §18 rule 7)", () => {
     ["schedules.updateEntry", (c: ReturnType<typeof client>, o: RequestOptions) => c.schedules.updateEntry(1, { summary: "x" }, o)],
     ["schedules.editEntry", (c: ReturnType<typeof client>, o: RequestOptions) => c.schedules.editEntry(1, (e) => { e.summary = "x"; }, o)],
   ] as const) {
-    it(`${name}: the read sends no-cache under network-only; the write keeps the caller's headers`, async () => {
+    it(`${name}: the read sends no-cache under network-only; the write keeps the caller's headers under default`, async () => {
       const t = fixtureExecutor();
       await call(client(t.executor), { headers: { "Cache-Control": "max-age=600", "X-Tag": "t" }, values: { [CACHE_POLICY]: "cache-only" } });
       const [read, write] = t.seen;
@@ -603,9 +618,24 @@ describe("a merge-safe composite's read revalidates (SPEC §18 rule 7)", () => {
       expect(read!.requestOptions.values?.[CACHE_POLICY]).toBe("network-only");
       expect(write!.method).toBe("PUT");
       expect(write!.headers.get("X-Tag")).toBe("t");
-      expect(write!.requestOptions.values?.[CACHE_POLICY]).toBe("cache-only");
+      // The policy applies to GETs only: the write carries default.
+      expect(write!.requestOptions.values?.[CACHE_POLICY]).toBe("default");
     });
   }
+
+  it("cache-only on todos.update: a network-only GET, then a PUT whose options carry default", async () => {
+    const t = cachingExecutor(() => json(fixture("todos/get.json")));
+    const seen: ExecutorRequest[] = [];
+    const watching: RequestExecutor = (r) => {
+      seen.push(r);
+      return t.executor(r);
+    };
+    await client(watching).todos.update(1, { content: "x" }, { values: { [CACHE_POLICY]: "cache-only" } });
+    expect(seen.map((r) => [r.method, r.requestOptions.values?.[CACHE_POLICY], r.headers.get("Cache-Control")])).toEqual([
+      ["GET", "network-only", "no-cache"],
+      ["PUT", "default", null],
+    ]);
+  });
 
   it("a read-only composite keeps the caller's policy", async () => {
     const t = fixtureExecutor();
