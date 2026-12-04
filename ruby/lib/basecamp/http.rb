@@ -476,7 +476,10 @@ module Basecamp
       options = nil if options.nil? || options.empty?
       download = request.operation_id == "DownloadURL"
       response = begin
-        if request.body.is_a?(RequestBody) && !json_bytes?(request)
+        # A body with progress goes the streamed way even when it is JSON
+        # bytes: progress is reported as the bytes go out, after the
+        # request's guards, never up front by read_all.
+        if request.body.is_a?(RequestBody) && (!json_bytes?(request) || request.body.on_progress)
           single_request_raw(method, request.url, body: request.body, content_type: nil, attempt: 1, \
             request_options: options, base_headers: request.headers)
         elsif method == :get && request.idempotent
@@ -484,6 +487,8 @@ module Basecamp
             retry_on: download ? DOWNLOAD_RETRY_ON : nil, download: download, request_options: options, \
             base_headers: request.headers)
         else
+          # JSON bytes with no progress to report: read_all is the bytes
+          # themselves, with no side effect before the request's guards run.
           single_request(method, request.url, params: {}, body: request.body&.read_all, attempt: 1, \
             request_options: options, base_headers: request.headers)
         end
@@ -878,14 +883,20 @@ module Basecamp
         [ nil, map_status(reply.status, reply.body.to_s, headers, refresh_on_401: false, cache_only: cache_only) ]
       elsif reply.status.between?(300, 399) && !download
         headers = Faraday::Utils::Headers.new.update(reply.headers || {})
-        from = (reply.respond_to?(:url) && reply.url) || request.url
+        from = reply_url(reply) || request.url
         [ nil, status_3xx_error(reply.status, reply.body.to_s, headers, from) ]
       else
         headers = Faraday::Utils::Headers.new.update(reply.headers || {})
-        final_url = reply.respond_to?(:url) ? reply.url&.to_s : nil
+        final_url = reply_url(reply)
         [ Response.new(body: reply.body.to_s, status: reply.status, headers: headers,
           embedded_people: Http.embedded_people_url?(final_url || url), url: final_url), nil ]
       end
+    end
+
+    # Where an executor's reply says it came from: nil when it reports no URL
+    # or a blank one (any duck-typed reply, not only an ExecutorResponse).
+    def reply_url(reply)
+      reply.respond_to?(:url) ? ExecutorResponse.url_or_nil(reply.url) : nil
     end
 
     # The absolute URL Faraday would send for url and params: the same query
@@ -1194,8 +1205,12 @@ module Basecamp
       nil
     end
 
-    def single_request_raw(method, url, body:, content_type:, attempt:, request_options: nil, base_headers: nil)
+    def single_request_raw(method, url, body:, content_type:, attempt:, request_options: nil, base_headers: nil,
+      retry_count: 0)
       assert_credential_origin!(url, false)
+      # Coerced once, so the replay after a refreshed 401 reopens the same body
+      # (an IO seeks back to where it stood) rather than coercing a spent one.
+      body = RequestBody.coerce(body) if !body.is_a?(String) && (body.is_a?(RequestBody) || body.respond_to?(:read))
       info = RequestInfo.new(method: method.to_s.upcase, url: url, attempt: attempt)
       @hooks.on_request_start(info)
 
@@ -1207,9 +1222,7 @@ module Basecamp
         payload = body
         # An IO is framed as a stream too: handed to Net::HTTP bare, it has
         # neither Content-Length nor chunked framing and is refused.
-        if body.is_a?(RequestBody) || (!body.is_a?(String) && body.respond_to?(:read))
-          payload, stream = streamed_payload(RequestBody.coerce(body), headers)
-        end
+        payload, stream = streamed_payload(body, headers) if body.is_a?(RequestBody)
         response = @faraday.run_request(method, url, payload, headers) do |req|
           apply_request_options(req, request_options, merge_headers: base_headers.nil?)
         end
@@ -1238,6 +1251,15 @@ module Basecamp
           retry_after: error.respond_to?(:retry_after) ? error.retry_after : nil
         )
         @hooks.on_request_end(info, result)
+        # SPEC §4: the token handle_error just refreshed is used, once, as
+        # single_request's mutation path does; refreshing and then raising
+        # would spend a rotation for nothing.
+        if error.is_a?(Basecamp::AuthError) && error.http_status == 401 && retry_count < 1 && @token_refreshed
+          @token_refreshed = false
+          return single_request_raw(method, url, body: body, content_type: content_type, attempt: attempt,
+            request_options: request_options, base_headers: base_headers, retry_count: retry_count + 1)
+        end
+
         raise error
       rescue Faraday::Error => e
         transport_failure(e, info: info, start_time: start_time)
