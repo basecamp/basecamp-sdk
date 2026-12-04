@@ -70,8 +70,14 @@ class ExecutorRequest(
      * The operation's own retry policy (SPEC §7), read-only: what the default
      * stack would do. The SDK never retries under an app executor; an executor
      * that wants the SDK's behaviour honours this rather than guessing.
+     *
+     * Every request the SDK builds carries the operation's policy. A request
+     * built by hand without one carries [RetryPolicy.OPERATION_DEFAULT], which
+     * [DefaultExecutor] resolves to the operation's declared policy (SPEC §14's
+     * set for a download's hop 1, the client default outside an operation),
+     * never to none. To send once, pass a policy with maxAttempts 1.
      */
-    val retryPolicy: RetryPolicy = RetryPolicy.NONE,
+    val retryPolicy: RetryPolicy = RetryPolicy.OPERATION_DEFAULT,
 ) {
     /** Names the method and the URL's origin and path only: a query can carry a signature. */
     override fun toString(): String = "ExecutorRequest(${operation.operation}, ${method.value} ${displayUrl(url)})"
@@ -108,6 +114,18 @@ class RetryPolicy(
     companion object {
         /** One attempt, nothing retried. */
         val NONE: RetryPolicy = RetryPolicy(1, emptySet(), 0, Backoff.Exponential)
+
+        /**
+         * "No policy given": the default for a hand-built [ExecutorRequest],
+         * told apart by identity (`request.retryPolicy === OPERATION_DEFAULT`).
+         * [DefaultExecutor] replaces it with the operation's declared policy
+         * under its own client's settings (SPEC §13 item 2). Its values are the
+         * client defaults (3 attempts, 429 and 503, 1 s exponential), for an
+         * executor that reads it without resolving it.
+         */
+        val OPERATION_DEFAULT: RetryPolicy = RetryPolicy(
+            BasecampConfig.DEFAULT_MAX_RETRIES, setOf(429, 503), 1000, Backoff.Exponential,
+        )
     }
 }
 

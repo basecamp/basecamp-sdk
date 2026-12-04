@@ -30,7 +30,7 @@ private val DOWNLOAD_RETRY_ON = setOf(429, 502, 503, 504)
  * coerced to at least one (an accepted maxRetries = 0 still sends one
  * attempt), collapsed to exactly one attempt when enableRetry is false.
  */
-private fun downloadRetryPolicy(config: BasecampConfig): RetryPolicy = RetryPolicy(
+internal fun downloadRetryPolicy(config: BasecampConfig): RetryPolicy = RetryPolicy(
     maxAttempts = if (config.enableRetry) config.maxRetries.coerceAtLeast(1) else 1,
     retryOn = DOWNLOAD_RETRY_ON,
     baseDelayMs = config.baseRetryDelay.inWholeMilliseconds,
