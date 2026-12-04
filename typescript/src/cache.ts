@@ -263,6 +263,11 @@ export class CacheLayer {
   readonly cacheIdentity: string | undefined;
   readonly #hashes = new Map<string, string>();
   readonly #pending = new Map<string, Promise<string>>();
+  // SPEC §17 "Clearing": how many clears this layer has run, and the count at
+  // each partition's last one. A GET that began before its partition was
+  // cleared stores nothing, even when its response lands after the clear.
+  #clears = 0;
+  readonly #clearedAt = new Map<string, number>();
 
   constructor({ store, cacheIdentity }: CacheLayerOptions) {
     if (cacheIdentity !== undefined) {
@@ -330,8 +335,26 @@ export class CacheLayer {
     return entry;
   }
 
-  async #set(partition: string, url: string, entry: CachedResponse): Promise<void> {
+  /**
+   * Clears `partition` of the store. Counted first, so a GET already in
+   * flight, whose response has yet to land, stores nothing there afterwards.
+   */
+  async clear(partition: string): Promise<void> {
+    this.#clears += 1;
+    this.#clearedAt.set(partition, this.#clears);
+    await this.store!.clear(partition);
+  }
+
+  #clearedSince(partition: string, startedAt: number): boolean {
+    return (this.#clearedAt.get(partition) ?? 0) > startedAt;
+  }
+
+  /** Stores an answer for a GET that began at `startedAt`, unless its partition was cleared since. */
+  async #set(partition: string, url: string, entry: CachedResponse, startedAt: number): Promise<void> {
+    if (this.#clearedSince(partition, startedAt)) return;
     try { await this.store!.set(partition, url, entry); } catch { /* a store never fails a call */ }
+    // A clear that ran while the write was in flight: take the write back.
+    if (this.#clearedSince(partition, startedAt)) await this.#remove(partition, url);
   }
 
   async #remove(partition: string, url: string): Promise<void> {
@@ -362,6 +385,7 @@ export class CacheLayer {
     abandon?: (request: Request, response: Response) => void,
     authenticate?: (headers: Headers) => Promise<void>,
   ): Promise<Response> {
+    const startedAt = this.#clears;
     const isGet = request.method.toUpperCase() === "GET";
     const policy = isGet ? policyOf(options) : "default";
     const sign = async () => { if (authenticate) await authenticate(request.headers); };
@@ -484,7 +508,7 @@ export class CacheLayer {
           body: entry.body,
           headers: storedHeaders(headers),
         };
-        await this.#set(partition, url, updated);
+        await this.#set(partition, url, updated, startedAt);
         if (recorder) recorder.notModified++;
         response.body?.cancel().catch(() => {});
         return answer(entry, headers, url);
@@ -527,7 +551,7 @@ export class CacheLayer {
             ...(lastModified ? { lastModified } : {}),
             body,
             headers: storedHeaders(response.headers),
-          });
+          }, startedAt);
         }
       } else {
         await this.#remove(partition, url); // its old validator is stale

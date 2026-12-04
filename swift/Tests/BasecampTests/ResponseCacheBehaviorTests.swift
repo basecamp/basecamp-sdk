@@ -377,6 +377,34 @@ final class ResponseCacheBehaviorTests: XCTestCase {
         XCTAssertEqual(store.count, 1)
     }
 
+    func testAGetInFlightWhenTheCacheIsClearedStoresNothingAfterwards() async throws {
+        for identity in [nil, "me"] as [String?] {
+            let sent = Gate(), release = Gate()
+            let counter = Counter()
+            let transport = MockTransport { request in
+                let n = counter.next()
+                if n == 1 {
+                    await sent.open()
+                    await release.wait()
+                }
+                return (Self.project(n == 1 ? "Before" : "After"),
+                        makeHTTPResponse(url: request.url!.absoluteString, statusCode: 200, headers: ["ETag": "\"v\(n)\""]))
+            }
+            let account = client(transport, identity: identity)
+            let read = Task { try await account.projects.get(projectId: 1) }
+            await sent.wait()
+            try await account.client.clearCache()
+            await release.open()
+            let answered = try await read.value
+            XCTAssertEqual(answered.name, "Before")
+            await assertCacheMiss { _ = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+            // A GET that begins after the clear stores as usual.
+            _ = try await account.projects.get(projectId: 1)
+            let after = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+            XCTAssertEqual(after.name, "After", "identity \(identity ?? "nil")")
+        }
+    }
+
     func testNoAuthorizationAndNoIdentityStepsAsideFromTheStore() async throws {
         let store = InMemoryCache()
         let transport = server { _, _ in (200, Self.project("p"), ["ETag": "\"v\""]) }
@@ -1016,4 +1044,21 @@ private final class HookSpy: BasecampHooks, @unchecked Sendable {
     func onRequestStart(_ info: RequestInfo) { lock.withLock { _requestStarts += 1 } }
     func onRequestEnd(_ info: RequestInfo, result: RequestResult) { lock.withLock { _requestEnds.append(result) } }
     func onRetry(_ info: RequestInfo, attempt: Int, error: any Error, delaySeconds: TimeInterval) {}
+}
+
+/// Opens once; every waiter, before or after, then proceeds.
+private actor Gate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func open() {
+        isOpen = true
+        waiters.forEach { $0.resume() }
+        waiters = []
+    }
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
 }

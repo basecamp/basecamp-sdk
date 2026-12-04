@@ -3196,6 +3196,14 @@ either.
   `cacheIdentity`, or the partition its current credential derives. The store's own
   `clear(partition)` clears any identity by name (for example on sign-out while
   signed in as someone else); `clear_all()` clears everything.
+  A cleared partition stays cleared: a GET that began before `clearCache()` ran
+  stores nothing in that partition once its response lands after it, even under the
+  same identity, since signing out means the data is gone. The client counts its
+  clears and notes the count at each partition's last one, and a GET compares that
+  with the count it began under, both before its write and once the write returns,
+  taking the write back if a clear ran while it was in flight. The count is the
+  client's own: a store's `clear(partition)` called directly, or another client's
+  `clearCache()`, does not stop this client's GETs in flight.
 
 ### Cache Policy `[conformance]`
 

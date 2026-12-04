@@ -597,11 +597,11 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       const store = cacheLayer.store;
       if (!store) return;
       // A named identity is the partition; only a derived one needs the credential.
-      if (cacheLayer.cacheIdentity !== undefined) return store.clear(cacheLayer.cacheIdentity);
+      if (cacheLayer.cacheIdentity !== undefined) return cacheLayer.clear(cacheLayer.cacheIdentity);
       const headers = new Headers();
       await authStrategy.authenticate(headers);
       const partition = await cacheLayer.partitionFor(headers.get("Authorization"));
-      if (partition !== undefined) await store.clear(partition);
+      if (partition !== undefined) await cacheLayer.clear(partition);
     },
     writable: false,
     enumerable: false,

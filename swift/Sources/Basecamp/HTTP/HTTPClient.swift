@@ -18,6 +18,8 @@ package final class HTTPClient: Sendable {
     let store: (any ResponseCache)?
     /// The configured partition name, or nil to derive one per credential.
     private let cacheIdentity: String?
+    /// Clears run so far, so a GET in flight across one stores nothing.
+    private let clearLedger = ClearLedger()
 
     /// True when the client has a response store.
     package var hasStore: Bool { store != nil }
@@ -358,15 +360,18 @@ package final class HTTPClient: Sendable {
 
     /// Clears this client's partition: its `cacheIdentity`, or the one its
     /// current credential derives.
+    /// Counted first, so a GET already in flight stores nothing there afterwards.
     func clearCache() async throws {
         guard let store else { return }
         if let cacheIdentity {
+            clearLedger.record(cacheIdentity)
             try store.clear(partition: cacheIdentity)
             return
         }
         var probe = URLRequest(url: URL(string: config.baseURL) ?? URL(fileURLWithPath: "/"))
         try await authStrategy.authenticate(&probe)
         if let partition = partition(for: probe) {
+            clearLedger.record(partition)
             try store.clear(partition: partition)
         }
     }
@@ -508,7 +513,9 @@ package final class HTTPClient: Sendable {
 
     /// SPEC §17 cache algorithm steps 8–9: answer a 304 from the entry, store
     /// or drop what came back.
-    private func finishCache(_ plan: CachePlan, data: Data, response: HTTPURLResponse) -> Exchange {
+    /// `startedAt` is the clear count when the request began: an answer whose
+    /// partition was cleared since is not stored.
+    private func finishCache(_ plan: CachePlan, data: Data, response: HTTPURLResponse, startedAt: Int) -> Exchange {
         let recorder = CacheRecorder.current.get()
         guard case .send(let partition, let url, let entry) = plan, let store else {
             recorder?.record(notModified: false)
@@ -526,7 +533,7 @@ package final class HTTPClient: Sendable {
                 lastModified: response.value(forHTTPHeaderField: "Last-Modified") ?? entry.lastModified,
                 body: entry.body,
                 headers: headers)
-            try? store.set(partition: partition, url: url, response: refreshed)
+            storeAnswer(store, partition: partition, url: url, response: refreshed, startedAt: startedAt)
             recorder?.record(notModified: true)
             return Exchange(
                 data: entry.body,
@@ -540,9 +547,9 @@ package final class HTTPClient: Sendable {
             let etag = response.value(forHTTPHeaderField: "ETag")
             let lastModified = response.value(forHTTPHeaderField: "Last-Modified")
             if etag != nil || lastModified != nil {
-                try? store.set(partition: partition, url: url, response: CachedResponse(
+                storeAnswer(store, partition: partition, url: url, response: CachedResponse(
                     etag: etag, lastModified: lastModified, body: data,
-                    headers: CachedResponse.storedHeaders(of: response)))
+                    headers: CachedResponse.storedHeaders(of: response)), startedAt: startedAt)
             } else {
                 // Its old validator is stale.
                 removeQuietly(partition: partition, url: url)
@@ -572,6 +579,17 @@ package final class HTTPClient: Sendable {
             return nil
         }
         return entry
+    }
+
+    /// Stores an answer for a GET that began at `startedAt`, unless its
+    /// partition was cleared since; a clear that ran while the write was in
+    /// flight takes the write back.
+    private func storeAnswer(
+        _ store: any ResponseCache, partition: String, url: String, response: CachedResponse, startedAt: Int
+    ) {
+        guard !clearLedger.cleared(partition, since: startedAt) else { return }
+        try? store.set(partition: partition, url: url, response: response)
+        if clearLedger.cleared(partition, since: startedAt) { removeQuietly(partition: partition, url: url) }
     }
 
     private func removeQuietly(partition: String, url: String) {
@@ -630,6 +648,7 @@ package final class HTTPClient: Sendable {
 
         // Response cache (SPEC §17): validators, or a cache-only answer that
         // sends nothing and so fires no request hooks.
+        let startedAt = clearLedger.count
         var plan = try planCache(method: method, url: url, request: &request, requestOptions: requestOptions)
         if case .answered(let exchange) = plan { return exchange }
 
@@ -776,7 +795,7 @@ package final class HTTPClient: Sendable {
             // events for an attempt that already ended, no wrapping.
             switch directive {
             case .done(let data, let response):
-                return finishCache(attemptPlan, data: data, response: response)
+                return finishCache(attemptPlan, data: data, response: response, startedAt: startedAt)
             case .fail(let error):
                 throw error
             case .retry(let error, let delaySeconds):
@@ -816,6 +835,7 @@ package final class HTTPClient: Sendable {
 
         // Every page goes through the cache (SPEC §17): a 304 restores the
         // stored Link and X-Total-Count, so a revalidated walk still walks.
+        let startedAt = clearLedger.count
         let plan = try planCache(method: "GET", url: url, request: &request, requestOptions: requestOptions)
         if case .answered(let exchange) = plan { return exchange }
 
@@ -846,7 +866,7 @@ package final class HTTPClient: Sendable {
             throw Self.invalidResponseType
         }
 
-        return finishCache(pagePlan, data: data, response: httpResponse)
+        return finishCache(pagePlan, data: data, response: httpResponse, startedAt: startedAt)
     }
 
     /// Authenticated GET without redirect following, under the SPEC §14 hop-1
@@ -1148,4 +1168,30 @@ public enum RetryBackoff: String, Sendable {
     case exponential
     case linear
     case constant
+}
+
+/// SPEC §17 "Clearing": how many clears a client has run, and the count at
+/// each partition's last one. A GET that began before its partition was
+/// cleared stores nothing, even when its response lands after the clear.
+private final class ClearLedger: @unchecked Sendable {
+    private let lock = NSLock()
+    // Serialized by `lock`.
+    private var clears = 0
+    private var clearedAt: [String: Int] = [:]
+
+    var count: Int {
+        lock.lock(); defer { lock.unlock() }
+        return clears
+    }
+
+    func record(_ partition: String) {
+        lock.lock(); defer { lock.unlock() }
+        clears += 1
+        clearedAt[partition] = clears
+    }
+
+    func cleared(_ partition: String, since startedAt: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return (clearedAt[partition] ?? 0) > startedAt
+    }
 }

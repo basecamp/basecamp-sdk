@@ -5,6 +5,8 @@ import io.ktor.client.engine.mock.*
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -239,6 +241,46 @@ class ResponseCacheTest {
 
         assertFailsWith<BasecampException.CacheMiss> { a.forAccount("12345").projects.get(1L, requestOptions = cacheOnly) }
         assertEquals("B", b.forAccount("12345").projects.get(1L, requestOptions = cacheOnly).name)
+    }
+
+    @Test
+    fun aGetInFlightWhenTheCacheIsClearedStoresNothingAfterwards() = runTest {
+        for (identity in listOf(null, "u1")) {
+            val sent = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            var sends = 0
+            val engine = MockEngine { _ ->
+                val n = ++sends
+                if (n == 1) {
+                    sent.complete(Unit)
+                    release.await()
+                }
+                respond(
+                    project(if (n == 1) "Before" else "After"), HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType to listOf("application/json"), HttpHeaders.ETag to listOf("\"v$n\"")),
+                )
+            }
+            val client = testBasecampClient {
+                accessToken("token-a")
+                baseUrl = base
+                this.engine = engine
+                cache = InMemoryCache()
+                cacheIdentity = identity
+                enableRetry = false
+            }
+            val account = client.forAccount("12345")
+            val read = async { account.projects.get(1L) }
+            sent.await()
+            client.clearCache()
+            release.complete(Unit)
+            assertEquals("Before", read.await().name, "identity $identity")
+            assertFailsWith<BasecampException.CacheMiss>("identity $identity") {
+                account.projects.get(1L, requestOptions = cacheOnly)
+            }
+            // A GET that begins after the clear stores as usual.
+            account.projects.get(1L)
+            assertEquals("After", account.projects.get(1L, requestOptions = cacheOnly).name)
+        }
     }
 
     @Test

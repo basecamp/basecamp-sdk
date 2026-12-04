@@ -723,6 +723,31 @@ describe("response cache (SPEC §17)", () => {
       await expect(b.projects.get(1, cacheOnly)).rejects.toMatchObject({ code: "cache_miss" });
     });
 
+    it.each([undefined, "me"])("a GET in flight when clearCache runs stores nothing afterwards (identity %s)", async (identity) => {
+      let started!: () => void;
+      const sent = new Promise<void>((resolve) => { started = resolve; });
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      let n = 0;
+      const fetch = async (request: Request): Promise<Response> => {
+        n++;
+        if (n === 1) { started(); await held; }
+        const response = json(project(1, n === 1 ? "Before" : "After"), { ETag: `"v${n}"` });
+        Object.defineProperty(response, "url", { value: request.url });
+        return response;
+      };
+      const c = client(fetch, identity ? { cacheIdentity: identity } : {});
+      const read = c.projects.get(1);
+      await sent;
+      await c.clearCache();
+      release();
+      expect((await read).name).toBe("Before");
+      await expect(c.projects.get(1, cacheOnly)).rejects.toMatchObject({ code: "cache_miss" });
+      // A GET that begins after the clear stores as usual.
+      await c.projects.get(1);
+      expect((await c.projects.get(1, cacheOnly)).name).toBe("After");
+    });
+
     it("clearCache with no identity clears the credential's partition", async () => {
       const store = new InMemoryCache();
       const t = scripted([json(project(1), { ETag: '"a"' }), json(project(1), { ETag: '"b"' })]);

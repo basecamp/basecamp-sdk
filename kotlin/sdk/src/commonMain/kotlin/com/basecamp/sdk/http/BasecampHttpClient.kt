@@ -9,6 +9,8 @@ import io.ktor.http.*
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.Json
 
@@ -38,6 +40,28 @@ internal class BasecampHttpClient(
     /** Answers the store gives, made real Ktor responses; created on first use. */
     private val replayClient: HttpClient by lazy { cacheReplayClient() }
     private var replayClientCreated = false
+
+    /**
+     * SPEC §17 "Clearing": how many clears this client has run, and the count
+     * at each partition's last one. A GET that began before its partition was
+     * cleared stores nothing, even when its response lands after the clear.
+     */
+    private val clearing = Mutex()
+    private var clears = 0L
+    private val clearedAt = mutableMapOf<String, Long>()
+
+    private suspend fun clearsSoFar(): Long = clearing.withLock { clears }
+
+    private suspend fun clearedSince(partition: String, startedAt: Long): Boolean =
+        clearing.withLock { (clearedAt[partition] ?: 0L) > startedAt }
+
+    /** Stores an answer for a GET that began at [startedAt], unless its partition was cleared since. */
+    private suspend fun storeAnswer(store: ResponseCache, startedAt: Long, partition: String, url: String, entry: CachedResponse) {
+        if (clearedSince(partition, startedAt)) return
+        safely { store.set(partition, url, entry) }
+        // A clear that ran while the write was in flight: take the write back.
+        if (clearedSince(partition, startedAt)) safely { store.remove(partition, url) }
+    }
 
     /**
      * Executes an HTTP request with authentication, returning the raw [HttpResponse].
@@ -287,6 +311,7 @@ internal class BasecampHttpClient(
         requestOptions: RequestOptions,
         policy: CachePolicy,
     ): HttpResponse {
+        val startedAt = clearsSoFar()
         val step = CacheStep(store, url, policy)
         val response = requestRetrying(
             HttpMethod.Get, url, attempt, operationName,
@@ -317,7 +342,7 @@ internal class BasecampHttpClient(
                     body = entry.body,
                     headers = headers,
                 )
-                safely { store.set(partition, url, refreshed) }
+                storeAnswer(store, startedAt, partition, url, refreshed)
                 return replay(url, headers, entry.body, CacheOrigin(partition, url, revalidated = true))
             }
             status in 200..299 -> {
@@ -327,7 +352,7 @@ internal class BasecampHttpClient(
                     val body = response.readRawBytes()
                     val headers = mutableMapOf<String, List<String>>()
                     response.headers.forEach { name, values -> if (isStoredHeader(name)) headers[name] = values }
-                    safely { store.set(partition, url, CachedResponse(etag, lastModified, body, headers)) }
+                    storeAnswer(store, startedAt, partition, url, CachedResponse(etag, lastModified, body, headers))
                 } else {
                     // A 2xx without a validator: whatever was stored is stale.
                     safely { store.remove(partition, url) }
@@ -417,10 +442,17 @@ internal class BasecampHttpClient(
         return credentialPartition(all.joinToString("\n") { (n, v) -> "$n: $v" })
     }
 
-    /** Clears this client's partition of its store (SPEC §17 "Clearing"). */
+    /**
+     * Clears this client's partition of its store (SPEC §17 "Clearing").
+     * Counted first, so a GET already in flight stores nothing there afterwards.
+     */
     internal suspend fun clearCache() {
         val store = cache ?: return
         val partition = partition() ?: return
+        clearing.withLock {
+            clears += 1
+            clearedAt[partition] = clears
+        }
         store.clear(partition)
     }
 
