@@ -107,7 +107,7 @@ public final class BoostsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listForEventPage(recordingId: Int, eventId: Int, options: ListForEventPageBoostOptions? = nil, continuation: String? = nil) async throws -> Page<Boost> {
+    public func listForEventPage(recordingId: Int, eventId: Int, options: ListForEventPageBoostOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Boost> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -117,7 +117,8 @@ public final class BoostsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/events/\(eventId)/boosts.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListEventBoosts")
+            retryConfig: Metadata.retryConfig(for: "ListEventBoosts"),
+            requestOptions: requestOptions
         )
     }
 
@@ -143,7 +144,7 @@ public final class BoostsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listForRecordingPage(recordingId: Int, options: ListForRecordingPageBoostOptions? = nil, continuation: String? = nil) async throws -> Page<Boost> {
+    public func listForRecordingPage(recordingId: Int, options: ListForRecordingPageBoostOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Boost> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -153,7 +154,8 @@ public final class BoostsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/boosts.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListRecordingBoosts")
+            retryConfig: Metadata.retryConfig(for: "ListRecordingBoosts"),
+            requestOptions: requestOptions
         )
     }
 

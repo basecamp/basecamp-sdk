@@ -51,6 +51,7 @@ class EverythingService(BaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Completed cards across all accessible projects, grouped by project (paginated).
 
@@ -81,6 +82,7 @@ class EverythingService(BaseService):
             },
             continuation=continuation,
             operation="GetEverythingCompletedCards",
+            request_options=request_options,
         )
 
     def get_everything_no_due_date_cards(
@@ -122,6 +124,7 @@ class EverythingService(BaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Open cards with no due date across all accessible projects, grouped by project (paginated).
 
@@ -152,6 +155,7 @@ class EverythingService(BaseService):
             },
             continuation=continuation,
             operation="GetEverythingNoDueDateCards",
+            request_options=request_options,
         )
 
     def get_everything_not_now_cards(
@@ -193,6 +197,7 @@ class EverythingService(BaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Cards parked in a project's "Not now" column across all accessible projects, grouped by project (paginated).
 
@@ -223,6 +228,7 @@ class EverythingService(BaseService):
             },
             continuation=continuation,
             operation="GetEverythingNotNowCards",
+            request_options=request_options,
         )
 
     def get_everything_open_cards(
@@ -265,6 +271,7 @@ class EverythingService(BaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Incomplete cards in active columns across all accessible projects, grouped by project (paginated).
         Each bucket entry carries the matching cards and their steps.
@@ -296,6 +303,7 @@ class EverythingService(BaseService):
             },
             continuation=continuation,
             operation="GetEverythingOpenCards",
+            request_options=request_options,
         )
 
     def get_everything_overdue_cards(
@@ -360,6 +368,7 @@ class EverythingService(BaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Open, unassigned cards across all accessible projects, grouped by project (paginated).
 
@@ -390,6 +399,7 @@ class EverythingService(BaseService):
             },
             continuation=continuation,
             operation="GetEverythingUnassignedCards",
+            request_options=request_options,
         )
 
     def get_everything_checkins(
@@ -414,7 +424,9 @@ class EverythingService(BaseService):
             request_options=request_options,
         )
 
-    def get_everything_checkins_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def get_everything_checkins_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """Get every automatic check-in answer across all accessible projects, newest-first.
         Paginated; each item embeds its `bucket`.
 
@@ -440,6 +452,7 @@ class EverythingService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetEverythingCheckins",
+            request_options=request_options,
         )
 
     def get_everything_comments(
@@ -464,7 +477,9 @@ class EverythingService(BaseService):
             request_options=request_options,
         )
 
-    def get_everything_comments_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def get_everything_comments_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """Get every comment across all accessible projects, newest-first (paginated).
         Each item embeds its `bucket`.
 
@@ -490,6 +505,7 @@ class EverythingService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetEverythingComments",
+            request_options=request_options,
         )
 
     def get_everything_files(
@@ -533,6 +549,7 @@ class EverythingService(BaseService):
         people_ids: list[int] | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Get every file recording across all accessible projects, newest-first (paginated).
         Heterogeneous: uploads and Basecamp documents carry their
@@ -565,6 +582,7 @@ class EverythingService(BaseService):
             params={k: v for k, v in {"kind": kind, "people_ids[]": people_ids, "page": page}.items() if v is not None},
             continuation=continuation,
             operation="GetEverythingFiles",
+            request_options=request_options,
         )
 
     def get_everything_forwards(
@@ -589,7 +607,9 @@ class EverythingService(BaseService):
             request_options=request_options,
         )
 
-    def get_everything_forwards_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def get_everything_forwards_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """Get every inbox forward across all accessible projects, newest-first (paginated).
         Each item embeds its `bucket`.
 
@@ -615,6 +635,7 @@ class EverythingService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetEverythingForwards",
+            request_options=request_options,
         )
 
     def get_everything_messages(
@@ -639,7 +660,9 @@ class EverythingService(BaseService):
             request_options=request_options,
         )
 
-    def get_everything_messages_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def get_everything_messages_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """Get every message across all accessible projects, newest-first (paginated).
         Each item embeds its `bucket` for project context.
 
@@ -665,6 +688,7 @@ class EverythingService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetEverythingMessages",
+            request_options=request_options,
         )
 
     def get_everything_completed_todos(
@@ -706,6 +730,7 @@ class EverythingService(BaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Completed to-dos across all accessible projects, grouped by project (paginated).
 
@@ -736,6 +761,7 @@ class EverythingService(BaseService):
             },
             continuation=continuation,
             operation="GetEverythingCompletedTodos",
+            request_options=request_options,
         )
 
     def get_everything_no_due_date_todos(
@@ -777,6 +803,7 @@ class EverythingService(BaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Open to-dos with no due date across all accessible projects, grouped by project (paginated).
 
@@ -807,6 +834,7 @@ class EverythingService(BaseService):
             },
             continuation=continuation,
             operation="GetEverythingNoDueDateTodos",
+            request_options=request_options,
         )
 
     def get_everything_open_todos(
@@ -849,6 +877,7 @@ class EverythingService(BaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Active, incomplete to-dos across all accessible projects, grouped by project (paginated).
         Each bucket entry carries the matching to-dos and their steps.
@@ -880,6 +909,7 @@ class EverythingService(BaseService):
             },
             continuation=continuation,
             operation="GetEverythingOpenTodos",
+            request_options=request_options,
         )
 
     def get_everything_overdue_todos(
@@ -944,6 +974,7 @@ class EverythingService(BaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Open, unassigned to-dos across all accessible projects, grouped by project (paginated).
 
@@ -974,6 +1005,7 @@ class EverythingService(BaseService):
             },
             continuation=continuation,
             operation="GetEverythingUnassignedTodos",
+            request_options=request_options,
         )
 
 
@@ -1017,6 +1049,7 @@ class AsyncEverythingService(AsyncBaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Completed cards across all accessible projects, grouped by project (paginated).
 
@@ -1047,6 +1080,7 @@ class AsyncEverythingService(AsyncBaseService):
             },
             continuation=continuation,
             operation="GetEverythingCompletedCards",
+            request_options=request_options,
         )
 
     async def get_everything_no_due_date_cards(
@@ -1088,6 +1122,7 @@ class AsyncEverythingService(AsyncBaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Open cards with no due date across all accessible projects, grouped by project (paginated).
 
@@ -1118,6 +1153,7 @@ class AsyncEverythingService(AsyncBaseService):
             },
             continuation=continuation,
             operation="GetEverythingNoDueDateCards",
+            request_options=request_options,
         )
 
     async def get_everything_not_now_cards(
@@ -1159,6 +1195,7 @@ class AsyncEverythingService(AsyncBaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Cards parked in a project's "Not now" column across all accessible projects, grouped by project (paginated).
 
@@ -1189,6 +1226,7 @@ class AsyncEverythingService(AsyncBaseService):
             },
             continuation=continuation,
             operation="GetEverythingNotNowCards",
+            request_options=request_options,
         )
 
     async def get_everything_open_cards(
@@ -1231,6 +1269,7 @@ class AsyncEverythingService(AsyncBaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Incomplete cards in active columns across all accessible projects, grouped by project (paginated).
         Each bucket entry carries the matching cards and their steps.
@@ -1262,6 +1301,7 @@ class AsyncEverythingService(AsyncBaseService):
             },
             continuation=continuation,
             operation="GetEverythingOpenCards",
+            request_options=request_options,
         )
 
     async def get_everything_overdue_cards(
@@ -1326,6 +1366,7 @@ class AsyncEverythingService(AsyncBaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Open, unassigned cards across all accessible projects, grouped by project (paginated).
 
@@ -1356,6 +1397,7 @@ class AsyncEverythingService(AsyncBaseService):
             },
             continuation=continuation,
             operation="GetEverythingUnassignedCards",
+            request_options=request_options,
         )
 
     async def get_everything_checkins(
@@ -1381,7 +1423,7 @@ class AsyncEverythingService(AsyncBaseService):
         )
 
     async def get_everything_checkins_page(
-        self, *, page: int | None = None, continuation: str | None = None
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
     ) -> Page[Any]:
         """Get every automatic check-in answer across all accessible projects, newest-first.
         Paginated; each item embeds its `bucket`.
@@ -1408,6 +1450,7 @@ class AsyncEverythingService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetEverythingCheckins",
+            request_options=request_options,
         )
 
     async def get_everything_comments(
@@ -1433,7 +1476,7 @@ class AsyncEverythingService(AsyncBaseService):
         )
 
     async def get_everything_comments_page(
-        self, *, page: int | None = None, continuation: str | None = None
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
     ) -> Page[Any]:
         """Get every comment across all accessible projects, newest-first (paginated).
         Each item embeds its `bucket`.
@@ -1460,6 +1503,7 @@ class AsyncEverythingService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetEverythingComments",
+            request_options=request_options,
         )
 
     async def get_everything_files(
@@ -1503,6 +1547,7 @@ class AsyncEverythingService(AsyncBaseService):
         people_ids: list[int] | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Get every file recording across all accessible projects, newest-first (paginated).
         Heterogeneous: uploads and Basecamp documents carry their
@@ -1535,6 +1580,7 @@ class AsyncEverythingService(AsyncBaseService):
             params={k: v for k, v in {"kind": kind, "people_ids[]": people_ids, "page": page}.items() if v is not None},
             continuation=continuation,
             operation="GetEverythingFiles",
+            request_options=request_options,
         )
 
     async def get_everything_forwards(
@@ -1560,7 +1606,7 @@ class AsyncEverythingService(AsyncBaseService):
         )
 
     async def get_everything_forwards_page(
-        self, *, page: int | None = None, continuation: str | None = None
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
     ) -> Page[Any]:
         """Get every inbox forward across all accessible projects, newest-first (paginated).
         Each item embeds its `bucket`.
@@ -1587,6 +1633,7 @@ class AsyncEverythingService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetEverythingForwards",
+            request_options=request_options,
         )
 
     async def get_everything_messages(
@@ -1612,7 +1659,7 @@ class AsyncEverythingService(AsyncBaseService):
         )
 
     async def get_everything_messages_page(
-        self, *, page: int | None = None, continuation: str | None = None
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
     ) -> Page[Any]:
         """Get every message across all accessible projects, newest-first (paginated).
         Each item embeds its `bucket` for project context.
@@ -1639,6 +1686,7 @@ class AsyncEverythingService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetEverythingMessages",
+            request_options=request_options,
         )
 
     async def get_everything_completed_todos(
@@ -1680,6 +1728,7 @@ class AsyncEverythingService(AsyncBaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Completed to-dos across all accessible projects, grouped by project (paginated).
 
@@ -1710,6 +1759,7 @@ class AsyncEverythingService(AsyncBaseService):
             },
             continuation=continuation,
             operation="GetEverythingCompletedTodos",
+            request_options=request_options,
         )
 
     async def get_everything_no_due_date_todos(
@@ -1751,6 +1801,7 @@ class AsyncEverythingService(AsyncBaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Open to-dos with no due date across all accessible projects, grouped by project (paginated).
 
@@ -1781,6 +1832,7 @@ class AsyncEverythingService(AsyncBaseService):
             },
             continuation=continuation,
             operation="GetEverythingNoDueDateTodos",
+            request_options=request_options,
         )
 
     async def get_everything_open_todos(
@@ -1823,6 +1875,7 @@ class AsyncEverythingService(AsyncBaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Active, incomplete to-dos across all accessible projects, grouped by project (paginated).
         Each bucket entry carries the matching to-dos and their steps.
@@ -1854,6 +1907,7 @@ class AsyncEverythingService(AsyncBaseService):
             },
             continuation=continuation,
             operation="GetEverythingOpenTodos",
+            request_options=request_options,
         )
 
     async def get_everything_overdue_todos(
@@ -1918,6 +1972,7 @@ class AsyncEverythingService(AsyncBaseService):
         due: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Open, unassigned to-dos across all accessible projects, grouped by project (paginated).
 
@@ -1948,4 +2003,5 @@ class AsyncEverythingService(AsyncBaseService):
             },
             continuation=continuation,
             operation="GetEverythingUnassignedTodos",
+            request_options=request_options,
         )

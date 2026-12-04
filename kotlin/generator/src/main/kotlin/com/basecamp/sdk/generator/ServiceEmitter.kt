@@ -326,6 +326,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         val hasOptionalQuery = op.queryParams.any { !it.required }
         if (hasOptionalQuery) parts += "options: ${buildPageOptionsClassName(op)}? = null"
         parts += "continuation: String? = null"
+        parts += "requestOptions: RequestOptions = RequestOptions.Default"
 
         sb.appendLine()
         sb.appendLine("    /**")
@@ -355,6 +356,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         sb.appendLine("     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any")
         sb.appendLine("     *   request unless it is an absolute URL on the configured base URL's origin whose")
         sb.appendLine("     *   path is the one this call's path parameters build.")
+        sb.appendLine("     * @param requestOptions Per-call options carried to the transport on the request this call makes")
         sb.appendLine("     */")
         if (op.queryParams.any { it.deprecated }) {
             sb.appendLine("    @Suppress(\"DEPRECATION\")")
@@ -377,12 +379,12 @@ class ServiceEmitter(private val api: OpenApiParser) {
             appendWrappedPaginatedCall(
                 sb, op, pathWithQuery,
                 primitive = "requestPageWrapped",
-                leadingArg = "continuation, $pathExpr",
+                leadingArg = "continuation, $pathExpr, requestOptions",
                 resultClassName = returnType,
                 wrapperBodyName = "pageBody",
             )
         } else {
-            sb.appendLine("        return requestPage(info, continuation, $pathExpr, {")
+            sb.appendLine("        return requestPage(info, continuation, $pathExpr, requestOptions, {")
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             sb.appendLine("        }) { body ->")
             sb.appendLine("            json.decodeFromString<List<$entityType>>(body)")

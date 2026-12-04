@@ -51,6 +51,7 @@ class MessagesService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List messages on a message board.
 
@@ -79,6 +80,7 @@ class MessagesService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListMessages",
+            request_options=request_options,
         )
 
     def create(
@@ -231,6 +233,7 @@ class AsyncMessagesService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List messages on a message board.
 
@@ -259,6 +262,7 @@ class AsyncMessagesService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListMessages",
+            request_options=request_options,
         )
 
     async def create(

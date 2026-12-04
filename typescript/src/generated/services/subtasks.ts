@@ -126,6 +126,7 @@ export class SubtasksService extends BaseService {
    * continuation reads the first page.
    * @param recordingId - The recording ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -138,7 +139,7 @@ export class SubtasksService extends BaseService {
    * }
    * ```
    */
-  async listPage(recordingId: number, options?: ListPageSubtaskOptions): Promise<Page<Subtask>> {
+  async listPage(recordingId: number, options?: ListPageSubtaskOptions, requestOptions?: RequestOptions): Promise<Page<Subtask>> {
     return this.requestPage<Subtask>(
       {
         service: "Subtasks",
@@ -155,7 +156,7 @@ export class SubtasksService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/recordings/{recordingId}/subtasks.json", params: { recordingId } }
+      , options?.continuation, { path: "/recordings/{recordingId}/subtasks.json", params: { recordingId } }, requestOptions
     );
   }
 

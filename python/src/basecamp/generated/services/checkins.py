@@ -35,7 +35,9 @@ class CheckinsService(BaseService):
             request_options=request_options,
         )
 
-    def reminders_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def reminders_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """Get pending check-in reminders for the current user.
 
         Single-page read of ``reminders``: sends exactly one request and does not follow the Link
@@ -62,6 +64,7 @@ class CheckinsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetQuestionReminders",
+            request_options=request_options,
         )
 
     def get_answer(self, *, answer_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -150,7 +153,12 @@ class CheckinsService(BaseService):
         )
 
     def list_questions_page(
-        self, *, questionnaire_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        questionnaire_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all questions in a questionnaire.
 
@@ -179,6 +187,7 @@ class CheckinsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListQuestions",
+            request_options=request_options,
         )
 
     def create_question(
@@ -277,7 +286,12 @@ class CheckinsService(BaseService):
         )
 
     def list_answers_page(
-        self, *, question_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        question_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all answers for a question.
 
@@ -304,6 +318,7 @@ class CheckinsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListAnswers",
+            request_options=request_options,
         )
 
     def create_answer(
@@ -349,7 +364,9 @@ class CheckinsService(BaseService):
             request_options=request_options,
         )
 
-    def answerers_page(self, *, question_id: int, continuation: str | None = None) -> Page[Any]:
+    def answerers_page(
+        self, *, question_id: int, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List all people who have answered a question (answerers).
 
         Single-page read of ``answerers``: sends exactly one request and does not follow the Link
@@ -371,6 +388,7 @@ class CheckinsService(BaseService):
             f"/questions/{question_id}/answers/by.json",
             continuation=continuation,
             operation="ListQuestionAnswerers",
+            request_options=request_options,
         )
 
     def by_person(
@@ -403,7 +421,13 @@ class CheckinsService(BaseService):
         )
 
     def by_person_page(
-        self, *, question_id: int, person_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        question_id: int,
+        person_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Get all answers from a specific person for a question.
 
@@ -431,6 +455,7 @@ class CheckinsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetAnswersByPerson",
+            request_options=request_options,
         )
 
     def update_notification_settings(
@@ -515,7 +540,9 @@ class AsyncCheckinsService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def reminders_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    async def reminders_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """Get pending check-in reminders for the current user.
 
         Single-page read of ``reminders``: sends exactly one request and does not follow the Link
@@ -542,6 +569,7 @@ class AsyncCheckinsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetQuestionReminders",
+            request_options=request_options,
         )
 
     async def get_answer(self, *, answer_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -630,7 +658,12 @@ class AsyncCheckinsService(AsyncBaseService):
         )
 
     async def list_questions_page(
-        self, *, questionnaire_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        questionnaire_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all questions in a questionnaire.
 
@@ -659,6 +692,7 @@ class AsyncCheckinsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListQuestions",
+            request_options=request_options,
         )
 
     async def create_question(
@@ -757,7 +791,12 @@ class AsyncCheckinsService(AsyncBaseService):
         )
 
     async def list_answers_page(
-        self, *, question_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        question_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all answers for a question.
 
@@ -784,6 +823,7 @@ class AsyncCheckinsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListAnswers",
+            request_options=request_options,
         )
 
     async def create_answer(
@@ -829,7 +869,9 @@ class AsyncCheckinsService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def answerers_page(self, *, question_id: int, continuation: str | None = None) -> Page[Any]:
+    async def answerers_page(
+        self, *, question_id: int, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List all people who have answered a question (answerers).
 
         Single-page read of ``answerers``: sends exactly one request and does not follow the Link
@@ -851,6 +893,7 @@ class AsyncCheckinsService(AsyncBaseService):
             f"/questions/{question_id}/answers/by.json",
             continuation=continuation,
             operation="ListQuestionAnswerers",
+            request_options=request_options,
         )
 
     async def by_person(
@@ -883,7 +926,13 @@ class AsyncCheckinsService(AsyncBaseService):
         )
 
     async def by_person_page(
-        self, *, question_id: int, person_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        question_id: int,
+        person_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Get all answers from a specific person for a question.
 
@@ -911,6 +960,7 @@ class AsyncCheckinsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetAnswersByPerson",
+            request_options=request_options,
         )
 
     async def update_notification_settings(

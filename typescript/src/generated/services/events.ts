@@ -90,6 +90,7 @@ export class EventsService extends BaseService {
    * continuation reads the first page.
    * @param recordingId - The recording ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -102,7 +103,7 @@ export class EventsService extends BaseService {
    * }
    * ```
    */
-  async listPage(recordingId: number, options?: ListPageEventOptions): Promise<Page<Event>> {
+  async listPage(recordingId: number, options?: ListPageEventOptions, requestOptions?: RequestOptions): Promise<Page<Event>> {
     return this.requestPage<Event>(
       {
         service: "Events",
@@ -119,7 +120,7 @@ export class EventsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/recordings/{recordingId}/events.json", params: { recordingId } }
+      , options?.continuation, { path: "/recordings/{recordingId}/events.json", params: { recordingId } }, requestOptions
     );
   }
 }

@@ -29,11 +29,12 @@ module Basecamp
       # this call's path parameters build, raises UsageError before any request.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def list_my_bookmarks_page(page: nil, continuation: nil)
+      def list_my_bookmarks_page(page: nil, continuation: nil, request_options: nil)
         with_operation(service: "bookmarks", operation: "list_my_bookmarks", is_mutation: false) do
           params = compact_query_params(page: page)
-          read_page("/my/bookmarks.json", params: params, operation: "ListMyBookmarks", continuation: continuation)
+          read_page("/my/bookmarks.json", params: params, operation: "ListMyBookmarks", continuation: continuation, request_options: request_options)
         end
       end
 

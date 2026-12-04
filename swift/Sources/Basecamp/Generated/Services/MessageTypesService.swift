@@ -59,12 +59,13 @@ public final class MessageTypesService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(bucketId: Int, continuation: String? = nil) async throws -> Page<MessageType> {
+    public func listPage(bucketId: Int, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<MessageType> {
         return try await requestPage(
             OperationInfo(service: "MessageTypes", operation: "ListMessageTypes", resourceType: "message_type", isMutation: false, projectId: bucketId),
             path: "/buckets/\(bucketId)/categories.json",
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListMessageTypes")
+            retryConfig: Metadata.retryConfig(for: "ListMessageTypes"),
+            requestOptions: requestOptions
         )
     }
 

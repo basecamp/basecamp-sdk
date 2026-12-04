@@ -397,6 +397,63 @@ class BasecampClient internal constructor(
         val fresh = read(options.with(CachePolicy.Key, CachePolicy.NetworkOnly))
         emit(Observed(fresh, ObservedSource.Network))
     }
+
+    /**
+     * [observe] for a paginated list read one page at a time (SPEC.md §13
+     * "Reactive Reads", observePages): [readPage] is a page sibling (§8) given
+     * a continuation (null for the first page) and the options to pass on.
+     *
+     * When the client has an app executor, a cache pass reads the first page
+     * under [CachePolicy.CacheOnly], then each next page from its continuation,
+     * stopping at the first cache miss or other failure; if at least one page
+     * hit, it emits them ([ObservedSource.Cache], [ObservedPages.complete] when
+     * the last hit had no next page). Unlike [observe] over a whole walk, a miss
+     * on page 2 keeps page 1. Then a network pass walks from the first page
+     * under [CachePolicy.NetworkOnly] and emits every page
+     * ([ObservedSource.Network], [ObservedPages.complete] when the last page
+     * read had no next page, so not when `maxPages` stopped it); a failure there ends the flow with its error,
+     * after any cache emission. With no app executor there is only the network
+     * pass. Each pass reads at most the client's `maxPages` pages.
+     *
+     * ```kotlin
+     * client.observePages { continuation, options ->
+     *     account.projects.listPage(continuation = continuation, requestOptions = options)
+     * }.collect { show(it.pages.flatMap { page -> page.items }) }
+     * ```
+     *
+     * Cancelling the collector cancels the read in flight.
+     */
+    fun <T> observePages(
+        options: RequestOptions = RequestOptions.Default,
+        readPage: suspend (continuation: String?, options: RequestOptions) -> Page<T>,
+    ): Flow<ObservedPages<T>> = flow {
+        if (executor != null) {
+            val cacheOnly = options.with(CachePolicy.Key, CachePolicy.CacheOnly)
+            val hits = mutableListOf<Page<T>>()
+            var continuation: String? = null
+            while (hits.size < config.maxPages && (hits.isEmpty() || continuation != null)) {
+                val page = try {
+                    readPage(continuation, cacheOnly)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                } ?: break
+                hits.add(page)
+                continuation = page.next
+            }
+            if (hits.isNotEmpty()) emit(ObservedPages(hits.toList(), ObservedSource.Cache, complete = hits.last().next == null))
+        }
+        val networkOnly = options.with(CachePolicy.Key, CachePolicy.NetworkOnly)
+        val pages = mutableListOf<Page<T>>()
+        var continuation: String? = null
+        while (pages.size < config.maxPages && (pages.isEmpty() || continuation != null)) {
+            val page = readPage(continuation, networkOnly)
+            pages.add(page)
+            continuation = page.next
+        }
+        emit(ObservedPages(pages.toList(), ObservedSource.Network, complete = pages.last().next == null))
+    }
 }
 
 /**

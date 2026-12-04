@@ -1718,10 +1718,9 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
     methodName: pageSiblingName(op),
     queryParams: op.queryParams.map((q) => ({ ...q, required: false })),
   };
-  // Per-call request options are not threaded through page reads yet, so the
-  // sibling does not take the walking method's trailing requestOptions.
-  const paramString = buildMethodSignature(siblingOp, singularize(serviceName)).paramString
-    .replace(/, requestOptions\?: RequestOptions$|^requestOptions\?: RequestOptions$/, "");
+  // The walking method's parameters, requestOptions last among them (SPEC
+  // section 13): a page read carries the call's options as the walk does.
+  const { paramString } = buildMethodSignature(siblingOp, singularize(serviceName));
   const returnType = buildReturnType(op, serviceName, "Page");
   const isWrapped = !op.returnsArray;
   const elementType = buildPaginationElementType(op);
@@ -1745,6 +1744,7 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
     const names = requiredQuery.map((q) => `\`${toCamelCase(q.name)}\``).join(", ");
     lines.push(`   *   (${names} is required unless a continuation is given: it carries the query)`);
   }
+  lines.push(`   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)`);
   lines.push(isWrapped
     ? `   * @returns Wrapper with ${op.paginationKey} as a Page of this page's items`
     : `   * @returns One page of results, with the continuation for the next`);
@@ -1781,8 +1781,8 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
   const routeParams = op.pathParams.map((p) => p.name).join(", ");
   const route = `{ path: "${op.path}", params: {${routeParams ? ` ${routeParams} ` : ""}} }`;
   lines.push(isWrapped
-    ? `      , "${op.paginationKey}", options?.continuation, ${route}`
-    : `      , options?.continuation, ${route}`);
+    ? `      , "${op.paginationKey}", options?.continuation, ${route}, requestOptions`
+    : `      , options?.continuation, ${route}, requestOptions`);
   lines.push(isWrapped ? `    ) as unknown as ${returnType};` : `    );`);
   lines.push(`  }`);
   return lines;

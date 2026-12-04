@@ -14,10 +14,11 @@ import type { BasecampHooks, OperationInfo, RequestResult } from "./hooks.js";
 import { BasecampError, noteCacheDirective } from "./errors.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
+import type { Page } from "./pagination.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
 import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
-import { CACHE_POLICY, noteRevalidation, observe, policyOf, type Observed } from "./cache.js";
+import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, type Observed, type ObservedPages } from "./cache.js";
 import {
   bodyLength,
   openBody,
@@ -316,6 +317,30 @@ export interface BasecampClient extends RawClient {
    * ```
    */
   observe<T>(read: (options: RequestOptions) => Promise<T>, options?: RequestOptions): AsyncIterable<Observed<T>>;
+  /**
+   * Cached-then-fresh over a whole paginated list, one page at a time (SPEC
+   * "Reactive reads", observePages). Pass a page sibling as a closure over the
+   * continuation and the options it is given.
+   *
+   * With a cache to ask (an app executor, or `enableCache`), the first
+   * emission is the cached prefix: pages read with the cache-only policy from
+   * the first until one misses, `complete` when the last of them has no
+   * `next`. The network emission always follows: every page, walked with the
+   * network-only policy. An error ends the stream after any cache emission;
+   * leaving a `for await` early aborts the read in flight.
+   *
+   * @example
+   * ```ts
+   * for await (const { pages, source, complete } of client.observePages((continuation, o) =>
+   *   client.projects.listPage({ continuation }, o))) {
+   *   render(pages.flatMap((p) => p.items), source, complete);
+   * }
+   * ```
+   */
+  observePages<T>(
+    readPage: (continuation: string | undefined, options: RequestOptions) => Promise<Page<T>>,
+    options?: RequestOptions,
+  ): AsyncIterable<ObservedPages<T>>;
 
   /**
    * Whether a RequestBody's `onProgress` fires on this client: true on the
@@ -636,6 +661,14 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   Object.defineProperty(enhancedClient, "observe", {
     value: <T>(read: (options: RequestOptions) => Promise<T>, observeOptions?: RequestOptions) =>
       observe(read, observeOptions, executor !== undefined || enableCache),
+    writable: false,
+    enumerable: false,
+  });
+  Object.defineProperty(enhancedClient, "observePages", {
+    value: <T>(
+      readPage: (continuation: string | undefined, options: RequestOptions) => Promise<Page<T>>,
+      observeOptions?: RequestOptions,
+    ) => observePages(readPage, observeOptions, executor !== undefined || enableCache, maxPages ?? DEFAULT_MAX_PAGES),
     writable: false,
     enumerable: false,
   });

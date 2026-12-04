@@ -53,11 +53,12 @@ module Basecamp
       # @param todoset_id [Integer] todoset id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def list_versions_page(todoset_id:, page: nil, continuation: nil)
+      def list_versions_page(todoset_id:, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "hillcharts", operation: "list_versions", is_mutation: false, resource_id: todoset_id) do
           params = compact_query_params(page: page)
-          read_page("/todosets/#{todoset_id}/hills/versions.json", params: params, operation: "ListHillChartVersions", continuation: continuation)
+          read_page("/todosets/#{todoset_id}/hills/versions.json", params: params, operation: "ListHillChartVersions", continuation: continuation, request_options: request_options)
         end
       end
 

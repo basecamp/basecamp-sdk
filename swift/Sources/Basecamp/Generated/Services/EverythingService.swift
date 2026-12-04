@@ -499,7 +499,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingCheckinsPage(options: EverythingCheckinsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
+    public func everythingCheckinsPage(options: EverythingCheckinsPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -509,7 +509,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/checkins.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingCheckins")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingCheckins"),
+            requestOptions: requestOptions
         )
     }
 
@@ -535,7 +536,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingCommentsPage(options: EverythingCommentsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
+    public func everythingCommentsPage(options: EverythingCommentsPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -545,7 +546,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/comments.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingComments")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingComments"),
+            requestOptions: requestOptions
         )
     }
 
@@ -579,7 +581,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingCompletedCardsPage(options: EverythingCompletedCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
+    public func everythingCompletedCardsPage(options: EverythingCompletedCardsPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -597,7 +599,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/cards/completed.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingCompletedCards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingCompletedCards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -631,7 +634,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingCompletedTodosPage(options: EverythingCompletedTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
+    public func everythingCompletedTodosPage(options: EverythingCompletedTodosPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -649,7 +652,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/todos/completed.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingCompletedTodos")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingCompletedTodos"),
+            requestOptions: requestOptions
         )
     }
 
@@ -683,7 +687,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingFilesPage(options: EverythingFilesPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<EverythingFile> {
+    public func everythingFilesPage(options: EverythingFilesPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<EverythingFile> {
         var queryItems: [URLQueryItem] = []
         if let kind = options?.kind {
             queryItems.append(URLQueryItem(name: "kind", value: kind))
@@ -701,7 +705,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/files.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingFiles")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingFiles"),
+            requestOptions: requestOptions
         )
     }
 
@@ -727,7 +732,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingForwardsPage(options: EverythingForwardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
+    public func everythingForwardsPage(options: EverythingForwardsPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -737,7 +742,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/forwards.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingForwards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingForwards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -763,7 +769,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingMessagesPage(options: EverythingMessagesPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<Recording> {
+    public func everythingMessagesPage(options: EverythingMessagesPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -773,7 +779,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/messages.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingMessages")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingMessages"),
+            requestOptions: requestOptions
         )
     }
 
@@ -807,7 +814,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingNoDueDateCardsPage(options: EverythingNoDueDateCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
+    public func everythingNoDueDateCardsPage(options: EverythingNoDueDateCardsPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -825,7 +832,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/cards/no_due_date.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingNoDueDateCards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingNoDueDateCards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -859,7 +867,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingNoDueDateTodosPage(options: EverythingNoDueDateTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
+    public func everythingNoDueDateTodosPage(options: EverythingNoDueDateTodosPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -877,7 +885,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/todos/no_due_date.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingNoDueDateTodos")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingNoDueDateTodos"),
+            requestOptions: requestOptions
         )
     }
 
@@ -911,7 +920,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingNotNowCardsPage(options: EverythingNotNowCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
+    public func everythingNotNowCardsPage(options: EverythingNotNowCardsPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -929,7 +938,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/cards/not_now.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingNotNowCards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingNotNowCards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -963,7 +973,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingOpenCardsPage(options: EverythingOpenCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
+    public func everythingOpenCardsPage(options: EverythingOpenCardsPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -981,7 +991,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/cards/open.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingOpenCards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingOpenCards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -1015,7 +1026,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingOpenTodosPage(options: EverythingOpenTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
+    public func everythingOpenTodosPage(options: EverythingOpenTodosPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -1033,7 +1044,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/todos/open.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingOpenTodos")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingOpenTodos"),
+            requestOptions: requestOptions
         )
     }
 
@@ -1105,7 +1117,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingUnassignedCardsPage(options: EverythingUnassignedCardsPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketCardsGroup> {
+    public func everythingUnassignedCardsPage(options: EverythingUnassignedCardsPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -1123,7 +1135,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/cards/unassigned.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingUnassignedCards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingUnassignedCards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -1157,7 +1170,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func everythingUnassignedTodosPage(options: EverythingUnassignedTodosPageEverythingOptions? = nil, continuation: String? = nil) async throws -> Page<BucketTodosGroup> {
+    public func everythingUnassignedTodosPage(options: EverythingUnassignedTodosPageEverythingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -1175,7 +1188,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/todos/unassigned.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "GetEverythingUnassignedTodos")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingUnassignedTodos"),
+            requestOptions: requestOptions
         )
     }
 }

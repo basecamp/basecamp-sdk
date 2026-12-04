@@ -44,7 +44,14 @@ class CampfiresService(BaseService):
             request_options=request_options,
         )
 
-    def list_chatbots_page(self, *, bucket_id: int, campfire_id: int, continuation: str | None = None) -> Page[Any]:
+    def list_chatbots_page(
+        self,
+        *,
+        bucket_id: int,
+        campfire_id: int,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List all chatbots for a campfire.
 
         Single-page read of ``list_chatbots``: sends exactly one request and does not follow the
@@ -73,6 +80,7 @@ class CampfiresService(BaseService):
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations.json",
             continuation=continuation,
             operation="ListChatbots",
+            request_options=request_options,
         )
 
     def create_chatbot(
@@ -210,7 +218,9 @@ class CampfiresService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List all campfires across the account.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -235,6 +245,7 @@ class CampfiresService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListCampfires",
+            request_options=request_options,
         )
 
     def get(self, *, campfire_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -290,6 +301,7 @@ class CampfiresService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all lines (messages) in a campfire.
 
@@ -318,6 +330,7 @@ class CampfiresService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListCampfireLines",
+            request_options=request_options,
         )
 
     def create_line(
@@ -438,6 +451,7 @@ class CampfiresService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List uploaded files in a campfire.
 
@@ -466,6 +480,7 @@ class CampfiresService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListCampfireUploads",
+            request_options=request_options,
         )
 
     def create_upload(
@@ -534,7 +549,12 @@ class AsyncCampfiresService(AsyncBaseService):
         )
 
     async def list_chatbots_page(
-        self, *, bucket_id: int, campfire_id: int, continuation: str | None = None
+        self,
+        *,
+        bucket_id: int,
+        campfire_id: int,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all chatbots for a campfire.
 
@@ -564,6 +584,7 @@ class AsyncCampfiresService(AsyncBaseService):
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations.json",
             continuation=continuation,
             operation="ListChatbots",
+            request_options=request_options,
         )
 
     async def create_chatbot(
@@ -701,7 +722,9 @@ class AsyncCampfiresService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    async def list_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List all campfires across the account.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -726,6 +749,7 @@ class AsyncCampfiresService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListCampfires",
+            request_options=request_options,
         )
 
     async def get(self, *, campfire_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -781,6 +805,7 @@ class AsyncCampfiresService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all lines (messages) in a campfire.
 
@@ -809,6 +834,7 @@ class AsyncCampfiresService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListCampfireLines",
+            request_options=request_options,
         )
 
     async def create_line(
@@ -931,6 +957,7 @@ class AsyncCampfiresService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List uploaded files in a campfire.
 
@@ -959,6 +986,7 @@ class AsyncCampfiresService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListCampfireUploads",
+            request_options=request_options,
         )
 
     async def create_upload(

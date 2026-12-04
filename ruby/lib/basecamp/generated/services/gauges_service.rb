@@ -75,11 +75,12 @@ module Basecamp
       # @param project_id [Integer] project id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def list_gauge_needles_page(project_id:, page: nil, continuation: nil)
+      def list_gauge_needles_page(project_id:, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "gauges", operation: "list_gauge_needles", is_mutation: false, project_id: project_id) do
           params = compact_query_params(page: page)
-          read_page("/projects/#{project_id}/gauge/needles.json", params: params, operation: "ListGaugeNeedles", continuation: continuation)
+          read_page("/projects/#{project_id}/gauge/needles.json", params: params, operation: "ListGaugeNeedles", continuation: continuation, request_options: request_options)
         end
       end
 
@@ -126,11 +127,12 @@ module Basecamp
       #   in the order specified instead of by risk level.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def list_gauges_page(bucket_ids: nil, page: nil, continuation: nil)
+      def list_gauges_page(bucket_ids: nil, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "gauges", operation: "list_gauges", is_mutation: false) do
           params = compact_query_params(bucket_ids: bucket_ids, page: page)
-          read_page("/reports/gauges.json", params: params, operation: "ListGauges", continuation: continuation)
+          read_page("/reports/gauges.json", params: params, operation: "ListGauges", continuation: continuation, request_options: request_options)
         end
       end
     end

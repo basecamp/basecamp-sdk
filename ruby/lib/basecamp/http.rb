@@ -553,10 +553,13 @@ module Basecamp
     #   person-id decode)
     # @param continuation [String, nil] a previous page's +next+; nil or empty
     #   reads the first page
+    # @param request_options [RequestOptions, nil] per-call options for the one request (SPEC §13)
+    # @param operation_info [OperationInfo, nil] see {#get}
     # @return [Page] this page's items, continuation and X-Total-Count
     # @raise [UsageError] when the continuation is not an absolute same-origin URL
-    def read_page(path, params: {}, operation: nil, continuation: nil)
-      read_one_page(path, key: nil, params: params, operation: operation, continuation: continuation).last
+    def read_page(path, params: {}, operation: nil, continuation: nil, request_options: nil, operation_info: nil)
+      read_one_page(path, key: nil, params: params, operation: operation, continuation: continuation, \
+        request_options: request_options, operation_info: operation_info).last
     end
 
     # Reads ONE page of a wrapped link-paginated resource: the page sibling of
@@ -567,10 +570,14 @@ module Basecamp
     # @param params [Hash] query parameters of the first request
     # @param operation [String, nil] canonical operation ID
     # @param continuation [String, nil] a previous page's continuation
+    # @param request_options [RequestOptions, nil] per-call options for the one request (SPEC §13)
+    # @param operation_info [OperationInfo, nil] see {#get}
     # @return [Hash] this response's wrapper fields merged with key => {Page}
     # @raise [UsageError] when the continuation is not an absolute same-origin URL
-    def read_page_wrapped(path, key:, params: {}, operation: nil, continuation: nil)
-      data, page = read_one_page(path, key: key, params: params, operation: operation, continuation: continuation)
+    def read_page_wrapped(path, key:, params: {}, operation: nil, continuation: nil, request_options: nil,
+      operation_info: nil)
+      data, page = read_one_page(path, key: key, params: params, operation: operation, continuation: continuation, \
+        request_options: request_options, operation_info: operation_info)
       wrapper_fields(data, key).merge(key => page)
     end
 
@@ -737,15 +744,18 @@ module Basecamp
     # to a validated continuation, then this page's items, continuation and
     # total count.
     # @return [Array(Object, Page)] the parsed body (for wrapper fields) and the page
-    def read_one_page(path, key:, params:, operation:, continuation:)
+    def read_one_page(path, key:, params:, operation:, continuation:, request_options:, operation_info:)
+      RequestOptions.check!(request_options)
       if continuation.nil? || continuation == ""
         url = build_url(path)
         params = page_query(params)
-        response, data = fetch_first_page(url, params: params, operation: operation)
+        response, data = fetch_first_page(url, params: params, operation: operation, \
+          request_options: request_options, operation_info: operation_info)
         items = extract_page_items(data, key: key, page: 1)
       else
         url = validate_continuation!(continuation, first_url: build_url(path))
-        response, data, items = fetch_followed_page(url, page: "continued", operation: operation, key: key)
+        response, data, items = fetch_followed_page(url, page: "continued", operation: operation, key: key, \
+          request_options: request_options, operation_info: operation_info)
         if key
           # The walk never reads a followed page's wrapper, but a page read
           # returns it, so its own person-id sites are decoded as page 1's are.

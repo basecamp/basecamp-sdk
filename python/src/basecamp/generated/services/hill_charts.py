@@ -88,7 +88,12 @@ class HillChartsService(BaseService):
         )
 
     def list_versions_page(
-        self, *, todoset_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        todoset_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List the progress updates on a todoset's hill chart, newest first.
 
@@ -125,6 +130,7 @@ class HillChartsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListHillChartVersions",
+            request_options=request_options,
         )
 
     def create_version(
@@ -263,7 +269,12 @@ class AsyncHillChartsService(AsyncBaseService):
         )
 
     async def list_versions_page(
-        self, *, todoset_id: int, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        todoset_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List the progress updates on a todoset's hill chart, newest first.
 
@@ -300,6 +311,7 @@ class AsyncHillChartsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListHillChartVersions",
+            request_options=request_options,
         )
 
     async def create_version(

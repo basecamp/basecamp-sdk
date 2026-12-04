@@ -95,7 +95,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listEntriesPage(scheduleId: Int, options: ListEntriesPageScheduleOptions? = nil, continuation: String? = nil) async throws -> Page<ScheduleEntry> {
+    public func listEntriesPage(scheduleId: Int, options: ListEntriesPageScheduleOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<ScheduleEntry> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
             queryItems.append(URLQueryItem(name: "status", value: status))
@@ -108,7 +108,8 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
             path: "/schedules/\(scheduleId)/entries.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListScheduleEntries")
+            retryConfig: Metadata.retryConfig(for: "ListScheduleEntries"),
+            requestOptions: requestOptions
         )
     }
 

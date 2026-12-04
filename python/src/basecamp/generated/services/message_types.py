@@ -31,7 +31,9 @@ class MessageTypesService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, bucket_id: int, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self, *, bucket_id: int, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List message types in a project.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -53,6 +55,7 @@ class MessageTypesService(BaseService):
             f"/buckets/{bucket_id}/categories.json",
             continuation=continuation,
             operation="ListMessageTypes",
+            request_options=request_options,
         )
 
     def create(
@@ -157,7 +160,9 @@ class AsyncMessageTypesService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_page(self, *, bucket_id: int, continuation: str | None = None) -> Page[Any]:
+    async def list_page(
+        self, *, bucket_id: int, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
         """List message types in a project.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -179,6 +184,7 @@ class AsyncMessageTypesService(AsyncBaseService):
             f"/buckets/{bucket_id}/categories.json",
             continuation=continuation,
             operation="ListMessageTypes",
+            request_options=request_options,
         )
 
     async def create(

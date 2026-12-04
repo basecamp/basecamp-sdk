@@ -94,6 +94,7 @@ export class ClientCorrespondencesService extends BaseService {
    * continuation reads the first page.
    * @param bucketId - The bucket ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -106,7 +107,7 @@ export class ClientCorrespondencesService extends BaseService {
    * }
    * ```
    */
-  async listPage(bucketId: number, options?: ListPageClientCorrespondenceOptions): Promise<Page<ClientCorrespondence>> {
+  async listPage(bucketId: number, options?: ListPageClientCorrespondenceOptions, requestOptions?: RequestOptions): Promise<Page<ClientCorrespondence>> {
     return this.requestPage<ClientCorrespondence>(
       {
         service: "ClientCorrespondences",
@@ -123,7 +124,7 @@ export class ClientCorrespondencesService extends BaseService {
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/buckets/{bucketId}/client/correspondences.json", params: { bucketId } }
+      , options?.continuation, { path: "/buckets/{bucketId}/client/correspondences.json", params: { bucketId } }, requestOptions
     );
   }
 

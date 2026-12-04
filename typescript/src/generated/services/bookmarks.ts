@@ -89,6 +89,7 @@ export class BookmarksService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -101,7 +102,7 @@ export class BookmarksService extends BaseService {
    * }
    * ```
    */
-  async listMyBookmarksPage(options?: ListMyBookmarksPageBookmarkOptions): Promise<Page<Bookmark>> {
+  async listMyBookmarksPage(options?: ListMyBookmarksPageBookmarkOptions, requestOptions?: RequestOptions): Promise<Page<Bookmark>> {
     return this.requestPage<Bookmark>(
       {
         service: "Bookmarks",
@@ -116,7 +117,7 @@ export class BookmarksService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/my/bookmarks.json", params: {} }
+      , options?.continuation, { path: "/my/bookmarks.json", params: {} }, requestOptions
     );
   }
 

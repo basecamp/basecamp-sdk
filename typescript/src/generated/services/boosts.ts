@@ -234,6 +234,7 @@ export class BoostsService extends BaseService {
    * continuation reads the first page.
    * @param recordingId - The recording ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -246,7 +247,7 @@ export class BoostsService extends BaseService {
    * }
    * ```
    */
-  async listForRecordingPage(recordingId: number, options?: ListForRecordingPageBoostOptions): Promise<Page<Boost>> {
+  async listForRecordingPage(recordingId: number, options?: ListForRecordingPageBoostOptions, requestOptions?: RequestOptions): Promise<Page<Boost>> {
     return this.requestPage<Boost>(
       {
         service: "Boosts",
@@ -263,7 +264,7 @@ export class BoostsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/recordings/{recordingId}/boosts.json", params: { recordingId } }
+      , options?.continuation, { path: "/recordings/{recordingId}/boosts.json", params: { recordingId } }, requestOptions
     );
   }
 
@@ -357,6 +358,7 @@ export class BoostsService extends BaseService {
    * @param recordingId - The recording ID
    * @param eventId - The event ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -369,7 +371,7 @@ export class BoostsService extends BaseService {
    * }
    * ```
    */
-  async listForEventPage(recordingId: number, eventId: number, options?: ListForEventPageBoostOptions): Promise<Page<Boost>> {
+  async listForEventPage(recordingId: number, eventId: number, options?: ListForEventPageBoostOptions, requestOptions?: RequestOptions): Promise<Page<Boost>> {
     return this.requestPage<Boost>(
       {
         service: "Boosts",
@@ -386,7 +388,7 @@ export class BoostsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/recordings/{recordingId}/events/{eventId}/boosts.json", params: { recordingId, eventId } }
+      , options?.continuation, { path: "/recordings/{recordingId}/events/{eventId}/boosts.json", params: { recordingId, eventId } }, requestOptions
     );
   }
 

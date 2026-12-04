@@ -14,6 +14,8 @@
  */
 
 import { snapshotRequestOptions, withCachePolicyValue, type RequestOptions } from "./request-options.js";
+import type { Page } from "./pagination.js";
+import { DEFAULT_MAX_PAGES } from "./pagination-utils.js";
 
 /**
  * The request-options key the SDK reads (the only one in `values` it reads).
@@ -161,6 +163,108 @@ export function observe<T>(
           return done();
         },
         async return(): Promise<IteratorResult<Observed<T>>> {
+          returned = true;
+          phase = "done";
+          controller.abort();
+          return done();
+        },
+      };
+    },
+  };
+}
+
+
+/** One emission of `client.observePages`. */
+export interface ObservedPages<T> {
+  /** The pages read, in order from the first. */
+  pages: readonly Page<T>[];
+  source: "cache" | "network";
+  /**
+   * Whether `pages` is the whole list: its last page has no `next`. Always
+   * true on a network emission, unless the walk stopped at the client's page
+   * cap with a next page still linked.
+   */
+  complete: boolean;
+}
+
+/**
+ * Cached-then-fresh over a whole paginated list, a page at a time (SPEC
+ * "Reactive reads", observePages): `readPage` is a page sibling closure,
+ * `(continuation, options) => client.projects.listPage({ continuation }, options)`.
+ *
+ * The cache pass runs only when `hasCache`: the first page with the
+ * cache-only policy, then each next page from its continuation, stopping at the
+ * first error (`cache_miss` included). If any page hit, it emits those pages
+ * with `source: "cache"` and `complete` saying whether the last hit had no
+ * `next`; so a miss on page 2 keeps page 1. The network pass walks from the
+ * first page with the network-only policy and emits every page; its error ends
+ * the stream after any cache emission. Each pass reads at most `maxPages`
+ * pages, so a stored or served cycle of links cannot run forever. Leaving a
+ * `for await` early (or calling `return()`) aborts the read in flight.
+ */
+export function observePages<T>(
+  readPage: (continuation: string | undefined, options: RequestOptions) => Promise<Page<T>>,
+  options: RequestOptions | undefined,
+  hasCache: boolean,
+  maxPages: number = DEFAULT_MAX_PAGES,
+): AsyncIterable<ObservedPages<T>> {
+  return {
+    [Symbol.asyncIterator](): AsyncIterator<ObservedPages<T>> {
+      const controller = new AbortController();
+      const signal = options?.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+      const withPolicy = (policy: CachePolicy): RequestOptions => ({
+        ...options,
+        values: { ...options?.values, [CACHE_POLICY]: policy },
+        signal,
+      });
+      let phase: "cache" | "network" | "done" = hasCache ? "cache" : "network";
+      const done = (): IteratorResult<ObservedPages<T>> => ({ done: true, value: undefined });
+      let returned = false;
+
+      return {
+        async next(): Promise<IteratorResult<ObservedPages<T>>> {
+          if (phase === "cache") {
+            phase = "network";
+            const hits: Page<T>[] = [];
+            const cacheOnly = withPolicy("cache-only");
+            try {
+              let continuation: string | undefined;
+              do {
+                const page = await readPage(continuation, cacheOnly);
+                hits.push(page);
+                continuation = page.next ?? undefined;
+              } while (continuation && hits.length < maxPages && !returned);
+            } catch (error) {
+              // The caller cancelled: the stream ends with the cancellation,
+              // and no network pass starts.
+              if (!returned && options?.signal?.aborted) {
+                phase = "done";
+                throw error;
+              }
+              // A miss or an unusable entry: the cached prefix stands.
+            }
+            if (returned) return done();
+            if (hits.length > 0) {
+              const last = hits[hits.length - 1]!;
+              return { done: false, value: { pages: hits, source: "cache", complete: last.next === null } };
+            }
+          }
+          if (phase === "network") {
+            phase = "done";
+            const pages: Page<T>[] = [];
+            const networkOnly = withPolicy("network-only");
+            let continuation: string | undefined;
+            do {
+              const page = await readPage(continuation, networkOnly);
+              if (returned) return done();
+              pages.push(page);
+              continuation = page.next ?? undefined;
+            } while (continuation && pages.length < maxPages);
+            return { done: false, value: { pages, source: "network", complete: continuation === undefined } };
+          }
+          return done();
+        },
+        async return(): Promise<IteratorResult<ObservedPages<T>>> {
           returned = true;
           phase = "done";
           controller.abort();

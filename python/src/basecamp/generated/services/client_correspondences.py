@@ -51,6 +51,7 @@ class ClientCorrespondencesService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all client correspondences in a project.
 
@@ -79,6 +80,7 @@ class ClientCorrespondencesService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListClientCorrespondences",
+            request_options=request_options,
         )
 
     def get(self, *, correspondence_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -138,6 +140,7 @@ class AsyncClientCorrespondencesService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all client correspondences in a project.
 
@@ -166,6 +169,7 @@ class AsyncClientCorrespondencesService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             continuation=continuation,
             operation="ListClientCorrespondences",
+            request_options=request_options,
         )
 
     async def get(self, *, correspondence_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:

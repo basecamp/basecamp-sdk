@@ -100,6 +100,7 @@ class SearchService(BaseService):
         creator_id: int | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Search for content across the account.
 
@@ -162,6 +163,7 @@ class SearchService(BaseService):
             },
             continuation=continuation,
             operation="Search",
+            request_options=request_options,
         )
 
     def metadata(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -264,6 +266,7 @@ class AsyncSearchService(AsyncBaseService):
         creator_id: int | None = None,
         page: int | None = None,
         continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """Search for content across the account.
 
@@ -326,6 +329,7 @@ class AsyncSearchService(AsyncBaseService):
             },
             continuation=continuation,
             operation="Search",
+            request_options=request_options,
         )
 
     async def metadata(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:

@@ -216,7 +216,12 @@ class TemplatesService(BaseService):
         )
 
     def list_page(
-        self, *, status: str | None = None, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all templates visible to the current user.
 
@@ -243,6 +248,7 @@ class TemplatesService(BaseService):
             params=self._compact(status=status, page=page),
             continuation=continuation,
             operation="ListTemplates",
+            request_options=request_options,
         )
 
     def create(
@@ -560,7 +566,12 @@ class AsyncTemplatesService(AsyncBaseService):
         )
 
     async def list_page(
-        self, *, status: str | None = None, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List all templates visible to the current user.
 
@@ -587,6 +598,7 @@ class AsyncTemplatesService(AsyncBaseService):
             params=self._compact(status=status, page=page),
             continuation=continuation,
             operation="ListTemplates",
+            request_options=request_options,
         )
 
     async def create(

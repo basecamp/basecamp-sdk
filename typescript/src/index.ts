@@ -43,7 +43,7 @@ export {
 
 // Per-call request options (SPEC §13)
 export { requestOptionsFor, type RequestOptions } from "./request-options.js";
-export { CACHE_POLICY, type CachePolicy, type Observed } from "./cache.js";
+export { CACHE_POLICY, type CachePolicy, type Observed, type ObservedPages } from "./cache.js";
 export {
   defaultExecutor,
   CacheMissError,

@@ -130,8 +130,9 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listForRecordingPage(recordingId: Long, options: ListRecordingBoostsPageOptions? = null, continuation: String? = null): Page<Boost> {
+    suspend fun listForRecordingPage(recordingId: Long, options: ListRecordingBoostsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Boost> {
         val info = OperationInfo(
             service = "Boosts",
             operation = "ListRecordingBoosts",
@@ -143,7 +144,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/recordings/${recordingId}/boosts.json", {
+        return requestPage(info, continuation, "/recordings/${recordingId}/boosts.json", requestOptions, {
             httpGet("/recordings/${recordingId}/boosts.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Boost>>(body)
@@ -230,8 +231,9 @@ class BoostsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listForEventPage(recordingId: Long, eventId: Long, options: ListEventBoostsPageOptions? = null, continuation: String? = null): Page<Boost> {
+    suspend fun listForEventPage(recordingId: Long, eventId: Long, options: ListEventBoostsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Boost> {
         val info = OperationInfo(
             service = "Boosts",
             operation = "ListEventBoosts",
@@ -243,7 +245,7 @@ class BoostsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/recordings/${recordingId}/events/${eventId}/boosts.json", {
+        return requestPage(info, continuation, "/recordings/${recordingId}/events/${eventId}/boosts.json", requestOptions, {
             httpGet("/recordings/${recordingId}/events/${eventId}/boosts.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Boost>>(body)

@@ -174,7 +174,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(options: ListPagePeopleOptions? = nil, continuation: String? = nil) async throws -> Page<Person> {
+    public func listPage(options: ListPagePeopleOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Person> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -184,7 +184,8 @@ public final class PeopleService: BaseService, @unchecked Sendable {
             path: "/people.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListPeople")
+            retryConfig: Metadata.retryConfig(for: "ListPeople"),
+            requestOptions: requestOptions
         )
     }
 
@@ -205,12 +206,13 @@ public final class PeopleService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPingablePage(continuation: String? = nil) async throws -> Page<Person> {
+    public func listPingablePage(continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Person> {
         return try await requestPage(
             OperationInfo(service: "People", operation: "ListPingablePeople", resourceType: "pingable_people", isMutation: false),
             path: "/circles/people.json",
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListPingablePeople")
+            retryConfig: Metadata.retryConfig(for: "ListPingablePeople"),
+            requestOptions: requestOptions
         )
     }
 
@@ -236,7 +238,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions? = nil, continuation: String? = nil) async throws -> Page<Person> {
+    public func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Person> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -246,7 +248,8 @@ public final class PeopleService: BaseService, @unchecked Sendable {
             path: "/projects/\(projectId)/people.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListProjectPeople")
+            retryConfig: Metadata.retryConfig(for: "ListProjectPeople"),
+            requestOptions: requestOptions
         )
     }
 

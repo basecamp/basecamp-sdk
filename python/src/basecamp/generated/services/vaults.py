@@ -71,7 +71,14 @@ class VaultsService(BaseService):
             request_options=request_options,
         )
 
-    def list_page(self, *, vault_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    def list_page(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List vaults (subfolders) in a vault.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -97,6 +104,7 @@ class VaultsService(BaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListVaults",
+            request_options=request_options,
         )
 
     def create(self, *, vault_id: int, title: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
@@ -176,7 +184,14 @@ class AsyncVaultsService(AsyncBaseService):
             request_options=request_options,
         )
 
-    async def list_page(self, *, vault_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
+    async def list_page(
+        self,
+        *,
+        vault_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
         """List vaults (subfolders) in a vault.
 
         Single-page read of ``list``: sends exactly one request and does not follow the Link header.
@@ -202,6 +217,7 @@ class AsyncVaultsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="ListVaults",
+            request_options=request_options,
         )
 
     async def create(

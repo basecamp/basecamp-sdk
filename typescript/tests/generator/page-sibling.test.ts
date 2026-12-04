@@ -84,15 +84,16 @@ function closure(lines: string[]): string {
 beforeEach(() => setSchemas(schemas));
 
 describe("page sibling generation", () => {
-  it("emits a bare-array sibling returning Page and passing only the continuation", () => {
+  it("emits a bare-array sibling returning Page and passing the continuation and request options", () => {
     const text = generatePageSiblingMethod(operation({}), "Widgets").join("\n");
 
     expect(text).toContain(
-      "async listPage(projectId: number, options?: ListPageWidgetOptions): Promise<Page<Todo>> {",
+      "async listPage(projectId: number, options?: ListPageWidgetOptions, requestOptions?: RequestOptions): Promise<Page<Todo>> {",
     );
     expect(text).toContain("return this.requestPage<Todo>(");
     expect(text).toContain("operation: \"ListWidgets\",");
-    expect(text).toContain(", options?.continuation");
+    // The call's request options ride the page read, last, as the walk's do (SPEC section 13).
+    expect(text).toMatch(/, options\?\.continuation, \{ path: "[^"]+", params: \{[^}]*\} \}, requestOptions$/m);
     // The walk's options are never handed to the page runner, so a JS caller's
     // maxItems cannot reach it.
     expect(text).not.toMatch(/,\s*options\s*$/m);
@@ -102,10 +103,10 @@ describe("page sibling generation", () => {
     const text = generatePageSiblingMethod(wrapped, "Widgets").join("\n");
 
     expect(text).toContain(
-      "async progressPage(personId: number, options?: ProgressPageWidgetOptions): Promise<{ person: Person; events: Page<TimelineEvent> }> {",
+      "async progressPage(personId: number, options?: ProgressPageWidgetOptions, requestOptions?: RequestOptions): Promise<{ person: Person; events: Page<TimelineEvent> }> {",
     );
     expect(text).toContain("return this.requestPageWrapped<\"events\", TimelineEvent>(");
-    expect(text).toContain(", \"events\", options?.continuation");
+    expect(text).toMatch(/, "events", options\?\.continuation, \{ path: "[^"]+", params: \{[^}]*\} \}, requestOptions$/m);
     expect(text).toContain(") as unknown as { person: Person; events: Page<TimelineEvent> };");
   });
 

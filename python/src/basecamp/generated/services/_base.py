@@ -437,6 +437,8 @@ class BaseService:
         params: dict | None,
         continuation: str | None,
         operation: str | None,
+        info: OperationInfo | None = None,
+        request_options: RequestOptions | None = None,
     ) -> tuple[Any, str, bool, Any]:
         """Send the one request of a page read (SPEC section 8, Single-Page Reads).
 
@@ -456,7 +458,7 @@ class BaseService:
         else:
             url = self._first_page_url(path)
             params = first_page_params(params)
-        response = self._get_page(url, params=params, operation=operation)
+        response = self._get_page(url, params=params, operation=operation, info=info, request_options=request_options)
         try:
             body = response.json()
             _normalize_person_ids(body, embedded_people=_embedded_people(response))
@@ -472,13 +474,19 @@ class BaseService:
         params: dict | None = None,
         continuation: str | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """One page of a bare-array link-paginated list: exactly one request, no Link following."""
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
         try:
             response, url, followed, body = self._read_page(
-                path, params=params, continuation=continuation, operation=operation
+                path,
+                params=params,
+                continuation=continuation,
+                operation=operation,
+                info=info,
+                request_options=request_options,
             )
             items = decoded_array(body, "the paginated response body")
             _decode_person_id_sites(items, _PERSON_ID_SITES, operation, followed_page=followed)
@@ -504,13 +512,19 @@ class BaseService:
         params: dict | None = None,
         continuation: str | None = None,
         operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict:
         """One page of a wrapped link-paginated list: this response's wrapper fields, ``key`` as a Page."""
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
         try:
             response, url, followed, body = self._read_page(
-                path, params=params, continuation=continuation, operation=operation
+                path,
+                params=params,
+                continuation=continuation,
+                operation=operation,
+                info=info,
+                request_options=request_options,
             )
             # The whole body is decoded, followed page or not: unlike a walk,
             # which keeps page 1's wrapper, a page read returns THIS response's

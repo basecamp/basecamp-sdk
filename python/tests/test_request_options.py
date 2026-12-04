@@ -251,11 +251,7 @@ def test_every_generated_operation_takes_request_options_last_and_keyword_only()
         (cls.__name__, name, fn)
         for cls in _generated_service_classes()
         for name, fn in vars(cls).items()
-        if _inspect.isfunction(fn)
-        and not name.startswith("_")
-        # The single-page siblings (SPEC section 8, a `continuation` argument)
-        # take no request_options yet: threading them is a follow-up.
-        and "continuation" not in _inspect.signature(fn).parameters
+        if _inspect.isfunction(fn) and not name.startswith("_")
     ]
     # Every operation, plus each operation's SPEC section 24 link sibling, once on
     # a sync and once on an async class. Counted from the spec, not restated here.
@@ -265,7 +261,11 @@ def test_every_generated_operation_takes_request_options_last_and_keyword_only()
     ]
     siblings = [op for op in operations if "x-basecamp-link-action" in op]
     assert siblings, "the spec declares link actions; a count of zero means this test stopped seeing them"
-    assert len(methods) == 2 * (len(operations) + len(siblings))
+    # Each paginated operation's single-page sibling (a `continuation` argument)
+    # comes on top of those.
+    walks = [m for m in methods if "continuation" not in _inspect.signature(m[2]).parameters]
+    assert len(walks) == 2 * (len(operations) + len(siblings))
+    assert len(methods) > len(walks)
     for cls_name, name, fn in methods:
         last = list(_inspect.signature(fn).parameters.values())[-1]
         assert last.name == "request_options", f"{cls_name}.{name}"

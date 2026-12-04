@@ -35,11 +35,12 @@ module Basecamp
       # @param direction [String, nil] asc|desc
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def list_page(board_id:, sort: nil, direction: nil, page: nil, continuation: nil)
+      def list_page(board_id:, sort: nil, direction: nil, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "messages", operation: "list", is_mutation: false, resource_id: board_id) do
           params = compact_query_params(sort: sort, direction: direction, page: page)
-          read_page("/message_boards/#{board_id}/messages.json", params: params, operation: "ListMessages", continuation: continuation)
+          read_page("/message_boards/#{board_id}/messages.json", params: params, operation: "ListMessages", continuation: continuation, request_options: request_options)
         end
       end
 

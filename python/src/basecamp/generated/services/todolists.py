@@ -109,7 +109,13 @@ class TodolistsService(BaseService):
         )
 
     def list_page(
-        self, *, todoset_id: int, status: str | None = None, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        todoset_id: int,
+        status: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List todolists in a todoset.
 
@@ -137,6 +143,7 @@ class TodolistsService(BaseService):
             params=self._compact(status=status, page=page),
             continuation=continuation,
             operation="ListTodolists",
+            request_options=request_options,
         )
 
     def create(
@@ -266,7 +273,13 @@ class AsyncTodolistsService(AsyncBaseService):
         )
 
     async def list_page(
-        self, *, todoset_id: int, status: str | None = None, page: int | None = None, continuation: str | None = None
+        self,
+        *,
+        todoset_id: int,
+        status: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> Page[Any]:
         """List todolists in a todoset.
 
@@ -294,6 +307,7 @@ class AsyncTodolistsService(AsyncBaseService):
             params=self._compact(status=status, page=page),
             continuation=continuation,
             operation="ListTodolists",
+            request_options=request_options,
         )
 
     async def create(

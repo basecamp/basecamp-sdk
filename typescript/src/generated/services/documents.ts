@@ -188,6 +188,7 @@ export class DocumentsService extends BaseService {
    * continuation reads the first page.
    * @param vaultId - The vault ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -200,7 +201,7 @@ export class DocumentsService extends BaseService {
    * }
    * ```
    */
-  async listPage(vaultId: number, options?: ListPageDocumentOptions): Promise<Page<Document>> {
+  async listPage(vaultId: number, options?: ListPageDocumentOptions, requestOptions?: RequestOptions): Promise<Page<Document>> {
     return this.requestPage<Document>(
       {
         service: "Documents",
@@ -217,7 +218,7 @@ export class DocumentsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/vaults/{vaultId}/documents.json", params: { vaultId } }
+      , options?.continuation, { path: "/vaults/{vaultId}/documents.json", params: { vaultId } }, requestOptions
     );
   }
 

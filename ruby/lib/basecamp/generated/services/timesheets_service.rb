@@ -37,11 +37,12 @@ module Basecamp
       # @param person_id [Integer, nil] person id
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def for_project_page(project_id:, from: nil, to: nil, person_id: nil, page: nil, continuation: nil)
+      def for_project_page(project_id:, from: nil, to: nil, person_id: nil, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "timesheets", operation: "for_project", is_mutation: false, project_id: project_id) do
           params = compact_query_params(from: from, to: to, person_id: person_id, page: page)
-          read_page("/projects/#{project_id}/timesheet.json", params: params, operation: "GetProjectTimesheet", continuation: continuation)
+          read_page("/projects/#{project_id}/timesheet.json", params: params, operation: "GetProjectTimesheet", continuation: continuation, request_options: request_options)
         end
       end
 
@@ -75,11 +76,12 @@ module Basecamp
       # @param person_id [Integer, nil] person id
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def for_recording_page(recording_id:, from: nil, to: nil, person_id: nil, page: nil, continuation: nil)
+      def for_recording_page(recording_id:, from: nil, to: nil, person_id: nil, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "timesheets", operation: "for_recording", is_mutation: false, resource_id: recording_id) do
           params = compact_query_params(from: from, to: to, person_id: person_id, page: page)
-          read_page("/recordings/#{recording_id}/timesheet.json", params: params, operation: "GetRecordingTimesheet", continuation: continuation)
+          read_page("/recordings/#{recording_id}/timesheet.json", params: params, operation: "GetRecordingTimesheet", continuation: continuation, request_options: request_options)
         end
       end
 

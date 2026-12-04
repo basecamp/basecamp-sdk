@@ -63,11 +63,12 @@ module Basecamp
       # @param recording_id [Integer] recording id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def list_recording_boosts_page(recording_id:, page: nil, continuation: nil)
+      def list_recording_boosts_page(recording_id:, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "boosts", operation: "list_recording_boosts", is_mutation: false, resource_id: recording_id) do
           params = compact_query_params(page: page)
-          read_page("/recordings/#{recording_id}/boosts.json", params: params, operation: "ListRecordingBoosts", continuation: continuation)
+          read_page("/recordings/#{recording_id}/boosts.json", params: params, operation: "ListRecordingBoosts", continuation: continuation, request_options: request_options)
         end
       end
 
@@ -108,11 +109,12 @@ module Basecamp
       # @param event_id [Integer] event id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def list_event_boosts_page(recording_id:, event_id:, page: nil, continuation: nil)
+      def list_event_boosts_page(recording_id:, event_id:, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "boosts", operation: "list_event_boosts", is_mutation: false, resource_id: event_id) do
           params = compact_query_params(page: page)
-          read_page("/recordings/#{recording_id}/events/#{event_id}/boosts.json", params: params, operation: "ListEventBoosts", continuation: continuation)
+          read_page("/recordings/#{recording_id}/events/#{event_id}/boosts.json", params: params, operation: "ListEventBoosts", continuation: continuation, request_options: request_options)
         end
       end
 

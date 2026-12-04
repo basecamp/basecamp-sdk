@@ -72,11 +72,12 @@ module Basecamp
       # @param column_id [Integer] column id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def list_page(column_id:, page: nil, continuation: nil)
+      def list_page(column_id:, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "cards", operation: "list", is_mutation: false, resource_id: column_id) do
           params = compact_query_params(page: page)
-          read_page("/card_tables/lists/#{column_id}/cards.json", params: params, operation: "ListCards", continuation: continuation)
+          read_page("/card_tables/lists/#{column_id}/cards.json", params: params, operation: "ListCards", continuation: continuation, request_options: request_options)
         end
       end
 

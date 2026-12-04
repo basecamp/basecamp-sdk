@@ -79,11 +79,13 @@ class PageSiblingTest {
             out,
         )
         assertTrue(
-            "suspend fun listPage(options: ListWidgetsPageOptions? = null, continuation: String? = null): Page<JsonElement>" in out,
+            "suspend fun listPage(options: ListWidgetsPageOptions? = null, continuation: String? = null, " +
+                "requestOptions: RequestOptions = RequestOptions.Default): Page<JsonElement>" in out,
             out,
         )
         // The first request's path goes along, for the continuation's path check (SPEC section 8, step 2c).
-        assertTrue("return requestPage(info, continuation, \"/widgets.json\", {" in out, out)
+        // ...and the call's request options, as the walk passes its own (SPEC section 13).
+        assertTrue("return requestPage(info, continuation, \"/widgets.json\", requestOptions, {" in out, out)
         assertTrue("operation = \"ListWidgets\"" in out.substringAfter("suspend fun listPage("), "hooks name the walking operation")
     }
 
@@ -91,7 +93,11 @@ class PageSiblingTest {
     fun `an operation with no query parameters gets a sibling that takes only a continuation`() {
         val out = ServiceEmitter(api).generateService(service(op("ListWidgets", "list")))
 
-        assertTrue("suspend fun listPage(continuation: String? = null): Page<JsonElement>" in out, out)
+        assertTrue(
+            "suspend fun listPage(continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): " +
+                "Page<JsonElement>" in out,
+            out,
+        )
     }
 
     @Test

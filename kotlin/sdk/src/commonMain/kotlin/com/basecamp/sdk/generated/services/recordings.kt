@@ -80,8 +80,9 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(type: String? = null, options: ListRecordingsPageOptions? = null, continuation: String? = null): Page<Recording> {
+    suspend fun listPage(type: String? = null, options: ListRecordingsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Recording> {
         requireUnlessContinuation(continuation, "type", type)
         val info = OperationInfo(
             service = "Recordings",
@@ -99,7 +100,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             "direction" to options?.direction,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/projects/recordings.json", {
+        return requestPage(info, continuation, "/projects/recordings.json", requestOptions, {
             httpGet("/projects/recordings.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)

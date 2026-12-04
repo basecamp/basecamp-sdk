@@ -347,6 +347,140 @@ class ExecutorTest < Minitest::Test
     assert_equal page2, executor.requests[1].url
   end
 
+  # Go's TestExecutor_WalksResolveAgainstFinalURLAndCheckTheAPIOrigin, over
+  # the bare-array walk and the wrapped one (SPEC §8): a link resolves against
+  # the final URL an executor reports, but is checked against the URL the SDK
+  # requested, so a foreign final URL with no redirect behind it cannot move
+  # the walk off the API origin.
+  WALK_CASES = {
+    "list" => [ '[{"id":1}]', ->(account) { account.projects.list.to_a } ],
+    "person_progress" => [ '{"person":{"id":1},"events":[]}',
+      ->(account) { account.reports.person_progress(person_id: 1)["events"].to_a } ]
+  }.freeze
+
+  def final_url_executor(body, finals, links)
+    FakeExecutor.new do |request|
+      index = @walk_requests
+      @walk_requests += 1
+      headers = links[index] ? { "Link" => "<#{links[index]}>; rel=\"next\"" } : {}
+      Basecamp::ExecutorResponse.new(status: 200, body: body, url: finals[index] || request.url, headers: headers)
+    end
+  end
+
+  def default_stack_wrapped_walk_error(body, path, link)
+    stub_request(:get, "#{BASE_URL}/#{ACCOUNT_ID}#{path}")
+      .to_return(status: 200, body: body, headers: { "Link" => "<#{link}>; rel=\"next\"" })
+    yield create_client.for_account(ACCOUNT_ID)
+    flunk "the default stack followed #{link}"
+  rescue Basecamp::Error => e
+    e
+  end
+
+  WALK_PATHS = { "list" => "/projects.json", "person_progress" => "/reports/users/progress/1.json" }.freeze
+
+  def test_walks_resolve_links_against_each_pages_final_url
+    WALK_CASES.each do |name, (body, walk)|
+      @walk_requests = 0
+      finals = [ "#{BASE_URL}/#{ACCOUNT_ID}/moved/first.json", "#{BASE_URL}/#{ACCOUNT_ID}/elsewhere/second.json" ]
+      executor = final_url_executor(body, finals, [ "next.json?page=2", "after.json?page=3" ])
+      walk.call(account_on(executor))
+
+      assert_equal [ "#{BASE_URL}/#{ACCOUNT_ID}/moved/next.json?page=2",
+        "#{BASE_URL}/#{ACCOUNT_ID}/elsewhere/after.json?page=3" ], executor.requests.drop(1).map(&:url), name
+    end
+  end
+
+  # The bare-array walk's case is test_a_walk_follows_an_absolute_link_back_to_the_api_origin_after_a_redirect.
+  def test_walks_follow_an_absolute_link_back_to_the_api_origin_from_a_foreign_final_url
+    WALK_CASES.slice("person_progress").each do |name, (body, walk)|
+      @walk_requests = 0
+      back = "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2"
+      executor = final_url_executor(body, [ "https://mirror.example.com/#{ACCOUNT_ID}/first.json" ], [ back ])
+      walk.call(account_on(executor))
+
+      assert_equal [ 2, back ], [ executor.requests.size, executor.requests.last.url ], name
+    end
+  end
+
+  def test_walks_refuse_a_link_on_a_foreign_final_urls_origin_as_the_default_stack_does
+    WALK_CASES.each do |name, (body, walk)|
+      # The bare-array walk's relative case is
+      # test_a_walk_refuses_a_relative_link_off_a_page_redirected_to_another_origin_as_the_default_stack_does.
+      links = [ "https://mirror.example.com/#{ACCOUNT_ID}/next.json?page=2" ]
+      links.unshift("next.json?page=2") unless name == "list"
+      links.each do |link|
+        @walk_requests = 0
+        executor = final_url_executor(body, [ "https://mirror.example.com/#{ACCOUNT_ID}/first.json" ], [ link ])
+        error = assert_raises(Basecamp::Error) { walk.call(account_on(executor)) }
+        WebMock.reset!
+        expected = default_stack_wrapped_walk_error(body, WALK_PATHS[name],
+          "https://mirror.example.com/#{ACCOUNT_ID}/next.json?page=2") { |account| walk.call(account) }
+
+        assert_equal 1, executor.requests.size, "#{name} #{link}"
+        assert_equal [ expected.class, expected.message ], [ error.class, error.message ], "#{name} #{link}"
+      end
+    end
+  end
+
+  def test_walks_check_a_followed_pages_link_against_the_url_requested_not_its_final_url
+    WALK_CASES.each do |name, (body, walk)|
+      @walk_requests = 0
+      mirror = "https://mirror.example.com/#{ACCOUNT_ID}"
+      executor = final_url_executor(body, [ nil, "#{mirror}/second.json" ],
+        [ "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2", "#{mirror}/third.json?page=3" ])
+
+      assert_raises(Basecamp::ApiError, name) { walk.call(account_on(executor)) }
+      assert_equal 2, executor.requests.size, name
+    end
+  end
+
+  # --- page siblings take request options (SPEC §13, §8) ---------------------
+
+  def page_options
+    Basecamp::RequestOptions.new(values: { VALUES_KEY => :page },
+      headers: { "X-Page" => "yes", "Cache-Control" => "only-if-cached" })
+  end
+
+  def test_a_page_sibling_hands_its_request_options_to_the_executor
+    executor = FakeExecutor.new { |_request| reply(200, '[{"id":1}]') }
+    account = account_on(executor)
+    options = page_options
+    account.projects.list_page(request_options: options)
+    account.projects.list_page(continuation: "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2", request_options: options)
+
+    assert_equal 2, executor.requests.size
+    executor.requests.each do |request|
+      assert_same options, request.request_options
+      assert_equal [ "yes", "only-if-cached" ], [ request.header("X-Page"), request.header("Cache-Control") ]
+    end
+  end
+
+  def test_a_wrapped_page_sibling_hands_its_request_options_to_the_executor
+    executor = FakeExecutor.new { |_request| reply(200, '{"person":{"id":1},"events":[]}') }
+    options = page_options
+    account_on(executor).reports.person_progress_page(person_id: 1, request_options: options)
+
+    assert_same options, executor.requests.first.request_options
+    assert_equal "only-if-cached", executor.requests.first.header("Cache-Control")
+  end
+
+  def test_a_page_sibling_maps_a_cache_only_miss_to_cache_miss
+    executor = FakeExecutor.new { |_request| reply(504, "") }
+
+    assert_raises(Basecamp::CacheMissError) do
+      account_on(executor).projects.list_page(request_options: page_options)
+    end
+  end
+
+  def test_a_page_sibling_sends_its_request_options_on_the_default_stack
+    stub = stub_request(:get, "#{BASE_URL}/#{ACCOUNT_ID}/projects.json")
+      .with(headers: { "X-Page" => "yes", "Cache-Control" => "only-if-cached" })
+      .to_return(status: 200, body: "[]")
+    create_client.for_account(ACCOUNT_ID).projects.list_page(request_options: page_options)
+
+    assert_requested stub
+  end
+
   def test_a_blank_executor_url_is_no_url
     assert_nil Basecamp::ExecutorResponse.new(status: 200, url: "").url
     assert_nil Basecamp::ExecutorResponse.new(status: 200, url: "  ").url
