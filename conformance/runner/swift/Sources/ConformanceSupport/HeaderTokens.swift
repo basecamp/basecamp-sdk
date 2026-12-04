@@ -7,11 +7,11 @@ import Foundation
 public struct UnrecognisedHeaderToken: Error, CustomStringConvertible, Sendable {
     public let value: String
     public var description: String {
-        "unrecognised header token \"\(value)\": only {{httpdate+Ns}} is defined (conformance/schema.json)"
+        "unrecognised header token \"\(value)\": only {{httpdate+Ns}} and {{foreignOrigin}} are defined (conformance/schema.json)"
     }
 }
 
-/// Substitutes the one token a fixture header value may carry,
+/// Substitutes the tokens a fixture header value may carry,
 /// `{{httpdate+Ns}}` (SPEC §19, conformance/schema.json), at the moment the
 /// response is served. Every other value passes through untouched.
 ///
@@ -25,7 +25,12 @@ public struct UnrecognisedHeaderToken: Error, CustomStringConvertible, Sendable 
 ///
 /// N is one to nine digits, so the arithmetic is exact everywhere and every
 /// runner's date formatter stays in range; a longer N is an unrecognised token.
-public func resolveHeaderValue(_ value: String, now: Date) throws -> String {
+///
+/// `{{foreignOrigin}}` may sit anywhere in a value (inside a Link target, or a
+/// Location) and is replaced by the runner's second mock origin before
+/// anything else, so a fixture can name a cross-origin URL without a port.
+public func resolveHeaderValue(_ raw: String, now: Date, foreignOrigin: String) throws -> String {
+    let value = raw.replacingOccurrences(of: "{{foreignOrigin}}", with: foreignOrigin)
     guard value.hasPrefix("{{"), value.hasSuffix("}}"), value.count >= 4 else { return value }
     let inner = value.dropFirst(2).dropLast(2)
     let prefix = "httpdate+"

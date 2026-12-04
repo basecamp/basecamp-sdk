@@ -472,7 +472,9 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
     case "ListProjects":
         let maxItems = tc.configOverrides?.maxItems
         let page = tc.configOverrides?.page
-        let options = (maxItems ?? 0) > 0 || (page ?? 0) > 0
+        // A page of 0 or less is forwarded too: the SDK, not the runner, must
+        // leave it off the walk's first request (SPEC §8).
+        let options = (maxItems ?? 0) > 0 || page != nil
             ? ListProjectOptions(page: page, maxItems: maxItems)
             : nil
         let result = try await account.projects.list(options: options)

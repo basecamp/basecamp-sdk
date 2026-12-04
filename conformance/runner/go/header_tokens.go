@@ -5,8 +5,11 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
+
+const foreignOriginToken = "{{foreignOrigin}}"
 
 var (
 	headerToken   = regexp.MustCompile(`^\{\{(.*)\}\}$`)
@@ -31,14 +34,18 @@ var (
 // An unrecognised `{{…}}` is an error rather than a literal: a typo'd token
 // served verbatim would be an unparseable header, which the SDK answers with
 // its ordinary backoff — the exact outcome the case exists to distinguish from.
-func resolveHeaderValue(value string, now time.Time) (string, error) {
+//
+// `{{foreignOrigin}}` may sit anywhere in a value (a Link or a Location) and
+// is replaced by the runner's second mock origin before anything else.
+func resolveHeaderValue(value string, now time.Time, foreignOrigin string) (string, error) {
+	value = strings.ReplaceAll(value, foreignOriginToken, foreignOrigin)
 	token := headerToken.FindStringSubmatch(value)
 	if token == nil {
 		return value, nil
 	}
 	inner := httpdateToken.FindStringSubmatch(token[1])
 	if inner == nil {
-		return "", fmt.Errorf("unrecognised header token %q: only {{httpdate+Ns}} is defined (conformance/schema.json)", value)
+		return "", fmt.Errorf("unrecognised header token %q: only {{httpdate+Ns}} and {{foreignOrigin}} are defined (conformance/schema.json)", value)
 	}
 	n, err := strconv.ParseInt(inner[1], 10, 64)
 	if err != nil {

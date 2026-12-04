@@ -70,7 +70,9 @@ struct Runner {
                 tokenProvider: StaticTokenProvider("conformance-test-token"),
                 userAgent: "basecamp-conformance-runner/1.0",
                 config: BasecampConfig(baseURL: CommandLine.arguments[2]),
-                transport: ScriptedTransport(responses: [], autoPaginates: false)
+                transport: ScriptedTransport(
+                    responses: [], autoPaginates: false,
+                    foreignOrigin: foreignOrigin(for: CommandLine.arguments[2]))
             )
             exit(0)
         }
@@ -266,8 +268,10 @@ struct Runner {
             }
         }
 
-        let transport = ScriptedTransport(responses: tc.responses, autoPaginates: autoPaginates)
         let baseURL = tc.configOverrides?.baseUrl ?? "http://localhost:3000"
+        let transport = ScriptedTransport(
+            responses: tc.responses, autoPaginates: autoPaginates,
+            foreignOrigin: foreignOrigin(for: baseURL))
 
         var caughtError: BasecampError?
         // A SPEC §18 composite's own error identity, which no BasecampError case

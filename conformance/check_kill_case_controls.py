@@ -28,6 +28,12 @@ true, because nothing else stops the two bodies from drifting apart:
 
 That one differing field is the field under test.
 
+One exception, and only one: a first body EQUAL to a decoded control's first
+body is accepted with no field under test (see `identical_control`). It is for
+an errorRaised case whose error comes later in the exchange (a walk refusing a
+redirected Link), where the first body is an ordinary page; the control decodes
+the same body without errorRaised, so drift still fails loudly there.
+
 Three deliberate restrictions, all load-bearing — a looser version of this gate
 can be satisfied by a body that is never decoded:
 
@@ -110,6 +116,43 @@ def consumed_body(case: dict) -> dict | None:
     return body if isinstance(body, dict) else None
 
 
+def consumed_any_body(case: dict) -> object | None:
+    """The first mock response body whatever its JSON shape, for the identity match."""
+    response = consumed_response(case)
+    return None if response is None else response.get("body")
+
+
+def decoded_controls(controls: list[dict], operation: object) -> list[dict]:
+    """Controls for `operation` whose first response actually reaches a decoder."""
+    return [
+        c for c in controls
+        if c.get("operation") == operation
+        and (r := consumed_response(c)) is not None
+        and not_decoded(r) is None
+    ]
+
+
+def identical_control(kill: dict, controls: list[dict]) -> str | None:
+    """The name of a decoded control whose first body EQUALS the kill's, if any.
+
+    The one case accepted without a field under test: an errorRaised case whose
+    error comes later in the exchange than the first response (a redirect, a
+    refused Link), not from decoding it. Its first body is then not a kill body
+    at all, and the protection this gate exists for still holds: a decoded
+    control without errorRaised carries the very same body, so model drift that
+    stops it decoding fails loudly there (#555) exactly as it would for a kill
+    case's one-field sibling. Equal means equal: any added, dropped or changed
+    value, at any depth, is not this case and is judged by the rules above.
+    """
+    body = consumed_any_body(kill)
+    if body is None:
+        return None
+    for control in decoded_controls(controls, kill.get("operation")):
+        if consumed_any_body(control) == body:
+            return control["name"]
+    return None
+
+
 def not_decoded(response: dict) -> str | None:
     """Why this response's body never reaches a decoder — or None if it does.
 
@@ -169,6 +212,13 @@ def check_file(path: str) -> list[str]:
     for kill in (c for c in cases if declares_error_raised(c)):
         kill_response = consumed_response(kill)
         kill_body = consumed_body(kill)
+        same = identical_control(kill, controls) if kill_response is not None and not_decoded(kill_response) is None else None
+        if same is not None:
+            print(
+                f"  ok  {kill['name'][:64]!r}\n"
+                f"      first body identical to {same[:56]!r}; the error is later in the exchange"
+            )
+            continue
         if kill_response is None or kill_body is None:
             failures.append(
                 f"{name}: {kill['name']!r} declares {ASSERTION} but its first mock "

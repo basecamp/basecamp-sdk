@@ -21,6 +21,12 @@ struct CapturedRequest: @unchecked Sendable {
         guard let query = url.query, !query.isEmpty else { return url.path }
         return "\(url.path)?\(query)"
     }
+    /// The query exactly as the SDK sent it, still percent-encoded, for
+    /// requestQueryAbsent. Empty when the request had none.
+    var rawQuery: String {
+        guard let url = request.url else { return "" }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
+    }
     var bodyJSON: JSON? { request.httpBody.flatMap { JSON.parse($0) } }
 
     /// Case-insensitive request-header lookup.
@@ -45,10 +51,25 @@ final class ScriptedTransport: Transport, @unchecked Sendable {
     private let autoPaginates: Bool
     private var _captured: [CapturedRequest] = []
     private var served = 0
+    /// The second origin, which `{{foreignOrigin}}` resolves to. This
+    /// transport answers every URL, so a request there is served from the same
+    /// queue, in the same order, and captured like any other;
+    /// `foreignRequestCount` adds only that it reached that origin.
+    let foreignOrigin: String
+    private let foreignKey: String?
 
-    init(responses: [MockResponse], autoPaginates: Bool) {
+    init(responses: [MockResponse], autoPaginates: Bool, foreignOrigin: String) {
         self.responses = responses
         self.autoPaginates = autoPaginates
+        self.foreignOrigin = foreignOrigin
+        self.foreignKey = URL(string: foreignOrigin).map(originKey)
+    }
+
+    /// How many captured requests went to the foreign origin.
+    var foreignRequestCount: Int {
+        lock.withLock {
+            _captured.filter { $0.request.url.map(originKey) == foreignKey }.count
+        }
     }
 
     var captured: [CapturedRequest] {
@@ -124,7 +145,7 @@ final class ScriptedTransport: Transport, @unchecked Sendable {
         // Resolved at serve time: a `{{httpdate+Ns}}` value is relative to
         // NOW, not to when the fixture was loaded.
         for (key, value) in mock.allHeaders {
-            headerFields[key] = try resolveHeaderValue(value, now: Date())
+            headerFields[key] = try resolveHeaderValue(value, now: Date(), foreignOrigin: foreignOrigin)
         }
 
         let body: Data

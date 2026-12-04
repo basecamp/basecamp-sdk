@@ -36,6 +36,7 @@ import { checkDelayGaps } from "./delay-gaps.js";
 import { resolveHeaderValue } from "./header-tokens.js";
 import { errorRaisedFailure } from "./error-raised.js";
 import { checkRequestCount, checkUrlOrigin, requestCountApplies } from "./request-count.js";
+import { checkForeignRequestCount, checkRequestQueryAbsent } from "./request-query.js";
 
 // =============================================================================
 // Types mirroring conformance/schema.json
@@ -106,6 +107,14 @@ const TESTS_DIR = path.resolve(__dirname, "../../tests");
  */
 const TIMER_SLACK_MS = 2;
 const TEST_ACCOUNT_ID = "999";
+
+/**
+ * The runner's second mock origin, which `{{foreignOrigin}}` resolves to. An
+ * http localhost origin, so the SDK's HTTPS rule never refuses it before the
+ * origin check under test does; the second candidate covers a case whose
+ * baseUrl happens to be the first.
+ */
+const FOREIGN_ORIGIN_CANDIDATES = ["http://127.0.0.1:9877", "http://127.0.0.1:9878"];
 
 /**
  * Tests the TS SDK cannot pass, each with its reason. Kept per-line in sync
@@ -816,9 +825,14 @@ async function executeOperation(
     switch (tc.operation) {
       case "ListProjects": {
         const maxItems = tc.configOverrides?.maxItems;
+        // Every page the fixture names is forwarded, 0 and negatives too: the
+        // SDK, not the runner, must leave a non-positive page off the walk's
+        // first request (SPEC §8).
         const page = tc.configOverrides?.page;
         const projects = await client.projects.list(
-          maxItems || page ? { ...(maxItems ? { maxItems } : {}), ...(page ? { page } : {}) } : undefined,
+          maxItems || page !== undefined
+            ? { ...(maxItems ? { maxItems } : {}), ...(page !== undefined ? { page } : {}) }
+            : undefined,
         );
         return {
           meta: {
@@ -1748,11 +1762,16 @@ function suiteHasLinkNext(tc: TestCase): boolean {
 /**
  * Installs a method-agnostic catch-all MSW handler on the active API origin
  * that serves mockResponses sequentially (per hop, regardless of method or
- * path). Requests to other origins are NOT swallowed — MSW's
- * unhandled-request behavior still applies to them.
+ * path). A second, foreign origin (`{{foreignOrigin}}`) is answered from the
+ * SAME queue in the same order and recorded the same way, and additionally
+ * counted, for foreignRequestCount. Requests to any other origin are NOT
+ * swallowed — MSW's unhandled-request behavior still applies to them.
  * Returns a tracker object with request metadata.
  */
 function installMockHandlers(tc: TestCase): {
+  foreignOrigin: string;
+  foreignRequestCount: () => number;
+  requestQueries: () => URLSearchParams[];
   requestCount: () => number;
   requestTimes: () => number[];
   requestPaths: () => string[];
@@ -1783,7 +1802,9 @@ function installMockHandlers(tc: TestCase): {
   const methods: string[] = [];
   const bodies: unknown[] = [];
   const requestHeadersList: Record<string, string>[] = [];
+  const queries: URLSearchParams[] = [];
   let count = 0;
+  let foreignCount = 0;
 
   // Active API origin: from configOverrides.baseUrl when present, else the
   // runner's default base URL.
@@ -1795,10 +1816,12 @@ function installMockHandlers(tc: TestCase): {
   // a RegExp on the request URL — a string pattern goes through MSW's
   // path-to-regexp parsing, which trips over bracketed IPv6 origins like
   // http://[::1]:3000.
-  const originPattern = new RegExp(
-    `^${origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`,
-  );
-  const handler = http.all(originPattern, async ({ request }) => {
+  const originPatternOf = (o: string) =>
+    new RegExp(`^${o.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`);
+  const originPattern = originPatternOf(origin);
+  const foreignOrigin = FOREIGN_ORIGIN_CANDIDATES.find((candidate) => candidate !== origin)!;
+
+  const respond = async ({ request }: { request: Request }) => {
     count++;
     // performance.now(), not Date.now(): Date.now() is floored to whole
     // milliseconds, so bracketing a 2000ms sleep can read 1999 purely from
@@ -1807,6 +1830,8 @@ function installMockHandlers(tc: TestCase): {
     times.push(performance.now());
     const url = new URL(request.url);
     paths.push(url.pathname);
+    // The query of the URL the SDK actually sent, for requestQueryAbsent.
+    queries.push(new URLSearchParams(url.search));
     methods.push(request.method);
     const headerObj: Record<string, string> = {};
     request.headers.forEach((v, k) => { headerObj[k] = v; });
@@ -1865,7 +1890,7 @@ function installMockHandlers(tc: TestCase): {
       // Resolved at serve time: a `{{httpdate+Ns}}` value is relative to NOW,
       // not to when the fixture was loaded.
       for (const [k, v] of Object.entries(mock.headers)) {
-        headers[k] = resolveHeaderValue(v, Date.now());
+        headers[k] = resolveHeaderValue(v, Date.now(), foreignOrigin);
       }
     }
 
@@ -1902,11 +1927,24 @@ function installMockHandlers(tc: TestCase): {
       status: mock.status ?? 200,
       headers,
     });
+  };
+
+  const handler = http.all(originPattern, respond);
+  // The foreign origin shares the queue and the recording; it only adds that
+  // it was reached. Without this handler a request there would be an
+  // unhandled-request error, which a walk that wrongly followed a foreign
+  // link could pass as an ordinary error.
+  const foreignHandler = http.all(originPatternOf(foreignOrigin), async (info) => {
+    foreignCount++;
+    return respond(info);
   });
 
-  server.use(handler);
+  server.use(handler, foreignHandler);
 
   return {
+    foreignOrigin,
+    foreignRequestCount: () => foreignCount,
+    requestQueries: () => queries,
     requestCount: () => count,
     requestTimes: () => times,
     requestPaths: () => paths,
@@ -2117,6 +2155,26 @@ function checkAssertions(
           recordedPaths[i],
           `[${tc.name}] expected request path ${expected} on request index ${idx}, got ${recordedPaths[i]}`,
         ).toBe(expected);
+        break;
+      }
+
+      case "requestQueryAbsent": {
+        const failure = checkRequestQueryAbsent(
+          tracker.requestQueries(),
+          assertion.path!,
+          assertion.index ?? 0,
+        );
+        if (failure) throw new Error(`[${tc.name}] ${failure}`);
+        break;
+      }
+
+      case "foreignRequestCount": {
+        const failure = checkForeignRequestCount(
+          tracker.foreignRequestCount(),
+          assertion.expected,
+          assertion.max,
+        );
+        if (failure) throw new Error(`[${tc.name}] ${failure}`);
         break;
       }
 
@@ -2611,6 +2669,66 @@ describe("conformance case census", () => {
       excluded,
       path.resolve(__dirname, "../../manifests"),
     );
+  });
+});
+
+// The foreign origin's wiring, which no fixture can show is live: both cases
+// that use it assert zero or at most one foreign request, so a counter that
+// never moved, or a foreign request that escaped MSW, would pass them.
+describe("foreign mock origin", () => {
+  const wiringCase = (mockResponses: MockResponse[], assertions: Assertion[] = []): TestCase => ({
+    name: "foreign origin wiring",
+    operation: "ListProjects",
+    mockResponses,
+    assertions,
+  });
+  const apiOrigin = new URL(`http://localhost:9876/${TEST_ACCOUNT_ID}`).origin;
+
+  it("answers the foreign origin from the shared queue and counts it", async () => {
+    const tracker = installMockHandlers(
+      wiringCase([
+        { status: 200, body: [{ id: 1 }] },
+        { status: 200, body: [{ id: 2 }] },
+      ]),
+    );
+    expect(tracker.foreignOrigin).not.toBe(apiOrigin);
+    const first = await fetch(`${apiOrigin}/a.json?page=2`);
+    expect(await first.json()).toEqual([{ id: 1 }]);
+    const second = await fetch(`${tracker.foreignOrigin}/b.json?page=`);
+    expect(await second.json()).toEqual([{ id: 2 }]);
+    expect(tracker.requestCount()).toBe(2);
+    expect(tracker.requestPaths()).toEqual(["/a.json", "/b.json"]);
+    expect(tracker.foreignRequestCount()).toBe(1);
+    expect(checkRequestQueryAbsent(tracker.requestQueries(), "page", 1)).toBeDefined();
+    expect(() =>
+      checkAssertions(
+        wiringCase([], [{ type: "foreignRequestCount", expected: 0 }]),
+        tracker,
+        {},
+      ),
+    ).toThrow(/foreign origin/);
+    checkAssertions(wiringCase([], [{ type: "foreignRequestCount", max: 1 }]), tracker, {});
+  });
+
+  it("sends a followed redirect to the foreign origin through the same queue", async () => {
+    const tracker = installMockHandlers(
+      wiringCase([
+        { status: 302, headers: { Location: "{{foreignOrigin}}/moved.json" } },
+        { status: 200, body: [{ id: 3 }] },
+      ]),
+    );
+    const response = await fetch(`${apiOrigin}/start.json`);
+    expect(await response.json()).toEqual([{ id: 3 }]);
+    expect(response.url).toBe(`${tracker.foreignOrigin}/moved.json`);
+    expect(tracker.requestCount()).toBe(2);
+    expect(tracker.foreignRequestCount()).toBe(1);
+  });
+
+  it("fails an unknown assertion type", () => {
+    const tracker = installMockHandlers(wiringCase([]));
+    expect(() =>
+      checkAssertions(wiringCase([], [{ type: "noSuchAssertion" }]), tracker, {}),
+    ).toThrow(/unknown assertion type: noSuchAssertion/);
   });
 });
 

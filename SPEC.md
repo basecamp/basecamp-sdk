@@ -3191,6 +3191,13 @@ differently behaved per host (one saturates, one clamps, four run long), so a fi
 assert six different things. An unrecognised `{{…}}` token is a runner error, never served literally.
 Each runner's resolver is unit-tested the way `checkDelayGaps` is.
 
+A header value MAY also carry **`{{foreignOrigin}}`**, anywhere inside it (a `Link` target, a
+`Location`), which every runner replaces with its second mock origin: an origin other than the
+API's that the SDK's HTTPS rule admits, answered from the same `mockResponses` queue in the same
+order, whose requests `foreignRequestCount` counts. It lets a fixture point a link or a redirect at
+another origin that a transport, or an SDK whose origin check failed, would really reach, so the
+case observes the reach itself rather than an unresolvable host's dial error.
+
 ### Assertion Types
 
 Enumerated from `conformance/schema.json` — the table below is gated against
@@ -3223,11 +3230,14 @@ undocumented:
 | `requestScheme` | URL scheme (http/https) of request |
 | `urlOrigin` | Origin validation result (accepted/rejected) |
 | `responseMeta` | Metadata on paginated response (totalCount, truncated) |
+| `requestQueryAbsent` | The query parameter named by `path` is **not** on the request's URL. A parameter present with an empty value (`page=`) is present and fails. It pins what the SDK leaves off the wire, such as the `page` a walk given a page of 0 or less must not send (§8). |
+| `foreignRequestCount` | How many requests reached the runner's second mock origin, the one `{{foreignOrigin}}` names: exactly `expected`, or with no `expected`, at most `max`. It asserts that a cross-origin link or redirect was not followed past where the case allows, whichever mechanism (the transport's redirect policy or the SDK's origin check) stopped it. |
 
 <!-- @assertion-types:end -->
 
 The per-request assertions — `headerPresent`, `headerAbsent`, `headerInjected`,
-`requestPath`, `requestMethod`, `requestBody`, `requestBodyAbsent` — take an
+`requestPath`, `requestMethod`, `requestBody`, `requestBodyAbsent`,
+`requestQueryAbsent` — take an
 optional `index` naming which recorded request to inspect (0-based; negative
 counts from the end, so `-1` is the last request). It defaults to `0`, and an
 index past the number of recorded requests fails rather than passing vacuously.
@@ -3235,7 +3245,7 @@ index past the number of recorded requests fails rather than passing vacuously.
 `path` is optional for `requestBody` alone, because its path-less form has a
 meaning (the whole body, above). Every other path-taking type — `errorField`,
 `headerAbsent`, `headerInjected`, `headerPresent`, `headerValue`,
-`requestBodyAbsent`, `responseBody`, `responseMeta` — requires it, and
+`requestBodyAbsent`, `requestQueryAbsent`, `responseBody`, `responseMeta` — requires it, and
 `conformance/schema.json` rejects a fixture that omits it, so the form reaches
 `make conformance-fixtures-check` with a message naming the field rather than a
 runner that cannot execute it (#587). The same schema requires `expected` on a
@@ -5535,6 +5545,9 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `pagination.json` | Missing X-Total-Count → 0 | §8 |
 | `pagination.json` | maxItems caps results | §8 |
 | `pagination.json` | maxItems exact landing not truncated | §8 |
+| `pagination.json` | Walk given page 0 or less sends no `page` (`requestQueryAbsent`) | §8 |
+| `pagination.json` | Walk after a same-origin redirect never reaches a foreign next link (`foreignRequestCount`) | §8, §9 |
+| `pagination.json` | Walk refuses a next link on the origin a redirect landed on | §8, §9 |
 | `pagination.json` | Page read: one request, next continuation, relative link resolved, last page | §8 |
 | `pagination.json` | Page read: continuation followed verbatim | §8 |
 | `pagination.json` | Page read: cross-origin Link and continuation refused | §8, §9 |

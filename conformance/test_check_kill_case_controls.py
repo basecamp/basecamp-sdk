@@ -282,13 +282,62 @@ out, code = run(pair(control=control_case(mockResponses=[
 expect_fail("control body has a different key set", out, code,
             "no non-errorRaised case for operation 'UpdateTodo'")
 
-# A control whose bodies are IDENTICAL to the kill's pins nothing: there is no
-# field under test, so the gate cannot name what the kill case kills.
+# A first body IDENTICAL to a decoded control's is the one case accepted with no
+# field under test: the error is later in the exchange (a refused redirect or
+# Link), and the control, which declares no errorRaised, decodes the very same
+# body, so model drift still fails loudly there. Its narrowness is pinned on
+# both shapes a first body takes, an object and an array: identity passes, and
+# any one difference that is not the single-field rule above still fails.
 out, code = run(pair(control=control_case(mockResponses=[
     ok_response(body(description=MALFORMED_DESCRIPTION)),
     ok_response(body()),
 ])))
-expect_fail("control body is identical to the kill body", out, code,
+expect_pass("control body is identical to the kill body", out, code)
+
+ARRAY_BODY = [body(), body(id=457, title="Buy bread")]
+
+
+def array_kill(first: object) -> dict:
+    return kill_case(name="walk refuses a redirected Link", operation="ListTodos",
+                     mockResponses=[ok_response(first), {"status": 302, "headers": {"Location": "/x"}}])
+
+
+def array_control(first: object, status: int = 200) -> dict:
+    return control_case(name="walk follows its Link", operation="ListTodos",
+                        mockResponses=[ok_response(first, status=status), ok_response([])])
+
+
+out, code = run([array_control(ARRAY_BODY), array_kill(ARRAY_BODY)])
+expect_pass("an array first body identical to a decoded control's", out, code)
+
+for label, first in [
+    ("an array first body with one value changed", [body(), body(id=457, title="Buy rye")]),
+    ("an array first body with an element added", ARRAY_BODY + [body(id=458)]),
+    ("an array first body with an element dropped", ARRAY_BODY[:1]),
+    ("an array first body with a field added to an element", [body(extra=1), ARRAY_BODY[1]]),
+    ("an array first body reordered", list(reversed(ARRAY_BODY))),
+]:
+    out, code = run([array_control(ARRAY_BODY), array_kill(first)])
+    expect_fail(label, out, code, "has no object-shaped body to control against")
+
+# Identity borrows the control's decode only when that control is decoded.
+out, code = run([array_control(ARRAY_BODY, status=500), array_kill(ARRAY_BODY)])
+expect_fail("an identical array first body whose control is not decoded", out, code,
+            "has no object-shaped body to control against")
+
+# ...and on a kill whose own first response is not decoded, identity buys nothing.
+out, code = run([array_control(ARRAY_BODY), kill_case(name="k", operation="ListTodos",
+                 mockResponses=[ok_response(ARRAY_BODY, status=204)])])
+expect_fail("an identical array first body on an undecoded kill response", out, code,
+            "has no object-shaped body to control against")
+
+# Identity on an object body is not a loophole for a field added or changed:
+# one added key changes the key set, and two changed values break the one-field rule.
+out, code = run(pair(control=control_case(mockResponses=[
+    ok_response(body(description=MALFORMED_DESCRIPTION, extra=1)),
+    ok_response(body()),
+])))
+expect_fail("an object first body with one field added", out, code,
             "no non-errorRaised case for operation 'UpdateTodo'")
 
 

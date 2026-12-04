@@ -417,6 +417,359 @@
     "tags": ["pagination", "page-selection", "max-items"]
   },
   {
+    "name": "A walk given page 0 leaves page out of its first request",
+    "description": "SPEC section 8: a page of 0 or less pins nothing. The walk runs from the first page, and its first request carries no page query parameter at all, the same request a walk with no page sends. requestQueryAbsent reads the request the SDK sent, so a page=0 on the wire fails however the server would have answered it, and project_count 4 shows the walk followed the Link rather than stopping at one page. The runner forwards the 0 to the walk's own page option; dropping it there would pass this case without reaching the SDK.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "configOverrides": {
+      "page": 0
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</projects.json?page=2>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          },
+          {
+            "id": 2,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 2",
+            "url": "https://3.basecampapi.com/999/projects/2.json",
+            "app_url": "https://3.basecamp.com/999/projects/2"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 3,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 3",
+            "url": "https://3.basecampapi.com/999/projects/3.json",
+            "app_url": "https://3.basecamp.com/999/projects/3"
+          },
+          {
+            "id": 4,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 4",
+            "url": "https://3.basecampapi.com/999/projects/4.json",
+            "app_url": "https://3.basecamp.com/999/projects/4"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestQueryAbsent",
+        "path": "page",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      },
+      {
+        "type": "responseBody",
+        "path": "project_count",
+        "expected": 4
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-selection"
+    ]
+  },
+  {
+    "name": "A walk given page -1 leaves page out of its first request",
+    "description": "SPEC section 8: a page of 0 or less pins nothing. The walk runs from the first page, and its first request carries no page query parameter at all, where a negative page is not sent through to the server as written. requestQueryAbsent reads the request the SDK sent, so a page=-1 on the wire fails however the server would have answered it, and project_count 4 shows the walk followed the Link rather than stopping at one page. The runner forwards the -1 to the walk's own page option; dropping it there would pass this case without reaching the SDK.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "configOverrides": {
+      "page": -1
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</projects.json?page=2>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          },
+          {
+            "id": 2,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 2",
+            "url": "https://3.basecampapi.com/999/projects/2.json",
+            "app_url": "https://3.basecamp.com/999/projects/2"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 3,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 3",
+            "url": "https://3.basecampapi.com/999/projects/3.json",
+            "app_url": "https://3.basecamp.com/999/projects/3"
+          },
+          {
+            "id": 4,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 4",
+            "url": "https://3.basecampapi.com/999/projects/4.json",
+            "app_url": "https://3.basecamp.com/999/projects/4"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestQueryAbsent",
+        "path": "page",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      },
+      {
+        "type": "responseBody",
+        "path": "project_count",
+        "expected": 4
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-selection"
+    ]
+  },
+  {
+    "name": "A walk refuses a foreign next link served after a same-origin redirect",
+    "description": "Page 2 answers a same-origin 302, and the page it redirects to names the next page on another origin. Whatever the transport does with the redirect, nothing reaches that origin and no item from it is returned: a transport that follows redirects lands on the moved page and the walk refuses its Link, and one that does not hands the 302 to the SDK, which fails on its status before any Link is read (the 302's own body and Link are what a walk decoding it as a page would have continued on). foreignRequestCount counts the requests the runner's second origin received, so the case asserts the invariant rather than which of the two mechanisms holds it, and needs no skip in any runner.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</projects.json?page=2>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          },
+          {
+            "id": 2,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 2",
+            "url": "https://3.basecampapi.com/999/projects/2.json",
+            "app_url": "https://3.basecamp.com/999/projects/2"
+          }
+        ]
+      },
+      {
+        "status": 302,
+        "headers": {
+          "Location": "/moved/projects.json?page=2",
+          "Link": "</projects.json?page=3>; rel=\"next\""
+        },
+        "body": []
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Link": "<{{foreignOrigin}}/projects.json?page=3>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 3,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 3",
+            "url": "https://3.basecampapi.com/999/projects/3.json",
+            "app_url": "https://3.basecamp.com/999/projects/3"
+          },
+          {
+            "id": 4,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 4",
+            "url": "https://3.basecampapi.com/999/projects/4.json",
+            "app_url": "https://3.basecamp.com/999/projects/4"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 5,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 5",
+            "url": "https://3.basecampapi.com/999/projects/5.json",
+            "app_url": "https://3.basecamp.com/999/projects/5"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "foreignRequestCount",
+        "expected": 0
+      }
+    ],
+    "tags": [
+      "pagination",
+      "auto-follow",
+      "redirect",
+      "security"
+    ]
+  },
+  {
+    "name": "A walk refuses a next link on the origin a redirect landed on",
+    "description": "Page 2 answers a 302 to another origin, which answers 200 with a Link to its own next page. A transport that follows redirects reaches that origin once, by its own redirect policy. The walk resolves the Link against the URL that answered, landing on that origin, and checks it against the URL it requested, so it refuses it and raises: one foreign request. A walk that checked against the URL that answered would follow it, a second foreign request; one that resolved against the URL requested would land home and finish without an error. A transport that does not follow redirects hands the 302 to the SDK, which must fail on its status and never reach the other origin; the 302 carries a JSON body and a Link so an SDK that decoded it as a page would continue, finish without an error, and fail errorRaised. All of these outcomes but the two bugs satisfy errorRaised with foreignRequestCount at most 1. The first body is the same page every other ListProjects walk case serves first, so their decode controls it (check_kill_case_controls.py).",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</projects.json?page=2>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          },
+          {
+            "id": 2,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 2",
+            "url": "https://3.basecampapi.com/999/projects/2.json",
+            "app_url": "https://3.basecamp.com/999/projects/2"
+          }
+        ]
+      },
+      {
+        "status": 302,
+        "headers": {
+          "Location": "{{foreignOrigin}}/projects.json?page=2",
+          "Link": "</projects.json?page=3>; rel=\"next\""
+        },
+        "body": []
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</projects.json?page=3>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 3,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 3",
+            "url": "https://3.basecampapi.com/999/projects/3.json",
+            "app_url": "https://3.basecamp.com/999/projects/3"
+          },
+          {
+            "id": 4,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 4",
+            "url": "https://3.basecampapi.com/999/projects/4.json",
+            "app_url": "https://3.basecamp.com/999/projects/4"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 5,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 5",
+            "url": "https://3.basecampapi.com/999/projects/5.json",
+            "app_url": "https://3.basecamp.com/999/projects/5"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "foreignRequestCount",
+        "max": 1
+      },
+      {
+        "type": "errorRaised"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "auto-follow",
+      "redirect",
+      "security"
+    ]
+  },
+  {
     "name": "A page read issues one request and returns the next continuation",
     "description": "The page sibling of a link-paginated list sends exactly one request, does not follow Link rel=next, and hands back the next page's absolute URL (resolved against the response URL) as its continuation, with X-Total-Count as totalCount (SPEC section 8, Single-Page Reads).",
     "operation": "ListProjectsPage",

@@ -15,19 +15,29 @@
 //! verbatim would be an unparseable header, which the SDK answers with its ordinary
 //! backoff — the exact outcome the case exists to distinguish from. Every other value
 //! passes through untouched.
+//!
+//! `{{foreignOrigin}}` may sit anywhere in a value (a Link target, a Location) and is
+//! replaced by the runner's second mock origin before anything else.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub fn resolve_header_value(value: &str, now: SystemTime) -> Result<String, String> {
+pub const FOREIGN_ORIGIN_TOKEN: &str = "{{foreignOrigin}}";
+
+pub fn resolve_header_value(
+    value: &str,
+    now: SystemTime,
+    foreign_origin: &str,
+) -> Result<String, String> {
+    let value = &value.replace(FOREIGN_ORIGIN_TOKEN, foreign_origin);
     let Some(inner) = value
         .strip_prefix("{{")
         .and_then(|rest| rest.strip_suffix("}}"))
     else {
-        return Ok(value.to_string());
+        return Ok(value.clone());
     };
     let unrecognised = || {
         format!(
-            "unrecognised header token {value:?}: only {{{{httpdate+Ns}}}} is defined (conformance/schema.json)"
+            "unrecognised header token {value:?}: only {{{{httpdate+Ns}}}} and {{{{foreignOrigin}}}} are defined (conformance/schema.json)"
         )
     };
     let digits = inner
@@ -56,6 +66,27 @@ mod tests {
         UNIX_EPOCH + Duration::from_millis(1_623_233_894_250)
     }
 
+    const FOREIGN: &str = "http://127.0.0.1:9";
+
+    #[test]
+    fn foreign_origin_is_substituted_inside_a_value_and_as_a_whole_value() {
+        assert_eq!(
+            resolve_header_value(
+                "<{{foreignOrigin}}/projects.json?page=3>; rel=\"next\"",
+                token_now(),
+                FOREIGN
+            )
+            .as_deref(),
+            Ok("<http://127.0.0.1:9/projects.json?page=3>; rel=\"next\"")
+        );
+        assert_eq!(
+            resolve_header_value("{{foreignOrigin}}", token_now(), FOREIGN).as_deref(),
+            Ok(FOREIGN)
+        );
+        let error = resolve_header_value("{{now}}", token_now(), FOREIGN).unwrap_err();
+        assert!(error.contains("{{foreignOrigin}}"), "{error}");
+    }
+
     #[test]
     fn plain_values_pass_through() {
         for value in [
@@ -66,7 +97,7 @@ mod tests {
             "{not a token}",
         ] {
             assert_eq!(
-                resolve_header_value(value, token_now()).as_deref(),
+                resolve_header_value(value, token_now(), FOREIGN).as_deref(),
                 Ok(value)
             );
         }
@@ -81,7 +112,7 @@ mod tests {
         ];
         for (token, want) in cases {
             assert_eq!(
-                resolve_header_value(token, token_now()).as_deref(),
+                resolve_header_value(token, token_now(), FOREIGN).as_deref(),
                 Ok(want),
                 "{token}"
             );
@@ -98,7 +129,7 @@ mod tests {
             "{{}}",
             "{{httpdate+1000000000s}}",
         ] {
-            let error = resolve_header_value(value, token_now())
+            let error = resolve_header_value(value, token_now(), FOREIGN)
                 .expect_err("an unknown token must never be served literally");
             assert!(
                 error.contains(value),

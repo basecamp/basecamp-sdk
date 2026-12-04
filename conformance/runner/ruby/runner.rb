@@ -256,18 +256,58 @@ end
 module HeaderTokens
   TOKEN = /\A\{\{(.*)\}\}\z/
   HTTPDATE = /\Ahttpdate\+(\d{1,9})s\z/
+  FOREIGN_ORIGIN = "{{foreignOrigin}}"
 
-  def self.resolve(value, now)
+  # `{{foreignOrigin}}` may sit anywhere in a value (a Link target, a Location)
+  # and is replaced by the runner's second mock origin before anything else.
+  def self.resolve(value, now, foreign_origin = nil)
+    value = value.gsub(FOREIGN_ORIGIN) { foreign_origin } if foreign_origin
     token = TOKEN.match(value)
     return value unless token
 
     inner = HTTPDATE.match(token[1])
     unless inner
       raise ArgumentError,
-        "unrecognised header token #{value.inspect}: only {{httpdate+Ns}} is defined (conformance/schema.json)"
+        "unrecognised header token #{value.inspect}: only {{httpdate+Ns}} and {{foreignOrigin}} are defined (conformance/schema.json)"
     end
 
     Time.at(now.to_i + inner[1].to_i + 1).utc.httpdate
+  end
+end
+
+# requestQueryAbsent (SPEC §19): the request at index (negative counts from the
+# end) carries no query parameter named +name+. A parameter present with an
+# empty value (`page=`) is present. An index past the recorded requests fails
+# rather than passing vacuously. +uris+ are the URLs the SDK sent, in order.
+module RequestQuery
+  def self.absent_failure(uris, name, index)
+    n = uris.size
+    resolved = index.negative? ? index + n : index
+    if resolved.negative? || resolved >= n
+      "Expected query parameter #{name.inspect} absent on request index #{index}, but only #{n} requests were recorded"
+    else
+      query = URI.parse(uris[resolved]).query.to_s
+      values = URI.decode_www_form(query).select { |key, _| key == name }.map(&:last)
+      "Expected query parameter #{name.inspect} absent on request index #{index}, got #{values.inspect}" \
+        unless values.empty?
+    end
+  end
+end
+
+# foreignRequestCount (SPEC §19): the runner's second mock origin received
+# exactly +expected+ requests or, with no expected, at most +max+.
+module ForeignRequestCount
+  def self.failure(count, expected, max)
+    if !expected.nil?
+      expected = expected.to_i if expected.is_a?(Float) && expected.finite? && expected == expected.floor
+      if !expected.is_a?(Integer)
+        "foreignRequestCount expected must be an integer, got #{expected.inspect}"
+      elsif count != expected
+        "Expected #{expected} requests to the foreign origin, got #{count}"
+      end
+    elsif count > (max || 0)
+      "Expected at most #{max || 0} requests to the foreign origin, got #{count}"
+    end
   end
 end
 
@@ -402,11 +442,18 @@ end
 
 # Test execution tracking
 class TestTracker
-  attr_reader :requests
+  attr_reader :requests, :foreign_count
 
   def initialize
     @requests = []
+    @foreign_count = 0
     @mutex = Mutex.new
+  end
+
+  # A request that reached the second mock origin ({{foreignOrigin}}). It is
+  # recorded like any other request too; this only counts where it went.
+  def record_foreign!
+    @mutex.synchronize { @foreign_count += 1 }
   end
 
   def record_request(monotonic_time:, method:, uri:, headers: {}, body: nil)
@@ -416,7 +463,10 @@ class TestTracker
   end
 
   def reset!
-    @mutex.synchronize { @requests.clear }
+    @mutex.synchronize do
+      @requests.clear
+      @foreign_count = 0
+    end
   end
 
   def request_count
@@ -1566,7 +1616,8 @@ class TestRunner
 
     paginates = auto_paginates?
     call_count = 0
-    stub.to_return do |request|
+    foreign = foreign_origin
+    responder = lambda do |request|
       @tracker.record_request(
         monotonic_time: Process.clock_gettime(Process::CLOCK_MONOTONIC),
         method: request.method,
@@ -1588,7 +1639,7 @@ class TestRunner
         # when the queue was built above: a `{{httpdate+Ns}}` token is relative
         # to the moment the response is served, and the queue is built eagerly
         # before any request arrives.
-        resp.merge(headers: resp[:headers].transform_values { |v| HeaderTokens.resolve(v, Time.now) })
+        resp.merge(headers: resp[:headers].transform_values { |v| HeaderTokens.resolve(v, Time.now, foreign) })
       elsif paginates
         # Beyond defined responses for paginated ops: empty 200 terminates pagination
         call_count += 1
@@ -1599,6 +1650,25 @@ class TestRunner
         { status: 500, body: '{"error":"No more mock responses"}', headers: { "Content-Type" => "application/json" } }
       end
     end
+    stub.to_return(&responder)
+
+    # The second origin answers from the same queue, in the same order, and
+    # only adds that it was reached: foreignRequestCount reads the count. It is
+    # stubbed so a request there is answered and counted, never an unstubbed-host
+    # error that a broken SDK would pass by.
+    WebMock.stub_request(:any, %r{\A#{Regexp.escape(foreign)}/}).to_return do |request|
+      @tracker.record_foreign!
+      responder.call(request)
+    end
+  end
+
+  # The runner's second mock origin, which {{foreignOrigin}} resolves to: an
+  # http origin on 127.0.0.1, which the SDK's HTTPS rule allows as localhost,
+  # on a port no API origin here uses (the port is never dialled; WebMock
+  # answers it).
+  def foreign_origin
+    candidate = "http://127.0.0.1:9"
+    candidate == api_origin ? "http://127.0.0.1:10" : candidate
   end
 
   def auto_paginates?
@@ -1821,6 +1891,15 @@ class TestRunner
             failures << "Expected request path #{expected.inspect} on request index #{idx}, got #{actual_path.inspect}"
           end
         end
+
+      when "requestQueryAbsent"
+        message = RequestQuery.absent_failure(@tracker.requests.map { |r| r[:uri] }, assertion["path"],
+          assertion["index"] || 0)
+        failures << message if message
+
+      when "foreignRequestCount"
+        message = ForeignRequestCount.failure(@tracker.foreign_count, assertion["expected"], assertion["max"])
+        failures << message if message
 
       when "requestMethod"
         expected = assertion["expected"]

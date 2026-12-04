@@ -664,6 +664,24 @@ func evaluateAssertions(
                 return .fail("Expected header \(headerName) absent on request index \(idx), got \"\(actual)\"")
             }
 
+        case "requestQueryAbsent":
+            if let message = checkRequestQueryAbsent(
+                captured.map(\.rawQuery), name: assertion.fieldPath, index: assertion.requestIndex)
+            {
+                return .fail(message)
+            }
+
+        case "foreignRequestCount":
+            let expected: ExpectedCount = switch assertion.expected {
+            case nil, .null?: .absent
+            case let value?: value.intValue.flatMap { Int(exactly: $0) }.map { .integer($0) } ?? .notInteger(value.display)
+            }
+            if let message = checkForeignRequestCount(
+                transport.foreignRequestCount, expected: expected, max: assertion.maxValue)
+            {
+                return .fail(message)
+            }
+
         case "requestScheme":
             if assertion.expected?.stringValue == "https", caughtError == nil {
                 return .fail("Expected HTTPS enforcement error, but request succeeded over HTTP")

@@ -337,6 +337,12 @@ func runTest(tc TestCase) TestResult {
 	var requestMethods []string
 	var requestBodies []map[string]interface{}
 	var requestHeaders []http.Header
+	// requestQueries holds each request's parsed query, for requestQueryAbsent.
+	var requestQueries []url.Values
+	// foreignCount counts the requests the second origin received, and
+	// foreignOrigin is that origin, which {{foreignOrigin}} resolves to.
+	var foreignCount int
+	var foreignOrigin string
 
 	// Detect if test uses Link next headers (SDK will auto-paginate)
 	autoPaginates := false
@@ -349,7 +355,7 @@ func runTest(tc TestCase) TestResult {
 
 	// Create mock server that serves responses in sequence
 	responseIndex := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Capture the request body (decoded as JSON when possible) so
 		// requestBody / requestBodyAbsent assertions can inspect it.
 		var body map[string]interface{}
@@ -368,6 +374,7 @@ func runTest(tc TestCase) TestResult {
 		requestMethods = append(requestMethods, r.Method)
 		requestBodies = append(requestBodies, body)
 		requestHeaders = append(requestHeaders, r.Header.Clone())
+		requestQueries = append(requestQueries, r.URL.Query())
 		idx := responseIndex
 		responseIndex++
 		mu.Unlock()
@@ -417,7 +424,7 @@ func runTest(tc TestCase) TestResult {
 		// time: a `{{httpdate+Ns}}` value is relative to NOW, not to when the
 		// fixture was loaded.
 		for k, v := range resp.Headers {
-			resolved, err := resolveHeaderValue(v, time.Now())
+			resolved, err := resolveHeaderValue(v, time.Now(), foreignOrigin)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "fixture error: %v\n", err)
 				os.Exit(1)
@@ -446,8 +453,19 @@ func runTest(tc TestCase) TestResult {
 			bodyBytes, _ := json.Marshal(bodyToWrite)
 			w.Write(bodyBytes)
 		}
-	}))
+	})
+	server := httptest.NewServer(handler)
 	defer server.Close()
+	// The second origin answers from the same queue, in the same order, and
+	// only adds that it was reached: foreignRequestCount reads foreignCount.
+	foreign := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		foreignCount++
+		mu.Unlock()
+		handler.ServeHTTP(w, r)
+	}))
+	defer foreign.Close()
+	foreignOrigin = foreign.URL
 
 	// Determine base URL: use configOverrides if present, else mock server
 	baseURL := server.URL
@@ -512,7 +530,7 @@ func runTest(tc TestCase) TestResult {
 
 	// Run assertions
 	for _, assertion := range tc.Assertions {
-		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestMethods, requestBodies, requestHeaders); result != nil {
+		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestMethods, requestBodies, requestHeaders, requestQueries, foreignCount); result != nil {
 			return *result
 		}
 	}
@@ -1000,7 +1018,9 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "ListProjects":
 		var opts *basecamp.ProjectListOptions
-		if tc.ConfigOverrides != nil && (tc.ConfigOverrides.MaxItems > 0 || tc.ConfigOverrides.Page > 0) {
+		// A page of 0 or less is forwarded too: the SDK, not the runner, must
+		// leave it off the walk's first request (SPEC §8).
+		if tc.ConfigOverrides != nil && (tc.ConfigOverrides.MaxItems > 0 || tc.ConfigOverrides.Page != 0) {
 			opts = &basecamp.ProjectListOptions{
 				Limit: tc.ConfigOverrides.MaxItems,
 				Page:  tc.ConfigOverrides.Page,
@@ -2350,6 +2370,8 @@ func checkAssertion(
 	requestMethods []string,
 	requestBodies []map[string]interface{},
 	requestHeaders []http.Header,
+	requestQueries []url.Values,
+	foreignCount int,
 ) *TestResult {
 	sdkErr := opResult.err
 
@@ -2475,6 +2497,16 @@ func checkAssertion(
 		}
 		if requestPaths[i] != expected {
 			return fail(tc, fmt.Sprintf("Expected request path %q on request index %d, got %q", expected, idx, requestPaths[i]))
+		}
+
+	case "requestQueryAbsent":
+		if msg := checkRequestQueryAbsent(requestQueries, assertion.Path, assertionIndex(assertion)); msg != "" {
+			return fail(tc, msg)
+		}
+
+	case "foreignRequestCount":
+		if msg := checkForeignRequestCount(foreignCount, assertion.Expected, assertion.Max); msg != "" {
+			return fail(tc, msg)
 		}
 
 	case "requestMethod":
