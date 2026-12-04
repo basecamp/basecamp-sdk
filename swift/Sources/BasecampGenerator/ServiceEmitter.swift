@@ -323,7 +323,8 @@ private func emitMethod(
             lines.append("            queryItems: queryItems.isEmpty ? nil : queryItems,")
         }
         lines.append("            continuation: continuation,")
-        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\")")
+        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\"),")
+        lines.append("            requestOptions: requestOptions")
         lines.append("        ) { (wrapperData: Data, items: Page<\(entityName)>) -> \(resultClassName) in")
         lines.append("            let wrapper = try Self.decoder.decode(Wrapper.self, from: wrapperData)")
         lines.append("            return \(resultClassName)(\(wrapperConstructorArgs(op, schemas: schemas).joined(separator: ", ")))")
@@ -337,7 +338,8 @@ private func emitMethod(
             lines.append("            queryItems: queryItems.isEmpty ? nil : queryItems,")
         }
         lines.append("            continuation: continuation,")
-        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\")")
+        lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\"),")
+        lines.append("            requestOptions: requestOptions")
         lines.append("        )")
     } else if isWrappedPaginated {
         // requestPaginatedWrapped call — the items array is decoded per page by
@@ -564,12 +566,9 @@ private func buildSignature(
     }
 
     // Per-call request options (SPEC §13), always last and always defaulted,
-    // threaded unread to the BaseService primitive. Not yet on a page
-    // sibling: its primitive does not take them, and a parameter it ignored
-    // would read as honoured.
-    if !pageSibling {
-        params.append("requestOptions: RequestOptions = .init()")
-    }
+    // threaded unread to the BaseService primitive: a page sibling's too, so
+    // a page read carries them exactly as its walk does.
+    params.append("requestOptions: RequestOptions = .init()")
 
     return (params.joined(separator: ", "), hasOptions, hasRequest, optionsName)
 }

@@ -2678,6 +2678,7 @@ overridden.
 | SDK | Form | Stream |
 |-----|------|--------|
 | Swift | `client.observe { options in try await … (requestOptions: options) }` | `AsyncThrowingStream<Observed<T>, Error>` |
+| Swift | `client.observePages { continuation, options in try await …Page(continuation: continuation, requestOptions: options) }` | `AsyncThrowingStream<ObservedPages<T>, Error>` |
 | Kotlin | `client.observe { options -> … (requestOptions = options) }` | cold `Flow<Observed<T>>` |
 | TypeScript | `client.observe((options) => …(…, options))` | `AsyncIterable<Observed<T>>` |
 

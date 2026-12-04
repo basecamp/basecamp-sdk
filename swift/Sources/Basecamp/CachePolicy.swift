@@ -72,6 +72,28 @@ public struct Observed<Value: Sendable>: Sendable {
     }
 }
 
+/// One emission of ``BasecampClient/observePages(requestOptions:_:)`` (SPEC
+/// §13 "Reactive reads").
+public struct ObservedPages<Item: Sendable>: Sendable {
+    /// Where the pages came from.
+    public typealias Source = Observed<[Page<Item>]>.Source
+
+    /// The pages read, in walk order. A cache emission holds the stored
+    /// prefix of the walk; a network emission, the whole walk.
+    public let pages: [Page<Item>]
+    /// Where they came from.
+    public let source: Source
+    /// Whether the last page has no `next`: the pages are the whole list.
+    /// Always true for a network emission.
+    public let complete: Bool
+
+    public init(pages: [Page<Item>], source: Source, complete: Bool) {
+        self.pages = pages
+        self.source = source
+        self.complete = complete
+    }
+}
+
 /// What the ETag store saw during one observe network pass: every response
 /// to a request it validated, and how many of them were a 304 it answered.
 /// `notModified` is true only when every one was (a walk whose every page
@@ -201,7 +223,88 @@ extension BasecampClient {
     }
 }
 
+extension BasecampClient {
+    /// Reads a list cached-then-fresh, a page at a time: yields the walk's
+    /// stored prefix, then the whole walk from the server (SPEC §13
+    /// "Reactive reads", `observePages`).
+    ///
+    /// `readPage` is a page sibling (SPEC §8 "Single-Page Reads") called
+    /// with a continuation (nil for the first page) and the options to pass on:
+    ///
+    /// ```swift
+    /// for try await update in account.observePages({ continuation, options in
+    ///     try await account.todos.listPage(
+    ///         todolistId: 1, continuation: continuation, requestOptions: options)
+    /// }) {
+    ///     todos = update.pages.flatMap(\.items)
+    /// }
+    /// ```
+    ///
+    /// The cache pass runs, as ``observe(requestOptions:_:)``'s does, only
+    /// with an app executor or the ETag cache: it reads page after page under
+    /// `.cacheOnly` and stops at the first miss or error, so a miss on page 2
+    /// still yields page 1, with `complete` false. Nothing stored, nothing
+    /// yielded. The network pass walks from the first page under
+    /// `.networkOnly` and always yields, `complete` true, or ends the stream
+    /// with its error after any cache emission. Both passes stop after the
+    /// client's `maxPages`. Cancelling the iterating task, or dropping the
+    /// stream, cancels the read in flight.
+    public func observePages<Item: Sendable>(
+        requestOptions: RequestOptions = .init(),
+        _ readPage: @escaping @Sendable (String?, RequestOptions) async throws -> Page<Item>
+    ) -> AsyncThrowingStream<ObservedPages<Item>, any Error> {
+        let hasCache = httpClient.appExecutor != nil || httpClient.hasStore
+        let maxPages = max(config.maxPages, 1)
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    if hasCache {
+                        let cacheOnly = requestOptions.with(CachePolicy.Key.self, .cacheOnly)
+                        var hits: [Page<Item>] = []
+                        var next: String?
+                        repeat {
+                            do {
+                                hits.append(try await readPage(next, cacheOnly))
+                            } catch {
+                                // A miss, a corrupt entry, anything: the prefix
+                                // so far stands. Cancellation is still cancellation.
+                                try Task.checkCancellation()
+                                break
+                            }
+                            next = hits.last?.next
+                        } while next != nil && hits.count < maxPages
+                        if let last = hits.last {
+                            continuation.yield(ObservedPages(pages: hits, source: .cache, complete: last.next == nil))
+                        }
+                    }
+                    try Task.checkCancellation()
+                    let networkOnly = requestOptions.with(CachePolicy.Key.self, .networkOnly)
+                    var pages: [Page<Item>] = []
+                    var next: String?
+                    repeat {
+                        pages.append(try await readPage(next, networkOnly))
+                        next = pages.last?.next
+                    } while next != nil && pages.count < maxPages
+                    continuation.yield(ObservedPages(pages: pages, source: .network, complete: true))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
 extension AccountClient {
+    /// Same as ``BasecampClient/observePages(requestOptions:_:)``.
+    public func observePages<Item: Sendable>(
+        requestOptions: RequestOptions = .init(),
+        _ readPage: @escaping @Sendable (String?, RequestOptions) async throws -> Page<Item>
+    ) -> AsyncThrowingStream<ObservedPages<Item>, any Error> {
+        client.observePages(requestOptions: requestOptions, readPage)
+    }
+
     /// Same as ``BasecampClient/observe(requestOptions:_:)``.
     public func observe<T: Sendable>(
         requestOptions: RequestOptions = .init(),

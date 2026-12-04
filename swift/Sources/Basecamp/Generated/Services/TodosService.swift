@@ -108,7 +108,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(todolistId: Int, options: ListPageTodoOptions? = nil, continuation: String? = nil) async throws -> Page<Todo> {
+    public func listPage(todolistId: Int, options: ListPageTodoOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Todo> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
             queryItems.append(URLQueryItem(name: "status", value: status))
@@ -124,7 +124,8 @@ public final class TodosService: BaseService, @unchecked Sendable {
             path: "/todolists/\(todolistId)/todos.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListTodos")
+            retryConfig: Metadata.retryConfig(for: "ListTodos"),
+            requestOptions: requestOptions
         )
     }
 

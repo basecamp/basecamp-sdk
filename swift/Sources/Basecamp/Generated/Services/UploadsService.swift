@@ -80,12 +80,13 @@ public final class UploadsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listVersionsPage(uploadId: Int, continuation: String? = nil) async throws -> Page<UploadVersion> {
+    public func listVersionsPage(uploadId: Int, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<UploadVersion> {
         return try await requestPage(
             OperationInfo(service: "Uploads", operation: "ListUploadVersions", resourceType: "upload_version", isMutation: false, resourceId: uploadId),
             path: "/uploads/\(uploadId)/versions.json",
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListUploadVersions")
+            retryConfig: Metadata.retryConfig(for: "ListUploadVersions"),
+            requestOptions: requestOptions
         )
     }
 
@@ -111,7 +112,7 @@ public final class UploadsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(vaultId: Int, options: ListPageUploadOptions? = nil, continuation: String? = nil) async throws -> Page<Upload> {
+    public func listPage(vaultId: Int, options: ListPageUploadOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Upload> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -121,7 +122,8 @@ public final class UploadsService: BaseService, @unchecked Sendable {
             path: "/vaults/\(vaultId)/uploads.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListUploads")
+            retryConfig: Metadata.retryConfig(for: "ListUploads"),
+            requestOptions: requestOptions
         )
     }
 

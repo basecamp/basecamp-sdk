@@ -112,7 +112,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions? = nil, continuation: String? = nil) async throws -> Page<ForwardReply> {
+    public func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<ForwardReply> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -122,7 +122,8 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
             path: "/inbox_forwards/\(forwardId)/replies.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListForwardReplies")
+            retryConfig: Metadata.retryConfig(for: "ListForwardReplies"),
+            requestOptions: requestOptions
         )
     }
 
@@ -154,7 +155,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(inboxId: Int, options: ListPageForwardOptions? = nil, continuation: String? = nil) async throws -> Page<Forward> {
+    public func listPage(inboxId: Int, options: ListPageForwardOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Forward> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -170,7 +171,8 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
             path: "/inboxes/\(inboxId)/inbox_forwards.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListForwards")
+            retryConfig: Metadata.retryConfig(for: "ListForwards"),
+            requestOptions: requestOptions
         )
     }
 }

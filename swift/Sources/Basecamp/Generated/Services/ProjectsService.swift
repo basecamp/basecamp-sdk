@@ -94,7 +94,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(options: ListPageProjectOptions? = nil, continuation: String? = nil) async throws -> Page<Project> {
+    public func listPage(options: ListPageProjectOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Project> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
             queryItems.append(URLQueryItem(name: "status", value: status))
@@ -107,7 +107,8 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
             path: "/projects.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListProjects")
+            retryConfig: Metadata.retryConfig(for: "ListProjects"),
+            requestOptions: requestOptions
         )
     }
 

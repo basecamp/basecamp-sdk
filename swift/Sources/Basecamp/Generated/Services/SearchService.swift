@@ -179,7 +179,7 @@ public final class SearchService: BaseService, @unchecked Sendable {
     /// build, throws a usage error before any request.
     /// `q` may be nil when a continuation is given: it carries the
     /// query. Nil with no continuation throws a usage error before any request.
-    public func searchPage(q: String? = nil, options: SearchPageSearchOptions? = nil, continuation: String? = nil) async throws -> Page<SearchResult> {
+    public func searchPage(q: String? = nil, options: SearchPageSearchOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<SearchResult> {
         var queryItems: [URLQueryItem] = []
         if let q {
             queryItems.append(URLQueryItem(name: "q", value: q))
@@ -230,7 +230,8 @@ public final class SearchService: BaseService, @unchecked Sendable {
             path: "/search.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "Search")
+            retryConfig: Metadata.retryConfig(for: "Search"),
+            requestOptions: requestOptions
         )
     }
 }

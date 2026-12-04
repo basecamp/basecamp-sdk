@@ -45,7 +45,7 @@ public final class EventsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(recordingId: Int, options: ListPageEventOptions? = nil, continuation: String? = nil) async throws -> Page<Event> {
+    public func listPage(recordingId: Int, options: ListPageEventOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Event> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -55,7 +55,8 @@ public final class EventsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/events.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListEvents")
+            retryConfig: Metadata.retryConfig(for: "ListEvents"),
+            requestOptions: requestOptions
         )
     }
 }

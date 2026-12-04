@@ -86,7 +86,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func listPage(recordingId: Int, options: ListPageSubtaskOptions? = nil, continuation: String? = nil) async throws -> Page<Subtask> {
+    public func listPage(recordingId: Int, options: ListPageSubtaskOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Subtask> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -96,7 +96,8 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/subtasks.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
-            retryConfig: Metadata.retryConfig(for: "ListSubtasks")
+            retryConfig: Metadata.retryConfig(for: "ListSubtasks"),
+            requestOptions: requestOptions
         )
     }
 

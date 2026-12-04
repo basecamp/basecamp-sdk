@@ -1,0 +1,200 @@
+import XCTest
+@testable import Basecamp
+
+private let apiOrigin = "https://3.basecampapi.com"
+
+private func projects(_ ids: [Int]) -> Data {
+    try! JSONSerialization.data(withJSONObject: ids.map { id in
+        ["id": id, "name": "Project \(id)", "status": "active",
+         "app_url": "https://3.basecamp.com/1/projects/\(id)",
+         "url": "https://3.basecampapi.com/1/projects/\(id).json",
+         "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"] as [String: Any]
+    })
+}
+
+/// Two pages of projects. Page 1 always carries an ETag (so the SDK store
+/// keeps it); page 2 only when `page2Stored`. `failing` answers 500.
+private final class TwoPages: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _requests: [String] = []
+    private var _failing = false
+    let page2Stored: Bool
+
+    init(page2Stored: Bool) { self.page2Stored = page2Stored }
+
+    var requests: [String] { lock.withLock { _requests } }
+    var failing: Bool {
+        get { lock.withLock { _failing } }
+        set { lock.withLock { _failing = newValue } }
+    }
+
+    func handle(_ request: URLRequest) throws -> (Data, URLResponse) {
+        let page = (request.url?.query ?? "").contains("page=2") ? 2 : 1
+        let failing = lock.withLock { () -> Bool in
+            _requests.append("page\(page)")
+            return _failing
+        }
+        if failing {
+            return (Data("{}".utf8), HTTPURLResponse(
+                url: request.url!, statusCode: 500, httpVersion: "HTTP/1.1", headerFields: [:])!)
+        }
+        var headers = ["Content-Type": "application/json"]
+        if page == 1 || page2Stored { headers["ETag"] = "\"page\(page)\"" }
+        if page == 1 { headers["Link"] = "<\(apiOrigin)/1/projects.json?page=2>; rel=\"next\"" }
+        return (projects(page == 1 ? [1, 2] : [3]), HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
+    }
+}
+
+/// A flag a test's @Sendable closures share.
+private final class ReadFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value = false
+    var value: Bool { lock.withLock { _value } }
+    func set() { lock.withLock { _value = true } }
+}
+
+/// SPEC §13 "Reactive reads", observePages: the cached prefix of a walk,
+/// then the network walk.
+final class ObservePagesTests: XCTestCase {
+    private static func collect<T>(
+        _ stream: AsyncThrowingStream<ObservedPages<T>, any Error>
+    ) async -> ([ObservedPages<T>], (any Error)?) {
+        var emissions: [ObservedPages<T>] = []
+        do {
+            for try await emission in stream { emissions.append(emission) }
+            return (emissions, nil)
+        } catch {
+            return (emissions, error)
+        }
+    }
+
+    private func observe(_ account: AccountClient) -> AsyncThrowingStream<ObservedPages<Project>, any Error> {
+        account.observePages { continuation, options in
+            try await account.projects.listPage(continuation: continuation, requestOptions: options)
+        }
+    }
+
+    func testACachedPrefixThenAMissEmitsThePrefixIncompleteThenTheNetworkWalk() async throws {
+        let server = TwoPages(page2Stored: false)
+        let account = makeTestClient(transport: MockTransport { try server.handle($0) }, enableCache: true)
+            .forAccount("1")
+        _ = try await account.projects.listPage()  // stores page 1
+
+        let (emissions, error) = await Self.collect(observe(account))
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.source), [.cache, .network])
+        XCTAssertEqual(emissions.map(\.pages.count), [1, 2])
+        XCTAssertEqual(emissions.map(\.complete), [false, true])
+        XCTAssertEqual(emissions.last?.pages.flatMap(\.items).map(\.id), [1, 2, 3])
+        XCTAssertEqual(server.requests, ["page1", "page1", "page2"], "the cache pass sent nothing")
+    }
+
+    func testAWhollyCachedWalkIsACompleteCacheEmission() async throws {
+        let server = TwoPages(page2Stored: true)
+        let account = makeTestClient(transport: MockTransport { try server.handle($0) }, enableCache: true)
+            .forAccount("1")
+        _ = try await account.projects.list()  // stores both pages
+
+        let (emissions, error) = await Self.collect(observe(account))
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.source), [.cache, .network])
+        XCTAssertEqual(emissions.map(\.pages.count), [2, 2])
+        XCTAssertEqual(emissions.map(\.complete), [true, true])
+    }
+
+    func testNothingCachedEmitsTheNetworkWalkAlone() async throws {
+        let server = TwoPages(page2Stored: true)
+        let account = makeTestClient(transport: MockTransport { try server.handle($0) }, enableCache: true)
+            .forAccount("1")
+
+        let (emissions, error) = await Self.collect(observe(account))
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.source), [.network])
+        XCTAssertEqual(server.requests, ["page1", "page2"])
+    }
+
+    func testWithNoStoreAndNoExecutorOnlyTheNetworkPassRuns() async throws {
+        let server = TwoPages(page2Stored: true)
+        let transport = MockTransport { try server.handle($0) }
+        let account = makeTestClient(transport: transport).forAccount("1")
+
+        let (emissions, error) = await Self.collect(observe(account))
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.source), [.network])
+        XCTAssertEqual(emissions.map(\.complete), [true])
+        XCTAssertEqual(emissions.first?.pages.flatMap(\.items).map(\.id), [1, 2, 3])
+        XCTAssertEqual(server.requests, ["page1", "page2"], "no cache pass went to the origin")
+        XCTAssertEqual(transport.requests.map { $0.requestOptions?[CachePolicy.Key.self] }, [.networkOnly, .networkOnly])
+    }
+
+    func testANetworkErrorAfterTheCacheEmissionEndsTheStreamWithIt() async throws {
+        let server = TwoPages(page2Stored: true)
+        let account = makeTestClient(transport: MockTransport { try server.handle($0) }, enableCache: true)
+            .forAccount("1")
+        _ = try await account.projects.list()
+        server.failing = true
+
+        let (emissions, error) = await Self.collect(observe(account))
+
+        XCTAssertEqual(emissions.map(\.source), [.cache], "the cached emission stands")
+        XCTAssertEqual(emissions.first?.pages.count, 2)
+        guard case .api? = error as? BasecampError else {
+            return XCTFail("expected the 500 as api_error, got \(String(describing: error))")
+        }
+    }
+
+    func testUnderAnAppExecutorTheCachePassIsOneExecutePerPageWithTheCallersOptions() async throws {
+        let executor = TestExecutor { request in
+            if request.requestOptions[CachePolicy.Key.self] == .cacheOnly {
+                guard request.url.query == nil else { throw ExecutorError.cacheMiss }
+            }
+            let headers = request.url.query == nil
+                ? ["Content-Type": "application/json", "Link": "<\(apiOrigin)/1/projects.json?page=2>; rel=\"next\""]
+                : ["Content-Type": "application/json"]
+            return ExecutorResponse(status: 200, headers: headers, body: projects(request.url.query == nil ? [1, 2] : [3]))
+        }
+        let account = try makeExecutorClient(executor).forAccount("1")
+
+        let (emissions, error) = await Self.collect(account.observePages(requestOptions: tracedOptions) { continuation, options in
+            try await account.projects.listPage(continuation: continuation, requestOptions: options)
+        })
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.source), [.cache, .network])
+        XCTAssertEqual(emissions.map(\.complete), [false, true])
+        XCTAssertEqual(executor.requests.map { $0.requestOptions[CachePolicy.Key.self] },
+                       [.cacheOnly, .cacheOnly, .networkOnly, .networkOnly])
+        XCTAssertTrue(allTraced(executor.requests))
+    }
+
+    func testCancellingTheConsumerCancelsTheReadInFlight() async throws {
+        let started = ReadFlag(), cancelled = ReadFlag()
+        let executor = TestExecutor { request in
+            if request.requestOptions[CachePolicy.Key.self] == .cacheOnly { throw ExecutorError.cacheMiss }
+            started.set()
+            do {
+                try await Task.sleep(nanoseconds: 30_000_000_000)
+            } catch {
+                cancelled.set()
+                throw error
+            }
+            return ExecutorResponse(status: 200, body: projects([1]))
+        }
+        let account = try makeExecutorClient(executor).forAccount("1")
+        let stream = observe(account)
+
+        let consumer = Task { await Self.collect(stream) }
+        for _ in 0..<500 where !started.value { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(started.value)
+        consumer.cancel()
+        _ = await consumer.value
+
+        for _ in 0..<500 where !cancelled.value { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(cancelled.value, "the in-flight read saw the cancellation")
+    }
+}

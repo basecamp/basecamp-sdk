@@ -46,9 +46,11 @@ final class PageSiblingGeneratorTests: XCTestCase {
         XCTAssertTrue(code.contains(
             "public func list(options: ListThingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Thing> {"), code)
         XCTAssertTrue(code.contains(
-            "public func listPage(options: ListPageThingOptions? = nil, continuation: String? = nil) async throws -> Page<Thing> {"),
+            "public func listPage(options: ListPageThingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Thing> {"),
             code)
         XCTAssertTrue(code.contains("return try await requestPage("), code)
+        // Threaded to the page read as the walk threads them (SPEC §13).
+        XCTAssertEqual(code.components(separatedBy: "requestOptions: requestOptions").count - 1, 2, code)
         XCTAssertTrue(code.contains("continuation: continuation,"), code)
         // Same OperationInfo as the walk: hooks see the walking operation.
         XCTAssertEqual(code.components(separatedBy: "operation: \"ListThings\"").count - 1, 2, code)
@@ -67,7 +69,7 @@ final class PageSiblingGeneratorTests: XCTestCase {
         let service = ServiceDefinition(name: "Things", operations: [listThings()])
         let code = emitService(service, schemas: schemas)
         XCTAssertTrue(code.contains(
-            "public func listPage(continuation: String? = nil) async throws -> Page<Thing> {"), code)
+            "public func listPage(continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Thing> {"), code)
         XCTAssertFalse(code.contains("ListPageThingOptions"), code)
     }
 
