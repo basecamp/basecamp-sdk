@@ -235,6 +235,9 @@ function hexPrefix(buffer: ArrayBuffer): string {
     .join("");
 }
 
+/** The headers a cached GET is planned on: its credential and its validators. */
+const PLANNED_HEADERS = ["Authorization", "If-None-Match", "If-Modified-Since"] as const;
+
 export interface CacheLayerOptions {
   store?: ResponseCache;
   cacheIdentity?: string;
@@ -244,8 +247,11 @@ export interface CacheLayerOptions {
 export interface AttemptHooks {
   /** A later attempt, re-signed: re-key it to its credential's partition. */
   rekey?: (attempt: Request) => Promise<void>;
-  /** An attempt as it will be sent, after caller headers and configure. */
-  prepared?: (attempt: Request) => void;
+  /**
+   * An attempt as it will be sent, after caller headers and configure, with
+   * a copy of the headers the SDK gave it before either ran.
+   */
+  prepared?: (attempt: Request, planned: Headers) => void;
 }
 
 /**
@@ -339,8 +345,10 @@ export class CacheLayer {
    * so the attempt reads validators from, and its response is stored into, the
    * partition of the credential it was signed with; and every transmit calls
    * `hooks.prepared` with each attempt as it will be sent (after caller
-   * headers and configure), so an attempt whose URL configure changed carries
-   * no validators and its response leaves the store alone. `abandon` is told about a
+   * headers and configure), so an attempt that configure sent as anything but
+   * this GET, signed and validated this way (another URL, another method,
+   * another Authorization, a validator of its own), carries none of the
+   * store's validators and its response leaves the store alone. `abandon` is told about a
    * response the cache discards to resend (a 304 over a corrupt entry), so
    * request hooks can close that attempt. `authenticate` is given when the
    * caller deferred signing to this step (a cacheIdentity names the partition):
@@ -428,15 +436,23 @@ export class CacheLayer {
       validate(attempt);
     };
 
-    // 3 (per attempt). configure may send an attempt to another URL: that
-    // attempt carries none of this URL's validators, and the response it gets
-    // is not this URL's to store, remove or replay. Judged per attempt, since
-    // configure runs per attempt; the last attempt's verdict governs.
+    // 3 (per attempt). The plan was made for a GET of this URL, signed with
+    // the SDK's credential and carrying the store's validators. configure may
+    // send an attempt as something else: to another URL, with another method,
+    // under another Authorization (one it swapped, added or removed), or with
+    // a validator of its own. That attempt carries none of the store's
+    // validators, and the response it gets is not this partition's answer for
+    // this URL, so it is not stored, removes nothing and is not replayed.
+    // Judged per attempt, since configure runs per attempt; the last
+    // attempt's verdict governs.
     let diverted = false;
     const hooks: AttemptHooks = {
       ...(rekey ? { rekey } : {}),
-      prepared: (attempt: Request) => {
-        diverted = attempt.url !== url;
+      prepared: (attempt: Request, planned: Headers) => {
+        diverted =
+          attempt.url !== url ||
+          attempt.method.toUpperCase() !== "GET" ||
+          PLANNED_HEADERS.some((name) => attempt.headers.get(name) !== planned.get(name));
         // Only the store's validators: a header configure set itself is its own.
         if (diverted && entry && policy === "default") {
           if (entry.etag && attempt.headers.get("If-None-Match") === entry.etag) attempt.headers.delete("If-None-Match");
@@ -449,6 +465,9 @@ export class CacheLayer {
 
     const recorder = options ? recorders.get(options) : undefined;
     if (recorder) recorder.requests++;
+    // The SDK's request, before caller headers and configure edit it in place,
+    // so a resend below starts from it and not from what configure made.
+    const planned = new Headers(request.headers);
     // 7.
     let response = await transmit(request, hooks);
     if (partition === undefined || diverted) return response;
@@ -475,6 +494,11 @@ export class CacheLayer {
       entry = undefined;
       abandon?.(request, response);
       response.body?.cancel().catch(() => {});
+      // Collected first: deleting while iterating Headers skips entries.
+      const names: string[] = [];
+      request.headers.forEach((_, name) => names.push(name));
+      for (const name of names) request.headers.delete(name);
+      planned.forEach((value, name) => request.headers.set(name, value));
       validate(request);
       // The resend starts over from `request`, signed with its own credential.
       if (rekey) {

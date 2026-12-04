@@ -559,6 +559,80 @@ describe("response cache (SPEC §17)", () => {
     });
   });
 
+  describe("configure that changes the credential or the method", () => {
+    const asOther = (r: Request) => { r.headers.set("Authorization", "Bearer other"); };
+
+    it("a swapped Authorization carries no validator from the plan's partition and is not stored in it", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1, "mine"), { ETag: '"mine"' }), json(project(1, "theirs"), { ETag: '"theirs"' })]);
+      const c = client(t.fetch, { cache: store });
+      await c.projects.get(1);
+      expect((await c.projects.get(1, { configure: asOther })).name).toBe("theirs");
+      expect(t.seen[1]!.headers["authorization"]).toBe("Bearer other");
+      expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+      expect(store.size).toBe(1);
+      expect((await c.projects.get(1, cacheOnly)).name).toBe("mine");
+    });
+
+    it("under a cacheIdentity, another credential's answer is not stored under the identity", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1, "mine"), { ETag: '"mine"' }), json(project(1, "theirs"), { ETag: '"theirs"' })]);
+      const c = client(t.fetch, { cache: store, cacheIdentity: "user-a" });
+      await c.projects.get(1);
+      await c.projects.get(1, { configure: asOther });
+      expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+      expect((await c.projects.get(1, cacheOnly)).name).toBe("mine");
+      expect(store.get("user-a", `${BASE}/projects/1`)?.etag).toBe('"mine"');
+    });
+
+    it("a 304 to a swapped credential is not answered from the plan's entry", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1, "mine"), { ETag: '"mine"' }), notModified({ ETag: '"mine"' })]);
+      const c = client(t.fetch, { cache: store });
+      await c.projects.get(1);
+      await expect(c.projects.get(1, { configure: asOther })).rejects.toBeDefined();
+      expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+    });
+
+    it("a removed Authorization under a cacheIdentity is not stored under the identity", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1, "anon"), { ETag: '"anon"' })]);
+      const c = client(t.fetch, { cache: store, cacheIdentity: "user-a" });
+      await c.projects.get(1, { configure: (r) => { r.headers.delete("Authorization"); } });
+      expect(store.size).toBe(0);
+    });
+
+    it("a changed method is not stored as the GET", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1, "one"), { ETag: '"one"' }), json(project(1, "other"), { ETag: '"other"' })]);
+      const c = client(t.fetch, { cache: store });
+      await c.projects.get(1);
+      await c.projects.get(1, { configure: (r) => new Request(r, { method: "PUT", body: "{}" }) });
+      expect(t.seen[1]!.request.method).toBe("PUT");
+      expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+      expect((await c.projects.get(1, cacheOnly)).name).toBe("one");
+    });
+
+    it("a validator of configure's own is not answered from the store, and the entry stays", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1, "one"), { ETag: '"v1"' }), notModified({ ETag: '"v2"' })]);
+      const c = client(t.fetch, { cache: store });
+      await c.projects.get(1);
+      await expect(c.projects.get(1, { configure: (r) => { r.headers.set("If-None-Match", '"v2"'); } })).rejects.toBeDefined();
+      expect(t.seen[1]!.headers["if-none-match"]).toBe('"v2"');
+      expect(store.get(await partitionOf(store, `${BASE}/projects/1`), `${BASE}/projects/1`)?.etag).toBe('"v1"');
+    });
+
+    it("a configure that keeps the credential still caches and revalidates", async () => {
+      const t = scripted([json(project(1, "one"), { ETag: '"one"' }), notModified()]);
+      const c = client(t.fetch);
+      const same = (r: Request) => { r.headers.set("Authorization", r.headers.get("Authorization")!); };
+      await c.projects.get(1, { configure: same });
+      expect((await c.projects.get(1, { configure: same })).name).toBe("one");
+      expect(t.seen[1]!.headers["if-none-match"]).toBe('"one"');
+    });
+  });
+
   describe("no credential, no partition", () => {
     const cookie = (value: string) => ({
       auth: { authenticate: async (headers: Headers) => { headers.set("Cookie", value); } },
@@ -805,6 +879,21 @@ describe("response cache (SPEC §17)", () => {
       expect(t.seen[1]!.headers["if-none-match"]).toBe('"v1"');
       expect(t.seen[2]!.headers["if-none-match"]).toBeUndefined();
       // The refetched response replaced the corrupt entry.
+      expect((await c.projects.get(1, cacheOnly)).name).toBe("refetched");
+    });
+
+    it("the resend after a corrupt entry starts from the SDK's request, not from what configure made of it", async () => {
+      const store = corruptStore();
+      const t = scripted([json(project(1), { ETag: '"v1"' }), notModified(), json(project(1, "refetched"), { ETag: '"v2"' })]);
+      const c = client(t.fetch, { cache: store });
+      await c.projects.get(1);
+      await corrupt(store);
+      const trace = (r: Request) => { r.headers.append("X-Trace", "x"); };
+
+      expect((await c.projects.get(1, { configure: trace })).name).toBe("refetched");
+      expect(t.seen[1]!.headers["x-trace"]).toBe("x");
+      expect(t.seen[2]!.headers["x-trace"]).toBe("x");
+      expect(t.seen[2]!.headers["if-none-match"]).toBeUndefined();
       expect((await c.projects.get(1, cacheOnly)).name).toBe("refetched");
     });
 

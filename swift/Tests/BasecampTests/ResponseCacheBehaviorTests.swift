@@ -653,6 +653,81 @@ final class ResponseCacheBehaviorTests: XCTestCase {
         XCTAssertEqual(header(transport, 3, "If-None-Match"), "\"v1\"")
     }
 
+    func testAConfigureThatSwapsTheCredentialDetachesTheAttemptFromTheStore() async throws {
+        for identity in [nil, "me"] as [String?] {
+            let transport = server { n, _ in
+                switch n {
+                case 1: (200, Self.project("mine"), ["ETag": "\"mine\""])
+                case 2: (200, Self.project("theirs"), ["ETag": "\"theirs\""])
+                default: (304, Data(), ["ETag": "\"mine\""])
+                }
+            }
+            let store = InMemoryCache()
+            let account = client(transport, store: store, identity: identity)
+            let asOther = RequestOptions(configure: { $0.setValue("Bearer other", forHTTPHeaderField: "Authorization") })
+
+            _ = try await account.projects.get(projectId: 1)
+            let theirs = try await account.projects.get(projectId: 1, requestOptions: asOther)
+            XCTAssertEqual(theirs.name, "theirs")
+            XCTAssertEqual(header(transport, 1, "Authorization"), "Bearer other")
+            XCTAssertNil(header(transport, 1, "If-None-Match"), "no validators from the plan's partition")
+            XCTAssertEqual(store.count, 1, "the other credential's answer is not stored")
+            let cached = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+            XCTAssertEqual(cached.name, "mine")
+
+            // A 304 to the other credential is the wire's, not the plan's stored body.
+            do {
+                _ = try await account.projects.get(projectId: 1, requestOptions: asOther)
+                XCTFail("a 304 to another credential is not a cached 200")
+            } catch {}
+            XCTAssertNil(header(transport, 2, "If-None-Match"))
+        }
+    }
+
+    func testAValidatorOfConfiguresOwnIsNotAnsweredFromTheStore() async throws {
+        for policy in [CachePolicy.default, .networkOnly] {
+            let transport = server { n, _ in
+                n == 1 ? (200, Self.project("one"), ["ETag": "\"v1\""]) : (304, Data(), ["ETag": "\"v2\""])
+            }
+            let store = InMemoryCache()
+            let account = client(transport, store: store, identity: "me")
+            _ = try await account.projects.get(projectId: 1)
+            let own = RequestOptions(configure: { $0.setValue("\"v2\"", forHTTPHeaderField: "If-None-Match") })
+                .with(CachePolicy.Key.self, policy)
+            do {
+                _ = try await account.projects.get(projectId: 1, requestOptions: own)
+                XCTFail("a 304 to configure's own validator is not a cached 200")
+            } catch {}
+            XCTAssertEqual(header(transport, 1, "If-None-Match"), "\"v2\"")
+            XCTAssertEqual(store.get(partition: "me", url: Self.projectURL)?.etag, "\"v1\"")
+        }
+    }
+
+    func testAConfigureThatRemovesTheCredentialUnderAnIdentityStoresNothing() async throws {
+        let transport = server { _, _ in (200, Self.project("anon"), ["ETag": "\"anon\""]) }
+        let store = InMemoryCache()
+        let account = client(transport, store: store, identity: "me")
+        _ = try await account.projects.get(
+            projectId: 1,
+            requestOptions: RequestOptions(configure: { $0.setValue(nil, forHTTPHeaderField: "Authorization") }))
+        XCTAssertNil(header(transport, 0, "Authorization"))
+        XCTAssertEqual(store.count, 0)
+    }
+
+    func testAConfigureThatChangesTheMethodIsNotStoredAsTheGet() async throws {
+        let transport = server { n, _ in
+            n == 1 ? (200, Self.project("one"), ["ETag": "\"one\""]) : (200, Self.project("other"), ["ETag": "\"other\""])
+        }
+        let store = InMemoryCache()
+        let account = client(transport, store: store)
+        _ = try await account.projects.get(projectId: 1)
+        _ = try await account.projects.get(projectId: 1, requestOptions: RequestOptions(configure: { $0.httpMethod = "PUT" }))
+        XCTAssertEqual(transport.requests[1].request.httpMethod, "PUT")
+        XCTAssertNil(header(transport, 1, "If-None-Match"))
+        let cached = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+        XCTAssertEqual(cached.name, "one")
+    }
+
     func testAConfigureThatMovesAFollowUpPageDetachesThatPage() async throws {
         let transport = server { n, request in
             let isPage2 = request.url!.query?.contains("page=2") == true

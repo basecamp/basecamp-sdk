@@ -526,8 +526,9 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       request,
       requestOptions,
       (req, hooks) => {
+        const planned = new Headers(req.headers);
         const prepared = applyRequestOptions(req, requestOptions);
-        hooks?.prepared?.(prepared);
+        hooks?.prepared?.(prepared, planned);
         return transport(prepared);
       },
       undefined,
@@ -1137,13 +1138,16 @@ function createRetryingFetch(
       // transport, with the attempt bound to the call's options. A throw from
       // the caller's configure is attempt preparation, like the auth refresh:
       // terminal, never classified as a transport failure and retried.
+      // The SDK's headers for this attempt, copied before the caller's
+      // headers and configure can edit the request in place.
+      const planned = hooks?.prepared ? new Headers(attemptRequest.headers) : undefined;
       let prepared: Request;
       try {
         prepared = applyRequestOptions(attemptRequest, requestOptions);
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      hooks?.prepared?.(prepared);
+      if (planned) hooks!.prepared!(prepared, planned);
       return transport(prepared);
     };
 

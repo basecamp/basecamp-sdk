@@ -610,6 +610,73 @@ class ResponseCacheTest {
     }
 
     @Test
+    fun aConfigureThatSwapsTheCredentialLeavesTheStoreOutOfIt() = runTest {
+        for (identity in listOf(null, "u1")) {
+            val store = InMemoryCache()
+            val server = Server(
+                ok(project("Mine"), "ETag" to "\"mine\""),
+                ok(project("Theirs"), "ETag" to "\"theirs\""),
+                status(304, "ETag" to "\"mine\""),
+            )
+            val client = client(server, store = store, identity = identity)
+            val account = client.forAccount("12345")
+            val asOther = RequestOptions().withConfigure { headers[HttpHeaders.Authorization] = "Bearer other" }
+            account.projects.get(1L)
+
+            assertEquals("Theirs", account.projects.get(1L, requestOptions = asOther).name)
+            assertEquals("Bearer other", server.requests[1].headers[HttpHeaders.Authorization])
+            // None of the plan's validators went with it, and nothing was stored.
+            assertNull(server.requests[1].headers[HttpHeaders.IfNoneMatch])
+            assertEquals(1, store.size())
+            assertEquals("Mine", account.projects.get(1L, requestOptions = cacheOnly).name)
+            // A 304 to the other credential is the wire's, not the plan's stored body.
+            assertFailsWith<BasecampException> { account.projects.get(1L, requestOptions = asOther) }
+            assertNull(server.requests[2].headers[HttpHeaders.IfNoneMatch])
+            client.close()
+        }
+    }
+
+    @Test
+    fun aValidatorOfConfiguresOwnIsNotAnsweredFromTheStore() = runTest {
+        for (policy in listOf(CachePolicy.Default, CachePolicy.NetworkOnly)) {
+            val store = InMemoryCache()
+            val server = Server(ok(project("One"), "ETag" to "\"v1\""), status(304, "ETag" to "\"v2\""))
+            val client = client(server, store = store, identity = "u1")
+            val account = client.forAccount("12345")
+            account.projects.get(1L)
+            val own = RequestOptions.with(CachePolicy.Key, policy).withConfigure { headers[HttpHeaders.IfNoneMatch] = "\"v2\"" }
+            assertFailsWith<BasecampException> { account.projects.get(1L, requestOptions = own) }
+            assertEquals("\"v2\"", server.requests[1].headers[HttpHeaders.IfNoneMatch])
+            assertEquals("\"v1\"", store.get("u1", projectUrl)?.etag)
+            client.close()
+        }
+    }
+
+    @Test
+    fun aConfigureThatRemovesTheCredentialUnderAnIdentityStoresNothing() = runTest {
+        val store = InMemoryCache()
+        val server = Server(ok(project("Anon"), "ETag" to "\"anon\""))
+        val client = client(server, store = store, identity = "u1")
+        val anonymous = RequestOptions().withConfigure { headers.remove(HttpHeaders.Authorization) }
+        client.forAccount("12345").projects.get(1L, requestOptions = anonymous)
+        assertNull(server.requests[0].headers[HttpHeaders.Authorization])
+        assertEquals(0, store.size())
+    }
+
+    @Test
+    fun aConfigureThatChangesTheMethodIsNotStoredAsTheGet() = runTest {
+        val store = InMemoryCache()
+        val server = Server(ok(project("One"), "ETag" to "\"one\""), ok(project("Other"), "ETag" to "\"other\""))
+        val client = client(server, store = store)
+        val account = client.forAccount("12345")
+        account.projects.get(1L)
+        account.projects.get(1L, requestOptions = RequestOptions().withConfigure { method = HttpMethod.Put })
+        assertEquals(HttpMethod.Put, server.requests[1].method)
+        assertNull(server.requests[1].headers[HttpHeaders.IfNoneMatch])
+        assertEquals("One", account.projects.get(1L, requestOptions = cacheOnly).name)
+    }
+
+    @Test
     fun aCachedGetAuthenticatesOncePerAttempt() = runTest {
         var tokenCalls = 0
         val server = Server(ok(project("A"), "ETag" to "\"v1\""), status(503), status(304))

@@ -82,9 +82,24 @@ internal class BasecampHttpClient(
                     }
                     cacheStep?.prepare(signedWith, this)
                 }
-                val addressed = if (cacheStep != null) this.url.buildString() else null
+                // SPEC §17 step 3: the plan is for a GET of this URL signed
+                // with these credential headers (Authorization, and any other
+                // header the strategy set, which the partition may derive
+                // from) and carrying the store's validators. An attempt
+                // configure sends as anything else is not the plan's read.
+                val plannedNames = if (cacheStep != null) {
+                    signedWith.keys + HttpHeaders.Authorization + HttpHeaders.IfNoneMatch + HttpHeaders.IfModifiedSince
+                } else {
+                    emptySet()
+                }
+                val builder = this
+                fun sending() = Triple(
+                    builder.url.buildString(), builder.method, plannedNames.associateWith { builder.headers.getAll(it)?.toList() },
+                )
+                // A copy: HeadersBuilder hands out its live value lists.
+                val planned = if (cacheStep != null) sending() else null
                 applyRequestOptionsClassified(this, requestOptions)
-                if (cacheStep != null) cacheStep.configured(this.url.buildString() != addressed, this)
+                if (cacheStep != null) cacheStep.configured(sending() != planned, this)
             }
         } catch (e: ResponseException) {
             // External HttpClient with expectSuccess=true throws on non-2xx.
@@ -220,11 +235,15 @@ internal class BasecampHttpClient(
         private var sentValidators: List<Pair<String, String>> = emptyList()
 
         /**
-         * True when this attempt's configure (SPEC §13) changed the URL it
-         * sends, path or query: the attempt is not a request for [url], so it
-         * carries none of the store's validators, a 304 to it is not answered
-         * from the store, and its response is neither stored nor removes an
-         * entry. Set per attempt, since configure runs per attempt.
+         * True when this attempt's configure (SPEC §13) sent it as something
+         * other than the plan's read: another URL (path or query), another
+         * method, other credential headers (an Authorization, or a header the
+         * strategy signed with, swapped, added or removed), or a validator of
+         * its own (If-None-Match or If-Modified-Since). The attempt is
+         * not this partition's request for [url], so it carries none of the
+         * store's validators, a 304 to it is not answered from the store, and
+         * its response is neither stored nor removes an entry. Set per
+         * attempt, since configure runs per attempt.
          */
         var readdressed = false
             private set
@@ -246,7 +265,7 @@ internal class BasecampHttpClient(
         }
 
         /**
-         * After configure: when it [changed] the URL, takes back the
+         * After configure: when it [changed] the read, takes back the
          * validators [prepare] added (those configure left as they were; one
          * it set itself is its own).
          */

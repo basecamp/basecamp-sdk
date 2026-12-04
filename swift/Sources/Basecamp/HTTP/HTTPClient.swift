@@ -470,16 +470,26 @@ package final class HTTPClient: Sendable {
         request.setValue(entry?.lastModified, forHTTPHeaderField: "If-Modified-Since")
     }
 
-    /// SPEC §17 step 3: an attempt whose `configure` changed the URL it sends
-    /// (path or query) is not the read the plan was made for. It carries none
-    /// of the store's validators, a 304 to it is returned as the wire gave it,
+    /// SPEC §17 step 3: the plan is for a GET of this URL signed with this
+    /// Authorization and carrying the store's validators. An attempt
+    /// `configure` sends as anything else (another URL, path or query;
+    /// another method; an Authorization it swapped, added or removed; a
+    /// validator of its own) is not the read the plan was made for. It carries none of
+    /// the store's validators, a 304 to it is returned as the wire gave it,
     /// and its response is neither stored nor removes an entry. Otherwise the
     /// plan stands. A validator `configure` set to another value is its own.
+    /// The headers a cached GET is planned on: its credential and its validators.
+    private static let plannedHeaders = ["Authorization", "If-None-Match", "If-Modified-Since"]
+
     private static func detached(
         _ plan: CachePlan, sending outgoing: inout URLRequest, plannedFor request: URLRequest
     ) -> CachePlan {
         guard case .send(_, _, let entry) = plan,
               outgoing.url?.absoluteString != request.url?.absoluteString
+                || (outgoing.httpMethod ?? "GET").uppercased() != "GET"
+                || plannedHeaders.contains(where: {
+                    outgoing.value(forHTTPHeaderField: $0) != request.value(forHTTPHeaderField: $0)
+                })
         else { return plan }
         if let etag = entry?.etag, outgoing.value(forHTTPHeaderField: "If-None-Match") == etag {
             outgoing.setValue(nil, forHTTPHeaderField: "If-None-Match")

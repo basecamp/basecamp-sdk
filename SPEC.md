@@ -3235,11 +3235,19 @@ FUNCTION cachedSend(request, options, store) → Response
      If-Modified-Since (§13) → send(request), and neither read nor write the store:
      a caller doing its own conditional GET gets the wire, and a 304 it earned is
      never answered with a body it did not validate.
-     The same holds for a request whose `configure` (§13) changed the URL it sends
-     (path or query): the store is keyed by the read's own URL, so that attempt
-     carries none of the store's validators, a 304 to it is returned as the wire
-     gave it, and its response is neither stored nor removes an entry. A cacheOnly
-     read runs no `configure` (nothing is sent) and answers for the read's URL. cacheOnly never sends, whatever the headers, so
+     The same holds for an attempt `configure` (§13) sent as anything but the read
+     the plan was made for, judged on the request as it is finally sent, after the
+     caller's headers and `configure`: another URL (path or query), another method,
+     another credential (an `Authorization`, or any header the auth strategy set
+     that the SDK derives the partition from, swapped, added or removed), or a
+     validator of its own (an `If-None-Match` or `If-Modified-Since` other than the
+     one this step set). The partition and the key were chosen for the read as the
+     SDK built it, so that attempt carries none of the store's validators, a 304 to
+     it is returned as the wire gave it, and its response is neither stored nor
+     removes an entry: one credential's answer never lands in another's partition,
+     and a body is never replayed for a validator the store did not send. Judged per
+     attempt, since `configure` runs per attempt. A cacheOnly read runs no
+     `configure` (nothing is sent) and answers for the read's URL. cacheOnly never sends, whatever the headers, so
      `observe`'s cache emission can only come from the store.
   4. key ← (partition, request.url); entry ← store.get(key), a miss on any failure.
   5. If policy = cacheOnly:
