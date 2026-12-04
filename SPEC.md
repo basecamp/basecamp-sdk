@@ -2701,7 +2701,8 @@ overridden.
   TypeScript, leaving a `for await` loop early (or calling the iterator's
   `return()`) — an iterator merely dropped is not closed, so pass an `AbortSignal`
   in the request options to cancel one that is.
-- **Pages.** Observe one page at a time: `observe { listPage(continuation, options) }`.
+- **Pages.** Observe one page at a time: `observe { listPage(continuation, options) }`,
+  or a walk with `observePages` (below) where the client has it.
   The cached and fresh emissions each carry their own `next`; follow the fresh one
   when it arrives. If it differs from the cached one, the list shifted, and later pages
   read from the store may overlap or skip items, so re-observe them from the fresh
@@ -2726,7 +2727,7 @@ END
 
 `observePages` keeps the cached prefix where `observe` over a whole walk is all or nothing
 (a miss on page 2 would discard page 1). It takes a page sibling (§8 single-page reads) and
-lands with them: until a client has page siblings it has only `observe`. Same SDKs as `observe`.
+lands with them: Swift has it; a client without page siblings has only `observe`. Same SDKs as `observe`.
 
 
 ---
