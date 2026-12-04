@@ -910,7 +910,7 @@ mod conformance {
     async fn the_default_executor_passes() {
         let report = executor_conformance::run(default_executor()).await;
         assert!(report.passed(), "{report}");
-        assert_eq!(report.cases.len(), 6);
+        assert_eq!(report.cases.len(), 7);
     }
 
     /// Retries every 503, the idempotent flag ignored.
@@ -1012,6 +1012,75 @@ mod conformance {
         assert!(!executor.supports_upload_progress());
         let report = executor_conformance::run(executor).await;
         assert!(report.passed(), "{report}");
+    }
+
+    /// Sends If-None-Match for what it stored, as a caching stack would.
+    struct Revalidates {
+        inner: basecamp_sdk::DefaultExecutor,
+        resolve: bool,
+        stored: Mutex<std::collections::HashMap<String, (String, ExecutorResponse)>>,
+    }
+
+    impl Revalidates {
+        fn new(resolve: bool) -> Revalidates {
+            Revalidates {
+                inner: default_executor(),
+                resolve,
+                stored: Mutex::default(),
+            }
+        }
+    }
+
+    #[async_trait]
+    impl RequestExecutor for Revalidates {
+        async fn execute(
+            &self,
+            mut request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            let key = request.url.to_string();
+            let stored = self.stored.lock().unwrap().get(&key).cloned();
+            if let Some((etag, _)) = &stored {
+                request
+                    .headers
+                    .insert("if-none-match", HeaderValue::from_str(etag).unwrap());
+            }
+            let answer = self.inner.execute(request).await?;
+            if answer.status == StatusCode::NOT_MODIFIED {
+                return match (self.resolve, stored) {
+                    (true, Some((_, response))) => Ok(response),
+                    _ => Ok(answer),
+                };
+            }
+            if let Some(etag) = answer.headers.get("etag") {
+                let etag = etag.to_str().unwrap().to_string();
+                self.stored
+                    .lock()
+                    .unwrap()
+                    .insert(key, (etag, answer.clone()));
+            }
+            Ok(answer)
+        }
+    }
+
+    #[tokio::test]
+    async fn revalidation_passes_a_pass_through_executor_and_one_that_resolves_its_304() {
+        let report = executor_conformance::run(ReplacesUserAgent(default_executor())).await;
+        assert!(report.case("revalidation").unwrap().passed(), "{report}");
+        let report = executor_conformance::run(Revalidates::new(true)).await;
+        assert!(report.case("revalidation").unwrap().passed(), "{report}");
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_hands_back_a_raw_304() {
+        let report = executor_conformance::run(Revalidates::new(false)).await;
+        let case = report.case("revalidation").unwrap();
+        assert!(!case.passed(), "{report}");
+        assert!(
+            case.failures
+                .iter()
+                .any(|failure| failure.contains("api_error (HTTP Some(304))")),
+            "{report}"
+        );
     }
 
     #[tokio::test]

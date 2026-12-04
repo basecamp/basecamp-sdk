@@ -118,6 +118,7 @@ pub async fn run(executor: impl RequestExecutor + 'static) -> Report {
         statuses_pass_through(&server, &executor, &account, &counted).await,
         non_idempotent_once(&server, &executor, &account, &counted).await,
         cache_miss(&server, &executor, &account).await,
+        revalidation(&server, &account).await,
         streaming_body(&server, &executor).await,
         cancellation(&server, &executor, &account).await,
     ];
@@ -448,6 +449,42 @@ async fn cache_miss(
     report("cache-miss", failures)
 }
 
+/// A project the client decodes: what the revalidation case's server answers.
+const PROJECT: &str = r#"{"id": 6000, "name": "Revalidated", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/6000.json", "app_url": "https://3.basecamp.com/999/projects/6000", "dock": [], "bookmarked": false, "purpose": "topic", "clients_enabled": false, "description": ""}"#;
+
+async fn revalidation(server: &Server, account: &Account) -> CaseReport {
+    let mut failures = Vec::new();
+    // 200 with an ETag; the same GET carrying If-None-Match for it, 304 with no body. An
+    // executor that sends validators of its own must answer the 304 with its stored 200:
+    // the SDK sent no validator, so a raw 304 is api_error.
+    server.script(
+        "/999/projects/6000",
+        Reply::new(200).etag("\"v1\"").body(PROJECT),
+    );
+    match account {
+        Err(error) => failures.push(format!(
+            "a client could not be built on the executor: {error}"
+        )),
+        Ok(account) => {
+            for read in ["first", "second"] {
+                match account.projects().get(6000).await {
+                    Ok(project) if project.name == "Revalidated" => {}
+                    Ok(project) => failures.push(format!(
+                        "the {read} read came back as project {:?}",
+                        project.name
+                    )),
+                    Err(error) => failures.push(format!(
+                        "the {read} read failed: {} (HTTP {:?})",
+                        error.code(),
+                        error.http_status()
+                    )),
+                }
+            }
+        }
+    }
+    report("revalidation", failures)
+}
+
 /// One MiB, in a pattern a reordering or a dropped piece shows up in.
 const STREAM_LENGTH: usize = 1024 * 1024;
 
@@ -609,6 +646,8 @@ struct Reply {
     headers: Vec<(String, String)>,
     body: Bytes,
     held: Option<Duration>,
+    /// An entity tag: a request whose `If-None-Match` names it is answered 304, no body.
+    etag: Option<&'static str>,
 }
 
 impl Reply {
@@ -618,7 +657,14 @@ impl Reply {
             headers: Vec::new(),
             body: Bytes::new(),
             held: None,
+            etag: None,
         }
+    }
+
+    fn etag(mut self, etag: &'static str) -> Reply {
+        self.etag = Some(etag);
+        self.headers.push(("ETag".to_string(), etag.to_string()));
+        self
     }
 
     fn header(mut self, name: &str, value: &str) -> Reply {
@@ -767,6 +813,7 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
         buffer.split_to(length.min(buffer.len())).freeze()
     };
     let path = target.split('?').next().unwrap_or_default().to_string();
+    let if_none_match = header("if-none-match");
     let reply = {
         let mut state = state
             .lock()
@@ -782,6 +829,12 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
             .get(&path)
             .cloned()
             .unwrap_or_else(|| Reply::new(404))
+    };
+    let reply = match (reply.etag, if_none_match) {
+        (Some(etag), Some(sent)) if sent.split(',').any(|tag| tag.trim() == etag) => {
+            Reply::new(304).header("ETag", etag)
+        }
+        _ => reply,
     };
     if let Some(held) = reply.held {
         let mut probe = [0_u8; 1];

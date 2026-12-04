@@ -246,7 +246,7 @@ firing. Read [`Client::supports_upload_progress`] (or the account client's) and 
 indeterminate state when it is `false`.
 
 With the `executor-conformance` feature, [`executor_conformance::run`](crate::executor_conformance::run)
-checks an executor against SPEC §13's six cases over a loopback server and returns a
+checks an executor against SPEC §13's seven cases over a loopback server and returns a
 per-case report, no test framework needed:
 
 ```rust,ignore
