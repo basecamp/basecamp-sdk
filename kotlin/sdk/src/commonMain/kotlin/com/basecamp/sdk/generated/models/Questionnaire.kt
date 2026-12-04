@@ -28,4 +28,7 @@ data class Questionnaire(
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,
     @SerialName("questions_url") val questionsUrl: String? = null,
     @SerialName("questions_count") val questionsCount: Int? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+}

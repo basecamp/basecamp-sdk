@@ -185,6 +185,30 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
     }
 
     /**
+     * Mark a subtask as completed
+     *
+     * Sent to a server-provided [SubtaskCompletionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The SubtaskCompletion link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun completeByLink(link: SubtaskCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val target = linkTarget(link.url, "SubtaskCompletion", "subtasks/*/completion")
+        val info = OperationInfo(
+            service = "Subtasks",
+            operation = "CompleteSubtask",
+            resourceType = "subtask",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpPost(target, operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
      * Mark a subtask as not completed
      * @param subtaskId The subtask ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -200,6 +224,30 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
         )
         request(info, requestOptions, {
             httpDelete("/subtasks/${subtaskId}/completion.json", operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Mark a subtask as not completed
+     *
+     * Sent to a server-provided [SubtaskCompletionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The SubtaskCompletion link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun uncompleteByLink(link: SubtaskCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val target = linkTarget(link.url, "SubtaskCompletion", "subtasks/*/completion")
+        val info = OperationInfo(
+            service = "Subtasks",
+            operation = "UncompleteSubtask",
+            resourceType = "subtask",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpDelete(target, operationName = info.operation)
         }) { Unit }
     }
 

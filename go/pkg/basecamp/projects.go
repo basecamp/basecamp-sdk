@@ -828,3 +828,52 @@ func dockItemFromGenerated(gd generated.DockItem) DockItem {
 	di.Position = intPtrFrom(gd.Position)
 	return di
 }
+
+// Star stars a bucket (a project or a folder) on the current user's home
+// page. Answers 403 when the account cannot pin projects. Use StarByLink to act
+// on a star_url directly.
+func (s *ProjectsService) Star(ctx context.Context, bucketID int64) (err error) {
+	op := OperationInfo{
+		Service: "Projects", Operation: "Star",
+		ResourceType: "project", IsMutation: true,
+		ResourceID: bucketID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.StarBucketWithResponse(ctx, s.client.accountID, bucketID)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
+}
+
+// Unstar removes the current user's star from a bucket (a project or a folder).
+// Use UnstarByLink to act on a star_url directly.
+func (s *ProjectsService) Unstar(ctx context.Context, bucketID int64) (err error) {
+	op := OperationInfo{
+		Service: "Projects", Operation: "Unstar",
+		ResourceType: "project", IsMutation: true,
+		ResourceID: bucketID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.UnstarBucketWithResponse(ctx, s.client.accountID, bucketID)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
+}

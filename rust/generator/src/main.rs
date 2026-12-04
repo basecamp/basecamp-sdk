@@ -120,6 +120,7 @@ fn render(model: &Model) -> Result<BTreeMap<PathBuf, String>, String> {
     files.insert(PathBuf::from("mod.rs"), render_mod(model));
     files.insert(PathBuf::from("types.rs"), emit::types::render(model)?);
     files.insert(PathBuf::from("routes.rs"), emit::routes::render(model));
+    files.insert(PathBuf::from("links.rs"), emit::links::render(model));
     files.insert(PathBuf::from("metadata.rs"), emit::metadata::render(model));
     files.insert(
         PathBuf::from("accessors.rs"),
@@ -140,7 +141,7 @@ fn render(model: &Model) -> Result<BTreeMap<PathBuf, String>, String> {
 
 fn render_mod(model: &Model) -> String {
     format!(
-        "{}//! Generated from `openapi.json` and `behavior-model.json`. Never edited by hand.\n\npub mod accessors;\npub mod metadata;\npub mod routes;\npub mod services;\npub mod types;\n\n/// The Basecamp API version this SDK was generated against.\npub const API_VERSION: &str = \"{}\";\n\n/// How many operations the model declares.\npub const OPERATION_COUNT: usize = {};\n",
+        "{}//! Generated from `openapi.json` and `behavior-model.json`. Never edited by hand.\n\npub mod accessors;\npub mod links;\npub mod metadata;\npub mod routes;\npub mod services;\npub mod types;\n\n/// The Basecamp API version this SDK was generated against.\npub const API_VERSION: &str = \"{}\";\n\n/// How many operations the model declares.\npub const OPERATION_COUNT: usize = {};\n",
         emit::HEADER,
         model.api_version,
         model.operations().count()

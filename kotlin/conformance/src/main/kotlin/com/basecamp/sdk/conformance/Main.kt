@@ -62,6 +62,9 @@ private const val TEST_ACCOUNT_ID = "999"
 /** The base URL the runner configures, and so the origin its mock server answers on. */
 private const val DEFAULT_RUNNER_BASE_URL = "http://localhost:3000"
 
+/** The mock server's origin, and so the client's base URL unless a case overrides it. */
+private const val MOCK_ORIGIN = DEFAULT_RUNNER_BASE_URL
+
 /**
  * The #555 stop-on-mismatch message for a decoder rejection, split the way the
  * fixture author has to act on it: an absent required field is a different
@@ -583,6 +586,11 @@ data class TestCase(
      * them out at load time.
      */
     val mode: String = "mock",
+    /**
+     * Link siblings only (SPEC §24): the link handed to the `…ByLink` method,
+     * a leading `{origin}` standing for the mock server's origin.
+     */
+    val link: String? = null,
 )
 
 @kotlinx.serialization.Serializable
@@ -1345,6 +1353,18 @@ private fun pageReadMeta(tc: TestCase, page: Page<*>): Map<String, Any?> {
 }
 
 /**
+ * A link case's link (SPEC §24), every `{origin}` replaced by the origin
+ * the client was built with. A case without one is a fixture bug, not a skip.
+ */
+private fun caseLink(tc: TestCase): String {
+    val link = tc.link ?: throw IllegalArgumentException("${tc.operation} needs a \"link\" field")
+    val origin = (tc.configOverrides?.baseUrl ?: MOCK_ORIGIN).trimEnd('/')
+    // Anywhere, not only at the start: " {origin}/…" (a leading space) must reach
+    // the validator as the real origin, or its refusal would prove nothing.
+    return link.replace("{origin}", origin)
+}
+
+/**
  * Dispatches the test operation against the SDK and returns observed metadata.
  */
 private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): DispatchResult {
@@ -2057,6 +2077,48 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
 
         "DisableProjectClients" -> {
             DispatchResult(resultJson = account.people.disableProjectClients(tc.pathParams.longParam("projectId")))
+        }
+
+        // SPEC §24 link siblings: the case's link, `{origin}` resolved to the
+        // client's base URL, constructed as the operation's typed link value.
+        // Each forwards the case's request options, as its id-addressed arm would.
+        "GetBookmarkByLink" -> {
+            val status = account.bookmarks.getBookmarkByLink(BookmarkLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult(resultJson = Json.encodeToJsonElement(BookmarkStatus.serializer(), status))
+        }
+
+        "BookmarkReadableByLink" -> {
+            account.bookmarks.bookmarkReadableByLink(BookmarkLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult()
+        }
+
+        "DeleteBookmarkByLink" -> {
+            account.bookmarks.deleteBookmarkByLink(BookmarkLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult()
+        }
+
+        "CreateBubbleUpByLink" -> {
+            account.bubbleUps.createBubbleUpByLink(
+                BubbleUpLink(caseLink(tc)),
+                CreateBubbleUpBody(at = tc.requestBody?.get("at")?.jsonPrimitive?.contentOrNull),
+                requestOptionsOf(tc),
+            )
+            DispatchResult()
+        }
+
+        "MarkReadableReadByLink" -> {
+            account.myNotifications.markReadableReadByLink(UnreadLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult()
+        }
+
+        "UnsubscribeByLink" -> {
+            account.subscriptions.unsubscribeByLink(SubscriptionLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult()
+        }
+
+        "CompleteTodoByLink" -> {
+            account.todos.completeByLink(TodoCompletionLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult()
         }
 
         "GetBookmark" -> {

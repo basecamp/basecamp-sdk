@@ -26,6 +26,9 @@ private let operationsHonoringPage: Set<String> = [
 /// probe value.
 private let operationsHonoringRequestOptions: Set<String> = [
     "ListProjects", "GetProject", "CreateProject", "TrashProject", "UpdateTodo",
+    // SPEC §24 link siblings take per-call options like the operations they send.
+    "GetBookmarkByLink", "BookmarkReadableByLink", "DeleteBookmarkByLink", "CreateBubbleUpByLink",
+    "MarkReadableReadByLink", "UnsubscribeByLink", "CompleteTodoByLink",
 ]
 
 /// Temporary capability skips, keyed by exact test name.

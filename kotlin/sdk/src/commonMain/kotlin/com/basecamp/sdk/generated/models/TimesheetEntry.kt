@@ -30,4 +30,7 @@ data class TimesheetEntry(
     val description: String? = null,
     val hours: String? = null,
     val person: Person? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+}

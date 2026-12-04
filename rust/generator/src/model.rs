@@ -8,6 +8,10 @@ pub(crate) struct Model {
     pub(crate) api_version: String,
     pub(crate) schemas: Vec<Schema>,
     pub(crate) services: Vec<Service>,
+    /// SPEC §24's link kinds, by name: the `LinkKind` values the members
+    /// (`x-basecamp-link`) and operations (`x-basecamp-link-action`) carry, each with the
+    /// one path suffix its operations declare.
+    pub(crate) link_kinds: BTreeMap<String, String>,
 }
 
 impl Model {
@@ -53,6 +57,8 @@ pub(crate) struct Field {
     pub(crate) nullable: bool,
     pub(crate) recursive: bool,
     pub(crate) deprecated: Option<String>,
+    /// SPEC §24: the `x-basecamp-link` kind of a string member that is a server-provided link.
+    pub(crate) link: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -110,6 +116,32 @@ pub(crate) struct Operation {
     pub(crate) retry: Retry,
     pub(crate) write: Option<WriteSemantics>,
     pub(crate) deprecated: Option<String>,
+    /// SPEC §24: the `x-basecamp-link-action` that lets this operation run against a link.
+    pub(crate) link_action: Option<LinkAction>,
+}
+
+/// An operation's `x-basecamp-link-action`: the kind of link it can be sent to, and the path
+/// suffix such a link must end with.
+pub(crate) struct LinkAction {
+    pub(crate) kind: String,
+    pub(crate) path_suffix: String,
+}
+
+/// The method name of a link-action operation's link sibling (SPEC §24).
+pub(crate) fn link_sibling_name(method_name: &str) -> String {
+    format!("{}_by_link", method_name.trim_start_matches("r#"))
+}
+
+/// The type of a link kind's value: `Bookmark` → `BookmarkLink`.
+pub(crate) fn link_type(kind: &str) -> String {
+    format!("{kind}Link")
+}
+
+/// The model accessor that answers a member as its kind's link value: `BubbleUp` →
+/// `bubble_up_link`. Named by kind, not member, so `Subscription.url` reads as
+/// `subscription_link()` like every `subscription_url` does.
+pub(crate) fn link_accessor(kind: &str) -> String {
+    format!("{}_link", module_name(kind))
 }
 
 pub(crate) struct PathParam {
@@ -233,10 +265,12 @@ impl Model {
         let request_shapes = request_shapes(openapi, components)?;
         let schemas = build_schemas(components, &request_shapes, naming)?;
         let services = build_services(openapi, behavior, naming, emittable_verbs)?;
+        let link_kinds = link_kinds(&schemas, &services)?;
         Ok(Model {
             api_version,
             schemas,
             services,
+            link_kinds,
         })
     }
 }
@@ -401,7 +435,20 @@ fn build_schemas(
                 if property.get("x-basecamp-clearable").is_some() {
                     kind = clearable(&name, wire_name, &kind, is_required)?;
                 }
+                let link = link_of(&name, wire_name, property, &kind)?;
+                if let Some(link) = &link
+                    && let Some(other) = fields
+                        .iter()
+                        .find(|field: &&Field| field.link.as_ref() == Some(link))
+                {
+                    return Err(format!(
+                        "{name}: {} and {wire_name} are both {link} links, and one {}() accessor cannot answer both",
+                        other.wire_name,
+                        link_accessor(link)
+                    ));
+                }
                 fields.push(Field {
+                    link,
                     wire_name: wire_name.clone(),
                     description: description_of(property),
                     recursive: kind.mentions(&name),
@@ -719,7 +766,9 @@ fn build_services(
                 retry: retry(id, semantics)?,
                 write: write_semantics(operation),
                 deprecated: deprecation_of(operation),
+                link_action: link_action_of(id, operation)?,
             };
+            check_link_action(&operation)?;
             services.entry(service).or_default().push(operation);
         }
     }
@@ -736,6 +785,7 @@ fn build_services(
             }
         }
         check_page_siblings(&name, &operations)?;
+        check_link_siblings(&name, &operations)?;
         result.push(Service {
             module: module_name(&name),
             struct_name: struct_name(&name),
@@ -1004,6 +1054,165 @@ fn write_semantics(operation: &Value) -> Option<WriteSemantics> {
             })
             .unwrap_or_default(),
     })
+}
+
+/// A link kind is a `LinkKind` name: `PascalCase` ASCII, which becomes a type
+/// (`BookmarkLink`) and an accessor (`bookmark_link`).
+fn check_link_kind(kind: &str, owner: &str) -> Result<(), String> {
+    let mut chars = kind.chars();
+    if chars.next().is_some_and(|c| c.is_ascii_uppercase())
+        && chars.all(|c| c.is_ascii_alphanumeric())
+    {
+        Ok(())
+    } else {
+        Err(format!(
+            "{owner}: link kind {kind:?} is not a PascalCase LinkKind name"
+        ))
+    }
+}
+
+/// A member's `x-basecamp-link` kind. Only a plain string member can be a link: the accessor
+/// hands its text to the link value as received.
+fn link_of(
+    schema: &str,
+    wire_name: &str,
+    property: &Value,
+    kind: &FieldType,
+) -> Result<Option<String>, String> {
+    let Some(extension) = property.get("x-basecamp-link") else {
+        return Ok(None);
+    };
+    let owner = format!("{schema}.{wire_name}");
+    let link = extension["kind"]
+        .as_str()
+        .ok_or(format!("{owner}: x-basecamp-link has no string kind"))?;
+    check_link_kind(link, &owner)?;
+    if *kind != FieldType::String {
+        return Err(format!(
+            "{owner}: x-basecamp-link on a member that is not a plain string"
+        ));
+    }
+    Ok(Some(link.to_string()))
+}
+
+fn link_action_of(id: &str, operation: &Value) -> Result<Option<LinkAction>, String> {
+    let Some(extension) = operation.get("x-basecamp-link-action") else {
+        return Ok(None);
+    };
+    let kind = extension["kind"]
+        .as_str()
+        .ok_or(format!("{id}: x-basecamp-link-action has no string kind"))?;
+    check_link_kind(kind, id)?;
+    let path_suffix = extension["pathSuffix"]
+        .as_str()
+        .filter(|suffix| !suffix.is_empty() && suffix.split('/').all(|segment| !segment.is_empty()))
+        .ok_or(format!(
+            "{id}: x-basecamp-link-action has no pathSuffix of non-empty segments"
+        ))?;
+    Ok(Some(LinkAction {
+        kind: kind.to_string(),
+        path_suffix: path_suffix.to_string(),
+    }))
+}
+
+/// A link sibling sends the link verbatim, query included, so an operation that would add a
+/// query parameter or walk pages has no sibling to give (SPEC §24's `check-links` holds the
+/// same line on the spec side).
+fn check_link_action(operation: &Operation) -> Result<(), String> {
+    if operation.link_action.is_none() {
+        return Ok(());
+    }
+    if !operation.query_params.is_empty() {
+        return Err(format!(
+            "{} is a link action but takes query parameters; the link owns its query",
+            operation.id
+        ));
+    }
+    if !matches!(operation.pagination, PaginationMode::None) {
+        return Err(format!(
+            "{} is a link action but paginates; a link sibling sends exactly one request",
+            operation.id
+        ));
+    }
+    Ok(())
+}
+
+/// SPEC §24: every link-action operation gets a sibling named after its method with
+/// `_by_link` appended. A sibling that would take a name another method of the same service
+/// already has, or another sibling's, is refused, never emitted beside it.
+fn check_link_siblings(service: &str, operations: &[Operation]) -> Result<(), String> {
+    for operation in operations
+        .iter()
+        .filter(|operation| operation.link_action.is_some())
+    {
+        let sibling = link_sibling_name(&operation.method_name);
+        if let Some(other) = operations.iter().find(|other| {
+            other.method_name.trim_start_matches("r#") == sibling
+                || (other.id != operation.id
+                    && other.link_action.is_some()
+                    && link_sibling_name(&other.method_name) == sibling)
+        }) {
+            return Err(format!(
+                "{}'s link sibling {service}::{sibling} collides with {}; add an [operation_methods] override to names.toml",
+                operation.id, other.id
+            ));
+        }
+        if matches!(sibling.as_str(), "new" | "client") {
+            return Err(format!(
+                "{}'s link sibling {service}::{sibling} collides with the service's own {sibling}()",
+                operation.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The kinds, each with its one path suffix. Every operation of a kind must declare the same
+/// suffix, and every kind a member carries needs an operation: the suffix comes from there.
+fn link_kinds(
+    schemas: &[Schema],
+    services: &[Service],
+) -> Result<BTreeMap<String, String>, String> {
+    let mut kinds: BTreeMap<String, (String, String)> = BTreeMap::new();
+    for operation in services.iter().flat_map(|service| &service.operations) {
+        let Some(action) = &operation.link_action else {
+            continue;
+        };
+        match kinds.get(&action.kind) {
+            Some((suffix, other)) if *suffix != action.path_suffix => {
+                return Err(format!(
+                    "{} declares pathSuffix {:?} for {} links, but {other} declares {suffix:?}",
+                    operation.id, action.path_suffix, action.kind
+                ));
+            }
+            Some(_) => {}
+            None => {
+                kinds.insert(
+                    action.kind.clone(),
+                    (action.path_suffix.clone(), operation.id.clone()),
+                );
+            }
+        }
+    }
+    for schema in schemas {
+        let Shape::Struct(fields) = &schema.shape else {
+            continue;
+        };
+        for field in fields {
+            if let Some(kind) = &field.link
+                && !kinds.contains_key(kind)
+            {
+                return Err(format!(
+                    "{}.{} is a {kind} link, but no operation has x-basecamp-link-action for {kind}",
+                    schema.name, field.wire_name
+                ));
+            }
+        }
+    }
+    Ok(kinds
+        .into_iter()
+        .map(|(kind, (suffix, _))| (kind, suffix))
+        .collect())
 }
 
 fn description_of(value: &Value) -> Option<String> {

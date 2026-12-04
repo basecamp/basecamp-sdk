@@ -59,7 +59,7 @@ export class ClientRepliesService extends BaseService {
    * ```
    */
   async list(bucketId: number, recordingId: number, options?: ListClientReplyOptions, requestOptions?: RequestOptions): Promise<ListResult<ClientReply>> {
-    return this.requestPaginated(
+    return this.requestPaginated<ClientReply>(
       {
         service: "ClientReplies",
         operation: "ListClientReplies",
@@ -106,7 +106,7 @@ export class ClientRepliesService extends BaseService {
    * ```
    */
   async listPage(bucketId: number, recordingId: number, options?: ListPageClientReplyOptions): Promise<Page<ClientReply>> {
-    return this.requestPage(
+    return this.requestPage<ClientReply>(
       {
         service: "ClientReplies",
         operation: "ListClientReplies",
@@ -142,7 +142,7 @@ export class ClientRepliesService extends BaseService {
    * ```
    */
   async get(bucketId: number, recordingId: number, replyId: number, requestOptions?: RequestOptions): Promise<ClientReply> {
-    const response = await this.request(
+    const response = await this.request<ClientReply>(
       {
         service: "ClientReplies",
         operation: "GetClientReply",

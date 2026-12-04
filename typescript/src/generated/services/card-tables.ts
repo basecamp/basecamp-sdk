@@ -37,7 +37,7 @@ export class CardTablesService extends BaseService {
    * ```
    */
   async get(cardTableId: number, requestOptions?: RequestOptions): Promise<CardTable> {
-    const response = await this.request(
+    const response = await this.request<CardTable>(
       {
         service: "CardTables",
         operation: "GetCardTable",

@@ -345,3 +345,60 @@ func decodeNotificationItem(raw json.RawMessage) (Notification, error) {
 	}
 	return n, nil
 }
+
+// MarkReadableUnread marks one readable unread for the current user by its readable_sgid,
+// the id a notification's unread_url carries. Use MarkReadableUnreadByLink to act
+// on an unread_url directly.
+func (s *MyNotificationsService) MarkReadableUnread(ctx context.Context, readableSGID string) (err error) {
+	op := OperationInfo{
+		Service: "MyNotifications", Operation: "MarkReadableUnread",
+		ResourceType: "notification", IsMutation: true,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if readableSGID == "" {
+		err = ErrUsage("readable sgid is required")
+		return err
+	}
+
+	resp, err := s.client.parent.gen.MarkReadableUnreadWithResponse(ctx, s.client.accountID, readableSGID)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
+}
+
+// MarkReadableRead marks one readable read for the current user by its readable_sgid.
+// Use MarkReadableReadByLink to act on an unread_url directly.
+func (s *MyNotificationsService) MarkReadableRead(ctx context.Context, readableSGID string) (err error) {
+	op := OperationInfo{
+		Service: "MyNotifications", Operation: "MarkReadableRead",
+		ResourceType: "notification", IsMutation: true,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if readableSGID == "" {
+		err = ErrUsage("readable sgid is required")
+		return err
+	}
+
+	resp, err := s.client.parent.gen.MarkReadableReadWithResponse(ctx, s.client.accountID, readableSGID)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
+}

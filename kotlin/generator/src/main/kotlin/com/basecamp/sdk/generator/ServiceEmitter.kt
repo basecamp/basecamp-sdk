@@ -78,6 +78,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
         val classKeyword = if (service.name in EXTENSIBLE_SERVICES) "open class" else "class"
         sb.appendLine("$classKeyword ${service.className}(client: AccountClient) : BaseService(client) {")
 
+        checkLinkSiblingNames(service)
+
         for (op in service.operations) {
             sb.appendLine()
             sb.append(generateMethod(op, service.name))
@@ -86,6 +88,10 @@ class ServiceEmitter(private val api: OpenApiParser) {
             if (op.bodyContentType == "octet-stream") {
                 sb.appendLine()
                 sb.append(generateMethod(op, service.name, streamingBody = true))
+            }
+            if (op.linkAction != null) {
+                sb.appendLine()
+                sb.append(generateLinkSibling(op, service.name))
             }
         }
 
@@ -380,6 +386,94 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             sb.appendLine("        }) { body ->")
             sb.appendLine("            json.decodeFromString<List<$entityType>>(body)")
+            sb.appendLine("        }")
+        }
+        sb.appendLine("    }")
+        return sb.toString()
+    }
+
+    /**
+     * Refuses a link sibling (SPEC.md §24) whose name another method of the
+     * service already holds — an id-addressed method, or a second sibling. A
+     * collision would either fail to compile or, worse, overload a name so a
+     * call resolves to a method the caller did not mean.
+     */
+    fun checkLinkSiblingNames(service: ServiceDefinition) {
+        val taken = service.operations.map { it.methodName }.toMutableSet()
+        for (op in service.operations) {
+            if (op.linkAction == null) continue
+            val sibling = linkSiblingName(op)
+            require(taken.add(sibling)) {
+                "${service.className}: link sibling $sibling of ${op.operationId} collides with another method of the service"
+            }
+        }
+    }
+
+    private fun linkSiblingName(op: ParsedOperation): String = "${op.methodName}ByLink"
+
+    /**
+     * Emits the link sibling of an operation carrying `x-basecamp-link-action`
+     * (SPEC.md §24 "Link Siblings").
+     *
+     * The kind's link value replaces every path parameter, the account id
+     * included; the body parameters are exactly the id-addressed method's; the
+     * return type is its return type. The link is validated FIRST, before the
+     * OperationInfo exists and so before any hook can fire, and the validated URL
+     * then goes through the same `httpX` primitive and `request(info,
+     * requestOptions, …)` call the id-addressed method makes — same auth, hooks,
+     * retry keyed by the operation id, per-call request options, request
+     * executor (SPEC.md §13), error mapping and decoding — with the operation's
+     * own OperationInfo. A refused link never reaches the executor.
+     * No id is parsed back out of the link, so projectId/resourceId stay null.
+     */
+    private fun generateLinkSibling(op: ParsedOperation, serviceName: String): String {
+        val action = op.linkAction!!
+        val sb = StringBuilder()
+        val linkClass = LinkEmitter.className(action.kind)
+        val bodyOnly = op.copy(pathParams = emptyList())
+        val params = withRequestOptionsParam((listOf("link: $linkClass") + buildParams(bodyOnly).split(", ").filter { it.isNotEmpty() }).joinToString(", "))
+        val returnType = buildReturnType(op)
+        val description = enrichDescription(op.description.lines().first())
+
+        sb.appendLine("    /**")
+        sb.appendLine("     * $description")
+        sb.appendLine("     *")
+        sb.appendLine("     * Sent to a server-provided [$linkClass] rather than an id-built path (SPEC.md §24).")
+        sb.appendLine("     * The link must be on the configured origin (or its app host), for this account,")
+        sb.appendLine("     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.")
+        sb.appendLine("     * @param link The ${action.kind} link, as read from a model or persisted")
+        if (op.bodyProperties.isNotEmpty() && op.bodyContentType == "json") {
+            sb.appendLine("     * @param body Request body")
+        }
+        sb.appendLine("     * @param requestOptions Per-call options carried to the transport on every request this call makes")
+        sb.appendLine("     */")
+        sb.appendLine("    suspend fun ${linkSiblingName(op)}($params): $returnType {")
+        sb.appendLine("        val target = linkTarget(link.url, \"${action.kind}\", \"${action.pathSuffix}\")")
+        sb.appendLine("        val info = OperationInfo(")
+        sb.appendLine("            service = \"$serviceName\",")
+        sb.appendLine("            operation = \"${op.operationId}\",")
+        sb.appendLine("            resourceType = \"${op.resourceType}\",")
+        sb.appendLine("            isMutation = ${op.isMutation},")
+        sb.appendLine("            projectId = null,")
+        sb.appendLine("            resourceId = null,")
+        sb.appendLine("        )")
+        if (op.returnsVoid) {
+            sb.appendLine("        request(info, requestOptions, {")
+            sb.append(generateHttpCall(op, "target"))
+            sb.appendLine("        }) { Unit }")
+        } else {
+            val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
+            val entityType = entitySchema?.let { TYPE_ALIASES[it] }
+            val decodeType = when {
+                arrayEnvelopeMembers(op) != null -> buildWrappedResultClassName(op)
+                entityType != null && op.returnsArray -> "List<$entityType>"
+                entityType != null -> entityType
+                else -> "JsonElement"
+            }
+            sb.appendLine("        return request(info, requestOptions, {")
+            sb.append(generateHttpCall(op, "target"))
+            sb.appendLine("        }) { body ->")
+            sb.appendLine("            json.decodeFromString<$decodeType>(body)")
             sb.appendLine("        }")
         }
         sb.appendLine("    }")

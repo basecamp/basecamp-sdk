@@ -83,7 +83,7 @@ export class EventFeedService extends BaseService {
    * ```
    */
   async pollEvents(options?: PollEventsEventFeedOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["PollEventsResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["PollEventsResponseContent"]>(
       {
         service: "EventFeed",
         operation: "PollEvents",
@@ -114,7 +114,7 @@ export class EventFeedService extends BaseService {
    * ```
    */
   async createStreamTicket(requestOptions?: RequestOptions): Promise<components["schemas"]["CreateStreamTicketResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CreateStreamTicketResponseContent"]>(
       {
         service: "EventFeed",
         operation: "CreateStreamTicket",
@@ -142,7 +142,7 @@ export class EventFeedService extends BaseService {
    * ```
    */
   async pollInbox(options?: PollInboxEventFeedOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["PollInboxResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["PollInboxResponseContent"]>(
       {
         service: "EventFeed",
         operation: "PollInbox",

@@ -43,7 +43,7 @@ export class AccountService extends BaseService {
    * ```
    */
   async account(requestOptions?: RequestOptions): Promise<components["schemas"]["GetAccountResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetAccountResponseContent"]>(
       {
         service: "Account",
         operation: "GetAccount",
@@ -136,7 +136,7 @@ export class AccountService extends BaseService {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["UpdateAccountNameResponseContent"]>(
       {
         service: "Account",
         operation: "UpdateAccountName",

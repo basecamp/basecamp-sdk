@@ -64,3 +64,8 @@ public struct Gauge: Codable, Sendable {
         self.visibleToClients = visibleToClients
     }
 }
+
+extension Gauge {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

@@ -116,6 +116,23 @@ module Basecamp
         end
       end
 
+      # Mark a todo as complete
+      #
+      # Sent to a server-provided TodoCompletion link rather than built from ids: the
+      # same request, hooks and response as {#complete} (SPEC.md section 24).
+      # @param link [Basecamp::Links::TodoCompletionLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a TodoCompletion link for this client's
+      #   origin and account; nothing is sent
+      def complete_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::TodoCompletionLink)
+        with_operation(service: "todos", operation: "complete", is_mutation: true) do
+          http_post(url, request_options: request_options, operation: "CompleteTodo")
+          nil
+        end
+      end
+
       # Mark a todo as incomplete
       # @param todo_id [Integer] todo id ID
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
@@ -123,6 +140,23 @@ module Basecamp
       def uncomplete(todo_id:, request_options: nil)
         with_operation(service: "todos", operation: "uncomplete", is_mutation: true, resource_id: todo_id) do
           http_delete("/todos/#{todo_id}/completion.json", request_options: request_options, operation: "UncompleteTodo")
+          nil
+        end
+      end
+
+      # Mark a todo as incomplete
+      #
+      # Sent to a server-provided TodoCompletion link rather than built from ids: the
+      # same request, hooks and response as {#uncomplete} (SPEC.md section 24).
+      # @param link [Basecamp::Links::TodoCompletionLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a TodoCompletion link for this client's
+      #   origin and account; nothing is sent
+      def uncomplete_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::TodoCompletionLink)
+        with_operation(service: "todos", operation: "uncomplete", is_mutation: true) do
+          http_delete(url, request_options: request_options, operation: "UncompleteTodo")
           nil
         end
       end

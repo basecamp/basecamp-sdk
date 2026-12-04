@@ -149,9 +149,60 @@ class ModelEmitter(private val api: OpenApiParser) {
         }
 
         lines += propLines.joinToString(",\n")
-        lines += ")"
+
+        // SPEC.md §24: a typed accessor next to (never instead of) each link
+        // member's String, named after the kind so every model spells one kind's
+        // link the same way (`Subscription.url` reads as `subscriptionLink` too).
+        // A body property with no backing field, so serialization never sees it.
+        val accessors = linkAccessors(schemaName, requiredProps + optionalProps, requiredFields)
+        if (accessors.isEmpty()) {
+            lines += ")"
+        } else {
+            lines += ") {"
+            lines += accessors.joinToString("\n\n")
+            lines += "}"
+        }
 
         return lines.joinToString("\n") + "\n"
+    }
+
+    /**
+     * The SPEC.md §24 link accessors for a model's `x-basecamp-link` members.
+     *
+     * Refuses, by name, what would not compile or would read wrong: a link member
+     * that is not a string, a deprecated one (the accessor would warn on reading
+     * it, and the build promotes warnings to errors), two members of one kind
+     * (one accessor name), and an accessor name a property already holds.
+     */
+    private fun linkAccessors(
+        schemaName: String,
+        props: List<Pair<String, JsonObject>>,
+        requiredFields: Set<String>,
+    ): List<String> {
+        val propertyNames = props.map { it.first.snakeToCamelCase() }.toSet() + "systemLabel"
+        val seen = mutableMapOf<String, String>()
+        val out = mutableListOf<String>()
+        for ((propName, propObj) in props) {
+            val kind = LinkEmitter.memberKind("$schemaName.$propName", propObj) ?: continue
+            val where = "$schemaName.$propName (link kind $kind)"
+            val kotlinType = resolvePropertyType(propObj, propName in requiredFields)
+            require(kotlinType.removeSuffix("?") == "String") { "$where: a link member must be a string, resolved to $kotlinType" }
+            require(propObj["deprecated"]?.jsonPrimitive?.booleanOrNull != true) { "$where: a link member cannot be deprecated" }
+            val accessor = LinkEmitter.accessorName(kind)
+            seen[accessor]?.let { error("$where: $schemaName already carries a $kind link in $it; one accessor name cannot hold two") }
+            seen[accessor] = propName
+            require(accessor !in propertyNames) { "$where: accessor $accessor collides with a property of $schemaName" }
+            val cls = LinkEmitter.className(kind)
+            val member = propName.snakeToCamelCase()
+            val nullable = kotlinType.endsWith("?")
+            out += "    /** [$member] as a typed [$cls] (SPEC.md §24), for the `…ByLink` methods. */\n" +
+                if (nullable) {
+                    "    val $accessor: $cls? get() = $member?.let { $cls(it) }"
+                } else {
+                    "    val $accessor: $cls get() = $cls($member)"
+                }
+        }
+        return out
     }
 
     /**

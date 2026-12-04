@@ -58,3 +58,8 @@ public struct MessageBoard: Codable, Sendable {
         self.position = position
     }
 }
+
+extension MessageBoard {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

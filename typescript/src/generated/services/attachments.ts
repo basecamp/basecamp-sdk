@@ -38,7 +38,7 @@ export class AttachmentsService extends BaseService {
    * ```
    */
   async create(data: ArrayBuffer | Uint8Array | string | RequestBody, contentType: string, name: string, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateAttachmentResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CreateAttachmentResponseContent"]>(
       {
         service: "Attachments",
         operation: "CreateAttachment",

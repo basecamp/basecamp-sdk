@@ -575,6 +575,17 @@ type ClientInterface interface {
     {{$opid}}{{.Suffix}}(ctx context.Context{{genParamArgs $pathParams}}{{if $hasParams}}, params *{{$opid}}Params{{end}}, body {{$opid}}{{.NameTag}}RequestBody, reqEditors... RequestEditorFn) (*http.Response, error)
     {{end -}}
 {{end}}{{/* range .Bodies */}}
+{{$linkAction := false -}}
+{{if .Spec -}}{{if .Spec.Extensions -}}{{$linkAction = index .Spec.Extensions "x-basecamp-link-action" -}}{{end -}}{{end -}}
+{{if $linkAction -}}
+    // {{$opid}}AtURL{{if .HasBody}}WithBody{{end}} sends the {{$opid}} request to a caller-supplied absolute URL (SPEC §24 link sibling)
+    {{$opid}}AtURL{{if .HasBody}}WithBody{{end}}(ctx context.Context, target string{{if .HasBody}}, contentType string, body io.Reader{{end}}, reqEditors... RequestEditorFn) (*http.Response, error)
+{{range .Bodies}}
+    {{if .IsSupportedByClient -}}
+    {{$opid}}AtURL{{.Suffix}}(ctx context.Context, target string, body {{$opid}}{{.NameTag}}RequestBody, reqEditors... RequestEditorFn) (*http.Response, error)
+    {{end -}}
+{{end}}{{/* range .Bodies */}}
+{{end -}}{{/* if $linkAction */}}
 {{end}}{{/* range . $opid := .OperationId */}}
 }
 
@@ -848,6 +859,128 @@ func New{{$opid}}Request{{if .HasBody}}WithBody{{end}}(server string{{genParamAr
 
 {{end}}{{/* Range */}}
 
+{{/*
+  Link siblings (SPEC §24). For every operation carrying x-basecamp-link-action,
+  emit an AtURL variant that sends the operation's method and body to a
+  caller-supplied absolute URL instead of building its path from parameters.
+  Everything else is the id-addressed method's, line for line: the same
+  doWithRetry loop keyed by the same operation id (so x-basecamp-retry and
+  idempotency apply), the same withOperation context stamp (so a request
+  executor sees the operation id, idempotency and retry policy), the same
+  request editors and HttpRequestDoer, and, on ClientWithResponses, the same
+  Parse<Op>Response.
+  The URL is used verbatim — its query is kept and nothing is appended. Link
+  validation (account, origin, path suffix) belongs to the caller: the Go
+  service layer runs it before invoking these.
+*/}}
+{{range . -}}
+{{$opid := .OperationId -}}
+{{$linkAction := false -}}
+{{if .Spec -}}{{if .Spec.Extensions -}}{{$linkAction = index .Spec.Extensions "x-basecamp-link-action" -}}{{end -}}{{end -}}
+{{if $linkAction -}}
+{{$isIdempotent := false -}}
+{{if or (eq .Method "GET") (eq .Method "HEAD") -}}
+{{$isIdempotent = true -}}
+{{else if index .Spec.Extensions "x-basecamp-idempotent" -}}
+{{$isIdempotent = true -}}
+{{end -}}
+
+// New{{$opid}}RequestAtURL{{if .HasBody}}WithBody{{end}} builds the {{$opid}} request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func New{{$opid}}RequestAtURL{{if .HasBody}}WithBody{{end}}(target string{{if .HasBody}}, contentType string, body io.Reader{{end}}) (*http.Request, error) {
+    // The target is never put in an error: its query may carry a secret.
+    targetURL, err := url.Parse(target)
+    if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+        return nil, fmt.Errorf("{{$opid}}: link target must be an absolute URL")
+    }
+    req, err := http.NewRequest("{{.Method}}", target, {{if .HasBody}}body{{else}}nil{{end}})
+    if err != nil {
+        return nil, err
+    }
+    {{if .HasBody}}req.Header.Add("Content-Type", contentType){{end}}
+    return req, nil
+}
+
+{{range .Bodies}}
+{{if .IsSupportedByClient -}}
+// New{{$opid}}RequestAtURL{{.Suffix}} builds the {{$opid}} request with a {{.ContentType}} body against target.
+func New{{$opid}}RequestAtURL{{.Suffix}}(target string, body {{$opid}}{{.NameTag}}RequestBody) (*http.Request, error) {
+    var bodyReader io.Reader
+    {{if .IsJSON -}}
+        buf, err := json.Marshal(body)
+        if err != nil {
+            return nil, err
+        }
+        bodyReader = bytes.NewReader(buf)
+    {{else if eq .NameTag "Formdata" -}}
+        bodyStr, err := runtime.MarshalForm(body, nil)
+        if err != nil {
+            return nil, err
+        }
+        bodyReader = strings.NewReader(bodyStr.Encode())
+    {{else if eq .NameTag "Text" -}}
+        bodyReader = strings.NewReader(string(body))
+    {{end -}}
+    return New{{$opid}}RequestAtURLWithBody(target, "{{.ContentType}}", bodyReader)
+}
+{{end -}}
+{{end}}{{/* range .Bodies */}}
+
+// {{$opid}}AtURL{{if .HasBody}}WithBody{{end}} sends the {{$opid}} operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as {{$opid}}{{if .HasBody}}WithBody{{end}}.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *{{ $clientTypeName }}) {{$opid}}AtURL{{if .HasBody}}WithBody{{end}}(ctx context.Context, target string{{if .HasBody}}, contentType string, body io.Reader{{end}}, reqEditors... RequestEditorFn) (*http.Response, error) {
+    if err := c.checkLinkTarget("{{$opid}}", target); err != nil {
+        return nil, err
+    }
+{{if $isIdempotent}}
+    return c.doWithRetry(ctx, func() (*http.Request, error) {
+        return New{{$opid}}RequestAtURL{{if .HasBody}}WithBody{{end}}(target{{if .HasBody}}, contentType, body{{end}})
+    }, true, "{{$opid}}", reqEditors...)
+{{else}}
+    req, err := New{{$opid}}RequestAtURL{{if .HasBody}}WithBody{{end}}(target{{if .HasBody}}, contentType, body{{end}})
+    if err != nil {
+        return nil, err
+    }
+    ctx = withOperation(ctx, "{{$opid}}", false)
+    req = req.WithContext(ctx)
+    if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+        return nil, err
+    }
+    return c.Client.Do(req)
+{{end}}
+}
+
+{{range .Bodies}}
+{{if .IsSupportedByClient -}}
+// {{$opid}}AtURL{{.Suffix}} sends the {{$opid}} operation with a typed body to target.
+func (c *{{ $clientTypeName }}) {{$opid}}AtURL{{.Suffix}}(ctx context.Context, target string, body {{$opid}}{{.NameTag}}RequestBody, reqEditors... RequestEditorFn) (*http.Response, error) {
+    if err := c.checkLinkTarget("{{$opid}}", target); err != nil {
+        return nil, err
+    }
+{{if $isIdempotent}}
+    return c.doWithRetry(ctx, func() (*http.Request, error) {
+        return New{{$opid}}RequestAtURL{{.Suffix}}(target, body)
+    }, true, "{{$opid}}", reqEditors...)
+{{else}}
+    req, err := New{{$opid}}RequestAtURL{{.Suffix}}(target, body)
+    if err != nil {
+        return nil, err
+    }
+    ctx = withOperation(ctx, "{{$opid}}", false)
+    req = req.WithContext(ctx)
+    if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+        return nil, err
+    }
+    return c.Client.Do(req)
+{{end}}
+}
+{{end -}}
+{{end}}{{/* range .Bodies */}}
+{{end -}}{{/* if $linkAction */}}
+{{end}}{{/* range link actions */}}
+
 func (c *{{ $clientTypeName }}) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
     for _, r := range c.RequestEditors {
         if err := r(ctx, req); err != nil {
@@ -1033,6 +1166,76 @@ func GetOperationRetryOn(operationId string) ([]int, bool) {
 		return nil, false
 	}
 	return append([]int(nil), r...), true
+}
+
+// LinkAction is an operation's x-basecamp-link-action metadata (SPEC §24): the
+// kind of server-provided link the operation can be executed against, and the
+// path suffix such a link must end with ("*" matches one segment).
+// checkLinkTarget refuses a link target whose origin (scheme, host and
+// effective port, compared as URLs compare them) is not c.Server's, so an
+// AtURL method never runs its request editors, which carry the credential,
+// against a foreign URL. The error never repeats the target.
+func (c *Client) checkLinkTarget(operationId, target string) error {
+	t, err := url.Parse(target)
+	if err != nil || !t.IsAbs() || t.Host == "" || t.Opaque != "" || t.User != nil {
+		return fmt.Errorf("%s: link target must be an absolute URL", operationId)
+	}
+	s, err := url.Parse(c.Server)
+	if err != nil || linkTargetOrigin(t) != linkTargetOrigin(s) {
+		return fmt.Errorf("%s: link target is not on the client's server origin", operationId)
+	}
+	return nil
+}
+
+// linkTargetOrigin is u's origin with scheme and host lower-cased and the
+// scheme's default port made explicit.
+func linkTargetOrigin(u *url.URL) string {
+	scheme := strings.ToLower(u.Scheme)
+	port := u.Port()
+	if port == "" {
+		switch scheme {
+		case "https":
+			port = "443"
+		case "http":
+			port = "80"
+		}
+	}
+	return scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port
+}
+
+type LinkAction struct {
+	Kind       string
+	PathSuffix string
+}
+
+// operationLinkActions maps the operation IDs that carry x-basecamp-link-action
+// to that metadata. Only those operations have an AtURL variant.
+var operationLinkActions = map[string]LinkAction{
+{{range . -}}
+{{$opid := .OperationId -}}
+{{$linkAction := false -}}
+{{if .Spec -}}{{if .Spec.Extensions -}}{{$linkAction = index .Spec.Extensions "x-basecamp-link-action" -}}{{end -}}{{end -}}
+{{if $linkAction -}}
+	"{{$opid}}": {Kind: "{{index $linkAction "kind"}}", PathSuffix: "{{index $linkAction "pathSuffix"}}"},
+{{end -}}
+{{end}}
+}
+
+// GetOperationLinkAction returns the link action metadata for an operation ID.
+// ok is false for an operation that cannot be executed against a link.
+func GetOperationLinkAction(operationId string) (LinkAction, bool) {
+	a, ok := operationLinkActions[operationId]
+	return a, ok
+}
+
+// LinkActions returns a copy of every operation's link action metadata, keyed
+// by operation ID.
+func LinkActions() map[string]LinkAction {
+	out := make(map[string]LinkAction, len(operationLinkActions))
+	for k, v := range operationLinkActions {
+		out[k] = v
+	}
+	return out
 }
 
 // GetOperationRetryMax returns the per-operation retry ceiling (maximum total
@@ -1782,6 +1985,14 @@ func (s *ProjectsService) UpdateWallpaperWithBody(ctx context.Context{{genParamA
 }
 {{else if eq $opid "RemoveProjectWallpaper"}}
 func (s *ProjectsService) RemoveWallpaper(ctx context.Context{{genParamArgs $pathParams}}{{if $hasParams}}, params *{{$opid}}Params{{end}}, reqEditors... RequestEditorFn) (*http.Response, error) {
+	return s.client.{{$opid}}(ctx{{genParamNames .PathParams}}{{if $hasParams}}, params{{end}}, reqEditors...)
+}
+{{else if eq $opid "StarBucket"}}
+func (s *ProjectsService) Star(ctx context.Context{{genParamArgs $pathParams}}{{if $hasParams}}, params *{{$opid}}Params{{end}}, reqEditors... RequestEditorFn) (*http.Response, error) {
+	return s.client.{{$opid}}(ctx{{genParamNames .PathParams}}{{if $hasParams}}, params{{end}}, reqEditors...)
+}
+{{else if eq $opid "UnstarBucket"}}
+func (s *ProjectsService) Unstar(ctx context.Context{{genParamArgs $pathParams}}{{if $hasParams}}, params *{{$opid}}Params{{end}}, reqEditors... RequestEditorFn) (*http.Response, error) {
 	return s.client.{{$opid}}(ctx{{genParamNames .PathParams}}{{if $hasParams}}, params{{end}}, reqEditors...)
 }
 

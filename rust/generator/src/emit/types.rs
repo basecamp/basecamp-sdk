@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::emit::{
     HEADER, check_cursor_key, doc_comment, string_literal, wrapped_items, wrapped_page_type,
 };
-use crate::model::{Field, FieldType, Model, Operation, Response, Role, Schema, Shape};
+use crate::model::{
+    Field, FieldType, Model, Operation, Response, Role, Schema, Shape, link_accessor, link_type,
+};
 use crate::naming::{field_ident, variant_name};
 
 /// The envelopes that paginated reads gather over, by response type: the member that holds
@@ -220,6 +222,51 @@ fn render_struct(out: &mut String, schema: &Schema, fields: &[Field], people: &B
             writeln!(out, "    #[serde({})]", attributes.join(", ")).unwrap();
         }
         writeln!(out, "    pub {ident}: {declared},").unwrap();
+    }
+    out.push_str("}\n\n");
+    render_link_accessors(out, schema, fields);
+}
+
+/// SPEC §24: each server-provided link member gets an accessor next to its untouched string
+/// field, answering it as its kind's link value. A member that may be absent or null answers
+/// an `Option`; a required, non-null one answers the link itself.
+fn render_link_accessors(out: &mut String, schema: &Schema, fields: &[Field]) {
+    let links: Vec<(&Field, &String)> = fields
+        .iter()
+        .filter_map(|field| field.link.as_ref().map(|kind| (field, kind)))
+        .collect();
+    if links.is_empty() {
+        return;
+    }
+    writeln!(out, "impl {} {{", schema.name).unwrap();
+    for (field, kind) in links {
+        let ident = field_ident(&field.wire_name);
+        let link = format!("crate::links::{}", link_type(kind));
+        writeln!(
+            out,
+            "    /// `{}` as a [`{}`]({link}) (SPEC §24).",
+            field.wire_name,
+            link_type(kind)
+        )
+        .unwrap();
+        if field.deprecated.is_some() {
+            out.push_str("    #[allow(deprecated)]\n");
+        }
+        if field.required && !field.nullable {
+            writeln!(
+                out,
+                "    pub fn {}(&self) -> {link} {{\n        {link}::new(self.{ident}.clone())\n    }}\n",
+                link_accessor(kind)
+            )
+            .unwrap();
+        } else {
+            writeln!(
+                out,
+                "    pub fn {}(&self) -> Option<{link}> {{\n        self.{ident}.as_deref().map({link}::new)\n    }}\n",
+                link_accessor(kind)
+            )
+            .unwrap();
+        }
     }
     out.push_str("}\n\n");
 }

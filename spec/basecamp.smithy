@@ -48,6 +48,8 @@ use basecamp.traits#basecampMultipart
 use basecamp.traits#basecampSensitive
 use basecamp.traits#basecampAuthRoutableUrl
 use basecamp.traits#basecampClearable
+use basecamp.traits#basecampLink
+use basecamp.traits#basecampLinkAction
 
 /// Basecamp API
 @restJson1
@@ -369,6 +371,11 @@ service Basecamp {
     DeleteBookmark,
     CreateBubbleUp,
     DeleteBubbleUp,
+    BookmarkReadable,
+    MarkReadableUnread,
+    MarkReadableRead,
+    StarBucket,
+    UnstarBucket,
 
     // Batch 17 - Out of Office
     GetOutOfOffice,
@@ -1164,8 +1171,10 @@ structure Project {
   /// True when the project's timesheet is turned on. The project timesheet
   /// report (GET /projects/{projectId}/timesheet.json) answers 404 until it is.
   timesheet_enabled: Boolean
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   /// Bucket stars collection for this project (`/buckets/{id}/stars.json`).
+  @basecampLink(kind: "Star")
   star_url: String
   @required
   url: String
@@ -1402,6 +1411,7 @@ structure ReplaceTodoOutput {
 /// Mark a todo as complete
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "TodoCompletion", pathSuffix: "todos/*/completion")
 @http(method: "POST", uri: "/{accountId}/todos/{todoId}/completion.json", code: 204)
 operation CompleteTodo {
   input: CompleteTodoInput
@@ -1425,6 +1435,7 @@ structure CompleteTodoOutput {}
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "TodoCompletion", pathSuffix: "todos/*/completion")
 @http(method: "DELETE", uri: "/{accountId}/todos/{todoId}/completion.json", code: 204)
 operation UncompleteTodo {
   input: UncompleteTodoInput
@@ -1755,7 +1766,9 @@ structure HillChartVersion {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -2125,7 +2138,9 @@ structure Todo {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -2149,6 +2164,7 @@ structure Todo {
   due_on: ISO8601Date
   assignees: PersonList
   completion_subscribers: PersonList
+  @basecampLink(kind: "TodoCompletion")
   completion_url: String
   boosts_count: Integer
   boosts_url: String
@@ -2326,6 +2342,7 @@ structure Todoset {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   @required
@@ -2406,7 +2423,9 @@ structure Todolist {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
 
   /// URL of the Bubble Up record for this recording (BC5 addition). Required:
@@ -2415,6 +2434,7 @@ structure Todolist {
   /// path renders that partial — so the key is present on every projection of
   /// this shape.
   @required
+  @basecampLink(kind: "BubbleUp")
   bubble_up_url: String
   comments_count: Integer
   comments_url: String
@@ -4361,6 +4381,7 @@ structure Comment {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   @required
   parent: RecordingParent
@@ -4428,7 +4449,9 @@ structure Message {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -4470,6 +4493,7 @@ structure MessageBoard {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   @required
@@ -4528,6 +4552,7 @@ structure Vault {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   parent: RecordingParent
@@ -4574,7 +4599,9 @@ structure Document {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -4625,7 +4652,9 @@ structure Upload {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -4718,7 +4747,9 @@ structure CloudFile {
 
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -4775,7 +4806,9 @@ structure GoogleDocument {
 
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -4827,6 +4860,7 @@ structure Schedule {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   @required
@@ -4863,7 +4897,9 @@ structure ScheduleEntry {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -4960,6 +4996,7 @@ structure TimesheetEntry {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   @required
   parent: RecordingParent
@@ -5627,7 +5664,9 @@ structure Campfire {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   position: Integer
   @required
@@ -5664,6 +5703,7 @@ structure CampfireLine {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   content: String
   attachments: CampfireLineAttachmentList
@@ -5739,6 +5779,7 @@ structure Inbox {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   @required
@@ -5774,7 +5815,9 @@ structure Forward {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   @required
   parent: RecordingParent
@@ -5817,6 +5860,7 @@ structure ForwardReply {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   @required
   parent: RecordingParent
@@ -6582,7 +6626,9 @@ structure CardTable {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
 
   /// Position on the project dock. Absent on a card table template, which the
@@ -6646,6 +6692,7 @@ structure Wormhole {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   @required
   parent: RecordingParent
@@ -6695,6 +6742,7 @@ structure CardColumn {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   color: String
@@ -6756,7 +6804,9 @@ structure Card {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   position: Integer
   content: String
@@ -6835,6 +6885,7 @@ structure Subtask {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   due_on: ISO8601Date
@@ -6855,6 +6906,7 @@ structure Subtask {
   @deprecated(message: "Never sent by Basecamp; read completion.creator instead", since: "2026-10")
   completer: Person
   assignees: PersonList
+  @basecampLink(kind: "SubtaskCompletion")
   completion_url: String
 }
 
@@ -7312,6 +7364,7 @@ structure ProjectClientEnablement {
 /// Get subscription information for a recording
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampLinkAction(kind: "Subscription", pathSuffix: "subscription")
 @http(method: "GET", uri: "/{accountId}/recordings/{recordingId}/subscription.json")
 operation GetSubscription {
   input: GetSubscriptionInput
@@ -7337,6 +7390,7 @@ structure GetSubscriptionOutput {
 /// Subscribe the current user to a recording
 @basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Subscription", pathSuffix: "subscription")
 @http(method: "POST", uri: "/{accountId}/recordings/{recordingId}/subscription.json")
 operation Subscribe {
   input: SubscribeInput
@@ -7363,6 +7417,7 @@ structure SubscribeOutput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Subscription", pathSuffix: "subscription")
 @http(method: "DELETE", uri: "/{accountId}/recordings/{recordingId}/subscription.json", code: 204)
 operation Unsubscribe {
   input: UnsubscribeInput
@@ -7386,6 +7441,7 @@ structure UnsubscribeOutput {}
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Subscription", pathSuffix: "subscription")
 @http(method: "PUT", uri: "/{accountId}/recordings/{recordingId}/subscription.json")
 operation UpdateSubscription {
   input: UpdateSubscriptionInput
@@ -7418,7 +7474,10 @@ structure Subscription {
   subscribed: Boolean
   @required
   count: Integer
+  /// This subscription resource's own URL, the same link a recording's
+  /// `subscription_url` carries.
   @required
+  @basecampLink(kind: "Subscription")
   url: String
   subscribers: PersonList
 }
@@ -7662,7 +7721,9 @@ structure ClientApproval {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   @required
   parent: RecordingParent
@@ -7696,6 +7757,7 @@ structure ClientApprovalResponse {
   inherits_status: Boolean
   type: String
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   parent: RecordingParent
   bucket: RecordingBucket
@@ -7729,7 +7791,9 @@ structure ClientCorrespondence {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   @required
   parent: RecordingParent
@@ -7771,6 +7835,7 @@ structure ClientReply {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   @required
   parent: RecordingParent
@@ -9010,6 +9075,7 @@ structure Recording {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
 
   /// URL of the Bubble Up record for this recording (BC5 addition). Optional
@@ -9018,6 +9084,7 @@ structure Recording {
   /// passes `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the
   /// only partial that does. So a Todolist-shaped instance carries it and the
   /// other recording types do not.
+  @basecampLink(kind: "BubbleUp")
   bubble_up_url: String
   content: String
   /// Rich-text companion arrays carried through the generic recording
@@ -9032,6 +9099,7 @@ structure Recording {
   description_attachments: RichTextAttachmentList
   comments_count: Integer
   comments_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
 
   /// Boost count/URL. Carried on boostable recordings — notably the account-wide
@@ -9158,7 +9226,9 @@ structure Door {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
 
   /// Ordinal position within the project's External links section.
@@ -9677,6 +9747,7 @@ structure Questionnaire {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   questions_url: String
   questions_count: Integer
@@ -9717,7 +9788,9 @@ structure Question {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   @required
   parent: RecordingParent
@@ -9786,7 +9859,9 @@ structure QuestionAnswer {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -11219,8 +11294,10 @@ structure TimelineAttachment {
   /// Web URL of the upload recording.
   app_url: String
   /// Personal bookmark toggle URL for the current user.
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   /// Subscription URL; present only when the recording is subscribable.
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   /// Number of comments on the recording.
   comments_count: Integer
@@ -11552,10 +11629,12 @@ structure SearchResult {
   /// See `id` — omitted by the file-attachment branch, emitted by every other
   /// branch.
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   /// Subscription URL, emitted by the common recording envelope for any
   /// subscribable result — kanban lists and gauge needles among the special
   /// branches, plus subscribable generic-branch types (messages, todos, …).
+  @basecampLink(kind: "Subscription")
   subscription_url: String
 
   /// URL of the Bubble Up record for this recording (BC5 addition). Optional
@@ -11564,6 +11643,7 @@ structure SearchResult {
   /// passes `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the
   /// only partial that does. So a Todolist-shaped instance carries it and the
   /// other recording types do not.
+  @basecampLink(kind: "BubbleUp")
   bubble_up_url: String
   parent: RecordingParent
   bucket: RecordingBucket
@@ -12012,8 +12092,10 @@ structure Tool {
   type: String
   url: String
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   /// Absent for tool types that are not subscribable.
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   /// Emitted only for a positioned recording. For a docked tool that makes an
   /// absent position the disabled signal — disabling removes the tool from the
@@ -12696,6 +12778,7 @@ structure Gauge {
   type: String
   url: String
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   bucket: RecordingBucket
   creator: Person
@@ -12730,7 +12813,9 @@ structure GaugeNeedle {
   type: String
   url: String
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -13155,7 +13240,9 @@ structure EverythingFile {
   type: String
   url: String
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -13869,6 +13956,7 @@ structure Bookmark {
 /// Report whether the current user has bookmarked the recording.
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampLinkAction(kind: "Bookmark", pathSuffix: "my/bookmarks/*")
 @http(method: "GET", uri: "/{accountId}/recordings/{recordingId}/bookmark.json")
 operation GetBookmark {
   input: GetBookmarkInput
@@ -13926,6 +14014,7 @@ structure CreateBookmarkOutput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Bookmark", pathSuffix: "my/bookmarks/*")
 @http(method: "DELETE", uri: "/{accountId}/recordings/{recordingId}/bookmark.json", code: 204)
 operation DeleteBookmark {
   input: DeleteBookmarkInput
@@ -13961,6 +14050,7 @@ structure DeleteBookmarkOutput {}
 /// still returns 204.
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "BubbleUp", pathSuffix: "bubble_up")
 @http(method: "POST", uri: "/{accountId}/recordings/{recordingId}/bubble_up.json", code: 204)
 operation CreateBubbleUp {
   input: CreateBubbleUpInput
@@ -13992,6 +14082,7 @@ structure CreateBubbleUpOutput {}
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "BubbleUp", pathSuffix: "bubble_up")
 @http(method: "DELETE", uri: "/{accountId}/recordings/{recordingId}/bubble_up.json", code: 204)
 operation DeleteBubbleUp {
   input: DeleteBubbleUpInput
@@ -14010,6 +14101,158 @@ structure DeleteBubbleUpInput {
 }
 
 structure DeleteBubbleUpOutput {}
+
+// ===== Readable Bookmark, Unread and Star Operations =====
+//
+// These are the operations the server-provided links of SPEC.md §24 address
+// that had no id-addressed equivalent: a bookmark by readable sgid (the route
+// every `bookmark_url` names), a reading's unread state by readable sgid (the
+// route every `unread_url` names), and a bucket's star (`star_url`). Each is
+// also callable by sgid or id, like any operation.
+
+/// Bookmark a readable (a recording or a project) for the current user, by
+/// its `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an
+/// already-bookmarked readable is set-membership and still returns 204.
+///
+/// This is the route a `bookmark_url` names; prefer the link method on the
+/// model's typed bookmark link. Unlike CreateBookmark it answers no body and
+/// accepts any readable visible to the current user, not only a bookmarkable
+/// recording.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Bookmark", pathSuffix: "my/bookmarks/*")
+@http(method: "PUT", uri: "/{accountId}/my/bookmarks/{readableSgid}", code: 204)
+operation BookmarkReadable {
+  input: BookmarkReadableInput
+  output: BookmarkReadableOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure BookmarkReadableInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The readable's signed global id (`readable_sgid`).
+  @required
+  @httpLabel
+  readableSgid: String
+}
+
+structure BookmarkReadableOutput {}
+
+/// Mark one readable unread for the current user, by its `readable_sgid`.
+/// Answers 200 with an empty body. A readable already unread is left as is.
+///
+/// This is the route an `unread_url` names; prefer the link method on the
+/// notification's typed unread link.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Unread", pathSuffix: "my/unreads/*")
+@http(method: "POST", uri: "/{accountId}/my/unreads/{readableSgid}", code: 200)
+operation MarkReadableUnread {
+  input: MarkReadableUnreadInput
+  output: MarkReadableUnreadOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure MarkReadableUnreadInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The readable's signed global id (`readable_sgid`).
+  @required
+  @httpLabel
+  readableSgid: String
+}
+
+structure MarkReadableUnreadOutput {}
+
+/// Mark one readable read for the current user, by its `readable_sgid`.
+/// Answers 200 with an empty body. A readable already read is left as is.
+///
+/// This is the route an `unread_url` names; prefer the link method on the
+/// notification's typed unread link. MarkAsRead marks a batch.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Unread", pathSuffix: "my/unreads/*")
+@http(method: "DELETE", uri: "/{accountId}/my/unreads/{readableSgid}", code: 200)
+operation MarkReadableRead {
+  input: MarkReadableReadInput
+  output: MarkReadableReadOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure MarkReadableReadInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The readable's signed global id (`readable_sgid`).
+  @required
+  @httpLabel
+  readableSgid: String
+}
+
+structure MarkReadableReadOutput {}
+
+/// Star a bucket (a project or a folder) on the current user's home page.
+/// Returns 204 No Content. 403 when the account cannot pin projects.
+///
+/// This is the route a `star_url` names; prefer the link method on the
+/// model's typed star link.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Star", pathSuffix: "stars")
+@http(method: "POST", uri: "/{accountId}/buckets/{bucketId}/stars.json", code: 204)
+operation StarBucket {
+  input: StarBucketInput
+  output: StarBucketOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure StarBucketInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  bucketId: Long
+}
+
+structure StarBucketOutput {}
+
+/// Remove the current user's star from a bucket (a project or a folder).
+/// Returns 204 No Content. 403 when the account cannot pin projects.
+///
+/// This is the route a `star_url` names; prefer the link method on the
+/// model's typed star link.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Star", pathSuffix: "stars")
+@http(method: "DELETE", uri: "/{accountId}/buckets/{bucketId}/stars.json", code: 204)
+operation UnstarBucket {
+  input: UnstarBucketInput
+  output: UnstarBucketOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure UnstarBucketInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  bucketId: Long
+}
+
+structure UnstarBucketOutput {}
 
 // ===== Notification Shapes =====
 
@@ -14043,18 +14286,22 @@ structure Notification {
   creator: Person
   content_excerpt: String
   app_url: String
+  @basecampLink(kind: "Unread")
   unread_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   memory_url: String
 
   /// URL for the Bubble Up record covering this notification (BC5 addition).
   /// Eligibility-gated — only present on items the current user can bubble up.
+  @basecampLink(kind: "BubbleUp")
   bubble_up_url: String
 
   /// Scheduled resurfacing time when this item is queued as a scheduled
   /// Bubble Up (BC5 addition). Absent when there is no scheduled time.
   bubble_up_at: ISO8601Timestamp
 
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   subscribed: Boolean
   previewable_attachments: PreviewableAttachmentList
@@ -14482,6 +14729,7 @@ structure Folder {
   is_emoji_only_name: Boolean
 
   @required
+  @basecampLink(kind: "Star")
   star_url: String
 
   /// Gauges URL covering this folder's projects; always emitted, `null` when
@@ -14537,6 +14785,7 @@ structure FolderWithProjects {
   is_emoji_only_name: Boolean
 
   @required
+  @basecampLink(kind: "Star")
   star_url: String
 
   /// Gauges URL covering this folder's projects; always emitted, `null` when
@@ -14710,6 +14959,7 @@ structure UpdateSubtaskOutput {
 /// Mark a subtask as completed
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "SubtaskCompletion", pathSuffix: "subtasks/*/completion")
 @http(method: "POST", uri: "/{accountId}/subtasks/{subtaskId}/completion.json", code: 204)
 operation CompleteSubtask {
   input: CompleteSubtaskInput
@@ -14733,6 +14983,7 @@ structure CompleteSubtaskOutput {}
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "SubtaskCompletion", pathSuffix: "subtasks/*/completion")
 @http(method: "DELETE", uri: "/{accountId}/subtasks/{subtaskId}/completion.json", code: 204)
 operation UncompleteSubtask {
   input: UncompleteSubtaskInput
@@ -14849,6 +15100,7 @@ structure Ping {
   app_url: String
 
   @required
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
 
   /// The Ping's Campfire (`/buckets/{bucketId}/chats/{campfireId}.json`).

@@ -95,7 +95,7 @@ export class MessagesService extends BaseService {
    * ```
    */
   async list(boardId: number, options?: ListMessageOptions, requestOptions?: RequestOptions): Promise<ListResult<Message>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Message>(
       {
         service: "Messages",
         operation: "ListMessages",
@@ -140,7 +140,7 @@ export class MessagesService extends BaseService {
    * ```
    */
   async listPage(boardId: number, options?: ListPageMessageOptions): Promise<Page<Message>> {
-    return this.requestPage(
+    return this.requestPage<Message>(
       {
         service: "Messages",
         operation: "ListMessages",
@@ -177,7 +177,7 @@ export class MessagesService extends BaseService {
     if (!req.subject) {
       throw Errors.validation("Subject is required");
     }
-    const response = await this.request(
+    const response = await this.request<Message>(
       {
         service: "Messages",
         operation: "CreateMessage",
@@ -218,7 +218,7 @@ export class MessagesService extends BaseService {
    * ```
    */
   async get(messageId: number, requestOptions?: RequestOptions): Promise<Message> {
-    const response = await this.request(
+    const response = await this.request<Message>(
       {
         service: "Messages",
         operation: "GetMessage",
@@ -252,7 +252,7 @@ export class MessagesService extends BaseService {
    * ```
    */
   async update(messageId: number, req: UpdateMessageRequest, requestOptions?: RequestOptions): Promise<Message> {
-    const response = await this.request(
+    const response = await this.request<Message>(
       {
         service: "Messages",
         operation: "UpdateMessage",

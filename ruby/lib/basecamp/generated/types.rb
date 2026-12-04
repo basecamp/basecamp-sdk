@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-11-30T06:32:00Z
+# Generated: 2026-12-04T18:44:19Z
 
 require "json"
 require "time"
@@ -6526,5 +6526,64 @@ module Basecamp
     # CardStep
     # @deprecated renamed to Subtask, the same Kanban::Step record.
     CardStep = Subtask
+  end
+end
+
+module Basecamp
+  # Server-provided link values, one class per link kind (SPEC.md section 24).
+  # Generated from the link kinds in openapi.json; see Basecamp::LinkValue.
+  module Links
+    # Bookmark link: its path ends with my/bookmarks/*.
+    class BookmarkLink < Basecamp::LinkValue
+      KIND = "Bookmark"
+      PATH_SUFFIX = "my/bookmarks/*"
+    end
+
+    # BubbleUp link: its path ends with bubble_up.
+    class BubbleUpLink < Basecamp::LinkValue
+      KIND = "BubbleUp"
+      PATH_SUFFIX = "bubble_up"
+    end
+
+    # Star link: its path ends with stars.
+    class StarLink < Basecamp::LinkValue
+      KIND = "Star"
+      PATH_SUFFIX = "stars"
+    end
+
+    # Subscription link: its path ends with subscription.
+    class SubscriptionLink < Basecamp::LinkValue
+      KIND = "Subscription"
+      PATH_SUFFIX = "subscription"
+    end
+
+    # SubtaskCompletion link: its path ends with subtasks/*/completion.
+    class SubtaskCompletionLink < Basecamp::LinkValue
+      KIND = "SubtaskCompletion"
+      PATH_SUFFIX = "subtasks/*/completion"
+    end
+
+    # TodoCompletion link: its path ends with todos/*/completion.
+    class TodoCompletionLink < Basecamp::LinkValue
+      KIND = "TodoCompletion"
+      PATH_SUFFIX = "todos/*/completion"
+    end
+
+    # Unread link: its path ends with my/unreads/*.
+    class UnreadLink < Basecamp::LinkValue
+      KIND = "Unread"
+      PATH_SUFFIX = "my/unreads/*"
+    end
+
+    # Every link class, keyed by kind.
+    BY_KIND = {
+      "Bookmark" => BookmarkLink,
+      "BubbleUp" => BubbleUpLink,
+      "Star" => StarLink,
+      "Subscription" => SubscriptionLink,
+      "SubtaskCompletion" => SubtaskCompletionLink,
+      "TodoCompletion" => TodoCompletionLink,
+      "Unread" => UnreadLink,
+    }.freeze
   end
 end

@@ -3652,6 +3652,208 @@
         }
       }
     },
+    "/{accountId}/buckets/{bucketId}/stars.json": {
+      "delete": {
+        "description": "Remove the current user's star from a bucket (a project or a folder).\nReturns 204 No Content. 403 when the account cannot pin projects.\n\nThis is the route a `star_url` names; prefer the link method on the\nmodel's typed star link.",
+        "operationId": "UnstarBucket",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "bucketId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "UnstarBucket 204 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Projects"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Star",
+          "pathSuffix": "stars"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
+      "post": {
+        "description": "Star a bucket (a project or a folder) on the current user's home page.\nReturns 204 No Content. 403 when the account cannot pin projects.\n\nThis is the route a `star_url` names; prefer the link method on the\nmodel's typed star link.",
+        "operationId": "StarBucket",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "bucketId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "StarBucket 204 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Projects"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Star",
+          "pathSuffix": "stars"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos.json": {
       "post": {
         "description": "Create a to-do directly under a project's to-do set, outside any to-do list.\nThis form exists only project-scoped (no account-scoped variant); parameters\nand response match the to-do-list create. Find a project's to-do set id via\nGetTodoset.",
@@ -13452,6 +13654,109 @@
         }
       }
     },
+    "/{accountId}/my/bookmarks/{readableSgid}": {
+      "put": {
+        "description": "Bookmark a readable (a recording or a project) for the current user, by\nits `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an\nalready-bookmarked readable is set-membership and still returns 204.\n\nThis is the route a `bookmark_url` names; prefer the link method on the\nmodel's typed bookmark link. Unlike CreateBookmark it answers no body and\naccepts any readable visible to the current user, not only a bookmarkable\nrecording.",
+        "operationId": "BookmarkReadable",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "readableSgid",
+            "in": "path",
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "schema": {
+              "type": "string",
+              "description": "The readable's signed global id (`readable_sgid`)."
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "BookmarkReadable 204 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Bookmarks"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Bookmark",
+          "pathSuffix": "my/bookmarks/*"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/my/drafts.json": {
       "get": {
         "description": "List the current user's drafts across their active projects, most recently\nupdated first (paginated, capped at 250 like /my/assignments). Five draft\nkinds are returned: messages, documents, uploads, client approvals, and\nclient correspondences. Drafts under archived or trashed projects are\nexcluded.",
@@ -14849,6 +15154,210 @@
         },
         "x-basecamp-retry": {
           "maxAttempts": 2,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/my/unreads/{readableSgid}": {
+      "delete": {
+        "description": "Mark one readable read for the current user, by its `readable_sgid`.\nAnswers 200 with an empty body. A readable already read is left as is.\n\nThis is the route an `unread_url` names; prefer the link method on the\nnotification's typed unread link. MarkAsRead marks a batch.",
+        "operationId": "MarkReadableRead",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "readableSgid",
+            "in": "path",
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "schema": {
+              "type": "string",
+              "description": "The readable's signed global id (`readable_sgid`)."
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MarkReadableRead 200 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Unread",
+          "pathSuffix": "my/unreads/*"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
+      "post": {
+        "description": "Mark one readable unread for the current user, by its `readable_sgid`.\nAnswers 200 with an empty body. A readable already unread is left as is.\n\nThis is the route an `unread_url` names; prefer the link method on the\nnotification's typed unread link.",
+        "operationId": "MarkReadableUnread",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "readableSgid",
+            "in": "path",
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "schema": {
+              "type": "string",
+              "description": "The readable's signed global id (`readable_sgid`)."
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MarkReadableUnread 200 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Unread",
+          "pathSuffix": "my/unreads/*"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
           "baseDelayMs": 1000,
           "backoff": "exponential",
           "retryOn": [
@@ -20051,6 +20560,10 @@
         "x-basecamp-idempotent": {
           "natural": true
         },
+        "x-basecamp-link-action": {
+          "kind": "Bookmark",
+          "pathSuffix": "my/bookmarks/*"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -20151,6 +20664,10 @@
         "tags": [
           "Bookmarks"
         ],
+        "x-basecamp-link-action": {
+          "kind": "Bookmark",
+          "pathSuffix": "my/bookmarks/*"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -20569,6 +21086,10 @@
         "x-basecamp-idempotent": {
           "natural": true
         },
+        "x-basecamp-link-action": {
+          "kind": "BubbleUp",
+          "pathSuffix": "bubble_up"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -20673,6 +21194,10 @@
         ],
         "x-basecamp-idempotent": {
           "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "BubbleUp",
+          "pathSuffix": "bubble_up"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -22314,6 +22839,10 @@
         "x-basecamp-idempotent": {
           "natural": true
         },
+        "x-basecamp-link-action": {
+          "kind": "Subscription",
+          "pathSuffix": "subscription"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -22404,6 +22933,10 @@
         "tags": [
           "People"
         ],
+        "x-basecamp-link-action": {
+          "kind": "Subscription",
+          "pathSuffix": "subscription"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -22506,6 +23039,10 @@
         ],
         "x-basecamp-idempotent": {
           "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Subscription",
+          "pathSuffix": "subscription"
         },
         "x-basecamp-retry": {
           "maxAttempts": 2,
@@ -22694,6 +23231,10 @@
         ],
         "x-basecamp-idempotent": {
           "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Subscription",
+          "pathSuffix": "subscription"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -26212,6 +26753,10 @@
         "x-basecamp-idempotent": {
           "natural": true
         },
+        "x-basecamp-link-action": {
+          "kind": "SubtaskCompletion",
+          "pathSuffix": "subtasks/*/completion"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26307,6 +26852,10 @@
         ],
         "x-basecamp-idempotent": {
           "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "SubtaskCompletion",
+          "pathSuffix": "subtasks/*/completion"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -29777,6 +30326,10 @@
         "x-basecamp-idempotent": {
           "natural": true
         },
+        "x-basecamp-link-action": {
+          "kind": "TodoCompletion",
+          "pathSuffix": "todos/*/completion"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -29872,6 +30425,10 @@
         ],
         "x-basecamp-idempotent": {
           "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "TodoCompletion",
+          "pathSuffix": "todos/*/completion"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -32938,10 +33495,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "position": {
             "type": "integer",
@@ -33021,7 +33584,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "content": {
             "type": "string"
@@ -33134,10 +33700,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "position": {
             "type": "integer",
@@ -33306,7 +33878,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -33457,10 +34032,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "position": {
             "type": "integer",
@@ -33607,10 +34188,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -33718,7 +34305,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -33796,10 +34386,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -33932,7 +34528,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -34029,10 +34628,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -34169,7 +34774,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -35500,10 +36108,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -35604,10 +36218,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "position": {
             "type": "integer",
@@ -35965,10 +36585,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -36332,7 +36958,10 @@
             "type": "boolean"
           },
           "star_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Star"
+            }
           },
           "gauges_url": {
             "type": [
@@ -36418,7 +37047,10 @@
             "type": "boolean"
           },
           "star_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Star"
+            }
           },
           "gauges_url": {
             "type": [
@@ -36528,10 +37160,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -36626,7 +37264,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -36715,7 +37356,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "bucket": {
             "$ref": "#/components/schemas/RecordingBucket"
@@ -36800,10 +37444,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -37464,10 +38114,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -37662,10 +38318,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -37807,7 +38469,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -38274,10 +38939,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -38380,7 +39051,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -38820,17 +39494,26 @@
             "type": "string"
           },
           "unread_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Unread"
+            }
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "memory_url": {
             "type": "string"
           },
           "bubble_up_url": {
             "type": "string",
-            "description": "URL for the Bubble Up record covering this notification (BC5 addition).\nEligibility-gated — only present on items the current user can bubble up."
+            "description": "URL for the Bubble Up record covering this notification (BC5 addition).\nEligibility-gated — only present on items the current user can bubble up.",
+            "x-basecamp-link": {
+              "kind": "BubbleUp"
+            }
           },
           "bubble_up_at": {
             "type": "string",
@@ -38841,7 +39524,10 @@
             }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "subscribed": {
             "type": "boolean"
@@ -39182,7 +39868,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "room_url": {
             "type": "string",
@@ -39417,11 +40106,17 @@
             "description": "True when the project's timesheet is turned on. The project timesheet\nreport (GET /projects/{projectId}/timesheet.json) answers 404 until it is."
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "star_url": {
             "type": "string",
-            "description": "Bucket stars collection for this project (`/buckets/{id}/stars.json`)."
+            "description": "Bucket stars collection for this project (`/buckets/{id}/stars.json`).",
+            "x-basecamp-link": {
+              "kind": "Star"
+            }
           },
           "url": {
             "type": "string"
@@ -39637,10 +40332,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -39724,10 +40425,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -39960,7 +40667,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "questions_url": {
             "type": "string"
@@ -40057,11 +40767,17 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "bubble_up_url": {
             "type": "string",
-            "description": "URL of the Bubble Up record for this recording (BC5 addition). Optional\nhere because this is a polymorphic projection:\n`recordings/_recording.json.jbuilder` emits the key only when the caller\npasses `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the\nonly partial that does. So a Todolist-shaped instance carries it and the\nother recording types do not."
+            "description": "URL of the Bubble Up record for this recording (BC5 addition). Optional\nhere because this is a polymorphic projection:\n`recordings/_recording.json.jbuilder` emits the key only when the caller\npasses `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the\nonly partial that does. So a Todolist-shaped instance carries it and the\nother recording types do not.",
+            "x-basecamp-link": {
+              "kind": "BubbleUp"
+            }
           },
           "content": {
             "type": "string"
@@ -40090,7 +40806,10 @@
             "type": "string"
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "boosts_count": {
             "type": "integer",
@@ -40599,7 +41318,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -40691,10 +41413,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -40884,15 +41612,24 @@
             "description": "See `id` — omitted by the file-attachment branch, emitted by every other\nbranch."
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
             "type": "string",
-            "description": "Subscription URL, emitted by the common recording envelope for any\nsubscribable result — kanban lists and gauge needles among the special\nbranches, plus subscribable generic-branch types (messages, todos, …)."
+            "description": "Subscription URL, emitted by the common recording envelope for any\nsubscribable result — kanban lists and gauge needles among the special\nbranches, plus subscribable generic-branch types (messages, todos, …).",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "bubble_up_url": {
             "type": "string",
-            "description": "URL of the Bubble Up record for this recording (BC5 addition). Optional\nhere because this is a polymorphic projection:\n`recordings/_recording.json.jbuilder` emits the key only when the caller\npasses `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the\nonly partial that does. So a Todolist-shaped instance carries it and the\nother recording types do not."
+            "description": "URL of the Bubble Up record for this recording (BC5 addition). Optional\nhere because this is a polymorphic projection:\n`recordings/_recording.json.jbuilder` emits the key only when the caller\npasses `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the\nonly partial that does. So a Todolist-shaped instance carries it and the\nother recording types do not.",
+            "x-basecamp-link": {
+              "kind": "BubbleUp"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -41255,7 +41992,11 @@
             "format": "int32"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "This subscription resource's own URL, the same link a recording's\n`subscription_url` carries.",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "subscribers": {
             "type": "array",
@@ -41314,7 +42055,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -41366,7 +42110,10 @@
             "x-go-type-skip-optional-pointer": true
           },
           "completion_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "SubtaskCompletion"
+            }
           }
         },
         "required": [
@@ -41678,11 +42425,17 @@
           },
           "bookmark_url": {
             "type": "string",
-            "description": "Personal bookmark toggle URL for the current user."
+            "description": "Personal bookmark toggle URL for the current user.",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
             "type": "string",
-            "description": "Subscription URL; present only when the recording is subscribable."
+            "description": "Subscription URL; present only when the recording is subscribable.",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -41915,7 +42668,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -41999,10 +42755,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -42073,7 +42835,10 @@
             "x-go-type-skip-optional-pointer": true
           },
           "completion_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "TodoCompletion"
+            }
           },
           "boosts_count": {
             "type": "integer",
@@ -42214,14 +42979,23 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "bubble_up_url": {
             "type": "string",
-            "description": "URL of the Bubble Up record for this recording (BC5 addition). Required:\n`todolists/_todolist.json.jbuilder` renders the shared recording partial\nwith `bubbleupable: true` unconditionally, and every list, show, and group\npath renders that partial — so the key is present on every projection of\nthis shape."
+            "description": "URL of the Bubble Up record for this recording (BC5 addition). Required:\n`todolists/_todolist.json.jbuilder` renders the shared recording partial\nwith `bubbleupable: true` unconditionally, and every list, show, and group\npath renders that partial — so the key is present on every projection of\nthis shape.",
+            "x-basecamp-link": {
+              "kind": "BubbleUp"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -42363,7 +43137,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -42484,11 +43261,17 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
             "type": "string",
-            "description": "Absent for tool types that are not subscribable."
+            "description": "Absent for tool types that are not subscribable.",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "position": {
             "type": "integer",
@@ -43614,10 +44397,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -43841,7 +44630,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -44127,7 +44919,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"

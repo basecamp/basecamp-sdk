@@ -168,7 +168,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async reminders(options?: RemindersCheckinOptions, requestOptions?: RequestOptions): Promise<ListResult<components["schemas"]["QuestionReminder"]>> {
-    return this.requestPaginated(
+    return this.requestPaginated<components["schemas"]["QuestionReminder"]>(
       {
         service: "Checkins",
         operation: "GetQuestionReminders",
@@ -210,7 +210,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async remindersPage(options?: RemindersPageCheckinOptions): Promise<Page<components["schemas"]["QuestionReminder"]>> {
-    return this.requestPage(
+    return this.requestPage<components["schemas"]["QuestionReminder"]>(
       {
         service: "Checkins",
         operation: "GetQuestionReminders",
@@ -241,7 +241,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async getAnswer(answerId: number, requestOptions?: RequestOptions): Promise<Answer> {
-    const response = await this.request(
+    const response = await this.request<Answer>(
       {
         service: "Checkins",
         operation: "GetAnswer",
@@ -317,7 +317,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async getQuestionnaire(questionnaireId: number, requestOptions?: RequestOptions): Promise<Questionnaire> {
-    const response = await this.request(
+    const response = await this.request<Questionnaire>(
       {
         service: "Checkins",
         operation: "GetQuestionnaire",
@@ -353,7 +353,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async listQuestions(questionnaireId: number, options?: ListQuestionsCheckinOptions, requestOptions?: RequestOptions): Promise<ListResult<Question>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Question>(
       {
         service: "Checkins",
         operation: "ListQuestions",
@@ -398,7 +398,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async listQuestionsPage(questionnaireId: number, options?: ListQuestionsPageCheckinOptions): Promise<Page<Question>> {
-    return this.requestPage(
+    return this.requestPage<Question>(
       {
         service: "Checkins",
         operation: "ListQuestions",
@@ -438,7 +438,7 @@ export class CheckinsService extends BaseService {
     if (!req.schedule) {
       throw Errors.validation("Schedule is required");
     }
-    const response = await this.request(
+    const response = await this.request<Question>(
       {
         service: "Checkins",
         operation: "CreateQuestion",
@@ -476,7 +476,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async getQuestion(questionId: number, requestOptions?: RequestOptions): Promise<Question> {
-    const response = await this.request(
+    const response = await this.request<Question>(
       {
         service: "Checkins",
         operation: "GetQuestion",
@@ -510,7 +510,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async updateQuestion(questionId: number, req: UpdateQuestionCheckinRequest, requestOptions?: RequestOptions): Promise<Question> {
-    const response = await this.request(
+    const response = await this.request<Question>(
       {
         service: "Checkins",
         operation: "UpdateQuestion",
@@ -550,7 +550,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async listAnswers(questionId: number, options?: ListAnswersCheckinOptions, requestOptions?: RequestOptions): Promise<ListResult<Answer>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Answer>(
       {
         service: "Checkins",
         operation: "ListAnswers",
@@ -595,7 +595,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async listAnswersPage(questionId: number, options?: ListAnswersPageCheckinOptions): Promise<Page<Answer>> {
-    return this.requestPage(
+    return this.requestPage<Answer>(
       {
         service: "Checkins",
         operation: "ListAnswers",
@@ -635,7 +635,7 @@ export class CheckinsService extends BaseService {
     if (req.groupOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.groupOn)) {
       throw Errors.validation("Group on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Answer>(
       {
         service: "Checkins",
         operation: "CreateAnswer",
@@ -672,7 +672,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async answerers(questionId: number, options?: AnswerersCheckinOptions, requestOptions?: RequestOptions): Promise<ListResult<Person>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Person>(
       {
         service: "Checkins",
         operation: "ListQuestionAnswerers",
@@ -716,7 +716,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async answerersPage(questionId: number, options?: AnswerersPageCheckinOptions): Promise<Page<Person>> {
-    return this.requestPage(
+    return this.requestPage<Person>(
       {
         service: "Checkins",
         operation: "ListQuestionAnswerers",
@@ -749,7 +749,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async byPerson(questionId: number, personId: number, options?: ByPersonCheckinOptions, requestOptions?: RequestOptions): Promise<ListResult<Answer>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Answer>(
       {
         service: "Checkins",
         operation: "GetAnswersByPerson",
@@ -795,7 +795,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async byPersonPage(questionId: number, personId: number, options?: ByPersonPageCheckinOptions): Promise<Page<Answer>> {
-    return this.requestPage(
+    return this.requestPage<Answer>(
       {
         service: "Checkins",
         operation: "GetAnswersByPerson",
@@ -829,7 +829,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async updateNotificationSettings(questionId: number, req: UpdateNotificationSettingsCheckinRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateQuestionNotificationSettingsResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["UpdateQuestionNotificationSettingsResponseContent"]>(
       {
         service: "Checkins",
         operation: "UpdateQuestionNotificationSettings",
@@ -866,7 +866,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async pause(questionId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["PauseQuestionResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["PauseQuestionResponseContent"]>(
       {
         service: "Checkins",
         operation: "PauseQuestion",
@@ -899,7 +899,7 @@ export class CheckinsService extends BaseService {
    * ```
    */
   async resume(questionId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["ResumeQuestionResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["ResumeQuestionResponseContent"]>(
       {
         service: "Checkins",
         operation: "ResumeQuestion",

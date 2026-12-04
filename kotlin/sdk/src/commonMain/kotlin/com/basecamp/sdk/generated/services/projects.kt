@@ -13,6 +13,92 @@ import kotlinx.serialization.json.JsonElement
 class ProjectsService(client: AccountClient) : BaseService(client) {
 
     /**
+     * Star a bucket (a project or a folder) on the current user's home page.
+     * @param bucketId The bucket ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun starBucket(bucketId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val info = OperationInfo(
+            service = "Projects",
+            operation = "StarBucket",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = bucketId,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpPost("/buckets/${bucketId}/stars.json", operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Star a bucket (a project or a folder) on the current user's home page.
+     *
+     * Sent to a server-provided [StarLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Star link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun starBucketByLink(link: StarLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val target = linkTarget(link.url, "Star", "stars")
+        val info = OperationInfo(
+            service = "Projects",
+            operation = "StarBucket",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpPost(target, operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Remove the current user's star from a bucket (a project or a folder).
+     * @param bucketId The bucket ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun unstarBucket(bucketId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val info = OperationInfo(
+            service = "Projects",
+            operation = "UnstarBucket",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = bucketId,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpDelete("/buckets/${bucketId}/stars.json", operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Remove the current user's star from a bucket (a project or a folder).
+     *
+     * Sent to a server-provided [StarLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Star link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun unstarBucketByLink(link: StarLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val target = linkTarget(link.url, "Star", "stars")
+        val info = OperationInfo(
+            service = "Projects",
+            operation = "UnstarBucket",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpDelete(target, operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
      * List the projects the current user has most recently visited, most recent visit first.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */

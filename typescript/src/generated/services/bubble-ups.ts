@@ -7,6 +7,7 @@
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import type { RequestOptions } from "../../request-options.js";
+import type { BubbleUpLink } from "../links.js";
 
 // =============================================================================
 // Types
@@ -72,6 +73,35 @@ export class BubbleUpsService extends BaseService {
   }
 
   /**
+   * Bubble up a recording for the current user, resurfacing it in the current
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a BubbleUp link.
+   * @param link - A BubbleUpLink read from a model, or rebuilt with `bubbleUpLink(url)`
+   * @param req - The request body, exactly as {@link createBubbleUp} takes it
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a BubbleUp link of this client's origin and account
+   */
+  async createBubbleUpByLink(link: BubbleUpLink, req: CreateBubbleUpBubbleUpRequest, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "BubbleUp", "bubble_up");
+    const info = {
+      service: "BubbleUps",
+      operation: "CreateBubbleUp",
+      resourceType: "bubble_up",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("POST", info, url, init, {
+          at: req.at,
+        }),
+      requestOptions,
+    );
+  }
+
+  /**
    * Remove the current user's bubble-up from a recording.
    * @param recordingId - The recording ID
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -100,6 +130,32 @@ export class BubbleUpsService extends BaseService {
           },
         })
       , requestOptions
+    );
+  }
+
+  /**
+   * Remove the current user's bubble-up from a recording.
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a BubbleUp link.
+   * @param link - A BubbleUpLink read from a model, or rebuilt with `bubbleUpLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a BubbleUp link of this client's origin and account
+   */
+  async deleteBubbleUpByLink(link: BubbleUpLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "BubbleUp", "bubble_up");
+    const info = {
+      service: "BubbleUps",
+      operation: "DeleteBubbleUp",
+      resourceType: "bubble_up",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("DELETE", info, url, init),
+      requestOptions,
     );
   }
 }

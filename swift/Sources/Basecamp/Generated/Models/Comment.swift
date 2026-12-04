@@ -61,3 +61,8 @@ public struct Comment: Codable, Sendable {
         self.boostsUrl = boostsUrl
     }
 }
+
+extension Comment {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

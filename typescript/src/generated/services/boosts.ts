@@ -94,7 +94,7 @@ export class BoostsService extends BaseService {
    * ```
    */
   async get(boostId: number, requestOptions?: RequestOptions): Promise<Boost> {
-    const response = await this.request(
+    const response = await this.request<Boost>(
       {
         service: "Boosts",
         operation: "GetBoost",
@@ -131,7 +131,7 @@ export class BoostsService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    const response = await this.request(
+    const response = await this.request<Boost>(
       {
         service: "Boosts",
         operation: "UpdateBoost",
@@ -202,7 +202,7 @@ export class BoostsService extends BaseService {
    * ```
    */
   async listForRecording(recordingId: number, options?: ListForRecordingBoostOptions, requestOptions?: RequestOptions): Promise<ListResult<Boost>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Boost>(
       {
         service: "Boosts",
         operation: "ListRecordingBoosts",
@@ -247,7 +247,7 @@ export class BoostsService extends BaseService {
    * ```
    */
   async listForRecordingPage(recordingId: number, options?: ListForRecordingPageBoostOptions): Promise<Page<Boost>> {
-    return this.requestPage(
+    return this.requestPage<Boost>(
       {
         service: "Boosts",
         operation: "ListRecordingBoosts",
@@ -284,7 +284,7 @@ export class BoostsService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    const response = await this.request(
+    const response = await this.request<Boost>(
       {
         service: "Boosts",
         operation: "CreateRecordingBoost",
@@ -324,7 +324,7 @@ export class BoostsService extends BaseService {
    * ```
    */
   async listForEvent(recordingId: number, eventId: number, options?: ListForEventBoostOptions, requestOptions?: RequestOptions): Promise<ListResult<Boost>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Boost>(
       {
         service: "Boosts",
         operation: "ListEventBoosts",
@@ -370,7 +370,7 @@ export class BoostsService extends BaseService {
    * ```
    */
   async listForEventPage(recordingId: number, eventId: number, options?: ListForEventPageBoostOptions): Promise<Page<Boost>> {
-    return this.requestPage(
+    return this.requestPage<Boost>(
       {
         service: "Boosts",
         operation: "ListEventBoosts",
@@ -408,7 +408,7 @@ export class BoostsService extends BaseService {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    const response = await this.request(
+    const response = await this.request<Boost>(
       {
         service: "Boosts",
         operation: "CreateEventBoost",

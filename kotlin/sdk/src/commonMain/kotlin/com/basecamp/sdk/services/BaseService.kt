@@ -75,6 +75,15 @@ abstract class BaseService(
     protected fun pathSegment(value: String): String = value.encodeURLPathPart()
 
     /**
+     * The URL a generated `…ByLink` method sends to: [link] validated against this
+     * client's base URL and account (SPEC.md §24 "Link Validation"), or a
+     * [BasecampException.Usage]. Generated siblings call it first, before their
+     * OperationInfo exists, so a refused link fires no hook and sends nothing.
+     */
+    protected fun linkTarget(link: String, kind: String, pathSuffix: String): String =
+        validateLink(link, kind, pathSuffix, accountClient.parent.config.baseUrl, accountClient.accountId)
+
+    /**
      * Builds a query string from key-value pairs, URL-encoding values.
      * Null values are omitted. Returns "" if no params, or "?k1=v1&k2=v2".
      */

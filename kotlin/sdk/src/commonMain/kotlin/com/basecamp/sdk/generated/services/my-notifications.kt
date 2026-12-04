@@ -116,4 +116,90 @@ class MyNotificationsService(client: AccountClient) : BaseService(client) {
             }), operationName = info.operation)
         }) { Unit }
     }
+
+    /**
+     * Mark one readable unread for the current user, by its `readable_sgid`.
+     * @param readableSgid The readable's signed global id (`readable_sgid`).
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun markReadableUnread(readableSgid: String, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val info = OperationInfo(
+            service = "MyNotifications",
+            operation = "MarkReadableUnread",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpPost("/my/unreads/${pathSegment(readableSgid)}", operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Mark one readable unread for the current user, by its `readable_sgid`.
+     *
+     * Sent to a server-provided [UnreadLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Unread link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun markReadableUnreadByLink(link: UnreadLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val target = linkTarget(link.url, "Unread", "my/unreads/*")
+        val info = OperationInfo(
+            service = "MyNotifications",
+            operation = "MarkReadableUnread",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpPost(target, operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Mark one readable read for the current user, by its `readable_sgid`.
+     * @param readableSgid The readable's signed global id (`readable_sgid`).
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun markReadableRead(readableSgid: String, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val info = OperationInfo(
+            service = "MyNotifications",
+            operation = "MarkReadableRead",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpDelete("/my/unreads/${pathSegment(readableSgid)}", operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Mark one readable read for the current user, by its `readable_sgid`.
+     *
+     * Sent to a server-provided [UnreadLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Unread link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun markReadableReadByLink(link: UnreadLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+        val target = linkTarget(link.url, "Unread", "my/unreads/*")
+        val info = OperationInfo(
+            service = "MyNotifications",
+            operation = "MarkReadableRead",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpDelete(target, operationName = info.operation)
+        }) { Unit }
+    }
 }

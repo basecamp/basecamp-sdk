@@ -56,7 +56,7 @@ export class WormholesService extends BaseService {
    * ```
    */
   async update(bucketId: number, wormholeId: number, req: UpdateWormholeRequest, requestOptions?: RequestOptions): Promise<Wormhole> {
-    const response = await this.request(
+    const response = await this.request<Wormhole>(
       {
         service: "Wormholes",
         operation: "UpdateWormhole",
@@ -129,7 +129,7 @@ export class WormholesService extends BaseService {
    * ```
    */
   async create(bucketId: number, cardTableId: number, req: CreateWormholeRequest, requestOptions?: RequestOptions): Promise<Wormhole> {
-    const response = await this.request(
+    const response = await this.request<Wormhole>(
       {
         service: "Wormholes",
         operation: "CreateWormhole",

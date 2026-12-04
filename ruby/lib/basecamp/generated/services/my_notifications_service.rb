@@ -64,6 +64,62 @@ module Basecamp
           nil
         end
       end
+
+      # Mark one readable unread for the current user, by its `readable_sgid`.
+      # @param readable_sgid [String] The readable's signed global id (`readable_sgid`).
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      def mark_readable_unread(readable_sgid:, request_options: nil)
+        with_operation(service: "mynotifications", operation: "mark_readable_unread", is_mutation: true) do
+          http_post("/my/unreads/#{path_segment(readable_sgid)}", request_options: request_options, operation: "MarkReadableUnread")
+          nil
+        end
+      end
+
+      # Mark one readable unread for the current user, by its `readable_sgid`.
+      #
+      # Sent to a server-provided Unread link rather than built from ids: the
+      # same request, hooks and response as {#mark_readable_unread} (SPEC.md section 24).
+      # @param link [Basecamp::Links::UnreadLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a Unread link for this client's
+      #   origin and account; nothing is sent
+      def mark_readable_unread_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::UnreadLink)
+        with_operation(service: "mynotifications", operation: "mark_readable_unread", is_mutation: true) do
+          http_post(url, request_options: request_options, operation: "MarkReadableUnread")
+          nil
+        end
+      end
+
+      # Mark one readable read for the current user, by its `readable_sgid`.
+      # @param readable_sgid [String] The readable's signed global id (`readable_sgid`).
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      def mark_readable_read(readable_sgid:, request_options: nil)
+        with_operation(service: "mynotifications", operation: "mark_readable_read", is_mutation: true) do
+          http_delete("/my/unreads/#{path_segment(readable_sgid)}", request_options: request_options, operation: "MarkReadableRead")
+          nil
+        end
+      end
+
+      # Mark one readable read for the current user, by its `readable_sgid`.
+      #
+      # Sent to a server-provided Unread link rather than built from ids: the
+      # same request, hooks and response as {#mark_readable_read} (SPEC.md section 24).
+      # @param link [Basecamp::Links::UnreadLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a Unread link for this client's
+      #   origin and account; nothing is sent
+      def mark_readable_read_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::UnreadLink)
+        with_operation(service: "mynotifications", operation: "mark_readable_read", is_mutation: true) do
+          http_delete(url, request_options: request_options, operation: "MarkReadableRead")
+          nil
+        end
+      end
     end
   end
 end

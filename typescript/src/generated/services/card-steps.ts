@@ -129,7 +129,7 @@ export class CardStepsService extends BaseService {
     if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Subtask>(
       {
         service: "CardSteps",
         operation: "CreateCardStep",
@@ -167,7 +167,7 @@ export class CardStepsService extends BaseService {
    * ```
    */
   async get(stepId: number, requestOptions?: RequestOptions): Promise<Subtask> {
-    const response = await this.request(
+    const response = await this.request<Subtask>(
       {
         service: "CardSteps",
         operation: "GetCardStep",
@@ -204,7 +204,7 @@ export class CardStepsService extends BaseService {
     if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Subtask>(
       {
         service: "CardSteps",
         operation: "UpdateCardStep",
@@ -246,7 +246,7 @@ export class CardStepsService extends BaseService {
     if (!req.completion) {
       throw Errors.validation("Completion is required");
     }
-    const response = await this.request(
+    const response = await this.request<Subtask>(
       {
         service: "CardSteps",
         operation: "SetCardStepCompletion",

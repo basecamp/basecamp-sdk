@@ -130,6 +130,20 @@ fun main(args: Array<String>) {
     }
     println("Generated $aliasCount deprecated aliases")
 
+    // 1b. Server-provided link values (SPEC.md §24), one per LinkKind found in
+    // the spec. Still the render phase: a malformed or unacted kind refuses here.
+    val linkKinds = LinkEmitter.kinds(api, services.values)
+    for (kind in linkKinds.keys) {
+        val cls = LinkEmitter.className(kind)
+        require(cls !in TYPE_ALIASES.values && cls !in supportingModels.values) {
+            "link value class $cls collides with a model of the same name"
+        }
+    }
+    val linksFile = File(modelsDir, "ServerLinks.kt")
+    require(!rendered.containsKey(linksFile)) { "ServerLinks.kt collides with a model of the same name" }
+    rendered[linksFile] = LinkEmitter.generate(linkKinds)
+    println("  links: ServerLinks.kt (${linkKinds.size} kinds)")
+
     // 2. Service classes. Page sibling class names are checked across every
     // service before either emitter writes a line (see checkPageSiblingClassNames).
     checkPageSiblingClassNames(services.values)

@@ -413,6 +413,24 @@
       }
     },
     {
+      "pattern": "/{accountId}/buckets/{bucketId}/stars",
+      "resource": "Projects",
+      "operations": {
+        "DELETE": "UnstarBucket",
+        "POST": "StarBucket"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "bucketId": {
+          "role": "parent",
+          "type": "int64"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos",
       "resource": "Todos",
       "operations": {
@@ -1486,6 +1504,23 @@
       }
     },
     {
+      "pattern": "/{accountId}/my/bookmarks/{readableSgid}",
+      "resource": "Bookmarks",
+      "operations": {
+        "PUT": "BookmarkReadable"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "readableSgid": {
+          "role": "recording",
+          "type": "string"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/my/drafts",
       "resource": "Drafts",
       "operations": {
@@ -1644,6 +1679,24 @@
       "params": {
         "accountId": {
           "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/my/unreads/{readableSgid}",
+      "resource": "MyNotifications",
+      "operations": {
+        "DELETE": "MarkReadableRead",
+        "POST": "MarkReadableUnread"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "readableSgid": {
+          "role": "recording",
           "type": "string"
         }
       }

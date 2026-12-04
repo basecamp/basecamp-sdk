@@ -7,6 +7,7 @@
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import type { RequestOptions } from "../../request-options.js";
+import type { SubscriptionLink } from "../links.js";
 
 // =============================================================================
 // Types
@@ -48,7 +49,7 @@ export class SubscriptionsService extends BaseService {
    * ```
    */
   async get(recordingId: number, requestOptions?: RequestOptions): Promise<Subscription> {
-    const response = await this.request(
+    const response = await this.request<Subscription>(
       {
         service: "Subscriptions",
         operation: "GetSubscription",
@@ -69,6 +70,33 @@ export class SubscriptionsService extends BaseService {
   }
 
   /**
+   * Get subscription information for a recording
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Subscription link.
+   * @param link - A SubscriptionLink read from a model, or rebuilt with `subscriptionLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns What {@link get} returns
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Subscription link of this client's origin and account
+   */
+  async getByLink(link: SubscriptionLink, requestOptions?: RequestOptions): Promise<Subscription> {
+    const url = this.resolveLink(link, "Subscription", "subscription");
+    const info = {
+      service: "Subscriptions",
+      operation: "GetSubscription",
+      resourceType: "subscription",
+      isMutation: false,
+    };
+    const response = await this.request<Subscription>(
+      info,
+      (init) => this.sendLink<Subscription>("GET", info, url, init),
+      requestOptions,
+    );
+    return response;
+  }
+
+  /**
    * Subscribe the current user to a recording
    * @param recordingId - The recording ID
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -81,7 +109,7 @@ export class SubscriptionsService extends BaseService {
    * ```
    */
   async subscribe(recordingId: number, requestOptions?: RequestOptions): Promise<Subscription> {
-    const response = await this.request(
+    const response = await this.request<Subscription>(
       {
         service: "Subscriptions",
         operation: "Subscribe",
@@ -102,6 +130,33 @@ export class SubscriptionsService extends BaseService {
   }
 
   /**
+   * Subscribe the current user to a recording
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Subscription link.
+   * @param link - A SubscriptionLink read from a model, or rebuilt with `subscriptionLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns What {@link subscribe} returns
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Subscription link of this client's origin and account
+   */
+  async subscribeByLink(link: SubscriptionLink, requestOptions?: RequestOptions): Promise<Subscription> {
+    const url = this.resolveLink(link, "Subscription", "subscription");
+    const info = {
+      service: "Subscriptions",
+      operation: "Subscribe",
+      resourceType: "resource",
+      isMutation: true,
+    };
+    const response = await this.request<Subscription>(
+      info,
+      (init) => this.sendLink<Subscription>("POST", info, url, init),
+      requestOptions,
+    );
+    return response;
+  }
+
+  /**
    * Update subscriptions by adding or removing specific users
    * @param recordingId - The recording ID
    * @param req - Subscription update parameters
@@ -115,7 +170,7 @@ export class SubscriptionsService extends BaseService {
    * ```
    */
   async update(recordingId: number, req: UpdateSubscriptionRequest, requestOptions?: RequestOptions): Promise<Subscription> {
-    const response = await this.request(
+    const response = await this.request<Subscription>(
       {
         service: "Subscriptions",
         operation: "UpdateSubscription",
@@ -135,6 +190,37 @@ export class SubscriptionsService extends BaseService {
           },
         })
       , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Update subscriptions by adding or removing specific users
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Subscription link.
+   * @param link - A SubscriptionLink read from a model, or rebuilt with `subscriptionLink(url)`
+   * @param req - The request body, exactly as {@link update} takes it
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns What {@link update} returns
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Subscription link of this client's origin and account
+   */
+  async updateByLink(link: SubscriptionLink, req: UpdateSubscriptionRequest, requestOptions?: RequestOptions): Promise<Subscription> {
+    const url = this.resolveLink(link, "Subscription", "subscription");
+    const info = {
+      service: "Subscriptions",
+      operation: "UpdateSubscription",
+      resourceType: "subscription",
+      isMutation: true,
+    };
+    const response = await this.request<Subscription>(
+      info,
+      (init) => this.sendLink<Subscription>("PUT", info, url, init, {
+          subscriptions: req.subscriptions,
+          unsubscriptions: req.unsubscriptions,
+        }),
+      requestOptions,
     );
     return response;
   }
@@ -168,6 +254,32 @@ export class SubscriptionsService extends BaseService {
           },
         })
       , requestOptions
+    );
+  }
+
+  /**
+   * Unsubscribe the current user from a recording
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Subscription link.
+   * @param link - A SubscriptionLink read from a model, or rebuilt with `subscriptionLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Subscription link of this client's origin and account
+   */
+  async unsubscribeByLink(link: SubscriptionLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "Subscription", "subscription");
+    const info = {
+      service: "Subscriptions",
+      operation: "Unsubscribe",
+      resourceType: "resource",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("DELETE", info, url, init),
+      requestOptions,
     );
   }
 }

@@ -88,7 +88,7 @@ export class CloudFilesService extends BaseService {
     if (!req.service) {
       throw Errors.validation("Service is required");
     }
-    const response = await this.request(
+    const response = await this.request<CloudFile>(
       {
         service: "CloudFiles",
         operation: "CreateCloudFile",
@@ -129,7 +129,7 @@ export class CloudFilesService extends BaseService {
    * ```
    */
   async cloudFile(cloudFileId: number, requestOptions?: RequestOptions): Promise<CloudFile> {
-    const response = await this.request(
+    const response = await this.request<CloudFile>(
       {
         service: "CloudFiles",
         operation: "GetCloudFile",
@@ -169,7 +169,7 @@ export class CloudFilesService extends BaseService {
     if (!req.service) {
       throw Errors.validation("Service is required");
     }
-    const response = await this.request(
+    const response = await this.request<CloudFile>(
       {
         service: "CloudFiles",
         operation: "UpdateCloudFile",

@@ -150,6 +150,57 @@ sdk_routes_absent_from_bc3_docs:
       so no API view is needed; covered by the "destroy json" case in
       test/controllers/recordings/bubble_ups_controller_test.rb.
 
+  - method: PUT
+    path: /my/bookmarks/:id
+    reason: >-
+      BookmarkReadable (SPEC §24, the PUT a bookmark_url carries). bc3's doc/api
+      documents GET /my/bookmarks.json only. Drawn by `resources :bookmarks`
+      (config/routes.rb:661) inside `namespace "my"` (:575) at bc3 8355de35;
+      the :id is the readable's sgid (My::Bookmarks::ReadableScoped).
+      My::BookmarksController declares `serves_api_requests` and #update answers
+      `format.json { head :no_content }`, so no app/views/api template is
+      needed. Covered by "bookmarking a readable"
+      (test/controllers/my/bookmarks_controller_test.rb:9). Registered in
+      spec/api-gaps/link-addressed-routes.md.
+
+  - method: POST
+    path: /my/unreads/:id
+    reason: >-
+      MarkReadableUnread (SPEC §24, the POST an unread_url carries). Drawn at
+      config/routes.rb:706 (`post "unreads/:sgid" => "unreads#create"`, inside
+      `namespace "my"` + `scope module: :readings`) at bc3 8355de35. The
+      parity extractor spells :sgid as :id. My::Readings::UnreadsController
+      declares `serves_api_requests`; #create answers `head :ok`. Covered by
+      "perform unreading" (test/controllers/my/readings/unreads_controller_test.rb:72).
+      bc3's docs show the URL in notification payloads (my_notifications.md
+      unread_url) but document no verb for it. Registered in
+      spec/api-gaps/link-addressed-routes.md.
+
+  - method: DELETE
+    path: /my/unreads/:id
+    reason: >-
+      MarkReadableRead. Same draw, config/routes.rb:707 (`delete
+      "unreads/:sgid" => "unreads#destroy"`); #destroy answers `head :ok`.
+      Covered by "perform reading when not unread"
+      (test/controllers/my/readings/unreads_controller_test.rb:61).
+
+  - method: POST
+    path: /buckets/:id/stars
+    reason: >-
+      StarBucket (SPEC §24, the POST a project's star_url carries). Drawn by
+      `resource :stars, only: %i[ create destroy ]` (config/routes.rb:1375,
+      bucket-scoped) at bc3 8355de35. Buckets::StarsController declares
+      `serves_api_requests`; #create answers `format.json { head :no_content }`,
+      or 403 when the account cannot pin projects. API-tested:
+      test/api/buckets/stars_controller_api_test.rb:8 ("star an uncollected
+      bucket via API"). Undocumented in doc/api.
+
+  - method: DELETE
+    path: /buckets/:id/stars
+    reason: >-
+      UnstarBucket. Same draw; #destroy answers `head :no_content`. API-tested:
+      test/api/buckets/stars_controller_api_test.rb:17.
+
 # ---------------------------------------------------------------------------
 # Known-defective SDK routes — bc3 does NOT serve these, and we know it.
 #

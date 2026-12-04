@@ -23,6 +23,30 @@ public struct ListMyBookmarksPageBookmarkOptions: Sendable {
 
 
 public final class BookmarksService: BaseService, @unchecked Sendable {
+    public func bookmarkReadable(readableSgid: String, requestOptions: RequestOptions = .init()) async throws {
+        try await requestVoid(
+            OperationInfo(service: "Bookmarks", operation: "BookmarkReadable", resourceType: "resource", isMutation: true),
+            method: "PUT",
+            path: "/my/bookmarks/\(pathSegment(readableSgid))",
+            retryConfig: Metadata.retryConfig(for: "BookmarkReadable"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `BookmarkReadable` sent to a server-provided `BookmarkLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func bookmarkReadableByLink(_ link: BookmarkLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "Bookmarks", operation: "BookmarkReadable", resourceType: "resource", isMutation: true),
+            method: "PUT",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "BookmarkReadable"),
+            requestOptions: requestOptions
+        )
+    }
+
     public func createBookmark(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> Bookmark {
         return try await request(
             OperationInfo(service: "Bookmarks", operation: "CreateBookmark", resourceType: "bookmark", isMutation: true, resourceId: recordingId),
@@ -43,11 +67,39 @@ public final class BookmarksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// `DeleteBookmark` sent to a server-provided `BookmarkLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func deleteBookmarkByLink(_ link: BookmarkLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "Bookmarks", operation: "DeleteBookmark", resourceType: "bookmark", isMutation: true),
+            method: "DELETE",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "DeleteBookmark"),
+            requestOptions: requestOptions
+        )
+    }
+
     public func getBookmark(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> BookmarkStatus {
         return try await request(
             OperationInfo(service: "Bookmarks", operation: "GetBookmark", resourceType: "bookmark", isMutation: false, resourceId: recordingId),
             method: "GET",
             path: "/recordings/\(recordingId)/bookmark.json",
+            retryConfig: Metadata.retryConfig(for: "GetBookmark"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `GetBookmark` sent to a server-provided `BookmarkLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func getBookmarkByLink(_ link: BookmarkLink, requestOptions: RequestOptions = .init()) async throws -> BookmarkStatus {
+        let url = try linkTarget(link)
+        return try await request(
+            OperationInfo(service: "Bookmarks", operation: "GetBookmark", resourceType: "bookmark", isMutation: false),
+            method: "GET",
+            path: url,
             retryConfig: Metadata.retryConfig(for: "GetBookmark"),
             requestOptions: requestOptions
         )

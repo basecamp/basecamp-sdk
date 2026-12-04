@@ -77,7 +77,7 @@ export class ForwardsService extends BaseService {
    * ```
    */
   async get(forwardId: number, requestOptions?: RequestOptions): Promise<Forward> {
-    const response = await this.request(
+    const response = await this.request<Forward>(
       {
         service: "Forwards",
         operation: "GetForward",
@@ -113,7 +113,7 @@ export class ForwardsService extends BaseService {
    * ```
    */
   async listReplies(forwardId: number, options?: ListRepliesForwardOptions, requestOptions?: RequestOptions): Promise<ListResult<ForwardReply>> {
-    return this.requestPaginated(
+    return this.requestPaginated<ForwardReply>(
       {
         service: "Forwards",
         operation: "ListForwardReplies",
@@ -158,7 +158,7 @@ export class ForwardsService extends BaseService {
    * ```
    */
   async listRepliesPage(forwardId: number, options?: ListRepliesPageForwardOptions): Promise<Page<ForwardReply>> {
-    return this.requestPage(
+    return this.requestPage<ForwardReply>(
       {
         service: "Forwards",
         operation: "ListForwardReplies",
@@ -192,7 +192,7 @@ export class ForwardsService extends BaseService {
    * ```
    */
   async getReply(forwardId: number, replyId: number, requestOptions?: RequestOptions): Promise<ForwardReply> {
-    const response = await this.request(
+    const response = await this.request<ForwardReply>(
       {
         service: "Forwards",
         operation: "GetForwardReply",
@@ -225,7 +225,7 @@ export class ForwardsService extends BaseService {
    * ```
    */
   async getInbox(inboxId: number, requestOptions?: RequestOptions): Promise<Inbox> {
-    const response = await this.request(
+    const response = await this.request<Inbox>(
       {
         service: "Forwards",
         operation: "GetInbox",
@@ -261,7 +261,7 @@ export class ForwardsService extends BaseService {
    * ```
    */
   async list(inboxId: number, options?: ListForwardOptions, requestOptions?: RequestOptions): Promise<ListResult<Forward>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Forward>(
       {
         service: "Forwards",
         operation: "ListForwards",
@@ -306,7 +306,7 @@ export class ForwardsService extends BaseService {
    * ```
    */
   async listPage(inboxId: number, options?: ListPageForwardOptions): Promise<Page<Forward>> {
-    return this.requestPage(
+    return this.requestPage<Forward>(
       {
         service: "Forwards",
         operation: "ListForwards",

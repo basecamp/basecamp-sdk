@@ -61,7 +61,7 @@ export class MyAssignmentsService extends BaseService {
    * ```
    */
   async myAssignments(requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyAssignmentsResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetMyAssignmentsResponseContent"]>(
       {
         service: "MyAssignments",
         operation: "GetMyAssignments",
@@ -88,7 +88,7 @@ export class MyAssignmentsService extends BaseService {
    * ```
    */
   async myCompletedAssignments(requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyCompletedAssignmentsResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetMyCompletedAssignmentsResponseContent"]>(
       {
         service: "MyAssignments",
         operation: "GetMyCompletedAssignments",
@@ -116,7 +116,7 @@ export class MyAssignmentsService extends BaseService {
    * ```
    */
   async myDueAssignments(options?: MyDueAssignmentsMyAssignmentOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyDueAssignmentsResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetMyDueAssignmentsResponseContent"]>(
       {
         service: "MyAssignments",
         operation: "GetMyDueAssignments",

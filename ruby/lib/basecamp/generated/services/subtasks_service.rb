@@ -97,6 +97,23 @@ module Basecamp
         end
       end
 
+      # Mark a subtask as completed
+      #
+      # Sent to a server-provided SubtaskCompletion link rather than built from ids: the
+      # same request, hooks and response as {#complete} (SPEC.md section 24).
+      # @param link [Basecamp::Links::SubtaskCompletionLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a SubtaskCompletion link for this client's
+      #   origin and account; nothing is sent
+      def complete_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::SubtaskCompletionLink)
+        with_operation(service: "subtasks", operation: "complete", is_mutation: true) do
+          http_post(url, request_options: request_options, operation: "CompleteSubtask")
+          nil
+        end
+      end
+
       # Mark a subtask as not completed
       # @param subtask_id [Integer] subtask id ID
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
@@ -104,6 +121,23 @@ module Basecamp
       def uncomplete(subtask_id:, request_options: nil)
         with_operation(service: "subtasks", operation: "uncomplete", is_mutation: true, resource_id: subtask_id) do
           http_delete("/subtasks/#{subtask_id}/completion.json", request_options: request_options, operation: "UncompleteSubtask")
+          nil
+        end
+      end
+
+      # Mark a subtask as not completed
+      #
+      # Sent to a server-provided SubtaskCompletion link rather than built from ids: the
+      # same request, hooks and response as {#uncomplete} (SPEC.md section 24).
+      # @param link [Basecamp::Links::SubtaskCompletionLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a SubtaskCompletion link for this client's
+      #   origin and account; nothing is sent
+      def uncomplete_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::SubtaskCompletionLink)
+        with_operation(service: "subtasks", operation: "uncomplete", is_mutation: true) do
+          http_delete(url, request_options: request_options, operation: "UncompleteSubtask")
           nil
         end
       end

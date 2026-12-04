@@ -9,6 +9,7 @@ from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
+from basecamp.generated.types import SubtaskCompletionLink
 
 
 class SubtasksService(BaseService):
@@ -179,6 +180,29 @@ class SubtasksService(BaseService):
             request_options=request_options,
         )
 
+    def complete_by_link(self, link: SubtaskCompletionLink, *, request_options: RequestOptions | None = None) -> None:
+        """Mark a subtask as completed.
+
+        Sent to a server-provided SubtaskCompletion link rather than built from ids: the
+        same request ``complete`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``subtasks/*/completion``; anything else raises ``UsageError`` before any
+        request or hook.
+
+        Args:
+            link: The SubtaskCompletion link, as received or rebuilt with
+                ``SubtaskCompletionLink(url)``.
+        """
+        url = self._link_url(link, kind="SubtaskCompletion", path_suffix="subtasks/*/completion")
+        self._request_void(
+            OperationInfo(service="subtasks", operation="complete", is_mutation=True),
+            "POST",
+            url,
+            operation="CompleteSubtask",
+            request_options=request_options,
+        )
+
     def uncomplete(self, *, subtask_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a subtask as not completed.
 
@@ -189,6 +213,29 @@ class SubtasksService(BaseService):
             OperationInfo(service="subtasks", operation="uncomplete", is_mutation=True, resource_id=subtask_id),
             "DELETE",
             f"/subtasks/{subtask_id}/completion.json",
+            operation="UncompleteSubtask",
+            request_options=request_options,
+        )
+
+    def uncomplete_by_link(self, link: SubtaskCompletionLink, *, request_options: RequestOptions | None = None) -> None:
+        """Mark a subtask as not completed.
+
+        Sent to a server-provided SubtaskCompletion link rather than built from ids: the
+        same request ``uncomplete`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``subtasks/*/completion``; anything else raises ``UsageError`` before any
+        request or hook.
+
+        Args:
+            link: The SubtaskCompletion link, as received or rebuilt with
+                ``SubtaskCompletionLink(url)``.
+        """
+        url = self._link_url(link, kind="SubtaskCompletion", path_suffix="subtasks/*/completion")
+        self._request_void(
+            OperationInfo(service="subtasks", operation="uncomplete", is_mutation=True),
+            "DELETE",
+            url,
             operation="UncompleteSubtask",
             request_options=request_options,
         )
@@ -380,6 +427,31 @@ class AsyncSubtasksService(AsyncBaseService):
             request_options=request_options,
         )
 
+    async def complete_by_link(
+        self, link: SubtaskCompletionLink, *, request_options: RequestOptions | None = None
+    ) -> None:
+        """Mark a subtask as completed.
+
+        Sent to a server-provided SubtaskCompletion link rather than built from ids: the
+        same request ``complete`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``subtasks/*/completion``; anything else raises ``UsageError`` before any
+        request or hook.
+
+        Args:
+            link: The SubtaskCompletion link, as received or rebuilt with
+                ``SubtaskCompletionLink(url)``.
+        """
+        url = self._link_url(link, kind="SubtaskCompletion", path_suffix="subtasks/*/completion")
+        await self._request_void(
+            OperationInfo(service="subtasks", operation="complete", is_mutation=True),
+            "POST",
+            url,
+            operation="CompleteSubtask",
+            request_options=request_options,
+        )
+
     async def uncomplete(self, *, subtask_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a subtask as not completed.
 
@@ -390,6 +462,31 @@ class AsyncSubtasksService(AsyncBaseService):
             OperationInfo(service="subtasks", operation="uncomplete", is_mutation=True, resource_id=subtask_id),
             "DELETE",
             f"/subtasks/{subtask_id}/completion.json",
+            operation="UncompleteSubtask",
+            request_options=request_options,
+        )
+
+    async def uncomplete_by_link(
+        self, link: SubtaskCompletionLink, *, request_options: RequestOptions | None = None
+    ) -> None:
+        """Mark a subtask as not completed.
+
+        Sent to a server-provided SubtaskCompletion link rather than built from ids: the
+        same request ``uncomplete`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``subtasks/*/completion``; anything else raises ``UsageError`` before any
+        request or hook.
+
+        Args:
+            link: The SubtaskCompletion link, as received or rebuilt with
+                ``SubtaskCompletionLink(url)``.
+        """
+        url = self._link_url(link, kind="SubtaskCompletion", path_suffix="subtasks/*/completion")
+        await self._request_void(
+            OperationInfo(service="subtasks", operation="uncomplete", is_mutation=True),
+            "DELETE",
+            url,
             operation="UncompleteSubtask",
             request_options=request_options,
         )

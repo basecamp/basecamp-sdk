@@ -144,7 +144,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async createTemplatification(bucketId: number, recordingId: number, req: CreateTemplatificationTemplateRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateTemplatificationResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CreateTemplatificationResponseContent"]>(
       {
         service: "Templates",
         operation: "CreateTemplatification",
@@ -186,7 +186,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async getTemplatification(bucketId: number, recordingId: number, templatificationId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetTemplatificationResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetTemplatificationResponseContent"]>(
       {
         service: "Templates",
         operation: "GetTemplatification",
@@ -219,7 +219,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async getLibraryCardTables(requestOptions?: RequestOptions): Promise<components["schemas"]["GetTemplateLibraryCardTablesResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetTemplateLibraryCardTablesResponseContent"]>(
       {
         service: "Templates",
         operation: "GetTemplateLibraryCardTables",
@@ -251,7 +251,7 @@ export class TemplatesService extends BaseService {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<CardTable>(
       {
         service: "Templates",
         operation: "CreateTemplateLibraryCardTable",
@@ -283,7 +283,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async createLibraryCopy(req: CreateLibraryCopyTemplateRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateTemplateLibraryCopyResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CreateTemplateLibraryCopyResponseContent"]>(
       {
         service: "Templates",
         operation: "CreateTemplateLibraryCopy",
@@ -318,7 +318,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async getLibraryCopy(copyId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetTemplateLibraryCopyResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetTemplateLibraryCopyResponseContent"]>(
       {
         service: "Templates",
         operation: "GetTemplateLibraryCopy",
@@ -350,7 +350,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async getLibraryTodolists(requestOptions?: RequestOptions): Promise<components["schemas"]["GetTemplateLibraryTodolistsResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetTemplateLibraryTodolistsResponseContent"]>(
       {
         service: "Templates",
         operation: "GetTemplateLibraryTodolists",
@@ -382,7 +382,7 @@ export class TemplatesService extends BaseService {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<Todolist>(
       {
         service: "Templates",
         operation: "CreateTemplateLibraryTodolist",
@@ -417,7 +417,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async list(options?: ListTemplateOptions, requestOptions?: RequestOptions): Promise<ListResult<Template>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Template>(
       {
         service: "Templates",
         operation: "ListTemplates",
@@ -459,7 +459,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async listPage(options?: ListPageTemplateOptions): Promise<Page<Template>> {
-    return this.requestPage(
+    return this.requestPage<Template>(
       {
         service: "Templates",
         operation: "ListTemplates",
@@ -493,7 +493,7 @@ export class TemplatesService extends BaseService {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<Template>(
       {
         service: "Templates",
         operation: "CreateTemplate",
@@ -526,7 +526,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async get(templateId: number, requestOptions?: RequestOptions): Promise<Template> {
-    const response = await this.request(
+    const response = await this.request<Template>(
       {
         service: "Templates",
         operation: "GetTemplate",
@@ -560,7 +560,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async update(templateId: number, req: UpdateTemplateRequest, requestOptions?: RequestOptions): Promise<Template> {
-    const response = await this.request(
+    const response = await this.request<Template>(
       {
         service: "Templates",
         operation: "UpdateTemplate",
@@ -633,7 +633,7 @@ export class TemplatesService extends BaseService {
     if (!req.project) {
       throw Errors.validation("Project is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CreateProjectFromTemplateResponseContent"]>(
       {
         service: "Templates",
         operation: "CreateProjectFromTemplate",
@@ -670,7 +670,7 @@ export class TemplatesService extends BaseService {
    * ```
    */
   async getConstruction(templateId: number, constructionId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetProjectConstructionResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetProjectConstructionResponseContent"]>(
       {
         service: "Templates",
         operation: "GetProjectConstruction",

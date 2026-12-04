@@ -49,6 +49,26 @@ pub static ARCHIVE_RECORDING: Route = Route {
     metadata: &metadata::ARCHIVE_RECORDING,
 };
 
+/// `PUT /my/bookmarks/{readableSgid}`.
+pub static BOOKMARK_READABLE: Route = Route {
+    id: "BookmarkReadable",
+    service: "Bookmarks",
+    method: Method::PUT,
+    path: "/my/bookmarks/{readableSgid}",
+    pattern: "/my/bookmarks/{readableSgid}",
+    resource_type: "resource",
+    params: &[RouteParam {
+        name: "readableSgid",
+        kind: ParamKind::String,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::BOOKMARK_READABLE,
+};
+
 /// `POST /subtasks/{subtaskId}/completion.json`.
 pub static COMPLETE_SUBTASK: Route = Route {
     id: "CompleteSubtask",
@@ -4567,6 +4587,46 @@ pub static MARK_AS_READ: Route = Route {
     metadata: &metadata::MARK_AS_READ,
 };
 
+/// `DELETE /my/unreads/{readableSgid}`.
+pub static MARK_READABLE_READ: Route = Route {
+    id: "MarkReadableRead",
+    service: "MyNotifications",
+    method: Method::DELETE,
+    path: "/my/unreads/{readableSgid}",
+    pattern: "/my/unreads/{readableSgid}",
+    resource_type: "resource",
+    params: &[RouteParam {
+        name: "readableSgid",
+        kind: ParamKind::String,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::MARK_READABLE_READ,
+};
+
+/// `POST /my/unreads/{readableSgid}`.
+pub static MARK_READABLE_UNREAD: Route = Route {
+    id: "MarkReadableUnread",
+    service: "MyNotifications",
+    method: Method::POST,
+    path: "/my/unreads/{readableSgid}",
+    pattern: "/my/unreads/{readableSgid}",
+    resource_type: "resource",
+    params: &[RouteParam {
+        name: "readableSgid",
+        kind: ParamKind::String,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::MARK_READABLE_UNREAD,
+};
+
 /// `POST /card_tables/cards/{cardId}/moves.json`.
 pub static MOVE_CARD: Route = Route {
     id: "MoveCard",
@@ -5149,6 +5209,26 @@ pub static SPOTLIGHT_RECORDING: Route = Route {
     metadata: &metadata::SPOTLIGHT_RECORDING,
 };
 
+/// `POST /buckets/{bucketId}/stars.json`.
+pub static STAR_BUCKET: Route = Route {
+    id: "StarBucket",
+    service: "Projects",
+    method: Method::POST,
+    path: "/buckets/{bucketId}/stars.json",
+    pattern: "/buckets/{bucketId}/stars",
+    resource_type: "resource",
+    params: &[RouteParam {
+        name: "bucketId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::STAR_BUCKET,
+};
+
 /// `POST /recordings/{recordingId}/subscription.json`.
 pub static SUBSCRIBE: Route = Route {
     id: "Subscribe",
@@ -5367,6 +5447,26 @@ pub static UNSPOTLIGHT_RECORDING: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::UNSPOTLIGHT_RECORDING,
+};
+
+/// `DELETE /buckets/{bucketId}/stars.json`.
+pub static UNSTAR_BUCKET: Route = Route {
+    id: "UnstarBucket",
+    service: "Projects",
+    method: Method::DELETE,
+    path: "/buckets/{bucketId}/stars.json",
+    pattern: "/buckets/{bucketId}/stars",
+    resource_type: "resource",
+    params: &[RouteParam {
+        name: "bucketId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::UNSTAR_BUCKET,
 };
 
 /// `DELETE /recordings/{recordingId}/subscription.json`.
@@ -6272,6 +6372,7 @@ pub static UPDATE_WORMHOLE: Route = Route {
 pub static ROUTES: &[&Route] = &[
     &ARCHIVE_PROJECT,
     &ARCHIVE_RECORDING,
+    &BOOKMARK_READABLE,
     &COMPLETE_SUBTASK,
     &COMPLETE_TODO,
     &COPY_RECORDING,
@@ -6489,6 +6590,8 @@ pub static ROUTES: &[&Route] = &[
     &LIST_VAULTS,
     &LIST_WEBHOOKS,
     &MARK_AS_READ,
+    &MARK_READABLE_READ,
+    &MARK_READABLE_UNREAD,
     &MOVE_CARD,
     &MOVE_CARD_COLUMN,
     &MOVE_RECORDING,
@@ -6518,6 +6621,7 @@ pub static ROUTES: &[&Route] = &[
     &SET_CARD_STEP_COMPLETION,
     &SET_CLIENT_VISIBILITY,
     &SPOTLIGHT_RECORDING,
+    &STAR_BUCKET,
     &SUBSCRIBE,
     &SUBSCRIBE_TO_CARD_COLUMN,
     &TOGGLE_GAUGE,
@@ -6529,6 +6633,7 @@ pub static ROUTES: &[&Route] = &[
     &UNCOMPLETE_TODO,
     &UNPIN_MESSAGE,
     &UNSPOTLIGHT_RECORDING,
+    &UNSTAR_BUCKET,
     &UNSUBSCRIBE,
     &UNSUBSCRIBE_FROM_CARD_COLUMN,
     &UPDATE_ACCOUNT_LOGO,

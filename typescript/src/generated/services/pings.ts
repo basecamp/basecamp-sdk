@@ -46,7 +46,7 @@ export class PingsService extends BaseService {
    * ```
    */
   async list(requestOptions?: RequestOptions): Promise<components["schemas"]["ListPingsResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["ListPingsResponseContent"]>(
       {
         service: "Pings",
         operation: "ListPings",
@@ -78,7 +78,7 @@ export class PingsService extends BaseService {
     if (!req.userIds) {
       throw Errors.validation("User ids is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CreatePingResponseContent"]>(
       {
         service: "Pings",
         operation: "CreatePing",
@@ -113,7 +113,7 @@ recordings carry is the id GetPing takes.
    * ```
    */
   async get(pingId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetPingResponseContent"]> {
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["GetPingResponseContent"]>(
       {
         service: "Pings",
         operation: "GetPing",
