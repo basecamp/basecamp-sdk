@@ -35,6 +35,14 @@ module Basecamp
         hooks: hooks || NoopHooks.new, faraday: faraday)
     end
 
+    # True: the default stack wraps a body with +on_progress+ in a reader that
+    # reports each chunk as Net::HTTP takes it for the socket (cumulative
+    # bytes; the last report equals the length when it is known).
+    # @return [Boolean]
+    def supports_upload_progress?
+      true
+    end
+
     # @param request [ExecutorRequest]
     # @return [ExecutorResponse]
     # @raise [NetworkError] when the request could not be sent
