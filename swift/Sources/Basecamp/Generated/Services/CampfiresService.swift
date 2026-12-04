@@ -91,6 +91,20 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.
+    public func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
+        var queryItems: [URLQueryItem] = []
+        queryItems.append(URLQueryItem(name: "name", value: name))
+        return try await request(
+            OperationInfo(service: "Campfires", operation: "CreateCampfireUpload", resourceType: "campfire_upload", isMutation: true, resourceId: campfireId),
+            method: "POST",
+            path: "/chats/\(campfireId)/uploads.json" + queryString(queryItems),
+            requestBody: body,
+            retryConfig: Metadata.retryConfig(for: "CreateCampfireUpload"),
+            requestOptions: requestOptions
+        )
+    }
+
     public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest, requestOptions: RequestOptions = .init()) async throws -> Chatbot {
         return try await request(
             OperationInfo(service: "Campfires", operation: "CreateChatbot", resourceType: "chatbot", isMutation: true, projectId: bucketId, resourceId: campfireId),
