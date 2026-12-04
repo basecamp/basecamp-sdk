@@ -2380,6 +2380,12 @@ The 504 row is RFC 9111 §5.2.1.7's answer to `only-if-cached` when nothing is s
 it holds under the default executor too: such a 504 is `cache_miss` and is never retried,
 since the request asked not to reach the origin and a resend cannot change the answer.
 
+**A final status, 200 to 599.** `status` is the final response's, so an executor returns an
+integer from 200 to 599. A 1xx is an interim response its HTTP stack should have consumed
+(100 Continue, 103 Early Hints), and a number outside 100 to 599 is no HTTP status; either
+is refused with `usage`, naming the status, before §6 maps anything, because it is a defect
+in the executor, not an answer from the API. Every SDK applies the same range.
+
 **Bodies.** Every operation with a JSON body hands the executor `bytes`. The raw-body
 operations (`CreateAttachment` and `CreateCampfireUpload`, `application/octet-stream`)
 also take a RequestBody the caller builds, from a file or a stream, with `onProgress`, so
