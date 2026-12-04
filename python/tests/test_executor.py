@@ -1196,3 +1196,214 @@ class TestExecuteCallableObjects:
 
     def test_a_sync_client_takes_an_object_with_sync_call(self):
         Client(executor=_WithExecute(_SyncCall()), config=FAST)
+
+
+# -- operation hooks fire exactly once per call ---------------------------------
+
+
+class _OpCounts(BasecampHooks):
+    def __init__(self):
+        self.starts = 0
+        self.ends = []
+
+    def on_operation_start(self, info):
+        self.starts += 1
+
+    def on_operation_end(self, info, result):
+        self.ends.append(type(result.error).__name__ if result.error else None)
+
+
+def _ok_json(request):
+    body = [{"id": 1}] if request.url.path.endswith("/projects.json") else {"id": 1}
+    return httpx.Response(200, json=body)
+
+
+def _respond(kind):
+    """A default-stack handler and an executor answer for each outcome."""
+    if kind == "success":
+        return _ok_json, None
+    if kind == "http-error":
+        return (lambda r: httpx.Response(404, json={"error": "nope"})), ExecutorResponse(status=404)
+    if kind == "transport-error":
+
+        def refuse(request):
+            raise httpx.ConnectError("refused", request=request)
+
+        return refuse, ConnectionError("refused")
+    raise AssertionError(kind)
+
+
+_OUTCOMES = [("success", None), ("http-error", "NotFoundError"), ("transport-error", "NetworkError")]
+_CALLS = [
+    pytest.param(lambda a: a.projects.get(project_id=1), id="get"),
+    pytest.param(lambda a: a.projects.list(), id="walk"),
+    pytest.param(lambda a: a.projects.update(project_id=1, name="n"), id="mutation"),
+]
+
+
+class TestOperationHooksOncePerCall:
+    @pytest.mark.parametrize(("kind", "error"), _OUTCOMES)
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_default_stack(self, kind, error, call):
+        handler, _ = _respond(kind)
+        hooks = _OpCounts()
+        a = Client(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(handler)).for_account(
+            "999"
+        )
+        if error is None:
+            call(a)
+        else:
+            with pytest.raises(Exception) as info:
+                call(a)
+            error = type(info.value).__name__
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+        assert hooks.ends == [error]
+
+    @pytest.mark.parametrize(("kind", "error"), _OUTCOMES)
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_app_executor(self, kind, error, call):
+        _, answer = _respond(kind)
+        hooks = _OpCounts()
+        ex = Recording(answer if answer is not None else (lambda r: _executor_ok(r)))
+        a = Client(executor=ex, config=FAST, hooks=hooks).for_account("999")
+        if error is None:
+            call(a)
+        else:
+            with pytest.raises(Exception) as info:
+                call(a)
+            error = type(info.value).__name__
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+        assert hooks.ends == [error]
+
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_default_stack_interrupt(self, call):
+        def interrupt(request):
+            raise KeyboardInterrupt
+
+        hooks = _OpCounts()
+        a = Client(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(interrupt)).for_account(
+            "999"
+        )
+        with pytest.raises(KeyboardInterrupt):
+            call(a)
+        assert (hooks.starts, hooks.ends) == (1, ["KeyboardInterrupt"])
+
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_app_executor_interrupt(self, call):
+        hooks = _OpCounts()
+        a = Client(executor=Recording(KeyboardInterrupt()), config=FAST, hooks=hooks).for_account("999")
+        with pytest.raises(KeyboardInterrupt):
+            call(a)
+        assert (hooks.starts, hooks.ends) == (1, ["KeyboardInterrupt"])
+
+
+def _executor_ok(request):
+    body = [{"id": 1}] if request.url.split("?")[0].endswith("/projects.json") else {"id": 1}
+    return ok(body)
+
+
+_ASYNC_CALLS = [
+    pytest.param(lambda a: a.projects.get(project_id=1), id="get"),
+    pytest.param(lambda a: a.projects.list(), id="walk"),
+    pytest.param(lambda a: a.projects.update(project_id=1, name="n"), id="mutation"),
+]
+
+
+class TestAsyncOperationHooksOncePerCall:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("kind", "error"), _OUTCOMES)
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_default_stack(self, kind, error, call):
+        handler, _ = _respond(kind)
+        hooks = _OpCounts()
+        a = AsyncClient(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(handler)).for_account(
+            "999"
+        )
+        if error is None:
+            await call(a)
+        else:
+            with pytest.raises(Exception) as info:
+                await call(a)
+            error = type(info.value).__name__
+        assert (hooks.starts, hooks.ends) == (1, [error])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("kind", "error"), _OUTCOMES)
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_app_executor(self, kind, error, call):
+        _, answer = _respond(kind)
+        hooks = _OpCounts()
+        ex = AsyncRecording(answer if answer is not None else _executor_ok)
+        a = AsyncClient(executor=ex, config=FAST, hooks=hooks).for_account("999")
+        if error is None:
+            await call(a)
+        else:
+            with pytest.raises(Exception) as info:
+                await call(a)
+            error = type(info.value).__name__
+        assert (hooks.starts, hooks.ends) == (1, [error])
+
+    async def _cancelled(self, a, call, started):
+        task = asyncio.ensure_future(call(a))
+        await asyncio.wait_for(started.wait(), 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_default_stack_cancellation(self, call):
+        started = asyncio.Event()
+
+        async def hold(request):
+            started.set()
+            await asyncio.Event().wait()
+
+        hooks = _OpCounts()
+        a = AsyncClient(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(hold)).for_account(
+            "999"
+        )
+        await self._cancelled(a, call, started)
+        assert (hooks.starts, hooks.ends) == (1, ["CancelledError"])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_app_executor_cancellation(self, call):
+        started = asyncio.Event()
+
+        class Holding:
+            async def execute(self, request):
+                started.set()
+                await asyncio.Event().wait()
+
+        hooks = _OpCounts()
+        a = AsyncClient(executor=Holding(), config=FAST, hooks=hooks).for_account("999")
+        await self._cancelled(a, call, started)
+        assert (hooks.starts, hooks.ends) == (1, ["CancelledError"])
+
+
+class TestDownloadOperationHooksOncePerCall:
+    def test_interrupt(self):
+        hooks = _OpCounts()
+        a = Client(executor=Recording(KeyboardInterrupt()), config=FAST, hooks=hooks).for_account("999")
+        with pytest.raises(KeyboardInterrupt):
+            a.download_url(f"{BASE}/999/blobs/abc/download/x.txt")
+        assert (hooks.starts, hooks.ends) == (1, ["KeyboardInterrupt"])
+
+    @pytest.mark.asyncio
+    async def test_async_cancellation(self):
+        started = asyncio.Event()
+
+        class Holding:
+            async def execute(self, request):
+                started.set()
+                await asyncio.Event().wait()
+
+        hooks = _OpCounts()
+        a = AsyncClient(executor=Holding(), config=FAST, hooks=hooks).for_account("999")
+        task = asyncio.ensure_future(a.download_url(f"{BASE}/999/blobs/abc/download/x.txt"))
+        await asyncio.wait_for(started.wait(), 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert (hooks.starts, hooks.ends) == (1, ["CancelledError"])
