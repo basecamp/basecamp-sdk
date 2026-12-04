@@ -181,6 +181,7 @@ export class CampfiresService extends BaseService {
    * @param bucketId - The bucket ID
    * @param campfireId - The campfire ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -193,7 +194,7 @@ export class CampfiresService extends BaseService {
    * }
    * ```
    */
-  async listChatbotsPage(bucketId: number, campfireId: number, options?: ListChatbotsPageCampfireOptions): Promise<Page<Chatbot>> {
+  async listChatbotsPage(bucketId: number, campfireId: number, options?: ListChatbotsPageCampfireOptions, requestOptions?: RequestOptions): Promise<Page<Chatbot>> {
     return this.requestPage(
       {
         service: "Campfires",
@@ -210,7 +211,7 @@ export class CampfiresService extends BaseService {
             path: { bucketId, campfireId },
           },
         })
-      , options?.continuation, { path: "/buckets/{bucketId}/chats/{campfireId}/integrations.json", params: { bucketId, campfireId } }
+      , options?.continuation, { path: "/buckets/{bucketId}/chats/{campfireId}/integrations.json", params: { bucketId, campfireId } }, requestOptions
     );
   }
 
@@ -416,6 +417,7 @@ export class CampfiresService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -428,7 +430,7 @@ export class CampfiresService extends BaseService {
    * }
    * ```
    */
-  async listPage(options?: ListPageCampfireOptions): Promise<Page<Campfire>> {
+  async listPage(options?: ListPageCampfireOptions, requestOptions?: RequestOptions): Promise<Page<Campfire>> {
     return this.requestPage(
       {
         service: "Campfires",
@@ -443,7 +445,7 @@ export class CampfiresService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/chats.json", params: {} }
+      , options?.continuation, { path: "/chats.json", params: {} }, requestOptions
     );
   }
 
@@ -528,6 +530,7 @@ export class CampfiresService extends BaseService {
    * continuation reads the first page.
    * @param campfireId - The campfire ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -540,7 +543,7 @@ export class CampfiresService extends BaseService {
    * }
    * ```
    */
-  async listLinesPage(campfireId: number, options?: ListLinesPageCampfireOptions): Promise<Page<CampfireLine>> {
+  async listLinesPage(campfireId: number, options?: ListLinesPageCampfireOptions, requestOptions?: RequestOptions): Promise<Page<CampfireLine>> {
     return this.requestPage(
       {
         service: "Campfires",
@@ -557,7 +560,7 @@ export class CampfiresService extends BaseService {
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/chats/{campfireId}/lines.json", params: { campfireId } }
+      , options?.continuation, { path: "/chats/{campfireId}/lines.json", params: { campfireId } }, requestOptions
     );
   }
 
@@ -757,6 +760,7 @@ export class CampfiresService extends BaseService {
    * continuation reads the first page.
    * @param campfireId - The campfire ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -769,7 +773,7 @@ export class CampfiresService extends BaseService {
    * }
    * ```
    */
-  async listUploadsPage(campfireId: number, options?: ListUploadsPageCampfireOptions): Promise<Page<CampfireLine>> {
+  async listUploadsPage(campfireId: number, options?: ListUploadsPageCampfireOptions, requestOptions?: RequestOptions): Promise<Page<CampfireLine>> {
     return this.requestPage(
       {
         service: "Campfires",
@@ -786,7 +790,7 @@ export class CampfiresService extends BaseService {
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/chats/{campfireId}/uploads.json", params: { campfireId } }
+      , options?.continuation, { path: "/chats/{campfireId}/uploads.json", params: { campfireId } }, requestOptions
     );
   }
 

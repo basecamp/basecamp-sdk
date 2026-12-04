@@ -346,6 +346,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -358,7 +359,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingCompletedCardsPage(options?: EverythingCompletedCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
+  async everythingCompletedCardsPage(options?: EverythingCompletedCardsPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<BucketCardsGroup>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -373,7 +374,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/cards/completed.json", params: {} }
+      , options?.continuation, { path: "/cards/completed.json", params: {} }, requestOptions
     );
   }
 
@@ -418,6 +419,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -430,7 +432,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingNoDueDateCardsPage(options?: EverythingNoDueDateCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
+  async everythingNoDueDateCardsPage(options?: EverythingNoDueDateCardsPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<BucketCardsGroup>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -445,7 +447,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/cards/no_due_date.json", params: {} }
+      , options?.continuation, { path: "/cards/no_due_date.json", params: {} }, requestOptions
     );
   }
 
@@ -490,6 +492,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -502,7 +505,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingNotNowCardsPage(options?: EverythingNotNowCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
+  async everythingNotNowCardsPage(options?: EverythingNotNowCardsPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<BucketCardsGroup>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -517,7 +520,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/cards/not_now.json", params: {} }
+      , options?.continuation, { path: "/cards/not_now.json", params: {} }, requestOptions
     );
   }
 
@@ -562,6 +565,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -574,7 +578,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingOpenCardsPage(options?: EverythingOpenCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
+  async everythingOpenCardsPage(options?: EverythingOpenCardsPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<BucketCardsGroup>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -589,7 +593,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/cards/open.json", params: {} }
+      , options?.continuation, { path: "/cards/open.json", params: {} }, requestOptions
     );
   }
 
@@ -665,6 +669,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -677,7 +682,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingUnassignedCardsPage(options?: EverythingUnassignedCardsPageEverythingOptions): Promise<Page<BucketCardsGroup>> {
+  async everythingUnassignedCardsPage(options?: EverythingUnassignedCardsPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<BucketCardsGroup>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -692,7 +697,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/cards/unassigned.json", params: {} }
+      , options?.continuation, { path: "/cards/unassigned.json", params: {} }, requestOptions
     );
   }
 
@@ -737,6 +742,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -749,7 +755,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingCheckinsPage(options?: EverythingCheckinsPageEverythingOptions): Promise<Page<Recording>> {
+  async everythingCheckinsPage(options?: EverythingCheckinsPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<Recording>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -764,7 +770,7 @@ export class EverythingService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/checkins.json", params: {} }
+      , options?.continuation, { path: "/checkins.json", params: {} }, requestOptions
     );
   }
 
@@ -809,6 +815,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -821,7 +828,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingCommentsPage(options?: EverythingCommentsPageEverythingOptions): Promise<Page<Recording>> {
+  async everythingCommentsPage(options?: EverythingCommentsPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<Recording>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -836,7 +843,7 @@ export class EverythingService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/comments.json", params: {} }
+      , options?.continuation, { path: "/comments.json", params: {} }, requestOptions
     );
   }
 
@@ -881,6 +888,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -893,7 +901,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingFilesPage(options?: EverythingFilesPageEverythingOptions): Promise<Page<EverythingFile>> {
+  async everythingFilesPage(options?: EverythingFilesPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<EverythingFile>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -908,7 +916,7 @@ export class EverythingService extends BaseService {
             query: { kind: options?.kind, "people_ids[]": options?.peopleIds, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/files.json", params: {} }
+      , options?.continuation, { path: "/files.json", params: {} }, requestOptions
     );
   }
 
@@ -953,6 +961,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -965,7 +974,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingForwardsPage(options?: EverythingForwardsPageEverythingOptions): Promise<Page<Recording>> {
+  async everythingForwardsPage(options?: EverythingForwardsPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<Recording>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -980,7 +989,7 @@ export class EverythingService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/forwards.json", params: {} }
+      , options?.continuation, { path: "/forwards.json", params: {} }, requestOptions
     );
   }
 
@@ -1025,6 +1034,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -1037,7 +1047,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingMessagesPage(options?: EverythingMessagesPageEverythingOptions): Promise<Page<Recording>> {
+  async everythingMessagesPage(options?: EverythingMessagesPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<Recording>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -1052,7 +1062,7 @@ export class EverythingService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/messages.json", params: {} }
+      , options?.continuation, { path: "/messages.json", params: {} }, requestOptions
     );
   }
 
@@ -1097,6 +1107,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -1109,7 +1120,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingCompletedTodosPage(options?: EverythingCompletedTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
+  async everythingCompletedTodosPage(options?: EverythingCompletedTodosPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<BucketTodosGroup>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -1124,7 +1135,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/todos/completed.json", params: {} }
+      , options?.continuation, { path: "/todos/completed.json", params: {} }, requestOptions
     );
   }
 
@@ -1169,6 +1180,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -1181,7 +1193,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingNoDueDateTodosPage(options?: EverythingNoDueDateTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
+  async everythingNoDueDateTodosPage(options?: EverythingNoDueDateTodosPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<BucketTodosGroup>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -1196,7 +1208,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/todos/no_due_date.json", params: {} }
+      , options?.continuation, { path: "/todos/no_due_date.json", params: {} }, requestOptions
     );
   }
 
@@ -1241,6 +1253,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -1253,7 +1266,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingOpenTodosPage(options?: EverythingOpenTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
+  async everythingOpenTodosPage(options?: EverythingOpenTodosPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<BucketTodosGroup>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -1268,7 +1281,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/todos/open.json", params: {} }
+      , options?.continuation, { path: "/todos/open.json", params: {} }, requestOptions
     );
   }
 
@@ -1344,6 +1357,7 @@ export class EverythingService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -1356,7 +1370,7 @@ export class EverythingService extends BaseService {
    * }
    * ```
    */
-  async everythingUnassignedTodosPage(options?: EverythingUnassignedTodosPageEverythingOptions): Promise<Page<BucketTodosGroup>> {
+  async everythingUnassignedTodosPage(options?: EverythingUnassignedTodosPageEverythingOptions, requestOptions?: RequestOptions): Promise<Page<BucketTodosGroup>> {
     return this.requestPage(
       {
         service: "Everything",
@@ -1371,7 +1385,7 @@ export class EverythingService extends BaseService {
             query: { "assignee_ids[]": options?.assigneeIds, due: options?.due, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/todos/unassigned.json", params: {} }
+      , options?.continuation, { path: "/todos/unassigned.json", params: {} }, requestOptions
     );
   }
 }

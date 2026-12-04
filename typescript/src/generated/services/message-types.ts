@@ -105,6 +105,7 @@ export class MessageTypesService extends BaseService {
    * continuation reads the first page.
    * @param bucketId - The bucket ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -117,7 +118,7 @@ export class MessageTypesService extends BaseService {
    * }
    * ```
    */
-  async listPage(bucketId: number, options?: ListPageMessageTypeOptions): Promise<Page<MessageType>> {
+  async listPage(bucketId: number, options?: ListPageMessageTypeOptions, requestOptions?: RequestOptions): Promise<Page<MessageType>> {
     return this.requestPage(
       {
         service: "MessageTypes",
@@ -133,7 +134,7 @@ export class MessageTypesService extends BaseService {
             path: { bucketId },
           },
         })
-      , options?.continuation, { path: "/buckets/{bucketId}/categories.json", params: { bucketId } }
+      , options?.continuation, { path: "/buckets/{bucketId}/categories.json", params: { bucketId } }, requestOptions
     );
   }
 

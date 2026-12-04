@@ -145,6 +145,7 @@ export class ForwardsService extends BaseService {
    * continuation reads the first page.
    * @param forwardId - The forward ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -157,7 +158,7 @@ export class ForwardsService extends BaseService {
    * }
    * ```
    */
-  async listRepliesPage(forwardId: number, options?: ListRepliesPageForwardOptions): Promise<Page<ForwardReply>> {
+  async listRepliesPage(forwardId: number, options?: ListRepliesPageForwardOptions, requestOptions?: RequestOptions): Promise<Page<ForwardReply>> {
     return this.requestPage(
       {
         service: "Forwards",
@@ -174,7 +175,7 @@ export class ForwardsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/inbox_forwards/{forwardId}/replies.json", params: { forwardId } }
+      , options?.continuation, { path: "/inbox_forwards/{forwardId}/replies.json", params: { forwardId } }, requestOptions
     );
   }
 
@@ -293,6 +294,7 @@ export class ForwardsService extends BaseService {
    * continuation reads the first page.
    * @param inboxId - The inbox ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -305,7 +307,7 @@ export class ForwardsService extends BaseService {
    * }
    * ```
    */
-  async listPage(inboxId: number, options?: ListPageForwardOptions): Promise<Page<Forward>> {
+  async listPage(inboxId: number, options?: ListPageForwardOptions, requestOptions?: RequestOptions): Promise<Page<Forward>> {
     return this.requestPage(
       {
         service: "Forwards",
@@ -322,7 +324,7 @@ export class ForwardsService extends BaseService {
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/inboxes/{inboxId}/inbox_forwards.json", params: { inboxId } }
+      , options?.continuation, { path: "/inboxes/{inboxId}/inbox_forwards.json", params: { inboxId } }, requestOptions
     );
   }
 }

@@ -1186,8 +1186,9 @@ export abstract class BaseService {
     fn: (init?: RequestCallInit) => Promise<FetchResponse<T[]>>,
     continuation: string | undefined,
     route: PageRoute,
+    requestOptions?: RequestOptions,
   ): Promise<Page<T>> {
-    return this.readOnePage<T[], Page<T>>(info, fn, continuation, route, (data, next, totalCount) =>
+    return this.readOnePage<T[], Page<T>>(info, fn, continuation, route, requestOptions, (data, next, totalCount) =>
       makePage(data ?? [], next, totalCount));
   }
 
@@ -1201,8 +1202,9 @@ export abstract class BaseService {
     key: K,
     continuation: string | undefined,
     route: PageRoute,
+    requestOptions?: RequestOptions,
   ): Promise<Omit<Record<string, unknown>, K> & Record<K, Page<TItem>>> {
-    return this.readOnePage(info, fn, continuation, route, (data, next, totalCount) => {
+    return this.readOnePage(info, fn, continuation, route, requestOptions, (data, next, totalCount) => {
       const body = (data ?? {}) as Record<string, unknown>;
       const wrapper: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(body)) {
@@ -1222,14 +1224,17 @@ export abstract class BaseService {
     fn: (init?: RequestCallInit) => Promise<FetchResponse<D>>,
     continuation: string | undefined,
     route: PageRoute,
+    requestOptions: RequestOptions | undefined,
     build: (data: D | undefined, next: string | null, totalCount: number | null) => R,
   ): Promise<R> {
     // Every check runs before any request, and before the operation's hooks:
     // like a generated method's client-side validation, nothing was attempted.
+    validateRequestOptions(requestOptions);
     const target = continuation ? continuationTarget(continuation, this.baseUrl, route) : undefined;
-    // Under an app executor the request is bound to its operation, as every
-    // other generated call's is; per-call request options are not taken here.
-    const init = requestCallInit(undefined, usesExecutor(this.client) ? info : undefined);
+    // The call's options (SPEC section 13) ride the one request, whichever URL
+    // it goes to, and under an app executor it is bound to its operation, as
+    // every other generated call's is.
+    const init = requestCallInit(requestOptions, usesExecutor(this.client) ? info : undefined);
     const send: () => Promise<FetchResponse<D>> = target
       ? () => this.getContinuation<D>(target, init)
       : () => fn(init);

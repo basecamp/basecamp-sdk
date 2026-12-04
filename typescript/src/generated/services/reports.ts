@@ -117,6 +117,7 @@ export class ReportsService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -129,7 +130,7 @@ export class ReportsService extends BaseService {
    * }
    * ```
    */
-  async progressPage(options?: ProgressPageReportOptions): Promise<Page<TimelineEvent>> {
+  async progressPage(options?: ProgressPageReportOptions, requestOptions?: RequestOptions): Promise<Page<TimelineEvent>> {
     return this.requestPage(
       {
         service: "Reports",
@@ -144,7 +145,7 @@ export class ReportsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/reports/progress.json", params: {} }
+      , options?.continuation, { path: "/reports/progress.json", params: {} }, requestOptions
     );
   }
 
@@ -290,6 +291,7 @@ export class ReportsService extends BaseService {
    * continuation reads the first page.
    * @param personId - The person ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Wrapper with events as a Page of this page's items
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -302,7 +304,7 @@ export class ReportsService extends BaseService {
    * }
    * ```
    */
-  async personProgressPage(personId: number, options?: PersonProgressPageReportOptions): Promise<{ person: Person; events: Page<TimelineEvent> }> {
+  async personProgressPage(personId: number, options?: PersonProgressPageReportOptions, requestOptions?: RequestOptions): Promise<{ person: Person; events: Page<TimelineEvent> }> {
     return this.requestPageWrapped<"events", TimelineEvent>(
       {
         service: "Reports",
@@ -319,7 +321,7 @@ export class ReportsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , "events", options?.continuation, { path: "/reports/users/progress/{personId}.json", params: { personId } }
+      , "events", options?.continuation, { path: "/reports/users/progress/{personId}.json", params: { personId } }, requestOptions
     ) as unknown as { person: Person; events: Page<TimelineEvent> };
   }
 }

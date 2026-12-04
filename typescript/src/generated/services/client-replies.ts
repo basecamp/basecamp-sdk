@@ -93,6 +93,7 @@ export class ClientRepliesService extends BaseService {
    * @param bucketId - The bucket ID
    * @param recordingId - The recording ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -105,7 +106,7 @@ export class ClientRepliesService extends BaseService {
    * }
    * ```
    */
-  async listPage(bucketId: number, recordingId: number, options?: ListPageClientReplyOptions): Promise<Page<ClientReply>> {
+  async listPage(bucketId: number, recordingId: number, options?: ListPageClientReplyOptions, requestOptions?: RequestOptions): Promise<Page<ClientReply>> {
     return this.requestPage(
       {
         service: "ClientReplies",
@@ -123,7 +124,7 @@ export class ClientRepliesService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/buckets/{bucketId}/client/recordings/{recordingId}/replies.json", params: { bucketId, recordingId } }
+      , options?.continuation, { path: "/buckets/{bucketId}/client/recordings/{recordingId}/replies.json", params: { bucketId, recordingId } }, requestOptions
     );
   }
 

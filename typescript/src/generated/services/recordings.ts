@@ -181,6 +181,7 @@ export class RecordingsService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    *   (`type` is required unless a continuation is given: it carries the query)
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build, or for no continuation and a missing required query option
@@ -193,7 +194,7 @@ export class RecordingsService extends BaseService {
    * }
    * ```
    */
-  async listPage(options?: ListPageRecordingOptions): Promise<Page<Recording>> {
+  async listPage(options?: ListPageRecordingOptions, requestOptions?: RequestOptions): Promise<Page<Recording>> {
     const type = this.requireUnlessContinuation(options?.continuation, "type", options?.type);
     return this.requestPage(
       {
@@ -209,7 +210,7 @@ export class RecordingsService extends BaseService {
             query: { type: type, bucket: options?.bucket?.join(","), status: options?.status, sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/projects/recordings.json", params: {} }
+      , options?.continuation, { path: "/projects/recordings.json", params: {} }, requestOptions
     );
   }
 

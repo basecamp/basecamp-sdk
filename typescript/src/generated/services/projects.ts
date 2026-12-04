@@ -187,6 +187,7 @@ export class ProjectsService extends BaseService {
    * ignored, and the continuation's own query is used. An absent or empty
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -199,7 +200,7 @@ export class ProjectsService extends BaseService {
    * }
    * ```
    */
-  async listPage(options?: ListPageProjectOptions): Promise<Page<Project>> {
+  async listPage(options?: ListPageProjectOptions, requestOptions?: RequestOptions): Promise<Page<Project>> {
     return this.requestPage(
       {
         service: "Projects",
@@ -214,7 +215,7 @@ export class ProjectsService extends BaseService {
             query: { status: options?.status, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/projects.json", params: {} }
+      , options?.continuation, { path: "/projects.json", params: {} }, requestOptions
     );
   }
 

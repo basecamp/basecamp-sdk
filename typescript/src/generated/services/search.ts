@@ -117,6 +117,7 @@ export class SearchService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    *   (`q` is required unless a continuation is given: it carries the query)
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build, or for no continuation and a missing required query option
@@ -129,7 +130,7 @@ export class SearchService extends BaseService {
    * }
    * ```
    */
-  async searchPage(options?: SearchPageSearchOptions): Promise<Page<components["schemas"]["SearchResult"]>> {
+  async searchPage(options?: SearchPageSearchOptions, requestOptions?: RequestOptions): Promise<Page<components["schemas"]["SearchResult"]>> {
     const q = this.requireUnlessContinuation(options?.continuation, "q", options?.q);
     return this.requestPage(
       {
@@ -145,7 +146,7 @@ export class SearchService extends BaseService {
             query: { q: q, "type_names[]": options?.typeNames, "bucket_ids[]": options?.bucketIds, "creator_ids[]": options?.creatorIds, "file_type": options?.fileType, "exclude_chat": options?.excludeChat, since: options?.since, sort: options?.sort, type: options?.type, "bucket_id": options?.bucketId, "creator_id": options?.creatorId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/search.json", params: {} }
+      , options?.continuation, { path: "/search.json", params: {} }, requestOptions
     );
   }
 

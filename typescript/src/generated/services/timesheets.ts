@@ -154,6 +154,7 @@ export class TimesheetsService extends BaseService {
    * continuation reads the first page.
    * @param projectId - The project ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -166,7 +167,7 @@ export class TimesheetsService extends BaseService {
    * }
    * ```
    */
-  async forProjectPage(projectId: number, options?: ForProjectPageTimesheetOptions): Promise<Page<TimesheetEntry>> {
+  async forProjectPage(projectId: number, options?: ForProjectPageTimesheetOptions, requestOptions?: RequestOptions): Promise<Page<TimesheetEntry>> {
     return this.requestPage(
       {
         service: "Timesheets",
@@ -183,7 +184,7 @@ export class TimesheetsService extends BaseService {
             query: { from: options?.from, to: options?.to, "person_id": options?.personId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/projects/{projectId}/timesheet.json", params: { projectId } }
+      , options?.continuation, { path: "/projects/{projectId}/timesheet.json", params: { projectId } }, requestOptions
     );
   }
 
@@ -232,6 +233,7 @@ export class TimesheetsService extends BaseService {
    * continuation reads the first page.
    * @param recordingId - The recording ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns One page of results, with the continuation for the next
    * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
    *   or whose path is not the one this call's path parameters build
@@ -244,7 +246,7 @@ export class TimesheetsService extends BaseService {
    * }
    * ```
    */
-  async forRecordingPage(recordingId: number, options?: ForRecordingPageTimesheetOptions): Promise<Page<TimesheetEntry>> {
+  async forRecordingPage(recordingId: number, options?: ForRecordingPageTimesheetOptions, requestOptions?: RequestOptions): Promise<Page<TimesheetEntry>> {
     return this.requestPage(
       {
         service: "Timesheets",
@@ -261,7 +263,7 @@ export class TimesheetsService extends BaseService {
             query: { from: options?.from, to: options?.to, "person_id": options?.personId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/recordings/{recordingId}/timesheet.json", params: { recordingId } }
+      , options?.continuation, { path: "/recordings/{recordingId}/timesheet.json", params: { recordingId } }, requestOptions
     );
   }
 
