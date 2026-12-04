@@ -18,11 +18,11 @@ class GenerateServicesPageSiblingTest < Minitest::Test
     emitted = render_service([ operation("ListWidgets", query: [ "status" ]) ])
 
     assert_match(/def list_widgets\(status: nil, max_items: nil, request_options: nil\)/, emitted)
-    assert_match(/def list_widgets_page\(status: nil, continuation: nil\)/, emitted)
+    assert_match(/def list_widgets_page\(status: nil, continuation: nil, request_options: nil\)/, emitted)
     sibling = emitted[/def list_widgets_page.*?\n      end\n/m]
     assert_match(/with_operation\(service: "widgets", operation: "list_widgets", is_mutation: false\)/, sibling,
       "hooks name the walking operation")
-    assert_match(/read_page\("\/widgets\.json", params: params, operation: "ListWidgets", continuation: continuation\)/, sibling)
+    assert_match(/read_page\("\/widgets\.json", params: params, operation: "ListWidgets", continuation: continuation, request_options: request_options\)/, sibling)
     assert_no_match(/max_items/, sibling)
     sibling_doc = emitted[/((?:      #.*\n)+)      def list_widgets_page/, 1]
     assert_match(/A non-empty continuation wins: this call's filters and page are ignored/, sibling_doc)
@@ -34,8 +34,8 @@ class GenerateServicesPageSiblingTest < Minitest::Test
 
     sibling = emitted[/def get_widget_progress_page.*?\n      end\n/m]
     assert sibling, "expected a get_widget_progress_page sibling in:\n#{emitted}"
-    assert_match(/def get_widget_progress_page\(widget_id:, continuation: nil\)/, sibling)
-    assert_match(/read_page_wrapped\("\/widgets\/\#\{widget_id\}\.json", key: "events", operation: "GetWidgetProgress", continuation: continuation\)/, sibling)
+    assert_match(/def get_widget_progress_page\(widget_id:, continuation: nil, request_options: nil\)/, sibling)
+    assert_match(/read_page_wrapped\("\/widgets\/\#\{widget_id\}\.json", key: "events", operation: "GetWidgetProgress", continuation: continuation, request_options: request_options\)/, sibling)
   end
 
   def test_a_cursor_operation_gets_no_page_sibling

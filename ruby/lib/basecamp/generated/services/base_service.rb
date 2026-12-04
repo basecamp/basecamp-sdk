@@ -287,13 +287,13 @@ module Basecamp
       end
 
       # Read one page of a link-paginated list (a page sibling; SPEC §8)
-      def read_page(...)
-        @client.read_page(...)
+      def read_page(*args, **kwargs)
+        @client.read_page(*args, **with_operation_info(kwargs))
       end
 
       # Read one page of a wrapped link-paginated list (a page sibling; SPEC §8)
-      def read_page_wrapped(...)
-        @client.read_page_wrapped(...)
+      def read_page_wrapped(*args, **kwargs)
+        @client.read_page_wrapped(*args, **with_operation_info(kwargs))
       end
     end
   end

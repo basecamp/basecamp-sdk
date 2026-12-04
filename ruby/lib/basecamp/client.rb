@@ -334,9 +334,11 @@ module Basecamp
     # @param path [String] URL path (without account prefix)
     # @param params [Hash] query parameters of the first request
     # @param continuation [String, nil] a previous page's continuation
+    # @param request_options [RequestOptions, nil] per-call options for the one request
     # @return [Page]
-    def read_page(path, params: {}, operation: nil, continuation: nil)
-      @parent.http.read_page(account_path(path), params: params, operation: operation, continuation: continuation)
+    def read_page(path, params: {}, operation: nil, continuation: nil, request_options: nil, operation_info: nil)
+      @parent.http.read_page(account_path(path), params: params, operation: operation, continuation: continuation, \
+        request_options: request_options, operation_info: operation_info)
     end
 
     # Reads one page of a wrapped paginated resource with one request (SPEC §8).
@@ -344,10 +346,12 @@ module Basecamp
     # @param key [String] the key containing the array of paginated items
     # @param params [Hash] query parameters of the first request
     # @param continuation [String, nil] a previous page's continuation
+    # @param request_options [RequestOptions, nil] per-call options for the one request
     # @return [Hash] wrapper fields merged with key => Page
-    def read_page_wrapped(path, key:, params: {}, operation: nil, continuation: nil)
+    def read_page_wrapped(path, key:, params: {}, operation: nil, continuation: nil, request_options: nil,
+      operation_info: nil)
       @parent.http.read_page_wrapped(account_path(path), key: key, params: params, operation: operation, \
-        continuation: continuation)
+        continuation: continuation, request_options: request_options, operation_info: operation_info)
     end
 
     # Downloads file content from any API-routable download URL.
