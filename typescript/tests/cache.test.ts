@@ -331,6 +331,149 @@ describe("response cache (SPEC §17)", () => {
       await expect(c.projects.get(1, options)).rejects.toMatchObject({ code: "cache_miss" });
       expect(t.seen).toHaveLength(0);
     });
+
+    it("a caller If-Modified-Since makes the cache step aside too: no validators from the store, no write", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([
+        json(project(1, "stored"), { "Last-Modified": "Mon, 01 Jan 2024 00:00:00 GMT" }),
+        json(project(1, "theirs"), { "Last-Modified": "Tue, 02 Jan 2024 00:00:00 GMT", ETag: '"theirs"' }),
+      ]);
+      const c = client(t.fetch, { cache: store });
+      await c.projects.get(1);
+      const before = store.get(await partitionOf(store, `${BASE}/projects/1`), `${BASE}/projects/1`);
+      await c.projects.get(1, { headers: { "If-Modified-Since": "Sun, 31 Dec 2023 00:00:00 GMT" } });
+      expect(t.seen[1]!.headers["if-modified-since"]).toBe("Sun, 31 Dec 2023 00:00:00 GMT");
+      expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+      expect(store.get(await partitionOf(store, `${BASE}/projects/1`), `${BASE}/projects/1`)).toEqual(before);
+    });
+
+    it("cache-only ignores a caller If-Modified-Since: a stored entry answers, nothing is sent", async () => {
+      const t = scripted([json(project(1, "stored"), { ETag: '"v1"' })]);
+      const c = client(t.fetch);
+      await c.projects.get(1);
+      const options: RequestOptions = { ...cacheOnly, headers: { "If-Modified-Since": "Sun, 31 Dec 2023 00:00:00 GMT" } };
+      expect((await c.projects.get(1, options)).name).toBe("stored");
+      expect(t.seen).toHaveLength(1);
+    });
+  });
+
+  describe("offline reads (a cacheIdentity names the partition)", () => {
+    function offlineClient(fetch: (r: Request) => Promise<Response>, store: ResponseCache) {
+      const state = { offline: false, calls: 0 };
+      const c = createBasecampClient({
+        accountId: "999", baseUrl: BASE, fetch, enableRetry: false, cache: store, cacheIdentity: "user-1",
+        auth: {
+          authenticate: async (headers: Headers) => {
+            state.calls++;
+            if (state.offline) throw new Error("token refresh needs the network");
+            headers.set("Authorization", "Bearer tok");
+          },
+        },
+      });
+      return { c, state };
+    }
+
+    it("a cache-only read serves the entry without running the auth strategy", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1, "stored"), { ETag: '"v1"' })]);
+      const { c, state } = offlineClient(t.fetch, store);
+      await c.projects.get(1);
+      expect(t.seen[0]!.headers["authorization"]).toBe("Bearer tok");
+      state.offline = true;
+      state.calls = 0;
+      expect((await c.projects.get(1, cacheOnly)).name).toBe("stored");
+      expect(state.calls).toBe(0);
+      expect(t.seen).toHaveLength(1);
+    });
+
+    it("a cache-only walk serves every page without running the auth strategy", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([
+        json([project(1)], { ETag: '"p1"', Link: `<${BASE}/projects.json?page=2>; rel="next"`, "X-Total-Count": "2" }),
+        json([project(2)], { ETag: '"p2"', "X-Total-Count": "2" }),
+      ]);
+      const { c, state } = offlineClient(t.fetch, store);
+      await c.projects.list();
+      expect(t.seen[1]!.headers["authorization"]).toBe("Bearer tok");
+      state.offline = true;
+      state.calls = 0;
+      const pages = await c.projects.list(undefined, cacheOnly);
+      expect(pages.map((p) => p.id)).toEqual([1, 2]);
+      expect(state.calls).toBe(0);
+      expect(t.seen).toHaveLength(2);
+    });
+
+    it("observe still emits the stored value when signing fails offline", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1, "stored"), { ETag: '"v1"' })]);
+      const { c, state } = offlineClient(t.fetch, store);
+      await c.projects.get(1);
+      state.offline = true;
+      const { emissions, error } = await collect(c.observe((o) => c.projects.get(1, o)));
+      expect(emissions.map((e) => [e.source, e.value.name])).toEqual([["cache", "stored"]]);
+      expect((error as Error).message).toBe("token refresh needs the network");
+      expect(t.seen).toHaveLength(1);
+    });
+  });
+
+  describe("retries re-key", () => {
+    it("an attempt re-signed with a rotated token reads from and stores into that token's partition", async () => {
+      const store = new InMemoryCache();
+      const tokens = ["token-a", "token-a", "token-b"];
+      let n = 0;
+      const t = scripted([
+        json(project(1, "a"), { ETag: '"a"' }),
+        json({}, { "Retry-After": "0" }, 503),
+        json(project(1, "b"), { ETag: '"b"' }),
+      ]);
+      const c = createBasecampClient({
+        accountId: "999", baseUrl: BASE, fetch: t.fetch, enableRetry: true, cache: store,
+        accessToken: async () => tokens[Math.min(n++, tokens.length - 1)]!,
+      });
+      const url = `${BASE}/projects/1`;
+      await c.projects.get(1);
+      expect((await c.projects.get(1)).name).toBe("b");
+
+      expect(t.seen[1]!.headers["authorization"]).toBe("Bearer token-a");
+      expect(t.seen[1]!.headers["if-none-match"]).toBe('"a"');
+      expect(t.seen[2]!.headers["authorization"]).toBe("Bearer token-b");
+      expect(t.seen[2]!.headers["if-none-match"]).toBeUndefined();
+      expect(store.get(await credentialPartition("Bearer token-a"), url)?.etag).toBe('"a"');
+      expect(store.get(await credentialPartition("Bearer token-b"), url)?.etag).toBe('"b"');
+    });
+
+    it("a third attempt on the rotated token still sends no stale validator", async () => {
+      const store = new InMemoryCache();
+      const tokens = ["token-a", "token-a", "token-b"];
+      let n = 0;
+      const t = scripted([
+        json(project(1, "a"), { ETag: '"a"' }),
+        json({}, { "Retry-After": "0" }, 503),
+        json({}, { "Retry-After": "0" }, 503),
+        json(project(1, "b"), { ETag: '"b"' }),
+      ]);
+      const c = createBasecampClient({
+        accountId: "999", baseUrl: BASE, fetch: t.fetch, enableRetry: true, cache: store,
+        accessToken: async () => tokens[Math.min(n++, tokens.length - 1)]!,
+      });
+      await c.projects.get(1);
+      expect((await c.projects.get(1)).name).toBe("b");
+      expect(t.seen[3]!.headers["authorization"]).toBe("Bearer token-b");
+      expect(t.seen[3]!.headers["if-none-match"]).toBeUndefined();
+    });
+
+    it("a later attempt with the same token keeps that partition's validators", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([
+        json(project(1, "a"), { ETag: '"a"' }),
+        json({}, { "Retry-After": "0" }, 503),
+        notModified(),
+      ]);
+      const c = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, fetch: t.fetch, enableRetry: true, cache: store });
+      await c.projects.get(1);
+      expect((await c.projects.get(1)).name).toBe("a");
+      expect(t.seen[2]!.headers["if-none-match"]).toBe('"a"');
+    });
   });
 
   describe("no credential, no partition", () => {
@@ -736,6 +879,12 @@ async function corrupt(store: InMemoryCache): Promise<void> {
   const partition = await partitionOf(store, url);
   const existing = store.get(partition, url)!;
   store.set(partition, url, { ...existing, body: new TextEncoder().encode("{not json") });
+}
+
+/** The derived partition for an Authorization value. */
+async function credentialPartition(authorization: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(authorization));
+  return `credential:${Array.from(new Uint8Array(digest).slice(0, 8)).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
 /** The single partition holding `url` in `store` (tests use one credential). */

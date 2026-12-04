@@ -466,18 +466,29 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // loop snapshots the SDK headers, so the validators it sets ride every
   // attempt, and the caller's headers still apply after them.
   const retryingFetch = createRetryingFetch(lifecycle, authStrategy, enableRetry, transport);
+  // With a store and a cacheIdentity the partition needs no credential, so
+  // signing moves from the auth middleware into the cache step, which signs
+  // only a request it is going to send: a cache-only read never runs the auth
+  // strategy (SPEC §17 "Offline reads").
+  const deferAuth = cacheLayer.store !== undefined && cacheLayer.cacheIdentity !== undefined;
+  const sign = deferAuth ? (headers: Headers) => authStrategy.authenticate(headers) : undefined;
   const client = createClient<paths>({
     baseUrl,
     fetch: (request: Request) =>
-      cacheLayer.send(request, requestOptionsFor(request), retryingFetch, (abandoned, response) =>
-        lifecycle.finalize(abandoned, abandoned.method, abandoned.url, { statusCode: response.status }),
+      cacheLayer.send(
+        request,
+        requestOptionsFor(request),
+        retryingFetch,
+        (abandoned, response) =>
+          lifecycle.finalize(abandoned, abandoned.method, abandoned.url, { statusCode: response.status }),
+        sign,
       ),
   });
 
   // Apply middleware in order: auth, lifecycle. The cache is not middleware:
   // it is the fetch beneath the chain (above), so by the time onResponse runs a
   // 304 has already been answered from the store.
-  client.use(createAuthMiddleware(authStrategy, userAgent, requestTimeoutMs, baseUrl));
+  client.use(createAuthMiddleware(authStrategy, userAgent, requestTimeoutMs, baseUrl, deferAuth));
 
   // Registered even when no hooks are configured. It emits nothing in that case
   // (every call is optional-chained), but registering it unconditionally keeps
@@ -504,11 +515,17 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       "User-Agent": userAgent,
       Accept: "application/json",
     });
-    await authStrategy.authenticate(headers);
+    if (!deferAuth) await authStrategy.authenticate(headers);
     const request = new Request(url, { headers, signal: requestOptions?.signal });
     // Every page of a walk goes through the cache with the call's policy, so a
     // revalidated page answered 304 still carries its stored Link and total.
-    return cacheLayer.send(request, requestOptions, (req) => transport(applyRequestOptions(req, requestOptions)));
+    return cacheLayer.send(
+      request,
+      requestOptions,
+      (req) => transport(applyRequestOptions(req, requestOptions)),
+      undefined,
+      sign,
+    );
   };
 
   // Authenticated fetch for multipart uploads — adds auth + User-Agent, caller controls body/method
@@ -664,12 +681,19 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
 // Auth Middleware
 // =============================================================================
 
-function createAuthMiddleware(authStrategy: AuthStrategy, userAgent: string, requestTimeoutMs: number, baseUrl: string): Middleware {
+function createAuthMiddleware(
+  authStrategy: AuthStrategy,
+  userAgent: string,
+  requestTimeoutMs: number,
+  baseUrl: string,
+  deferAuth = false,
+): Middleware {
   return {
     async onRequest({ request }) {
       // Backstop: never attach credentials to a foreign origin.
       requireSameOrigin(request.url, baseUrl);
-      await authStrategy.authenticate(request.headers);
+      // Deferred: the cache step signs the request once it decides to send it.
+      if (!deferAuth) await authStrategy.authenticate(request.headers);
       request.headers.set("User-Agent", userAgent);
       // Content-Type describes a request body, so set the JSON default only when a
       // body is present and not already typed (preserves binary uploads, etc.).
@@ -1040,8 +1064,8 @@ function createRetryingFetch(
   authStrategy: AuthStrategy,
   enableRetry: boolean,
   transport: (request: Request) => Promise<Response>,
-): (input: Request) => Promise<Response> {
-  return async (request) => {
+): (input: Request, rekey?: (attempt: Request) => Promise<void>) => Promise<Response> {
+  return async (request, rekey) => {
     const { method, url } = request;
 
     // The call's per-call options (SPEC §13), bound to this Request by the
@@ -1097,6 +1121,8 @@ function createRetryingFetch(
         } catch (error) {
           throw new TerminalRetryError(error);
         }
+        // The cache keys this attempt by the credential it now carries.
+        if (rekey) await rekey(attemptRequest);
       }
 
       // Caller headers, then configure, after the SDK's last word on this

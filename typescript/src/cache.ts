@@ -326,34 +326,47 @@ export class CacheLayer {
 
   /**
    * Sends one request through the cache. `transmit` is everything beneath
-   * (retry, auth refresh, caller headers, configure, transport); `abandon` is
-   * told about a response the cache discards to resend (a 304 over a corrupt
-   * entry), so request hooks can close that attempt.
+   * (retry, auth refresh, caller headers, configure, transport); a retrying
+   * transmit calls `rekey` with each later attempt after re-signing it, so the
+   * attempt reads validators from, and its response is stored into, the
+   * partition of the credential it was signed with. `abandon` is told about a
+   * response the cache discards to resend (a 304 over a corrupt entry), so
+   * request hooks can close that attempt. `authenticate` is given when the
+   * caller deferred signing to this step (a cacheIdentity names the partition):
+   * it runs only once the request is going to be sent, so a cache-only read
+   * never touches the auth strategy.
    */
   async send(
     request: Request,
     options: RequestOptions | undefined,
-    transmit: (request: Request) => Promise<Response>,
+    transmit: (request: Request, rekey?: (attempt: Request) => Promise<void>) => Promise<Response>,
     abandon?: (request: Request, response: Response) => void,
+    authenticate?: (headers: Headers) => Promise<void>,
   ): Promise<Response> {
     const isGet = request.method.toUpperCase() === "GET";
     const policy = isGet ? policyOf(options) : "default";
+    const sign = async () => { if (authenticate) await authenticate(request.headers); };
 
     // 1. No SDK store: the policy in HTTP's terms, before caller headers.
     if (!this.store) {
       const cacheControl = directive(policy);
       if (cacheControl) request.headers.set("Cache-Control", cacheControl);
+      await sign();
       return transmit(request);
     }
     // 2. Not a GET.
-    if (!isGet) return transmit(request);
+    if (!isGet) {
+      await sign();
+      return transmit(request);
+    }
 
-    // 3. Partition. No cacheIdentity and no Authorization: nothing to key on.
-    const partition = await this.partitionFor(request.headers.get("Authorization"));
+    // Partition. No cacheIdentity and no Authorization: nothing to key on.
+    // With a cacheIdentity this reads no header, so it needs no credential.
+    let partition = await this.partitionFor(request.headers.get("Authorization"));
     const url = request.url;
 
-    // 4. cache-only never sends, a caller If-None-Match notwithstanding:
-    // answer from the store or fail cache_miss.
+    // 5 (first, since it never sends). cache-only answers from the store or
+    // fails cache_miss, whatever the caller's headers, and never signs.
     if (policy === "cache-only") {
       const stored = partition === undefined ? undefined : await this.#get(partition, url);
       if (stored && decodes(stored)) return answer(stored, toHeaders(stored.headers), url);
@@ -365,21 +378,50 @@ export class CacheLayer {
       });
     }
 
-    // 5. The caller does its own conditional GET, or there is no partition:
+    await sign();
+    if (authenticate) partition = await this.partitionFor(request.headers.get("Authorization"));
+
+    // 3. The caller does its own conditional GET, or there is no partition:
     // the store neither reads nor writes.
-    if (partition === undefined || callerSetsHeader(options, "If-None-Match")) return transmit(request);
+    if (
+      partition === undefined ||
+      callerSetsHeader(options, "If-None-Match") ||
+      callerSetsHeader(options, "If-Modified-Since")
+    ) {
+      return transmit(request);
+    }
+    // 4.
     let entry = await this.#get(partition, url);
 
     // 6. Validators.
-    if (policy === "default" && entry) {
-      if (entry.etag) request.headers.set("If-None-Match", entry.etag);
-      if (entry.lastModified) request.headers.set("If-Modified-Since", entry.lastModified);
-    }
+    const validate = (target: Request) => {
+      target.headers.delete("If-None-Match");
+      target.headers.delete("If-Modified-Since");
+      if (policy === "default" && entry) {
+        if (entry.etag) target.headers.set("If-None-Match", entry.etag);
+        if (entry.lastModified) target.headers.set("If-Modified-Since", entry.lastModified);
+      }
+    };
+    validate(request);
+
+    // A later attempt re-signed with another credential belongs to that
+    // credential's partition (or to none). A named identity never re-keys.
+    const rekey = this.cacheIdentity !== undefined ? undefined : async (attempt: Request) => {
+      const next = await this.partitionFor(attempt.headers.get("Authorization"));
+      if (next !== partition) {
+        partition = next;
+        entry = next === undefined ? undefined : await this.#get(next, url);
+      }
+      // Every attempt is rebuilt from attempt 1's headers, so its validators
+      // are restated from the entry of its own partition each time.
+      validate(attempt);
+    };
 
     const recorder = options ? recorders.get(options) : undefined;
     if (recorder) recorder.requests++;
     // 7.
-    let response = await transmit(request);
+    let response = await transmit(request, rekey);
+    if (partition === undefined) return response;
 
     // 8.
     if (response.status === 304 && entry) {
@@ -403,10 +445,15 @@ export class CacheLayer {
       entry = undefined;
       abandon?.(request, response);
       response.body?.cancel().catch(() => {});
-      request.headers.delete("If-None-Match");
-      request.headers.delete("If-Modified-Since");
+      validate(request);
+      // The resend starts over from `request`, signed with its own credential.
+      if (rekey) {
+        partition = await this.partitionFor(request.headers.get("Authorization"));
+        entry = undefined;
+      }
       if (recorder) recorder.requests++;
-      response = await transmit(request);
+      response = await transmit(request, rekey);
+      if (partition === undefined) return response;
     }
 
     const status = response.status;
