@@ -699,7 +699,7 @@ export {
 // Re-export generated types
 export type { paths } from "./generated/schema.js";
 // The operation map the raw client is typed with: `paths` with open enums as plain string (see wire-paths.ts).
-export type { WirePaths, ClosedOverOpenEnums } from "./wire-paths.js";
+export type { WirePaths, WidenOpenEnums } from "./wire-paths.js";
 
 // Open enums (SPEC.md §10, Open Enums): each name is both a value object of the
 // known values (RecordingType.KanbanCard) and a type that admits any string.

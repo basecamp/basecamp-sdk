@@ -1117,8 +1117,8 @@ string ProjectStatusFilter
 
 /// Who may join a project without an invitation. Values from bc3
 /// app/models/project/admissible.rb (`enum :admissions`).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 enum AdmissionsPolicy {
     INVITE = "invite"
     EMPLOYEE = "employee"
@@ -1133,8 +1133,8 @@ string ProjectColor
 
 /// What a project is for. Values from bc3 app/models/project/purpose.rb
 /// (`enum_with_change_tracking :purpose`).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 enum ProjectPurpose {
     TOPIC = "topic"
     TEAM = "team"
@@ -1145,8 +1145,8 @@ enum ProjectPurpose {
 /// A project's (or template's) status: BC3's bucket status. Values from bc3
 /// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
 /// filter takes a narrower set (ProjectStatusFilter).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 enum ProjectStatus {
     ACTIVE = "active"
     DRAFTED = "drafted"
@@ -4790,8 +4790,8 @@ string GoogleDocumentDescription
 /// unrecognized value is rejected up front with a field-keyed 422
 /// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 /// than reaching validation.
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 enum GoogleDocumentType {
     DOC = "doc"
     SHEET = "sheet"
@@ -9025,8 +9025,8 @@ string RecordingTypeFilter
 /// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
 /// `Recordable::TYPES` adds any configured `extra_types`, which is one more
 /// reason the set is open.
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 enum RecordingType {
     ATTACHMENT = "Attachment"
     AUTOLINKED_IMAGE = "AutolinkedImage"
@@ -9098,8 +9098,8 @@ enum RecordingType {
 /// A recording's status. Values from bc3 app/models/recording/status.rb
 /// (`enum_with_change_tracking :status`). Every recording type shares it; the
 /// list filters take a narrower set.
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 enum RecordingStatus {
     ACTIVE = "active"
     DRAFTED = "drafted"
@@ -9111,8 +9111,8 @@ enum RecordingStatus {
 
 /// Progress of a project built from a template. Values from bc3
 /// app/models/template/project_construction.rb (`enum :status`).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 enum ProjectConstructionStatus {
     PENDING = "pending"
     PROCESSING = "processing"
@@ -9122,8 +9122,8 @@ enum ProjectConstructionStatus {
 
 /// Whether an embed's preview has been fetched. Values from bc3
 /// app/models/embed.rb (`enum :status`).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 enum EmbedStatus {
     PENDING = "pending"
     ACTIVE = "active"
@@ -11313,9 +11313,9 @@ structure TimelineEvent {
 /// Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
 /// and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed
 /// entries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as
-/// ISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass
-/// mapping them to types.FlexibleTime so date-only values decode; the other
-/// SDKs type them as plain strings.
+/// ISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both
+/// forms decode, and Go and Rust read them as FlexibleTime, the other SDKs as
+/// strings (SPEC.md §10, Date/Time Fields).
 structure TimelineEventData {
   /// Whether the entry is all-day. BC3 emits all three members unconditionally
   /// whenever the data object is present (schedule_entry_* events), so they are
@@ -12041,8 +12041,8 @@ long FilingId
 /// Progress of an asynchronous move, copy, template-library copy or
 /// templatification: each answers with its Filing. Values from bc3
 /// app/models/filing.rb (`enum :status`).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 enum FilingStatus {
     PENDING = "pending"
     PROCESSING = "processing"

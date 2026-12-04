@@ -32,6 +32,8 @@ class WireFormatSchemaMapperTest {
             "@wireFormat(\"date\") string Day",
             "@wireFormat(\"date-or-date-time\") string Either",
             "string Plain",
+            "@enum([{value: \"x\"}, {value: \"y\"}])",
+            "string LegacyEnum",
             "enum Status {", "  ACTIVE = \"active\"", "  KANBAN_CARD = \"Kanban::Card\"", "}",
             "",
             "structure Thing {",
@@ -39,7 +41,10 @@ class WireFormatSchemaMapperTest {
             "  on: Day",
             "  bound: Either",
             "  name: Plain",
+            "  legacy: LegacyEnum",
             "  status: Status",
+            "  /// Which state this one is in.",
+            "  documented: Status",
             "}");
 
     private static Schema thing;
@@ -93,5 +98,20 @@ class WireFormatSchemaMapperTest {
         Schema status = document.getDefinition(ref).orElseThrow();
         assertEquals(java.util.List.of("active", "Kanban::Card"), java.util.List.copyOf(status.getEnumValues().orElseThrow()));
         assertEquals(Node.from(true), status.getExtension(WireFormatSchemaMapper.OPEN_ENUM_EXTENSION).orElse(null));
+    }
+
+    @Test
+    void legacyEnumTraitIsMarkedOpenToo() {
+        Schema legacy = property("legacy");
+        Schema resolved = legacy.getRef().flatMap(document::getDefinition).orElse(legacy);
+        assertEquals(Node.from(true), resolved.getExtension(WireFormatSchemaMapper.OPEN_ENUM_EXTENSION).orElse(null));
+    }
+
+    /** A documented member keeps its description beside the $ref; an undocumented one gets none. */
+    @Test
+    void enumMemberKeepsItsDocumentationBesideTheRef() {
+        assertTrue(property("documented").getRef().isPresent());
+        assertEquals("Which state this one is in.", property("documented").getDescription().orElse(null));
+        assertFalse(property("status").getDescription().isPresent());
     }
 }

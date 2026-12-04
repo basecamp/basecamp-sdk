@@ -7,8 +7,8 @@ import kotlinx.serialization.Serializable
  * A project's (or template's) status: BC3's bucket status. Values from bc3
  * app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
  * filter takes a narrower set (ProjectStatusFilter).
- * Open: BC3 can add a value, and every SDK decodes one it does not know into an
- * unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+ * Open: Basecamp can add a value. A value this SDK does not list still decodes,
+ * keeps its exact string, and is sent back unchanged.
  *
  * An open enum: the wire value is kept as [value], so a value this SDK
  * version does not know decodes without failing and re-encodes unchanged.

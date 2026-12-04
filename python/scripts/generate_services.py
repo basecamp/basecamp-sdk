@@ -370,7 +370,8 @@ def schema_to_python_type(schema: dict | None, schemas: dict | None = None) -> s
     if "$ref" in schema:
         # An open enum (ProjectPurpose, GoogleDocumentType, ...) is a string on
         # the wire: the caller passes its StrEnum member or any str, sent as-is
-        # (SPEC.md §10, Open Enums). Every other ref is an object.
+        # (SPEC.md §10, Open Enums). The other refs a request body names today are
+        # objects; an array or scalar alias would need its own branch here.
         target = resolve_schema_ref(schema, schemas or {})
         if target is not None and target.get("type") == "string":
             return "str"

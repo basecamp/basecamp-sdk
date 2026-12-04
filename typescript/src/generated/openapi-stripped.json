@@ -29272,7 +29272,7 @@
       },
       "AdmissionsPolicy": {
         "type": "string",
-        "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+        "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "enum": [
           "invite",
           "employee",
@@ -31456,7 +31456,8 @@
             "description": "The project's color, used for it on calendars: white, red, orange,\nyellow, green, blue, aqua, purple, gray, pink or brown. Omitted, Basecamp\nderives one from the project's name. Basecamp answers a value outside the enum\nwith a server error, not a validation error."
           },
           "purpose": {
-            "$ref": "#/components/schemas/ProjectPurpose"
+            "$ref": "#/components/schemas/ProjectPurpose",
+            "description": "What kind of project it is: `topic` (a regular project, the default),\n`team`, or `company_hq` (the account's Company HQ, at most one per\naccount; a second answers 422). BC3's enum also has `guide`, which marks\na project as a sample nobody can edit afterwards, so it isn't offered."
           },
           "admissions": {
             "$ref": "#/components/schemas/AdmissionsPolicy"
@@ -32433,7 +32434,8 @@
             "type": "string"
           },
           "status": {
-            "$ref": "#/components/schemas/EmbedStatus"
+            "$ref": "#/components/schemas/EmbedStatus",
+            "description": "`pending` while Basecamp asks the provider about the URL, then `active`,\nor `not_found` when the provider has nothing to embed."
           },
           "sgid": {
             "type": "string",
@@ -32465,7 +32467,7 @@
       },
       "EmbedStatus": {
         "type": "string",
-        "description": "Whether an embed's preview has been fetched. Values from bc3\napp/models/embed.rb (`enum :status`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+        "description": "Whether an embed's preview has been fetched. Values from bc3\napp/models/embed.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "enum": [
           "pending",
           "active",
@@ -32916,7 +32918,8 @@
             "format": "int64"
           },
           "type": {
-            "$ref": "#/components/schemas/RecordingType"
+            "$ref": "#/components/schemas/RecordingType",
+            "description": "The recordable type, such as `Kanban::Card`, `Todo` or `Message`."
           },
           "url": {
             "type": "string"
@@ -32934,7 +32937,7 @@
       },
       "FilingStatus": {
         "type": "string",
-        "description": "Progress of an asynchronous move, copy, template-library copy or\ntemplatification: each answers with its Filing. Values from bc3\napp/models/filing.rb (`enum :status`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+        "description": "Progress of an asynchronous move, copy, template-library copy or\ntemplatification: each answers with its Filing. Values from bc3\napp/models/filing.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "enum": [
           "pending",
           "processing",
@@ -34208,7 +34211,7 @@
       },
       "GoogleDocumentType": {
         "type": "string",
-        "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+        "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "enum": [
           "doc",
           "sheet",
@@ -36298,7 +36301,8 @@
             }
           },
           "admissions": {
-            "$ref": "#/components/schemas/AdmissionsPolicy"
+            "$ref": "#/components/schemas/AdmissionsPolicy",
+            "description": "Who can join the new project: invite, employee or team. Basecamp stores this with the construction\nand applies it when the project is built, so a value outside the enum\nisn't refused up front: the construction fails."
           },
           "timesheet_enabled": {
             "type": "boolean",
@@ -36311,7 +36315,7 @@
       },
       "ProjectConstructionStatus": {
         "type": "string",
-        "description": "Progress of a project built from a template. Values from bc3\napp/models/template/project_construction.rb (`enum :status`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+        "description": "Progress of a project built from a template. Values from bc3\napp/models/template/project_construction.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "enum": [
           "pending",
           "processing",
@@ -36350,7 +36354,7 @@
       },
       "ProjectPurpose": {
         "type": "string",
-        "description": "What a project is for. Values from bc3 app/models/project/purpose.rb\n(`enum_with_change_tracking :purpose`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+        "description": "What a project is for. Values from bc3 app/models/project/purpose.rb\n(`enum_with_change_tracking :purpose`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "enum": [
           "topic",
           "team",
@@ -36361,7 +36365,7 @@
       },
       "ProjectStatus": {
         "type": "string",
-        "description": "A project's (or template's) status: BC3's bucket status. Values from bc3\napp/models/bucket/status.rb (`enum_with_change_tracking :status`). The list\nfilter takes a narrower set (ProjectStatusFilter).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+        "description": "A project's (or template's) status: BC3's bucket status. Values from bc3\napp/models/bucket/status.rb (`enum_with_change_tracking :status`). The list\nfilter takes a narrower set (ProjectStatusFilter).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "enum": [
           "active",
           "drafted",
@@ -37096,7 +37100,7 @@
       },
       "RecordingStatus": {
         "type": "string",
-        "description": "A recording's status. Values from bc3 app/models/recording/status.rb\n(`enum_with_change_tracking :status`). Every recording type shares it; the\nlist filters take a narrower set.\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+        "description": "A recording's status. Values from bc3 app/models/recording/status.rb\n(`enum_with_change_tracking :status`). Every recording type shares it; the\nlist filters take a narrower set.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "enum": [
           "active",
           "drafted",
@@ -37109,7 +37113,7 @@
       },
       "RecordingType": {
         "type": "string",
-        "description": "A recording's recordable type, as BC3 spells it (`recording.recordable_type`).\nValues from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);\n`Recordable::TYPES` adds any configured `extra_types`, which is one more\nreason the set is open.\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+        "description": "A recording's recordable type, as BC3 spells it (`recording.recordable_type`).\nValues from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);\n`Recordable::TYPES` adds any configured `extra_types`, which is one more\nreason the set is open.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "enum": [
           "Attachment",
           "AutolinkedImage",
@@ -38780,7 +38784,7 @@
       },
       "TimelineEventData": {
         "type": "object",
-        "description": "Schedule-entry timing carried on schedule_entry_* timeline events. starts_at\nand ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed\nentries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as\nISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass\nmapping them to types.FlexibleTime so date-only values decode; the other\nSDKs type them as plain strings.",
+        "description": "Schedule-entry timing carried on schedule_entry_* timeline events. starts_at\nand ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed\nentries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as\nISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both\nforms decode, and Go and Rust read them as FlexibleTime, the other SDKs as\nstrings (SPEC.md §10, Date/Time Fields).",
         "properties": {
           "all_day": {
             "type": "boolean",
@@ -40292,7 +40296,8 @@
             "description": "The project's color, used for it on calendars: white, red, orange,\nyellow, green, blue, aqua, purple, gray, pink or brown. An empty string clears\nit, and Basecamp derives one from the project's name again. A value\noutside the enum answers a server error, not a validation error. The\n`color` a project read returns is something else: the caller's own color\nfor the project on their home screen, null unless they set one."
           },
           "purpose": {
-            "$ref": "#/components/schemas/ProjectPurpose"
+            "$ref": "#/components/schemas/ProjectPurpose",
+            "description": "What kind of project it is: `topic` (a regular project), `team`, or\n`company_hq` (the account's Company HQ). Changing a `topic` to anything\nelse deletes the project's start and end dates. An account has at most\none `company_hq`; asking for a second answers 422. BC3's enum also has\n`guide`, which marks a project as a sample nobody can edit afterwards,\nso it isn't offered."
           },
           "timesheet_enabled": {
             "type": "boolean",

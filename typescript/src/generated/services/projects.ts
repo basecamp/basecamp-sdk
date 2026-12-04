@@ -40,15 +40,15 @@ yellow, green, blue, aqua, purple, gray, pink or brown. Omitted, Basecamp
 derives one from the project's name. Basecamp answers a value outside the enum
 with a server error, not a validation error. */
   color?: string;
-  /** What a project is for. Values from bc3 app/models/project/purpose.rb
-(`enum_with_change_tracking :purpose`).
-Open: BC3 can add a value, and every SDK decodes one it does not know into an
-unknown case that keeps the raw string (SPEC.md §10, Open Enums). */
+  /** What kind of project it is: `topic` (a regular project, the default),
+`team`, or `company_hq` (the account's Company HQ, at most one per
+account; a second answers 422). BC3's enum also has `guide`, which marks
+a project as a sample nobody can edit afterwards, so it isn't offered. */
   purpose?: components["schemas"]["ProjectPurpose"];
   /** Who may join a project without an invitation. Values from bc3
 app/models/project/admissible.rb (`enum :admissions`).
-Open: BC3 can add a value, and every SDK decodes one it does not know into an
-unknown case that keeps the raw string (SPEC.md §10, Open Enums). */
+Open: Basecamp can add a value. A value this SDK does not list still decodes,
+keeps its exact string, and is sent back unchanged. */
   admissions?: components["schemas"]["AdmissionsPolicy"];
   /** Turn on the project's timesheet. Basecamp ignores this when the caller
 can't use timesheets (the account lacks them, or the caller is a client). */
@@ -68,8 +68,8 @@ export interface UpdateProjectRequest {
   description?: string;
   /** Who may join a project without an invitation. Values from bc3
 app/models/project/admissible.rb (`enum :admissions`).
-Open: BC3 can add a value, and every SDK decodes one it does not know into an
-unknown case that keeps the raw string (SPEC.md §10, Open Enums). */
+Open: Basecamp can add a value. A value this SDK does not list still decodes,
+keeps its exact string, and is sent back unchanged. */
   admissions?: components["schemas"]["AdmissionsPolicy"];
   /** Schedule date range settings */
   scheduleAttributes?: components["schemas"]["ScheduleAttributes"];
@@ -83,10 +83,12 @@ outside the enum answers a server error, not a validation error. The
 `color` a project read returns is something else: the caller's own color
 for the project on their home screen, null unless they set one. */
   color?: string;
-  /** What a project is for. Values from bc3 app/models/project/purpose.rb
-(`enum_with_change_tracking :purpose`).
-Open: BC3 can add a value, and every SDK decodes one it does not know into an
-unknown case that keeps the raw string (SPEC.md §10, Open Enums). */
+  /** What kind of project it is: `topic` (a regular project), `team`, or
+`company_hq` (the account's Company HQ). Changing a `topic` to anything
+else deletes the project's start and end dates. An account has at most
+one `company_hq`; asking for a second answers 422. BC3's enum also has
+`guide`, which marks a project as a sample nobody can edit afterwards,
+so it isn't offered. */
   purpose?: components["schemas"]["ProjectPurpose"];
   /** Turn the project's timesheet on or off. Basecamp ignores this when the
 caller can't use timesheets (the account lacks them, or the caller is a

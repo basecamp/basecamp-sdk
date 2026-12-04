@@ -113,5 +113,6 @@ second-newest stable.
 
 Generated enums are open and `#[non_exhaustive]`, so a value Basecamp adds is an additive
 change: until the SDK knows it, it decodes as `Unknown(String)` and re-encodes as sent, and a
-later release that names it moves it to its own variant. Match the variant, or compare
-`as_str()`, rather than matching a raw string inside `Unknown`.
+later release that names it moves it to its own variant. Match the variant with a `_` arm
+(required: the enums are `#[non_exhaustive]`), or compare `as_str()`, rather than matching a
+raw string inside `Unknown`.

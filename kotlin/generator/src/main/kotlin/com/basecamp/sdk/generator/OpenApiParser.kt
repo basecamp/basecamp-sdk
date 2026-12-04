@@ -42,7 +42,7 @@ class OpenApiParser(private val root: JsonObject) {
     fun isOpenEnum(name: String): Boolean {
         val schema = getSchema(name) ?: return false
         return schema["enum"] is JsonArray &&
-            (schema["x-basecamp-open-enum"] as? JsonPrimitive)?.booleanOrNull == true
+            (schema["x-basecamp-open-enum"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
     }
 
     /**

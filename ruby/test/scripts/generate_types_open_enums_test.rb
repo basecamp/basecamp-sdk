@@ -33,6 +33,14 @@ class GenerateTypesOpenEnumsTest < Minitest::Test
     assert_match(/same constant: MESSAGE_BOARD/, refusal("E" => enum(%w[Message::Board MessageBoard])))
   end
 
+  def test_refuses_a_non_string_enum
+    assert_match(/only string enums/, refusal("E" => { "type" => "integer", "enum" => [1, 2], "x-basecamp-open-enum" => true }))
+  end
+
+  def test_refuses_an_enum_named_like_an_existing_types_constant
+    assert_match(/TypeHelpers collides/, refusal("TypeHelpers" => enum(%w[a])))
+  end
+
   def test_refuses_a_value_spelling_the_all_constant
     assert_match(/reserved constant ALL/, refusal("E" => enum(%w[all])))
   end

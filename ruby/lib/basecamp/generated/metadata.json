@@ -1,7 +1,7 @@
 {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-03T22:36:16Z",
+  "generated": "2026-12-04T00:48:15Z",
   "operations": {
     "GetAccount": {
       "retry": {

@@ -1998,9 +1998,11 @@ A third-party generator reading the OpenAPI alone gets the known values from
 signal to tell it.
 
 Conformance: `conformance/tests/typed_values.json` decodes an unknown project
-status and an unknown recording type and asserts each re-encodes as sent, and
-asserts that known values (`archived`, `guide`, `copying`,
-`Chat::Lines::Text`) do not decode as unknown.
+status and an unknown recording type, and known values (`archived`, `guide`,
+`copying`, `Chat::Lines::Text`), and asserts each re-encodes as sent. The
+assertions compare the re-serialized string, so they cannot tell a known value
+from one decoded as unknown; each SDK's own typed-values unit tests hold that
+half, decoding every value of every enum in `openapi.json` as its known case.
 
 ### Optional Fields `[static]`
 

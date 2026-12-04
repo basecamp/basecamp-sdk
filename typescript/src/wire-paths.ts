@@ -19,15 +19,15 @@ import type { paths } from "./generated/schema.js";
  * widened to `string`. Closed literal unions, objects, arrays and optionality
  * are left as they are.
  */
-export type ClosedOverOpenEnums<T> = T extends string
+export type WidenOpenEnums<T> = T extends string
   ? string extends T
     ? string
     : T
   : T extends (infer E)[]
-    ? ClosedOverOpenEnums<E>[]
+    ? WidenOpenEnums<E>[]
     : T extends object
-      ? { [K in keyof T]: ClosedOverOpenEnums<T[K]> }
+      ? { [K in keyof T]: WidenOpenEnums<T[K]> }
       : T;
 
 /** The operation map the raw openapi-fetch client is typed with. */
-export type WirePaths = ClosedOverOpenEnums<paths>;
+export type WirePaths = WidenOpenEnums<paths>;

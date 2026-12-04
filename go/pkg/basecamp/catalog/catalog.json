@@ -1345,7 +1345,7 @@
             "type": "string"
           },
           "document_type": {
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
             "enum": [
               "doc",
               "sheet",
@@ -1728,7 +1728,7 @@
       "body": {
         "properties": {
           "admissions": {
-            "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
             "enum": [
               "invite",
               "employee",
@@ -1748,7 +1748,7 @@
             "type": "string"
           },
           "purpose": {
-            "description": "What a project is for. Values from bc3 app/models/project/purpose.rb\n(`enum_with_change_tracking :purpose`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "description": "What kind of project it is: `topic` (a regular project, the default),\n`team`, or `company_hq` (the account's Company HQ, at most one per\naccount; a second answers 422). BC3's enum also has `guide`, which marks\na project as a sample nobody can edit afterwards, so it isn't offered.",
             "enum": [
               "topic",
               "team",
@@ -1818,7 +1818,7 @@
           "project": {
             "properties": {
               "admissions": {
-                "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+                "description": "Who can join the new project: invite, employee or team. Basecamp stores this with the construction\nand applies it when the project is built, so a value outside the enum\nisn't refused up front: the construction fails.",
                 "enum": [
                   "invite",
                   "employee",
@@ -14287,7 +14287,7 @@
             "type": "string"
           },
           "document_type": {
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
             "enum": [
               "doc",
               "sheet",
@@ -14813,7 +14813,7 @@
       "body": {
         "properties": {
           "admissions": {
-            "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
             "enum": [
               "invite",
               "employee",
@@ -14833,7 +14833,7 @@
             "type": "string"
           },
           "purpose": {
-            "description": "What a project is for. Values from bc3 app/models/project/purpose.rb\n(`enum_with_change_tracking :purpose`).\nOpen: BC3 can add a value, and every SDK decodes one it does not know into an\nunknown case that keeps the raw string (SPEC.md §10, Open Enums).",
+            "description": "What kind of project it is: `topic` (a regular project), `team`, or\n`company_hq` (the account's Company HQ). Changing a `topic` to anything\nelse deletes the project's start and end dates. An account has at most\none `company_hq`; asking for a second answers 422. BC3's enum also has\n`guide`, which marks a project as a sample nobody can edit afterwards,\nso it isn't offered.",
             "enum": [
               "topic",
               "team",

@@ -9,8 +9,8 @@ import kotlinx.serialization.Serializable
  * unrecognized value is rejected up front with a field-keyed 422
  * ({"errors": {"document_type": ["is not a valid document type"]}}) rather
  * than reaching validation.
- * Open: BC3 can add a value, and every SDK decodes one it does not know into an
- * unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+ * Open: Basecamp can add a value. A value this SDK does not list still decodes,
+ * keeps its exact string, and is sent back unchanged.
  *
  * An open enum: the wire value is kept as [value], so a value this SDK
  * version does not know decodes without failing and re-encodes unchanged.

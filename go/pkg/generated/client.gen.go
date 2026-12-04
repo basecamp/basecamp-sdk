@@ -518,8 +518,8 @@ type AccountSubscription struct {
 
 // AdmissionsPolicy Who may join a project without an invitation. Values from bc3
 // app/models/project/admissible.rb (`enum :admissions`).
-// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
 type AdmissionsPolicy string
 
 // BadRequestErrorResponseContent defines model for BadRequestErrorResponseContent.
@@ -614,8 +614,8 @@ type Campfire struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
 	Title            string          `json:"title"`
@@ -644,8 +644,8 @@ type CampfireLine struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
@@ -704,8 +704,8 @@ type Card struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status RecordingStatus `json:"status"`
 
 	// Steps The first 100 subtasks, embedded read-only. A card with more than 100
@@ -747,8 +747,8 @@ type CardColumn struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Subscribers      []Person        `json:"subscribers,omitempty"`
 	Title            string          `json:"title"`
@@ -769,8 +769,8 @@ type CardColumnOnHold struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status    RecordingStatus `json:"status"`
 	Title     string          `json:"title"`
 	UpdatedAt time.Time       `json:"updated_at"`
@@ -799,8 +799,8 @@ type CardTable struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Subscribers      []Person        `json:"subscribers,omitempty"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
@@ -856,8 +856,8 @@ type ClientApproval struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Subject          *string         `json:"subject,omitempty"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
@@ -884,8 +884,8 @@ type ClientApprovalResponse struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           *RecordingStatus `json:"status,omitempty"`
 	Title            *string          `json:"title,omitempty"`
 	Type             *string          `json:"type,omitempty"`
@@ -917,8 +917,8 @@ type ClientCorrespondence struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Subject          string          `json:"subject"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
@@ -964,8 +964,8 @@ type ClientReply struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
@@ -1009,8 +1009,8 @@ type CloudFile struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status          RecordingStatus `json:"status"`
 	SubscriptionUrl *string         `json:"subscription_url,omitempty"`
 	Title           string          `json:"title"`
@@ -1067,8 +1067,8 @@ type Comment struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
@@ -1337,8 +1337,8 @@ type CreateGoogleDocumentRequestContent struct {
 	// unrecognized value is rejected up front with a field-keyed 422
 	// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 	// than reaching validation.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	DocumentType GoogleDocumentType `json:"document_type"`
 
 	// Status active|drafted — defaults to drafted
@@ -1443,8 +1443,8 @@ type CreateProjectFromTemplateResponseContent = ProjectConstruction
 type CreateProjectRequestContent struct {
 	// Admissions Who may join a project without an invitation. Values from bc3
 	// app/models/project/admissible.rb (`enum :admissions`).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Admissions *AdmissionsPolicy `json:"admissions,omitempty"`
 
 	// Color The project's color, used for it on calendars: white, red, orange,
@@ -1455,10 +1455,10 @@ type CreateProjectRequestContent struct {
 	Description *string `json:"description,omitempty"`
 	Name        string  `json:"name"`
 
-	// Purpose What a project is for. Values from bc3 app/models/project/purpose.rb
-	// (`enum_with_change_tracking :purpose`).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Purpose What kind of project it is: `topic` (a regular project, the default),
+	// `team`, or `company_hq` (the account's Company HQ, at most one per
+	// account; a second answers 422). BC3's enum also has `guide`, which marks
+	// a project as a sample nobody can edit afterwards, so it isn't offered.
 	Purpose *ProjectPurpose `json:"purpose,omitempty"`
 
 	// TimesheetEnabled Turn on the project's timesheet. Basecamp ignores this when the caller
@@ -1898,8 +1898,8 @@ type Document struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
 	Title            string          `json:"title"`
@@ -1936,8 +1936,8 @@ type Door struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status          RecordingStatus `json:"status"`
 	SubscriptionUrl *string         `json:"subscription_url,omitempty"`
 	Title           string          `json:"title"`
@@ -2024,10 +2024,8 @@ type Embed struct {
 	// Sgid An embed's signed global id, an opaque string.
 	Sgid string `json:"sgid"`
 
-	// Status Whether an embed's preview has been fetched. Values from bc3
-	// app/models/embed.rb (`enum :status`).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Status `pending` while Basecamp asks the provider about the URL, then `active`,
+	// or `not_found` when the provider has nothing to embed.
 	Status EmbedStatus `json:"status"`
 
 	// Type The provider's oEmbed type, such as `video`, `rich` or `photo`. Present
@@ -2038,8 +2036,8 @@ type Embed struct {
 
 // EmbedStatus Whether an embed's preview has been fetched. Values from bc3
 // app/models/embed.rb (`enum :status`).
-// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
 type EmbedStatus string
 
 // EnableCardColumnOnHoldResponseContent defines model for EnableCardColumnOnHoldResponseContent.
@@ -2130,8 +2128,8 @@ type EverythingFile struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status          *RecordingStatus `json:"status,omitempty"`
 	SubscriptionUrl *string          `json:"subscription_url,omitempty"`
 	Title           *string          `json:"title,omitempty"`
@@ -2267,8 +2265,8 @@ type Filing struct {
 	// Status Progress of an asynchronous move, copy, template-library copy or
 	// templatification: each answers with its Filing. Values from bc3
 	// app/models/filing.rb (`enum :status`).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status FilingStatus `json:"status"`
 
 	// Type Move|Copy
@@ -2283,12 +2281,7 @@ type FilingDestinationRecording struct {
 	AppUrl string `json:"app_url"`
 	Id     int64  `json:"id"`
 
-	// Type A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
-	// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
-	// `Recordable::TYPES` adds any configured `extra_types`, which is one more
-	// reason the set is open.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Type The recordable type, such as `Kanban::Card`, `Todo` or `Message`.
 	Type RecordingType `json:"type"`
 	Url  string        `json:"url"`
 }
@@ -2296,8 +2289,8 @@ type FilingDestinationRecording struct {
 // FilingStatus Progress of an asynchronous move, copy, template-library copy or
 // templatification: each answers with its Filing. Values from bc3
 // app/models/filing.rb (`enum :status`).
-// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
 type FilingStatus string
 
 // FirstWeekDay defines model for FirstWeekDay.
@@ -2401,8 +2394,8 @@ type Forward struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Subject          string          `json:"subject"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
@@ -2431,8 +2424,8 @@ type ForwardReply struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
@@ -2471,8 +2464,8 @@ type Gauge struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           *RecordingStatus `json:"status,omitempty"`
 	Title            *string          `json:"title,omitempty"`
 	Type             *string          `json:"type,omitempty"`
@@ -2509,8 +2502,8 @@ type GaugeNeedle struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           *RecordingStatus `json:"status,omitempty"`
 	SubscriptionUrl  *string          `json:"subscription_url,omitempty"`
 	Title            *string          `json:"title,omitempty"`
@@ -2940,8 +2933,8 @@ type GoogleDocument struct {
 	// unrecognized value is rejected up front with a field-keyed 422
 	// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 	// than reaching validation.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	DocumentType   GoogleDocumentType `json:"document_type"`
 	Id             int64              `json:"id"`
 	InheritsStatus bool               `json:"inherits_status"`
@@ -2951,8 +2944,8 @@ type GoogleDocument struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status          RecordingStatus `json:"status"`
 	SubscriptionUrl *string         `json:"subscription_url,omitempty"`
 	Title           string          `json:"title"`
@@ -2970,8 +2963,8 @@ type GoogleDocument struct {
 // unrecognized value is rejected up front with a field-keyed 422
 // ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 // than reaching validation.
-// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
 type GoogleDocumentType string
 
 // HillChart defines model for HillChart.
@@ -3034,8 +3027,8 @@ type HillChartVersion struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
 	Title            string          `json:"title"`
@@ -3078,8 +3071,8 @@ type Inbox struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
@@ -3302,8 +3295,8 @@ type Message struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Subject          string          `json:"subject"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
@@ -3331,8 +3324,8 @@ type MessageBoard struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
@@ -3772,8 +3765,8 @@ type Project struct {
 
 	// Purpose What a project is for. Values from bc3 app/models/project/purpose.rb
 	// (`enum_with_change_tracking :purpose`).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Purpose *ProjectPurpose `json:"purpose,omitempty"`
 
 	// StarUrl Bucket stars collection for this project (`/buckets/{id}/stars.json`).
@@ -3786,8 +3779,8 @@ type Project struct {
 	// Status A project's (or template's) status: BC3's bucket status. Values from bc3
 	// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
 	// filter takes a narrower set (ProjectStatusFilter).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status ProjectStatus `json:"status"`
 
 	// TimesheetEnabled True when the project's timesheet is turned on. The project timesheet
@@ -3819,18 +3812,17 @@ type ProjectConstruction struct {
 
 	// Status Progress of a project built from a template. Values from bc3
 	// app/models/template/project_construction.rb (`enum :status`).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status ProjectConstructionStatus `json:"status"`
 	Url    *string                   `json:"url,omitempty"`
 }
 
 // ProjectConstructionAttributes defines model for ProjectConstructionAttributes.
 type ProjectConstructionAttributes struct {
-	// Admissions Who may join a project without an invitation. Values from bc3
-	// app/models/project/admissible.rb (`enum :admissions`).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Admissions Who can join the new project: invite, employee or team. Basecamp stores this with the construction
+	// and applies it when the project is built, so a value outside the enum
+	// isn't refused up front: the construction fails.
 	Admissions  *AdmissionsPolicy `json:"admissions,omitempty"`
 	Description *string           `json:"description,omitempty"`
 	Name        string            `json:"name"`
@@ -3850,8 +3842,8 @@ type ProjectConstructionAttributes struct {
 
 // ProjectConstructionStatus Progress of a project built from a template. Values from bc3
 // app/models/template/project_construction.rb (`enum :status`).
-// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
 type ProjectConstructionStatus string
 
 // ProjectLimitErrorResponseContent The account has reached its project limit. Raised by CreateProject and by
@@ -3871,15 +3863,15 @@ type ProjectLogo struct {
 
 // ProjectPurpose What a project is for. Values from bc3 app/models/project/purpose.rb
 // (`enum_with_change_tracking :purpose`).
-// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
 type ProjectPurpose string
 
 // ProjectStatus A project's (or template's) status: BC3's bucket status. Values from bc3
 // app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
 // filter takes a narrower set (ProjectStatusFilter).
-// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
 type ProjectStatus string
 
 // ProjectWallpaper The project's wallpaper, included only in single-project responses when attached.
@@ -3911,8 +3903,8 @@ type Question struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
 	Title            string          `json:"title"`
@@ -3943,8 +3935,8 @@ type QuestionAnswer struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
 	Title            string          `json:"title"`
@@ -4013,8 +4005,8 @@ type Questionnaire struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
@@ -4110,8 +4102,8 @@ type Recording struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status RecordingStatus `json:"status"`
 
 	// Subject Message subject. Present on `Message` recordings — notably the account-wide
@@ -4132,8 +4124,8 @@ type Recording struct {
 	// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
 	// `Recordable::TYPES` adds any configured `extra_types`, which is one more
 	// reason the set is open.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Type      RecordingType `json:"type"`
 	UpdatedAt time.Time     `json:"updated_at"`
 
@@ -4178,8 +4170,8 @@ type RecordingParent struct {
 	// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
 	// `Recordable::TYPES` adds any configured `extra_types`, which is one more
 	// reason the set is open.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Type RecordingType `json:"type"`
 	Url  string        `json:"url"`
 }
@@ -4187,16 +4179,16 @@ type RecordingParent struct {
 // RecordingStatus A recording's status. Values from bc3 app/models/recording/status.rb
 // (`enum_with_change_tracking :status`). Every recording type shares it; the
 // list filters take a narrower set.
-// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
 type RecordingStatus string
 
 // RecordingType A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
 // Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
 // `Recordable::TYPES` adds any configured `extra_types`, which is one more
 // reason the set is open.
-// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
 type RecordingType string
 
 // ReorderUpNextRequestContent defines model for ReorderUpNextRequestContent.
@@ -4381,8 +4373,8 @@ type Schedule struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
@@ -4467,8 +4459,8 @@ type ScheduleEntry struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
 	Summary          string          `json:"summary"`
@@ -4834,8 +4826,8 @@ type Subtask struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
@@ -4861,8 +4853,8 @@ type Template struct {
 	// Status A project's (or template's) status: BC3's bucket status. Values from bc3
 	// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
 	// filter takes a narrower set (ProjectStatusFilter).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status    *ProjectStatus `json:"status,omitempty"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	Url       *string        `json:"url,omitempty"`
@@ -4917,8 +4909,8 @@ type TemplateLibraryCopy struct {
 	// Status Progress of an asynchronous move, copy, template-library copy or
 	// templatification: each answers with its Filing. Values from bc3
 	// app/models/filing.rb (`enum :status`).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status FilingStatus `json:"status"`
 	Url    string       `json:"url"`
 }
@@ -4962,8 +4954,8 @@ type Templatification struct {
 	// Status Progress of an asynchronous move, copy, template-library copy or
 	// templatification: each answers with its Filing. Values from bc3
 	// app/models/filing.rb (`enum :status`).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status FilingStatus `json:"status"`
 	Url    string       `json:"url"`
 }
@@ -5105,9 +5097,9 @@ type TimelineEvent struct {
 	// Data Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
 	// and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed
 	// entries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as
-	// ISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass
-	// mapping them to types.FlexibleTime so date-only values decode; the other
-	// SDKs type them as plain strings.
+	// ISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both
+	// forms decode, and Go and Rust read them as FlexibleTime, the other SDKs as
+	// strings (SPEC.md §10, Date/Time Fields).
 	Data *TimelineEventData `json:"data,omitempty"`
 	Id   *int64             `json:"id,omitempty"`
 
@@ -5131,9 +5123,9 @@ type TimelineEvent struct {
 // TimelineEventData Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
 // and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed
 // entries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as
-// ISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass
-// mapping them to types.FlexibleTime so date-only values decode; the other
-// SDKs type them as plain strings.
+// ISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both
+// forms decode, and Go and Rust read them as FlexibleTime, the other SDKs as
+// strings (SPEC.md §10, Date/Time Fields).
 type TimelineEventData struct {
 	// AllDay Whether the entry is all-day. BC3 emits all three members unconditionally
 	// whenever the data object is present (schedule_entry_* events), so they are
@@ -5171,8 +5163,8 @@ type TimesheetEntry struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
@@ -5212,8 +5204,8 @@ type Todo struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status RecordingStatus `json:"status"`
 
 	// Steps The first 100 subtasks, embedded read-only (BC5 addition). The shared
@@ -5253,8 +5245,8 @@ type TodoParent struct {
 	// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
 	// `Recordable::TYPES` adds any configured `extra_types`, which is one more
 	// reason the set is open.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Type RecordingType `json:"type"`
 	Url  string        `json:"url"`
 }
@@ -5370,8 +5362,8 @@ type Todolist struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
 	Title            string          `json:"title"`
@@ -5406,8 +5398,8 @@ type Todoset struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status         RecordingStatus `json:"status"`
 	Title          string          `json:"title"`
 	TodolistsCount *int32          `json:"todolists_count,omitempty"`
@@ -5459,8 +5451,8 @@ type Tool struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status *RecordingStatus `json:"status,omitempty"`
 
 	// SubscriptionUrl Absent for tool types that are not subscribable.
@@ -5556,8 +5548,8 @@ type UpcomingAssignable struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status RecordingStatus `json:"status"`
 
 	// Type The item's kind, LOWERCASE and singular: "todo", "card" or "step".
@@ -5679,8 +5671,8 @@ type UpcomingScheduleEntry struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status  RecordingStatus `json:"status"`
 	Summary string          `json:"summary"`
 
@@ -5869,8 +5861,8 @@ type UpdateGoogleDocumentRequestContent struct {
 	// unrecognized value is rejected up front with a field-keyed 422
 	// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 	// than reaching validation.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	DocumentType GoogleDocumentType `json:"document_type"`
 
 	// Status active|drafted
@@ -5984,8 +5976,8 @@ type UpdateProjectClientAccessResponseContent = ProjectAccessResult
 type UpdateProjectRequestContent struct {
 	// Admissions Who may join a project without an invitation. Values from bc3
 	// app/models/project/admissible.rb (`enum :admissions`).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Admissions *AdmissionsPolicy `json:"admissions,omitempty"`
 
 	// Color The project's color, used for it on calendars: white, red, orange,
@@ -5998,10 +5990,12 @@ type UpdateProjectRequestContent struct {
 	Description *string `json:"description,omitempty"`
 	Name        string  `json:"name"`
 
-	// Purpose What a project is for. Values from bc3 app/models/project/purpose.rb
-	// (`enum_with_change_tracking :purpose`).
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Purpose What kind of project it is: `topic` (a regular project), `team`, or
+	// `company_hq` (the account's Company HQ). Changing a `topic` to anything
+	// else deletes the project's start and end dates. An account has at most
+	// one `company_hq`; asking for a second answers 422. BC3's enum also has
+	// `guide`, which marks a project as a sample nobody can edit afterwards,
+	// so it isn't offered.
 	Purpose            *ProjectPurpose     `json:"purpose,omitempty"`
 	ScheduleAttributes *ScheduleAttributes `json:"schedule_attributes,omitempty"`
 
@@ -6200,8 +6194,8 @@ type Upload struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
 	Title            string          `json:"title"`
@@ -6284,8 +6278,8 @@ type Vault struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
@@ -6413,8 +6407,8 @@ type Wormhole struct {
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
-	// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-	// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
 	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`

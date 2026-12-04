@@ -57,13 +57,14 @@ date that is not `YYYY-MM-DD`; before, Basecamp answered `422`.
 **Rust.** The same fields are the open enums (`RecordingStatus::Active`,
 `RecordingType::KanbanCard`, each with `Unknown(String)` and
 `#[non_exhaustive]`), and the 19 dates are `types::Date`.
-`RecordingSummary.status` is `RecordingStatus`.
+`RecordingSummary.status` is `RecordingStatus`; a default-constructed summary holds
+`Unknown("")`, not `Active`.
 
 | Was | Now |
 |---|---|
 | `todo.status == "active"` | `todo.status == RecordingStatus::Active`, or `todo.status.as_str() == "active"` |
 | `purpose: Some("team".into())` | `purpose: Some(ProjectPurpose::Team)`, or `ProjectPurpose::from("new_value")` |
-| `date: "2024-02-29".into()` | `date: Date::new(2024, 2, 29)?` |
+| `date: "2024-02-29".into()` | `date: Date::parse("2024-02-29")?` |
 
 A request struct built with `..Default::default()` now sends `1970-01-01` for an
 unset required date and the first variant for an unset required enum, where it
@@ -81,6 +82,8 @@ dates, so the composites can still clear one with `""`.
 | `todo.dueOn == "2024-03-01"` | `todo.dueOn == CalendarDate(year: 2024, month: 3, day: 1)`, or `todo.dueOn?.description` |
 | `project.createdAt` (a `String`) | `project.createdAt.date` |
 | `recording.type == "Kanban::Card"` | `recording.type == .kanbanCard`; `.rawValue` gives the string |
+| `CreateProjectRequest(admissions: "team", name: n, purpose: "topic")` | `CreateProjectRequest(admissions: .team, name: n, purpose: .topic)`, or `ProjectPurpose(rawValue: "new_value")` |
+| `UpdateGoogleDocumentRequest(documentType: "doc")` | `UpdateGoogleDocumentRequest(documentType: .doc)` |
 
 An exhaustive `switch` over an enum that was already a Swift enum needs a
 `.unknown` case, and multi-word case names changed. `Timestamp` and

@@ -9,7 +9,7 @@ package basecamp
 // constants, use Valid() to ask whether a value is one this SDK knows, and
 // always keep a default branch when switching on one.
 //
-// enums_test.go holds this file to the spec: every x-basecamp-open-enum
+// typed_values_test.go holds this file to the spec: every x-basecamp-open-enum
 // schema in openapi.json must have an alias here, and every value must have a
 // constant here equal to the generated one.
 

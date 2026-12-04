@@ -128,8 +128,8 @@ pub struct AccountSubscription {
 
 /// Who may join a project without an invitation. Values from bc3
 /// app/models/project/admissible.rb (`enum :admissions`).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum AdmissionsPolicy {
@@ -1559,7 +1559,10 @@ pub struct CreateProjectRequestContent {
     /// with a server error, not a validation error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
-    /// `purpose`.
+    /// What kind of project it is: `topic` (a regular project, the default),
+    /// `team`, or `company_hq` (the account's Company HQ, at most one per
+    /// account; a second answers 422). BC3's enum also has `guide`, which marks
+    /// a project as a sample nobody can edit afterwards, so it isn't offered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub purpose: Option<ProjectPurpose>,
     /// `admissions`.
@@ -2222,7 +2225,8 @@ pub struct DraftParent {
 pub struct Embed {
     /// `url`.
     pub url: String,
-    /// `status`.
+    /// `pending` while Basecamp asks the provider about the URL, then `active`,
+    /// or `not_found` when the provider has nothing to embed.
     pub status: EmbedStatus,
     /// An embed's signed global id, an opaque string.
     pub sgid: String,
@@ -2245,8 +2249,8 @@ pub struct Embed {
 
 /// Whether an embed's preview has been fetched. Values from bc3
 /// app/models/embed.rb (`enum :status`).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum EmbedStatus {
@@ -2625,7 +2629,7 @@ pub struct Filing {
 pub struct FilingDestinationRecording {
     /// `id`.
     pub id: i64,
-    /// `type`.
+    /// The recordable type, such as `Kanban::Card`, `Todo` or `Message`.
     pub r#type: RecordingType,
     /// `url`.
     pub url: String,
@@ -2636,8 +2640,8 @@ pub struct FilingDestinationRecording {
 /// Progress of an asynchronous move, copy, template-library copy or
 /// templatification: each answers with its Filing. Values from bc3
 /// app/models/filing.rb (`enum :status`).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum FilingStatus {
@@ -3591,8 +3595,8 @@ pub struct GoogleDocument {
 /// unrecognized value is rejected up front with a field-keyed 422
 /// ({"errors": {"document_type": \["is not a valid document type"\]}}) rather
 /// than reaching validation.
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum GoogleDocumentType {
@@ -4892,7 +4896,9 @@ pub struct ProjectConstructionAttributes {
     /// processed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_date: Option<Date>,
-    /// `admissions`.
+    /// Who can join the new project: invite, employee or team. Basecamp stores this with the construction
+    /// and applies it when the project is built, so a value outside the enum
+    /// isn't refused up front: the construction fails.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub admissions: Option<AdmissionsPolicy>,
     /// Turn on the new project's timesheet. Basecamp ignores this when the
@@ -4904,8 +4910,8 @@ pub struct ProjectConstructionAttributes {
 
 /// Progress of a project built from a template. Values from bc3
 /// app/models/template/project_construction.rb (`enum :status`).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum ProjectConstructionStatus {
@@ -4991,8 +4997,8 @@ pub struct ProjectLogo {
 
 /// What a project is for. Values from bc3 app/models/project/purpose.rb
 /// (`enum_with_change_tracking :purpose`).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum ProjectPurpose {
@@ -5057,8 +5063,8 @@ impl<'de> Deserialize<'de> for ProjectPurpose {
 /// A project's (or template's) status: BC3's bucket status. Values from bc3
 /// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
 /// filter takes a narrower set (ProjectStatusFilter).
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum ProjectStatus {
@@ -5586,8 +5592,8 @@ pub struct RecordingParent {
 /// A recording's status. Values from bc3 app/models/recording/status.rb
 /// (`enum_with_change_tracking :status`). Every recording type shares it; the
 /// list filters take a narrower set.
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum RecordingStatus {
@@ -5661,8 +5667,8 @@ impl<'de> Deserialize<'de> for RecordingStatus {
 /// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
 /// `Recordable::TYPES` adds any configured `extra_types`, which is one more
 /// reason the set is open.
-/// Open: BC3 can add a value, and every SDK decodes one it does not know into an
-/// unknown case that keeps the raw string (SPEC.md §10, Open Enums).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum RecordingType {
@@ -7138,9 +7144,9 @@ pub struct TimelineEvent {
 /// Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
 /// and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed
 /// entries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as
-/// ISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass
-/// mapping them to types.FlexibleTime so date-only values decode; the other
-/// SDKs type them as plain strings.
+/// ISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both
+/// forms decode, and Go and Rust read them as FlexibleTime, the other SDKs as
+/// strings (SPEC.md §10, Date/Time Fields).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct TimelineEventData {
@@ -8233,7 +8239,12 @@ pub struct UpdateProjectRequestContent {
     /// for the project on their home screen, null unless they set one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
-    /// `purpose`.
+    /// What kind of project it is: `topic` (a regular project), `team`, or
+    /// `company_hq` (the account's Company HQ). Changing a `topic` to anything
+    /// else deletes the project's start and end dates. An account has at most
+    /// one `company_hq`; asking for a second answers 422. BC3's enum also has
+    /// `guide`, which marks a project as a sample nobody can edit afterwards,
+    /// so it isn't offered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub purpose: Option<ProjectPurpose>,
     /// Turn the project's timesheet on or off. Basecamp ignores this when the

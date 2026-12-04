@@ -311,7 +311,7 @@ if __FILE__ == $PROGRAM_NAME
     puts "    class #{name}"
     puts '      include TypeHelpers'
 
-    attr_names = ordered_props.map { |k| k.gsub(/([A-Z])/, '_\1').downcase.gsub(/^_/, '') }
+    attr_names = ordered_props.map { |k| ruby_attr_name(k) }
     # Add system_label for schemas with flexible integer fields
     has_flexible = ordered_props.any? { |k| properties[k]['x-go-type']&.include?('FlexibleInt64') }
     attr_names << 'system_label' if has_flexible
@@ -335,7 +335,7 @@ if __FILE__ == $PROGRAM_NAME
     puts "      attr_accessor #{attr_names.map { |n| ":#{n}" }.join(", ")}"
 
     unless required_props.empty?
-      required_symbols = required_props.map { |k| k.gsub(/([A-Z])/, '_\1').downcase.gsub(/^_/, '') }
+      required_symbols = required_props.map { |k| ruby_attr_name(k) }
       puts ''
       puts '      # @return [Array<Symbol>]'
       puts '      def self.required_fields'
@@ -348,7 +348,7 @@ if __FILE__ == $PROGRAM_NAME
     puts '      def initialize(data = {})'
     ordered_props.each do |prop_name|
       prop_schema = properties[prop_name]
-      attr_name = prop_name.gsub(/([A-Z])/, '_\1').downcase.gsub(/^_/, '')
+      attr_name = ruby_attr_name(prop_name)
 
       # An open-enum member keeps the raw String (SPEC.md §10, Open Enums);
       # only object refs become model instances. Instants key off the
@@ -387,7 +387,7 @@ if __FILE__ == $PROGRAM_NAME
     puts '      def to_h'
     puts '        {'
     ordered_props.each do |prop_name|
-      attr_name = prop_name.gsub(/([A-Z])/, '_\1').downcase.gsub(/^_/, '')
+      attr_name = ruby_attr_name(prop_name)
       puts "          \"#{prop_name}\" => @#{attr_name},"
     end
     # A required-and-nullable field (OpenAPI 3.1 `type: [..., "null"]`) carries an

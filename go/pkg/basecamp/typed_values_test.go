@@ -452,43 +452,50 @@ func TestRequestDates_SentVerbatimOrRefused(t *testing.T) {
 
 	good := []struct {
 		name string
+		code int // 0 means 200
 		resp string
 		call func(ac *AccountClient) error
 		want []string
 	}{
-		{"lineup create", `{"id":1,"date":"2024-02-29"}`, func(ac *AccountClient) error {
+		{"lineup create", 201, `{"id":1,"date":"2024-02-29"}`, func(ac *AccountClient) error {
 			_, err := ac.Lineup().CreateMarker(ctx, &CreateMarkerRequest{Name: "n", Date: "2024-02-29"})
 			return err
 		}, []string{`"date":"2024-02-29"`}},
-		{"lineup update", `{"id":1,"date":"2024-03-01"}`, func(ac *AccountClient) error {
+		{"lineup update", 0, `{"id":1,"date":"2024-03-01"}`, func(ac *AccountClient) error {
 			_, err := ac.Lineup().UpdateMarker(ctx, 1, &UpdateMarkerRequest{Date: "2024-03-01"})
 			return err
 		}, []string{`"date":"2024-03-01"`}},
-		{"timesheet update", `{"id":1}`, func(ac *AccountClient) error {
+		{"timesheet update", 0, `{"id":1}`, func(ac *AccountClient) error {
 			_, err := ac.Timesheet().Update(ctx, 7, &UpdateTimesheetEntryRequest{Date: "0999-12-31"})
 			return err
 		}, []string{`"date":"0999-12-31"`}},
-		{"out of office", `{}`, func(ac *AccountClient) error {
+		{"out of office", 0, `{}`, func(ac *AccountClient) error {
 			_, err := ac.People().EnableOutOfOffice(ctx, 1, &EnableOutOfOfficeRequest{StartDate: "2024-01-02", EndDate: "2024-01-09"})
 			return err
 		}, []string{`"start_date":"2024-01-02"`, `"end_date":"2024-01-09"`}},
-		{"project schedule", `{"id":1,"status":"active"}`, func(ac *AccountClient) error {
+		{"project schedule", 0, `{"id":1,"status":"active"}`, func(ac *AccountClient) error {
 			_, err := ac.Projects().Update(ctx, 1, &UpdateProjectRequest{Name: "n", ScheduleAttributes: &ScheduleAttributes{StartDate: "2024-02-01", EndDate: "2024-02-29"}})
 			return err
 		}, []string{`"start_date":"2024-02-01"`, `"end_date":"2024-02-29"`}},
-		{"question schedule", `{"id":1}`, func(ac *AccountClient) error {
+		{"question schedule", 201, `{"id":1}`, func(ac *AccountClient) error {
 			_, err := ac.Checkins().CreateQuestion(ctx, 1, &CreateQuestionRequest{Title: "q", Schedule: &QuestionScheduleInput{Frequency: "every_day", StartDate: "2024-01-01"}})
 			return err
 		}, []string{`"start_date":"2024-01-01"`}},
-		{"template construction", `{"id":1,"status":"pending"}`, func(ac *AccountClient) error {
+		{"template construction", 201, `{"id":1,"status":"pending"}`, func(ac *AccountClient) error {
 			_, err := ac.Templates().CreateProject(ctx, 1, "n", "", &CreateProjectOptions{StartDate: "2026-09-01"})
 			return err
 		}, []string{`"start_date":"2026-09-01"`}},
 	}
 	for _, tt := range good {
 		t.Run(tt.name+" sends the date it was given", func(t *testing.T) {
-			ac, bodies := capturingAccount(t, 200, tt.resp)
-			_ = tt.call(ac) // the response shape is not under test; the request body is
+			code := tt.code
+			if code == 0 {
+				code = 200
+			}
+			ac, bodies := capturingAccount(t, code, tt.resp)
+			if err := tt.call(ac); err != nil {
+				t.Fatalf("call failed: %v", err)
+			}
 			if len(*bodies) != 1 {
 				t.Fatalf("want one request, got %v", *bodies)
 			}

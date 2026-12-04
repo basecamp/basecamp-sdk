@@ -10,8 +10,10 @@ import software.amazon.smithy.jsonschema.JsonSchemaMapperContext;
 import software.amazon.smithy.jsonschema.Schema;
 import software.amazon.smithy.model.Model;
 import software.amazon.smithy.model.node.Node;
+import software.amazon.smithy.model.shapes.MemberShape;
 import software.amazon.smithy.model.shapes.Shape;
 import software.amazon.smithy.model.shapes.ShapeId;
+import software.amazon.smithy.model.traits.DocumentationTrait;
 import software.amazon.smithy.model.traits.Trait;
 
 /**
@@ -47,13 +49,29 @@ public final class WireFormatSchemaMapper implements JsonSchemaMapper {
         }
         format.ifPresent(value -> apply(value, builder));
 
-        boolean isEnum = shape.isEnumShape()
-                || (shape.isMemberShape() && shape.asMemberShape()
-                        .flatMap(member -> model.getShape(member.getTarget()))
-                        .map(Shape::isEnumShape)
-                        .orElse(false));
-        if (isEnum && builder.build().getEnumValues().isPresent()) {
+        // Keyed on the values, not the shape kind, so a string carrying the
+        // legacy @enum trait is marked open too.
+        if (builder.build().getEnumValues().filter(values -> !values.isEmpty()).isPresent()) {
             builder.putExtension(OPEN_ENUM_EXTENSION, Node.from(true));
+        }
+
+        // A member that targets an enum becomes a $ref, and the converter drops
+        // the member's own documentation with it. OpenAPI 3.1 allows a
+        // description beside $ref, so keep what the member says about this use
+        // of the set (which values a request accepts, what a 422 means).
+        // The converter writes such a member as a bare $ref without running
+        // mappers on it, so the description goes on through its structure.
+        if (shape.isStructureShape()) {
+            Schema built = builder.build();
+            for (MemberShape member : shape.members()) {
+                Optional<String> doc = member.getTrait(DocumentationTrait.class).map(DocumentationTrait::getValue);
+                boolean targetsEnum = model.getShape(member.getTarget()).map(Shape::isEnumShape).orElse(false);
+                Schema property = built.getProperties().get(member.getMemberName());
+                if (targetsEnum && doc.isPresent() && property != null && property.getRef().isPresent()
+                        && property.getDescription().isEmpty()) {
+                    builder.putProperty(member.getMemberName(), property.toBuilder().description(doc.get()).build());
+                }
+            }
         }
         return builder;
     }
