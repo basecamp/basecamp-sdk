@@ -2113,7 +2113,7 @@ TypeScript, Python, Ruby: any key the caller owns, ideally a symbol or object it
 exported). The SDK never reads, copies into the request, logs, serializes or hashes a
 value — it only hands the whole set to the transport. A value therefore never reaches
 the wire except by the transport's own act. The SDK never reads a value under a key the
-caller defined; the only key it reads is its own cache-policy key (§17).
+caller defined; the only key it reads is its own cache-policy key ("Cache Policy and Reactive Reads" below).
 
 **Headers and `configure` are the only fields the SDK interprets**, because they are the
 only two that mean the same thing to every transport. Nothing else joins them without
@@ -2291,7 +2291,7 @@ the SDK's own policy steps aside entirely:
    answered once. `idempotent` tells the executor whether a resend of its own is safe.
 3. **No cache.** Neither the ETag cache nor a response cache (§17) is consulted or
    written. The executor owns caching, and reads the call's cache policy from its options:
-   the SDK's own cache-policy value (§17) reaches the executor in `requestOptions` like any
+   the SDK's own cache-policy value ("Cache Policy and Reactive Reads" below) reaches the executor in `requestOptions` like any
    other value, and is the one way a caller (or §17's `observe`, whose cache pass runs over
    an app executor this way) asks the executor for a cache-only read. `CacheMiss`, or a 504
    answering `only-if-cached`, is how the executor says that read found nothing.
@@ -2375,6 +2375,117 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | Swift | `BasecampClient(executor:…)`; `protocol RequestExecutor { func execute(_:) async throws -> ExecutorResponse }` | `DefaultExecutor` | `throw ExecutorError.cacheMiss`, `.timedOut`; `CancellationError` | `ExecutorConformance.run(_:)` in the `BasecampExecutorConformance` product |
 | Kotlin | `BasecampConfig(executor = …)`; `fun interface RequestExecutor { suspend fun execute(request: ExecutorRequest): ExecutorResponse }` | `DefaultExecutor` | `throw ExecutorException.CacheMiss()`, `ExecutorException.Timeout()`; `CancellationException` | `ExecutorConformance.run(executor)` (`com.basecamp.sdk.testing`, JVM) |
 | Rust | `Client::builder().executor(e)`; `trait RequestExecutor { async fn execute(&self, ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> }` | `DefaultExecutor` | `ExecutorError::CacheMiss`, `::Timeout`; a dropped future | `basecamp_sdk::executor_conformance::run(executor)` (feature `executor-conformance`) |
+
+### Cache Policy and Reactive Reads `[conformance]`
+
+A cache-only read and a cached-then-fresh read are what an app with a cache asks for
+most. Both are defined here, independent of who holds the cache: the SDK store (§17),
+an HTTP cache beneath the default executor's transport, or an app executor's own.
+
+The policy is a request option (§13): a value under the SDK's own key, the only key in
+`values` the SDK reads.
+
+| | Swift | Kotlin | TypeScript |
+|-|-------|--------|------------|
+| Key | `CachePolicy.Key` (a `RequestOptionKey`) | `CachePolicy.Key: AttributeKey<CachePolicy>` | exported symbol `CACHE_POLICY` |
+| Set it | `.init().with(CachePolicy.Key.self, .cacheOnly)` | `RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly)` | `{ values: { [CACHE_POLICY]: "cache-only" } }` |
+| Values | `.default`, `.cacheOnly`, `.networkOnly` | `Default`, `CacheOnly`, `NetworkOnly` | `"default"`, `"cache-only"`, `"network-only"` |
+
+Each value means what the matching HTTP request directive means (RFC 9111 §5.2.1),
+one request wide:
+
+| Policy | Directive | With the SDK store |
+|--------|-----------|--------------------|
+| default | (none) | Revalidate: send the stored validators; a 304 is answered from the store. |
+| cacheOnly | `only-if-cached` | Answer from the store without sending anything; no entry is ⊥ `cache_miss` (§6), the analogue of the 504 RFC 9111 prescribes. |
+| networkOnly | `no-cache` | Send no validators; store what comes back. For a caller that does not trust what is stored. |
+
+A value that is not one of these (a caller's own type under the key in a dynamically
+typed language) is treated as default. The policy has no effect on a request that is not
+a GET. "Cached-then-fresh" is not a policy: one request cannot be both. It is a
+sequence of two, which "Reactive Reads" below composes.
+
+**No SDK store.** When the client has no store, the SDK acts on the policy in HTTP's
+terms only: on a GET whose policy is cacheOnly or networkOnly it sets
+`Cache-Control: only-if-cached` or `Cache-Control: no-cache` before the caller's
+headers (§13 "Order on each request"), so a caller `Cache-Control` header replaces it,
+and the transport also receives the key with the rest of the options. An app whose
+transport has an HTTP cache (URLCache, OkHttp, a service worker) gets the policy with no
+glue; a custom transport may honour, reinterpret or ignore the key. What such a cache
+answers to `only-if-cached` on a miss (504, usually) is `cache_miss`, as §6 step 10
+maps a 504 answering a request that carried `Cache-Control: only-if-cached`: not
+retryable, and the default stack never retries it.
+
+### Cache Algorithm `[conformance]`
+
+Under an app executor the policy reaches `execute` in the request options, and the
+SDK also sets the matching `Cache-Control` header as above, so an executor that keys on
+either sees it.
+
+#### Reactive reads
+
+
+```
+RECORD Observed<T>
+  value        : T
+  source       : "cache" | "network"
+  not_modified : Boolean   -- network only: every request of the read was answered 304 from
+                           -- the store, so value equals the cached emission's
+END
+
+FUNCTION observe(read: (RequestOptions) → T, options) → Stream<Observed<T>>
+  1. If the client has a store (§17) or an app executor:
+       cached ← read(options with policy cacheOnly)
+       success → emit Observed(cached, "cache", false)
+       any error (cache_miss, a corrupt entry, …) → emit nothing for the cache
+  2. fresh ← read(options with policy default)
+     success → emit Observed(fresh, "network", not_modified); the stream ends
+     error   → the stream ends with the error, as §6 maps it (its retryable flag set);
+               a cache emission already made stands
+END
+```
+
+`observe` is one generic combinator per SDK, not a generated method per operation: it
+takes any read — a generated operation, a page sibling (§8), a composite (§18) — as a
+closure over the request options it is handed, and so covers every read that passes
+those options on to every call it makes. A read that drops them cannot be observed:
+its cache pass goes to the wire and would be labelled `cache`. Composites that take
+no request options yet (`recordings.summarize` among them) are in that set until
+they thread options through to their constituent reads. The options passed in are the caller's (headers, values,
+`configure`), with the policy key replaced; a policy the caller set on them is
+overridden.
+
+| SDK | Form | Stream |
+|-----|------|--------|
+| Swift | `client.observe { options in try await … (requestOptions: options) }` | `AsyncThrowingStream<Observed<T>, Error>` |
+| Kotlin | `client.observe { options -> … (requestOptions = options) }` | cold `Flow<Observed<T>>` |
+| TypeScript | `client.observe((options) => …(…, options))` | `AsyncIterable<Observed<T>>` |
+
+- **Two emissions when there is something stored**, one when there is not. Under an app
+  executor, "stored" is the executor's to say: the cache pass is one `execute` carrying
+  the cacheOnly policy in its options (and `Cache-Control: only-if-cached`), and a
+  `CacheMiss` or a 504 answer (`cache_miss`) means no cache emission. So one combinator
+  drives cached-then-fresh over an app's own cache. Under the default executor with no
+  store there is one emission: nothing local can answer, and an `only-if-cached` sent to
+  the origin could come back fresh and be labelled `cache`.
+- **The network emission always comes**, even on a 304, so a caller knows revalidation
+  finished; `not_modified` lets it skip a redraw.
+- **Stale on error.** A failed revalidation ends the stream with the error after the
+  cached emission, which the caller keeps showing. The entry stays for a retryable
+  error and, with the SDK store, is removed for 401, 403, 404 and 410 (§17), so the next
+  cacheOnly read misses rather than resurrecting what the server refused. An app
+  executor's cache owns that call for its own entries.
+- **Cancellation.** Cancelling the stream cancels the request in flight: cancelling
+  the consuming Swift task, or the coroutine collecting the Kotlin flow; in
+  TypeScript, leaving a `for await` loop early (or calling the iterator's
+  `return()`) — an iterator merely dropped is not closed, so pass an `AbortSignal`
+  in the request options to cancel one that is.
+- **Pages.** Observe one page at a time: `observe { listPage(continuation, options) }`.
+  The cached and fresh emissions each carry their own `next`; follow the fresh one
+  when it arrives. If it differs from the cached one, the list shifted, and later pages
+  read from the store may overlap or skip items, so re-observe them from the fresh
+  continuation.
+
 
 ---
 
