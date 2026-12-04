@@ -335,6 +335,20 @@ class TestRefusal:
         with pytest.raises(UsageError):
             RequestOptions(headers={"X-Request-Tag": value})
 
+    # Values httpx or h11 would refuse inside the send, as a retried network error.
+    @pytest.mark.parametrize("value", ["a\x0bb", "a\x0cb", "a\x7fb", " a", "a ", "a\t", "snow \u2603"])
+    def test_a_value_the_stack_refuses_is_refused_before_any_request(self, value):
+        transport = RecordingTransport(httpx.Response(200, json=[]))
+        account = _account(transport)
+        with pytest.raises(UsageError) as exc:
+            account.projects.list(request_options=RequestOptions(headers={"X-Request-Tag": value}))
+        assert exc.value.code == "usage"
+        assert transport.requests == []
+
+    @pytest.mark.parametrize("value", ["", "a b\tc", "W/\"etag\""])
+    def test_a_value_the_stack_sends_is_accepted(self, value):
+        assert dict(RequestOptions(headers={"X-Request-Tag": value}).headers) == {"X-Request-Tag": value}
+
     @pytest.mark.parametrize("name", ["", "X Tag", "X:Tag", "X-Tag\r\n", "Ünicode"])
     def test_non_token_name_is_refused(self, name):
         with pytest.raises(UsageError):

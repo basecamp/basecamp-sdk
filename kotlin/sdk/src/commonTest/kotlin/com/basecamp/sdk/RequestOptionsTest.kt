@@ -197,6 +197,19 @@ class RequestOptionsTest {
     }
 
     @Test
+    fun engineManagedHeadersAreRefusedAsUsageBeforeAnyRequest() = runTest {
+        for (name in listOf("Content-Length", "transfer-encoding", "Upgrade")) {
+            val seen = Seen()
+            val client = appClient(seen, engine(seen, ok("[]")))
+            val e = assertFailsWith<BasecampException.Usage>(name) {
+                client.forAccount("12345").projects.list(requestOptions = RequestOptions.Default.withHeader(name, "0"))
+            }
+            assertEquals("usage", e.code)
+            assertEquals(0, seen.requests.size, name)
+        }
+    }
+
+    @Test
     fun unsafeHeadersAreRefusedBeforeAnyRequest() = runTest {
         val bad = listOf(
             "X-Request-Tag" to "a\r\nX-Injected: 1",
