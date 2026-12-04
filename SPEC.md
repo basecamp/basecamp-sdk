@@ -2079,7 +2079,16 @@ flow's own dispatch — the SDK reads `Location` itself and decides what to do w
 redirect on hop 2 is refused outright (§14 "Hop-2 Redirect Policy"). Redirect responses are
 handled explicitly, never by the HTTP stack's default policy.
 
-For cross-origin redirects, strip the `Authorization` header to prevent credential leakage.
+A redirect that leaves the API origin carries **no credential**: not `Authorization`, not
+`Cookie`, and not any other header the auth strategy (§4) set on the request. An SDK
+records what its strategy added and strips exactly those, or, simpler where the stack
+allows, does not follow a cross-origin redirect of an API request at all and surfaces the
+3xx (§6 maps it). A strategy is caller code: a cookie or a signed header it adds is as much
+a credential as a bearer token, and an HTTP stack's own policy (Ktor's `HttpRedirect`,
+`fetch`, URLSession) strips only `Authorization`. `[manual]`: the conformance mock server
+has one origin, so each SDK pins this with a unit test over two loopback origins (an auth
+strategy setting `Cookie`, a same-origin request that 302s to the other origin, which
+must see neither `Cookie` nor `Authorization` nor a caller header).
 
 ### Per-Call Request Options `[conformance]`
 
