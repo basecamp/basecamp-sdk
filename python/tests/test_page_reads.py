@@ -466,3 +466,62 @@ class TestWalkPageThatPinsNothing:
         assert "page" not in projects.calls.last.request.url.params
         assert progress.call_count == 2
         assert all("page" not in c.request.url.params for c in progress.calls)
+
+
+class TestARedirectIsNotAPage:
+    """The transport follows no redirect, so a 3xx reaches the page read. It fails as its status."""
+
+    @staticmethod
+    def _redirect() -> httpx.Response:
+        # A body and a Link a walk that decoded it as a page would continue on.
+        return httpx.Response(
+            302,
+            json=[_project(99)],
+            headers={
+                "Location": "https://other.example.com/12345/projects.json?page=2",
+                "Link": '</12345/projects.json?page=3>; rel="next"',
+            },
+        )
+
+    @respx.mock
+    def test_a_walk_raises_on_a_later_page_redirect(self, account):
+        route = respx.get(PROJECTS).mock(
+            side_effect=[
+                httpx.Response(200, json=[_project(1)], headers={"Link": '</12345/projects.json?page=2>; rel="next"'}),
+                self._redirect(),
+                httpx.Response(200, json=[_project(3)]),
+            ]
+        )
+        with pytest.raises(ApiError) as raised:
+            account.projects.list()
+        assert raised.value.http_status == 302
+        assert route.call_count == 2
+
+    @respx.mock
+    def test_a_walk_raises_on_a_first_page_redirect(self, account):
+        respx.get(PROJECTS).mock(return_value=self._redirect())
+        with pytest.raises(ApiError) as raised:
+            account.projects.list()
+        assert raised.value.http_status == 302
+
+    @respx.mock
+    def test_a_page_read_raises_on_a_redirect(self, account):
+        respx.get(PROJECTS).mock(return_value=self._redirect())
+        with pytest.raises(ApiError) as raised:
+            account.projects.list_page()
+        assert raised.value.http_status == 302
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_the_async_walk_raises_on_a_later_page_redirect(self):
+        route = respx.get(PROJECTS).mock(
+            side_effect=[
+                httpx.Response(200, json=[_project(1)], headers={"Link": '</12345/projects.json?page=2>; rel="next"'}),
+                self._redirect(),
+            ]
+        )
+        async with AsyncClient(access_token="test-token") as client:
+            with pytest.raises(ApiError) as raised:
+                await client.for_account("12345").projects.list()
+        assert raised.value.http_status == 302
+        assert route.call_count == 2

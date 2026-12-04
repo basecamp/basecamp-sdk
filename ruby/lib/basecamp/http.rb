@@ -661,6 +661,11 @@ module Basecamp
     # page passes operation: nil and is decoded per item by the caller.
     def parse_page(response, page:, operation:)
       Security.check_body_size!(response.body, Security::MAX_RESPONSE_BODY_BYTES)
+      # Faraday raises from 400 up and follows no redirect, so a 3xx arrives
+      # here. It is not a page: parsing it would hand the walk whatever items
+      # and Link the redirect carried. It fails the read as the status it is.
+      raise Basecamp::ApiError.from_status(response.status, "Request failed (HTTP #{response.status})") \
+        unless response.success?
       data = JSON.parse(response.body)
       Http.normalize_person_ids(data, embedded_people: response.embedded_people)
       PersonIdSites.decode!(data, operation)
