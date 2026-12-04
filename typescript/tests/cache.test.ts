@@ -476,6 +476,89 @@ describe("response cache (SPEC §17)", () => {
     });
   });
 
+  describe("configure that changes the URL", () => {
+    const to2 = (r: Request) => new Request(r.url.replace("/projects/1", "/projects/2"), r);
+
+    it("the diverted request carries no validator from the read's entry and is not stored under it", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1, "one"), { ETag: '"one"' }), json(project(2, "two"), { ETag: '"two"' })]);
+      const c = client(t.fetch, { cache: store });
+      await c.projects.get(1);
+      expect((await c.projects.get(1, { configure: to2 })).name).toBe("two");
+      expect(t.seen[1]!.request.url).toBe(`${BASE}/projects/2`);
+      expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+      expect(store.size).toBe(1);
+      let configured = 0;
+      const read = await c.projects.get(1, { ...cacheOnly, configure: (r) => { configured++; return to2(r); } });
+      expect(read.name).toBe("one");
+      expect(configured).toBe(0);
+      expect(t.seen).toHaveLength(2);
+    });
+
+    it("with nothing stored, a diverted read stores nothing: cache-only then misses", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(2, "two"), { ETag: '"two"' })]);
+      const c = client(t.fetch, { cache: store });
+      await c.projects.get(1, { configure: to2 });
+      expect(store.size).toBe(0);
+      await expect(c.projects.get(1, cacheOnly)).rejects.toMatchObject({ code: "cache_miss" });
+    });
+
+    it("a diverted 304 is not answered from the read's entry, and the entry stays", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([json(project(1, "one"), { ETag: '"one"' }), notModified({ ETag: '"x"' })]);
+      const c = client(t.fetch, { cache: store });
+      await c.projects.get(1);
+      await c.projects.get(1, { configure: to2 }).catch(() => undefined);
+      expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+      expect((await c.projects.get(1, cacheOnly)).name).toBe("one");
+      expect(store.get(await partitionOf(store, `${BASE}/projects/1`), `${BASE}/projects/1`)?.etag).toBe('"one"');
+    });
+
+    it("a configure that leaves the URL alone still caches and revalidates", async () => {
+      const t = scripted([json(project(1, "one"), { ETag: '"one"' }), notModified()]);
+      const c = client(t.fetch);
+      const tag = (r: Request) => { r.headers.set("X-Tag", "t"); };
+      await c.projects.get(1, { configure: tag });
+      expect((await c.projects.get(1, { configure: tag })).name).toBe("one");
+      expect(t.seen[1]!.headers["if-none-match"]).toBe('"one"');
+      expect(t.seen[1]!.headers["x-tag"]).toBe("t");
+    });
+
+    it("is judged per attempt: a diverted attempt carries no validator, a later undiverted one does and is stored", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([
+        json(project(1, "one"), { ETag: '"one"' }),
+        json({}, { "Retry-After": "0" }, 503),
+        json(project(1, "fresh"), { ETag: '"fresh"' }),
+      ]);
+      const c = client(t.fetch, { cache: store, enableRetry: true });
+      await c.projects.get(1);
+      let attempt = 0;
+      const once = (r: Request) => (attempt++ === 0 ? to2(r) : undefined);
+      expect((await c.projects.get(1, { configure: once })).name).toBe("fresh");
+      expect(t.seen[1]!.request.url).toBe(`${BASE}/projects/2`);
+      expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+      expect(t.seen[2]!.request.url).toBe(`${BASE}/projects/1`);
+      expect(t.seen[2]!.headers["if-none-match"]).toBe('"one"');
+      expect((await c.projects.get(1, cacheOnly)).name).toBe("fresh");
+    });
+
+    it("on a walk's later page: the diverted page is not stored, the first page is", async () => {
+      const store = new InMemoryCache();
+      const t = scripted([
+        json([project(1)], { ETag: '"p1"', Link: `<${BASE}/projects.json?page=2>; rel="next"` }),
+        json([project(3)], { ETag: '"p3"' }),
+      ]);
+      const c = client(t.fetch, { cache: store });
+      const page3 = (r: Request) => (r.url.includes("page=2") ? new Request(r.url.replace("page=2", "page=3"), r) : undefined);
+      await c.projects.list(undefined, { configure: page3 });
+      expect(t.seen[1]!.request.url).toBe(`${BASE}/projects.json?page=3`);
+      expect(store.size).toBe(1);
+      await expect(c.projects.list(undefined, cacheOnly)).rejects.toMatchObject({ code: "cache_miss" });
+    });
+  });
+
   describe("no credential, no partition", () => {
     const cookie = (value: string) => ({
       auth: { authenticate: async (headers: Headers) => { headers.set("Cookie", value); } },

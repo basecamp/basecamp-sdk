@@ -16,7 +16,7 @@ import { isLocalhost, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
-import { CacheLayer, InMemoryCache, isFromCache, type Observed, type ResponseCache } from "./cache.js";
+import { type AttemptHooks, CacheLayer, InMemoryCache, isFromCache, type Observed, type ResponseCache } from "./cache.js";
 import {
   applyRequestOptions,
   requestOptionsFor,
@@ -525,7 +525,11 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     return cacheLayer.send(
       request,
       requestOptions,
-      (req) => transport(applyRequestOptions(req, requestOptions)),
+      (req, hooks) => {
+        const prepared = applyRequestOptions(req, requestOptions);
+        hooks?.prepared?.(prepared);
+        return transport(prepared);
+      },
       undefined,
       sign,
     );
@@ -1067,8 +1071,8 @@ function createRetryingFetch(
   authStrategy: AuthStrategy,
   enableRetry: boolean,
   transport: (request: Request) => Promise<Response>,
-): (input: Request, rekey?: (attempt: Request) => Promise<void>) => Promise<Response> {
-  return async (request, rekey) => {
+): (input: Request, hooks?: AttemptHooks) => Promise<Response> {
+  return async (request, hooks) => {
     const { method, url } = request;
 
     // The call's per-call options (SPEC §13), bound to this Request by the
@@ -1125,7 +1129,7 @@ function createRetryingFetch(
           throw new TerminalRetryError(error);
         }
         // The cache keys this attempt by the credential it now carries.
-        if (rekey) await rekey(attemptRequest);
+        if (hooks?.rekey) await hooks.rekey(attemptRequest);
       }
 
       // Caller headers, then configure, after the SDK's last word on this
@@ -1139,6 +1143,7 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
+      hooks?.prepared?.(prepared);
       return transport(prepared);
     };
 
