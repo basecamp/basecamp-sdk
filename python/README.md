@@ -195,7 +195,9 @@ An app that already owns its HTTP stack (its own auth, retry, cache and logging)
 
 - **One `execute` per call**, per page of a list. The SDK never retries, never replays after a 401, never follows a redirect and never caches. Hooks still fire: `on_request_start` once with `attempt == 1`, `on_retry` never.
 - **No auth.** No token is needed to build the client, and the request carries no `Authorization`: your executor adds its own.
-- `ExecutorRequest` carries `method`, `url`, `headers` (the SDK's descriptive headers plus your `RequestOptions.headers`), `body` (a `RequestBody`, or `None`), `idempotent`, `operation_id` (the API operation, e.g. `"GetProject"`) and the call's `request_options`.
+- `ExecutorRequest` carries `method`, `url`, `headers` (the SDK's descriptive headers plus your `RequestOptions.headers`), `body` (a `RequestBody`, or `None`), `idempotent`, `operation_id` (the API operation, e.g. `"GetProject"`), the call's `request_options`, and `retry_policy`: the operation's own `RetryPolicy` (`max_attempts`, 1 when it is not safe to retry; `retry_on` statuses; `base_delay_ms`; `backoff`). The SDK never retries under your executor; `retry_policy` is there so yours can retry exactly as the SDK's would.
+- `headers` is the complete set. **Set** each one on your request, replacing whatever your stack would add under the same name; never append. An interceptor that adds its own `User-Agent` or `Accept` sends the header twice, and the conformance suite fails it. Add headers of your own (`Authorization`) freely.
+- The read a merge-safe `update`/`edit` makes before its write (todos, todolists, documents, schedule entries) always sends `Cache-Control: no-cache`, replacing yours, and the write follows it. Honour `no-cache` in your cache: a merge read served stale writes old field values back over someone else's change. Read-only composites (`summarize`, the mention helpers) keep your `Cache-Control`.
 - Return every HTTP status as an `ExecutorResponse(status, headers, body, url=final_url)`; don't raise for a 404 or a 503. Raise `ExecutorCacheMiss` when a cache-only read finds nothing (the call raises `CacheMissError`, code `cache_miss`), `ExecutorTimeout` for a timeout (a retryable `NetworkError`), and anything else for a failed send (a `NetworkError` carrying it as `cause`). Let `asyncio.CancelledError` propagate.
 - `RequestOptions.configure` is refused with `UsageError` under an executor, and so is `transport=` alongside `executor=`. The OAuth and Launchpad authorization endpoints never go through an executor, and a download's second hop (the signed storage URL) stays on the SDK's own client.
 
@@ -210,10 +212,11 @@ class AppExecutor:
         self.inner = DefaultExecutor(access_token=token)
 
     def execute(self, request):
-        cache_only = "only-if-cached" in request.headers.get("Cache-Control", "")
-        if request.method == "GET" and (hit := self.cache.get(request.url)):
+        cache_control = request.headers.get("Cache-Control", "")
+        revalidate = "no-cache" in cache_control  # a merge-safe update's read, among others
+        if request.method == "GET" and not revalidate and (hit := self.cache.get(request.url)):
             return hit
-        if cache_only:
+        if "only-if-cached" in cache_control:
             raise ExecutorCacheMiss()
         response = self.inner.execute(request)
         if request.method == "GET" and response.status == 200:

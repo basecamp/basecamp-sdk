@@ -31,6 +31,7 @@ from basecamp.request_options import RequestOptions
 from basecamp.services._merge_safe import (
     require_mapping,
     required_writable_string,
+    revalidating,
     writable_string,
 )
 
@@ -119,7 +120,9 @@ class DocumentEdit(_DocumentEditBase):
         self._request_options = request_options
 
     def __enter__(self) -> DocumentEdit:
-        self._load(self._service.get(document_id=self._document_id, request_options=self._request_options))
+        self._load(
+            self._service.get(document_id=self._document_id, request_options=revalidating(self._request_options))
+        )
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
@@ -141,7 +144,9 @@ class AsyncDocumentEdit(_DocumentEditBase):
         self._request_options = request_options
 
     async def __aenter__(self) -> AsyncDocumentEdit:
-        self._load(await self._service.get(document_id=self._document_id, request_options=self._request_options))
+        self._load(
+            await self._service.get(document_id=self._document_id, request_options=revalidating(self._request_options))
+        )
         return self
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
@@ -184,7 +189,7 @@ class DocumentsService(_GeneratedDocumentsService):
         deliberately.
         """
         fields = _overlay(
-            _fields_from_document(self.get(document_id=document_id, request_options=request_options)),
+            _fields_from_document(self.get(document_id=document_id, request_options=revalidating(request_options))),
             title=title,
             content=content,
         )
@@ -224,7 +229,9 @@ class AsyncDocumentsService(_GeneratedAsyncDocumentsService):
     ) -> dict[str, Any]:
         """Async twin of :meth:`DocumentsService.update`."""
         fields = _overlay(
-            _fields_from_document(await self.get(document_id=document_id, request_options=request_options)),
+            _fields_from_document(
+                await self.get(document_id=document_id, request_options=revalidating(request_options))
+            ),
             title=title,
             content=content,
         )

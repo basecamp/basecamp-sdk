@@ -23,6 +23,7 @@ from basecamp import (
     ExecutorTimeout,
     RequestBody,
     RequestOptions,
+    RetryPolicy,
 )
 from basecamp.errors import ApiError, AuthError, NetworkError, RateLimitError, UsageError
 from basecamp.hooks import BasecampHooks
@@ -244,6 +245,28 @@ class TestTheRequest:
             "CompleteTodo",
             True,
         )
+
+    def test_the_operations_own_retry_policy_arrives(self):
+        ex = Recording(ok(), ok(), ok(), ExecutorResponse(status=204))
+        acct = account(ex)
+        acct.projects.get(project_id=1)
+        acct.projects.create(name="n")
+        acct.projects.update(project_id=1, name="n")
+        acct.todos.complete(todo_id=1)
+        get, create, update, complete = (r.retry_policy for r in ex.requests)
+        assert get == RetryPolicy(
+            max_attempts=3, retry_on=frozenset({429, 503}), base_delay_ms=1000, backoff="exponential"
+        )
+        # Not retry-eligible: the default stack sends a non-idempotent POST once.
+        assert create.max_attempts == 1
+        assert (update.max_attempts, complete.max_attempts) == (3, 3)
+        # The executor was still called exactly once per call.
+        assert len(ex.requests) == 4
+
+    def test_a_download_hop_carries_the_download_retry_set(self):
+        ex = Recording(ExecutorResponse(status=200, body=b"x"))
+        account(ex).download_url(f"{BASE}/999/blobs/abc/download/x.txt")
+        assert ex.requests[0].retry_policy.retry_on == frozenset({429, 502, 503, 504})
 
     def test_configure_is_refused_before_execute(self):
         ex = Recording(ok())
@@ -651,6 +674,35 @@ class TestExecutorConformance:
         assert not report.passed
         assert report.case("non-idempotent-once").status == FAILED
         assert report.case("sends-as-given").status == PASSED
+
+    def _raw(self, double_user_agent):
+        class Raw:
+            """An executor on its own httpx client, as an app would write one."""
+
+            def __init__(self):
+                self.client = httpx.Client()
+
+            def execute(self, request):
+                headers = list(request.headers.items())
+                if double_user_agent:
+                    # An interceptor that APPENDS its own User-Agent rather than setting.
+                    headers.append(("User-Agent", "app-interceptor/1.0"))
+                content = request.body.read() if request.body is not None else None
+                response = self.client.request(request.method, request.url, headers=headers, content=content)
+                return ExecutorResponse(response.status_code, list(response.headers.multi_items()), response.content)
+
+        return Raw()
+
+    def test_an_executor_that_sets_the_headers_passes_sends_as_given(self):
+        # The control for the next test: the same executor, setting not appending.
+        report = run_executor_conformance(self._raw(double_user_agent=False))
+        assert report.case("sends-as-given").status == PASSED, str(report)
+
+    def test_an_executor_that_appends_a_second_user_agent_fails(self):
+        report = run_executor_conformance(self._raw(double_user_agent=True))
+        case = report.case("sends-as-given")
+        assert case.status == FAILED
+        assert "user-agent arrived 2 times" in case.detail
 
     def test_an_executor_that_throws_on_404_fails(self):
         inner = DefaultExecutor(access_token="t", config=LOOPBACK)

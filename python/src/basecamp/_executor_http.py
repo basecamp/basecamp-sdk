@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import inspect
 import time
+from collections.abc import Mapping
 from typing import Any
 
 import httpx
@@ -34,6 +35,7 @@ from basecamp.executor import (
     ExecutorResponse,
     ExecutorTimeout,
     RequestBody,
+    RetryPolicy,
 )
 from basecamp.hooks import BasecampHooks, OperationInfo, RequestInfo, RequestResult, safe_hook
 from basecamp.request_options import RequestOptions
@@ -63,6 +65,41 @@ def build_api_url(path: str, base_url: str) -> str:
     if not path.startswith("/"):
         path = f"/{path}"
     return f"{base_url}{path}"
+
+
+#: behavior-model.json's declared defaults, for an operation that names none.
+_DEFAULT_RETRY_MAX = 3
+_DEFAULT_RETRY_ON = frozenset({429, 503})
+_DEFAULT_BASE_DELAY_MS = 1000
+_DEFAULT_BACKOFF = "exponential"
+#: SPEC section 14's declared hop-1 set for downloads.
+_DOWNLOAD_RETRY_ON = frozenset({429, 502, 503, 504})
+
+
+def retry_policy_for(op_meta: Mapping[str, Any], method: str, *, download: bool = False) -> RetryPolicy:
+    """The operation's own retry policy, from the metadata the default stack reads.
+
+    Retry-eligible exactly as the default stack decides: a GET (every GET takes
+    the retry loop), or an operation the behavior model marks idempotent. Not
+    eligible means ``max_attempts == 1``.
+    """
+    retry = op_meta.get("retry") or {}
+    eligible = method.upper() == "GET" or bool(op_meta.get("idempotent", False))
+    declared_max = retry.get("max")
+    max_attempts = declared_max if isinstance(declared_max, int) and declared_max > 0 else _DEFAULT_RETRY_MAX
+    statuses = retry.get("retry_on")
+    if download:
+        retry_on = _DOWNLOAD_RETRY_ON
+    elif statuses is None:
+        retry_on = _DEFAULT_RETRY_ON
+    else:
+        retry_on = frozenset(statuses)
+    return RetryPolicy(
+        max_attempts=max_attempts if eligible else 1,
+        retry_on=retry_on,
+        base_delay_ms=int(retry.get("base_delay_ms", _DEFAULT_BASE_DELAY_MS)),
+        backoff=str(retry.get("backoff", _DEFAULT_BACKOFF)),
+    )
 
 
 def link_base(response: httpx.Response, url: str) -> str:
@@ -187,8 +224,9 @@ class _ExecutorHttpBase:
         if options is not None:
             for name, value in options.headers.items():
                 headers[name] = value
-        op_meta = self._metadata.get(operation or "", {}) if operation else {}
+        op_meta = (self._metadata.get(operation) or {}) if operation else {}
         idempotent = method.upper() in _IDEMPOTENT_METHODS or bool(op_meta.get("idempotent", False))
+        retry_policy = retry_policy_for(op_meta, method, download=download)
         full_url = str(built.url)
         request = ExecutorRequest(
             method=method,
@@ -199,6 +237,7 @@ class _ExecutorHttpBase:
             operation=_DOWNLOAD_INFO if download else info,
             operation_id="DownloadURL" if download else operation,
             request_options=options if options is not None else RequestOptions(),
+            retry_policy=retry_policy,
         )
         display = _security.display_url(full_url) if download else full_url
         return _Prepared(request, display, download)
