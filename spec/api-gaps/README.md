@@ -96,6 +96,7 @@ making the absorption journey publicly auditable.
 | [campfire-line-update-response](campfire-line-update-response.md) | addressed-in-bc3-pr-14536 | master | low |
 | [recording-menu-permissions](recording-menu-permissions.md) | addressed-in-bc3-pr-14599 | master | low |
 | [search-custom-date-range](search-custom-date-range.md) | addressed-in-bc3-pr-14236 | master | low |
+| [first-party-endpoints](first-party-endpoints.md) | absorbed-in-sdk | n/a | medium |
 
 > Statuses reflect how BC3's **BC5 API train** actually shipped (8 PRs merged
 > to `master`, 2026-07-18..21); BC3 #10947 closed unmerged, superseded by the
