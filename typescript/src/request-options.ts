@@ -165,9 +165,22 @@ export function validateRequestOptions(options: RequestOptions | undefined): voi
  * validated now.
  */
 function callerHeaders(options: RequestOptions): Readonly<Record<string, string>> | undefined {
-  if (!options.headers) return undefined;
-  if (!validatedHeaders.has(options)) validateRequestOptions(options);
+  // The snapshot first: a caller who drops options.headers after validation
+  // still sent what validation saw.
+  const validated = validatedHeaders.get(options);
+  if (validated || !options.headers) return validated;
+  validateRequestOptions(options);
   return validatedHeaders.get(options);
+}
+
+/**
+ * The names of the call's caller headers as validated (and sent), never the
+ * caller's live map: a caller who edits a reused map mid-call cannot make the
+ * redirect policy forget a header the request carries.
+ */
+export function callerHeaderNames(options: RequestOptions | undefined): string[] {
+  const headers = options ? callerHeaders(options) : undefined;
+  return headers ? Object.keys(headers) : [];
 }
 
 /** True when the call's caller headers include `name` (case-insensitive). */
@@ -176,6 +189,23 @@ export function callerSetsHeader(options: RequestOptions | undefined, name: stri
   if (!headers) return false;
   const lower = name.toLowerCase();
   return Object.keys(headers).some((k) => k.toLowerCase() === lower);
+}
+
+/**
+ * Decisions a client middleware defers until the call's options are known.
+ * The client's own middleware (auth, lifecycle, cache) runs before the
+ * per-call binder, so it cannot read the options it is deciding for; it
+ * registers here, and the binder runs the decision once it has bound them.
+ * A Response returned answers the call without a send.
+ */
+const deferred = new WeakMap<Request, (options: RequestOptions | undefined) => Response | undefined>();
+
+/** Registers `decide` to run on `request` once the call's options are bound. */
+export function deferUntilOptions(
+  request: Request,
+  decide: (options: RequestOptions | undefined) => Response | undefined,
+): void {
+  deferred.set(request, decide);
 }
 
 /**
@@ -192,7 +222,9 @@ export function requestCallInit(
     onRequest({ request }) {
       if (options) bound.set(request, options);
       if (operation) operations.set(request, operation);
-      return undefined;
+      const decide = deferred.get(request);
+      deferred.delete(request);
+      return decide ? decide(options) : undefined;
     },
   };
   return options?.signal ? { middleware: [binder], signal: options.signal } : { middleware: [binder] };

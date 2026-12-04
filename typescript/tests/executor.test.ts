@@ -838,3 +838,36 @@ describe("cache policy without an SDK store", () => {
     expect(n).toBe(1);
   });
 });
+
+describe("observe's cancellation (review of #1143)", () => {
+  it("an abort during the cache pass ends the stream; no network pass starts", async () => {
+    const controller = new AbortController();
+    const seen: ExecutorRequest[] = [];
+    const c = client(async (request) => {
+      seen.push(request);
+      controller.abort();
+      throw controller.signal.reason;
+    });
+    const iterator = c.observe((o) => c.projects.get(1, o), { signal: controller.signal })[Symbol.asyncIterator]();
+    const error = await iterator.next().then(() => undefined, (e: unknown) => e);
+    expect(error).toBe(controller.signal.reason);
+    expect(seen.map((r) => r.headers.get("Cache-Control"))).toEqual(["only-if-cached"]);
+  });
+
+  it("a network answer arriving after return() is not emitted (a rejection, if any, is the abort)", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const c = client(async (request) => {
+      if (request.headers.get("Cache-Control") === "only-if-cached") throw new CacheMissError();
+      await held; // ignores the abort, as an executor may
+      return json(project(1));
+    });
+    const iterator = c.observe((o) => c.projects.get(1, o))[Symbol.asyncIterator]();
+    const pending = iterator.next();
+    await new Promise((resolve) => setImmediate(resolve));
+    await iterator.return!();
+    release();
+    const result = await pending.then((r) => r, () => ({ done: true, value: undefined }));
+    expect(result.done).toBe(true);
+  });
+});

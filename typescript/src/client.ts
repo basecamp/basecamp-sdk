@@ -35,6 +35,7 @@ import {
   bindOperation,
   bindRequestOptions,
   callerSetsHeader,
+  deferUntilOptions,
   operationFor,
   requestOptionsFor,
   type RequestOptions,
@@ -276,13 +277,15 @@ export interface BasecampClient extends RawClient {
    * Cached-then-fresh over any read (SPEC "Reactive reads"): pass a closure
    * that hands the options it is given to every call it makes.
    *
-   * On a client built with an app executor the first pass is one read with
-   * the cache-only policy (`CACHE_POLICY`, and `Cache-Control:
-   * only-if-cached`): its success is emitted with `source: "cache"`, and any
-   * error (a `cache_miss`, say) emits nothing. The network pass always runs,
-   * with the default policy; its error ends the stream after any cache
-   * emission. Without an executor there is nothing local to ask, so the
-   * stream is the network emission alone.
+   * On a client built with an app executor, or with the SDK's ETag cache on
+   * (`enableCache`), the first pass is one read with the cache-only policy
+   * (`CACHE_POLICY`, and `Cache-Control: only-if-cached`): its success is
+   * emitted with `source: "cache"`, and any error (a `cache_miss`, say)
+   * emits nothing, except a cancellation of the caller's signal, which ends
+   * the stream. The network pass always runs after it, with the network-only
+   * policy (`Cache-Control: no-cache`: revalidate with the origin); its error
+   * ends the stream after any cache emission. With neither there is nothing
+   * local to ask, so the stream is the network emission alone.
    *
    * Leaving a `for await` loop early (or calling the iterator's `return()`)
    * aborts the request in flight; to cancel an iterator that is merely
@@ -628,7 +631,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   });
   Object.defineProperty(enhancedClient, "observe", {
     value: <T>(read: (options: RequestOptions) => Promise<T>, observeOptions?: RequestOptions) =>
-      observe(read, observeOptions, executor !== undefined),
+      observe(read, observeOptions, executor !== undefined || enableCache),
     writable: false,
     enumerable: false,
   });
@@ -1049,6 +1052,9 @@ function createCacheMiddleware(): Middleware {
   // Store cache keys per-request without leaking them onto the wire.
   const cacheKeyStore = new WeakMap<Request, string>();
 
+  // Requests the cache steps aside for: no lookup, no store (see onRequest).
+  const aside = new WeakSet<Request>();
+
   // Derive a short token hash from the Authorization header for cache key isolation.
   // Different auth contexts must not share cached responses.
   // Re-computed per request so refreshed tokens produce new cache keys.
@@ -1123,17 +1129,42 @@ function createCacheMiddleware(): Middleware {
       // Store cache key internally — not on the wire
       cacheKeyStore.set(request, cacheKey);
 
+      // The rest turns on the call's options, bound only after this middleware
+      // runs; the per-call binder runs it then (SPEC §13).
+      deferUntilOptions(request, (options) => {
+        // configure can rewrite the URL after the key was chosen, and a
+        // caller's own validator makes this the caller's conditional GET: the
+        // cache adds no validator and stores nothing for either.
+        if (options?.configure || callerConditional(options)) {
+          if (entry?.etag) request.headers.delete("If-None-Match");
+          aside.add(request);
+          return undefined;
+        }
+        // cache-only is answered from the store or is a miss, with no send.
+        if (policyOf(options) === "cache-only") {
+          if (entry) {
+            return new Response(entry.body, {
+              status: 200,
+              headers: { "Content-Type": "application/json", "X-From-Cache": "1" },
+            });
+          }
+          return noteCacheDirective(new Headers({ "Cache-Control": "only-if-cached" }), new Response(null, { status: 504 }));
+        }
+        return undefined;
+      });
+
       return request;
     },
 
     async onResponse({ request, response }) {
       if (request.method !== "GET") return response;
 
-      // A caller that sent its own If-None-Match (SPEC §13) is doing its own
-      // conditional GET: the cache neither answers its 304 from the store nor
-      // records the response. Its request-time If-None-Match was replaced by
-      // the caller's header before the request was sent.
-      if (callerSetsHeader(requestOptionsFor(request), "If-None-Match")) return response;
+      // A caller that sent its own If-None-Match or If-Modified-Since (SPEC
+      // §13) is doing its own conditional GET, and a call that set configure
+      // may have rewritten the URL the key names: the cache neither answers
+      // the 304 from the store nor records the response (and onRequest's
+      // deferred decision withdrew its own validator).
+      if (aside.has(request) || callerConditional(requestOptionsFor(request))) return response;
 
       // Prefer stored key; fall back to recomputing from the Authorization header
       // (handles cases where middleware clones the Request, breaking WeakMap identity).
@@ -1167,6 +1198,11 @@ function createCacheMiddleware(): Middleware {
       return response;
     },
   };
+}
+
+/** A caller's own conditional GET: it set If-None-Match or If-Modified-Since. */
+function callerConditional(options: RequestOptions | undefined): boolean {
+  return callerSetsHeader(options, "If-None-Match") || callerSetsHeader(options, "If-Modified-Since");
 }
 
 function getCacheKey(url: string, tokenHash: string): string {

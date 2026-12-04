@@ -33,7 +33,7 @@
 import { Errors, truncateErrorMessage, type BasecampError } from "../errors.js";
 import { personIdNumber, scanPersonId } from "../person-id.js";
 import { CACHE_POLICY } from "../cache.js";
-import type { RequestOptions } from "../request-options.js";
+import { validateRequestOptions, type RequestOptions } from "../request-options.js";
 
 /**
  * The options for the read a merge-safe composite makes before its write
@@ -45,6 +45,10 @@ import type { RequestOptions } from "../request-options.js";
  * concurrent change.
  */
 export function mergeReadOptions(options: RequestOptions | undefined): RequestOptions {
+  // The caller's options as given are refused before the read goes out: the
+  // copy below drops their Cache-Control names, so validating only the copy
+  // would send the read and refuse the write.
+  validateRequestOptions(options);
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(options?.headers ?? {})) {
     if (name.toLowerCase() !== "cache-control") headers[name] = value;
