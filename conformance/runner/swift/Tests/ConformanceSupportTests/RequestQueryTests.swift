@@ -50,6 +50,17 @@ final class RequestQueryTests: XCTestCase {
         XCTAssertNotNil(checkForeignRequestCount(0, expected: .notInteger("\"0\""), max: 0))
     }
 
+    // foreignRequestCount counts captured requests whose originKey equals the
+    // foreign origin's, so the key must tell ports apart and fill default ones.
+    func testOriginKeySeparatesPortsAndFillsDefaults() {
+        let foreign = originKey(URL(string: "http://127.0.0.1:3001")!)
+        XCTAssertEqual(foreign, originKey(URL(string: "http://127.0.0.1:3001/projects.json?page=2")!))
+        XCTAssertEqual(foreign, originKey(URL(string: "HTTP://127.0.0.1:3001/x")!))
+        XCTAssertNotEqual(foreign, originKey(URL(string: "http://127.0.0.1:3000/projects.json")!))
+        XCTAssertNotEqual(foreign, originKey(URL(string: "https://127.0.0.1:3001/projects.json")!))
+        XCTAssertEqual(originKey(URL(string: "https://example.com/a")!), originKey(URL(string: "https://example.com:443/b")!))
+    }
+
     func testTheForeignOriginIsNeverTheAPIOrigin() {
         XCTAssertEqual("http://127.0.0.1:3001", foreignOrigin(for: "http://localhost:3000"))
         XCTAssertEqual("http://127.0.0.1:3002", foreignOrigin(for: "http://127.0.0.1:3001/"))
