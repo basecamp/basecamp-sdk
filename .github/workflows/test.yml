@@ -223,6 +223,14 @@ jobs:
       - name: Deprecation signal parity across seven SDKs
         run: make check-deprecation-parity
 
+      # Open enums are anyOf [known values, string] on the wire (SPEC.md §10);
+      # every generator here reads them back through one collapse step. Holds
+      # the jq collapse to the shared contract and every reader of an `enum`
+      # key to a stated classification. The other six collapses meet the same
+      # contract in their language jobs' generator tests.
+      - name: Open-enum collapse is the only reader
+        run: make check-open-enum-readers
+
       - name: Generated Go optional fields can represent absence
         run: make go-check-optional-pointers
 
@@ -1282,6 +1290,71 @@ jobs:
         if: always()
         working-directory: .
         run: ./scripts/assert-lockfiles-unchanged --verify-clean
+
+  # openapi.json must be consumable by mainstream third-party generators, not
+  # only ours. Generates with each at the version openapi-consumers/ pins and
+  # compiles the result; fails on any generation or compile error.
+  openapi-consumers-jvm:
+    name: Third-party generators (fabrikt, openapi-generator)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: typescript/package-lock.json
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: 'go/go.mod'
+          cache: false
+
+      - name: Install TypeScript
+        working-directory: typescript
+        run: npm ci
+
+      - name: fabrikt (Jackson, kotlinx.serialization)
+        run: openapi-consumers/run kotlin
+
+      - name: openapi-generator typescript-fetch
+        run: openapi-consumers/run typescript
+
+      - name: openapi-generator go
+        run: openapi-consumers/run go
+
+  openapi-consumers-swift:
+    name: Third-party generators (swift-openapi-generator)
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Types only and types + client, then decode tests: an open-enum value
+      # this spec does not list decodes and re-encodes unchanged.
+      - name: swift-openapi-generator
+        run: openapi-consumers/run swift
 
   conformance:
     # Fan-in gate: each language's conformance suite now runs inside its own

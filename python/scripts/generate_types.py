@@ -14,7 +14,7 @@ from pathlib import Path
 # Make the shared generator helper importable whether this file is run as a
 # script (its dir is already sys.path[0]) or loaded via importlib in tests.
 sys.path.insert(0, str(Path(__file__).parent))
-from gen_common import escape_py_string  # noqa: E402
+from gen_common import collapse_open_enums, escape_py_string  # noqa: E402
 
 # Python keywords that can't be used as field names in TypedDicts
 PYTHON_KEYWORDS = set(keyword.kwlist)
@@ -259,7 +259,7 @@ def main() -> None:
     args = parser.parse_args()
 
     with open(args.openapi, encoding="utf-8") as f:
-        spec = json.load(f)
+        spec = collapse_open_enums(json.load(f))
 
     schemas = spec.get("components", {}).get("schemas", {})
     # Validated before anything is written, so a refusal leaves types.py as it was.

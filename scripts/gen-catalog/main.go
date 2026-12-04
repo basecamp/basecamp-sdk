@@ -169,6 +169,28 @@ func run(openapiPath, behaviorPath, outputPath string) error {
 	return nil
 }
 
+// requireCollapsedOpenEnums refuses openapi.json's wire form of an open enum,
+// anyOf [{type, enum}, {type}] (SPEC.md §10, Open Enums). The catalog states
+// an open enum as {type, enum, x-basecamp-open-enum}, as it did before the
+// wire form changed, so its consumers keep reading `enum`; `make catalog` and
+// `make catalog-check` pass the document through scripts/collapse-open-enums
+// first. Run on the raw document, this fails rather than changing the catalog.
+func requireCollapsedOpenEnums(oa *openapiDoc) error {
+	names := make([]string, 0, len(oa.Components.Schemas))
+	for name := range oa.Components.Schemas {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		schema := oa.Components.Schemas[name]
+		if _, wrapped := schema["anyOf"]; wrapped && schema["x-basecamp-open-enum"] == true {
+			return fmt.Errorf("schema %s is an open enum in its anyOf wire form; "+
+				"read openapi.json through scripts/collapse-open-enums (make catalog does)", name)
+		}
+	}
+	return nil
+}
+
 func readJSON(path string, v any) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -410,6 +432,9 @@ type Param struct {
 // emission bound (see loadGeneratedVerbs); an operation slot on any verb outside
 // it is refused by name (basecamp-sdk#925), never silently skipped.
 func Build(oa *openapiDoc, bm *behaviorModel, verbs map[string]bool) (*Catalog, error) {
+	if err := requireCollapsedOpenEnums(oa); err != nil {
+		return nil, err
+	}
 	ops := make([]*Operation, 0, len(bm.Operations))
 	seen := map[string]bool{}
 

@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+#
+# Generates code from openapi.json with mainstream third-party OpenAPI
+# generators and compiles it, the way a consumer outside this repo would.
+# Fails on any generation or compile error. See openapi-consumers/README.md.
+#
+#   swift       swift-openapi-generator: types only, and types + client; then
+#               the decode tests (an unknown open-enum value decodes)
+#   kotlin      fabrikt models, Jackson and kotlinx.serialization
+#   typescript  openapi-generator typescript-fetch, checked by tsc --strict
+#   go          openapi-generator go, built by go build
+#
+# Usage: openapi-consumers/run [swift|kotlin|typescript|go|java-tools|all]... [--spec path]
+#   java-tools = kotlin typescript go (one JVM toolchain, one CI job)
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(dirname "$HERE")"
+SPEC="$ROOT/openapi.json"
+# shellcheck source=/dev/null
+source "$HERE/versions.env"
+WORK="$HERE/.work"
+CACHE="$WORK/cache"
+
+tools=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --spec) SPEC="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; shift 2 ;;
+    all) tools+=(swift kotlin typescript go); shift ;;
+    java-tools) tools+=(kotlin typescript go); shift ;;
+    swift|kotlin|typescript|go) tools+=("$1"); shift ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+[[ ${#tools[@]} -gt 0 ]] || tools=(swift kotlin typescript go)
+mkdir -p "$CACHE"
+
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+
+# Downloads a Maven Central jar once and refuses it unless its digest matches.
+jar() {
+  local group="$1" artifact="$2" version="$3" digest="$4"
+  local path="$CACHE/$artifact-$version.jar"
+  if [[ ! -f "$path" ]]; then
+    curl -fsSL --retry 3 -o "$path.part" \
+      "https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$artifact-$version.jar"
+    mv "$path.part" "$path"
+  fi
+  local got; got="$(sha256 "$path")"
+  if [[ "$got" != "$digest" ]]; then
+    rm -f "$path"
+    echo "ERROR: $artifact-$version.jar sha256 $got, expected $digest" >&2
+    exit 1
+  fi
+  echo "$path"
+}
+
+# A fresh output directory under .work, by a path this script alone builds.
+fresh() {
+  local dir="$WORK/$1"
+  rm -rf "${dir:?}"
+  mkdir -p "$dir"
+  echo "$dir"
+}
+
+run_swift() {
+  echo "==> swift-openapi-generator (pinned in swift/Package.swift)"
+  local pkg="$HERE/swift"
+  find "$pkg/Sources/Types" "$pkg/Sources/TypesClient" -name '*.swift' -delete
+  (cd "$pkg" && swift build --product swift-openapi-generator)
+  local gen; gen="$(cd "$pkg" && swift build --product swift-openapi-generator --show-bin-path)/swift-openapi-generator"
+  "$gen" generate --mode types --access-modifier public --output-directory "$pkg/Sources/Types" "$SPEC"
+  "$gen" generate --mode types --mode client --access-modifier public --output-directory "$pkg/Sources/TypesClient" "$SPEC"
+  (cd "$pkg" && swift build && swift test)
+}
+
+run_kotlin() {
+  local fabrikt; fabrikt="$(jar io.fabrikt fabrikt "$FABRIKT_VERSION" "$FABRIKT_SHA256")"
+  echo "==> fabrikt $FABRIKT_VERSION"
+  local project lib
+  for project in jackson kotlinx; do
+    lib=JACKSON; [[ $project == kotlinx ]] && lib=KOTLINX_SERIALIZATION
+    rm -rf "${HERE:?}/kotlin/$project/src/main"
+    java -jar "$fabrikt" --api-file "$SPEC" --base-package com.example.basecamp \
+      --output-directory "$HERE/kotlin/$project" --targets HTTP_MODELS --serialization-library "$lib"
+  done
+  "$ROOT/kotlin/gradlew" --no-daemon -q -p "$HERE/kotlin" compileKotlin
+}
+
+openapi_generator() {
+  jar org.openapitools openapi-generator-cli "$OPENAPI_GENERATOR_VERSION" "$OPENAPI_GENERATOR_SHA256"
+}
+
+run_typescript() {
+  local og; og="$(openapi_generator)"
+  echo "==> openapi-generator $OPENAPI_GENERATOR_VERSION typescript-fetch"
+  local out; out="$(fresh typescript)"
+  java -jar "$og" generate -i "$SPEC" -g typescript-fetch -o "$out" >"$WORK/typescript.log" 2>&1 \
+    || { cat "$WORK/typescript.log" >&2; exit 1; }
+  cp "$HERE/tsconfig.json" "$out/tsconfig.json"
+  local tsc="$ROOT/typescript/node_modules/.bin/tsc"
+  [[ -x "$tsc" ]] || { echo "ERROR: $tsc missing; run npm ci in typescript/" >&2; exit 1; }
+  "$tsc" -p "$out"
+}
+
+run_go() {
+  local og; og="$(openapi_generator)"
+  echo "==> openapi-generator $OPENAPI_GENERATOR_VERSION go"
+  local out; out="$(fresh go)"
+  java -jar "$og" generate -i "$SPEC" -g go -o "$out" --additional-properties=packageName=basecamp \
+    >"$WORK/go.log" 2>&1 || { cat "$WORK/go.log" >&2; exit 1; }
+  # GOWORK=off: the repo's go.work does not list this throwaway module.
+  (cd "$out" && rm -rf test && GOWORK=off go mod tidy && GOWORK=off go build ./... && GOWORK=off go vet ./...)
+}
+
+for tool in "${tools[@]}"; do
+  "run_$tool"
+  echo "==> $tool: generated and compiled"
+done

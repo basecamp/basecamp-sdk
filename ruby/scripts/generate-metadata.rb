@@ -10,6 +10,7 @@
 
 require 'json'
 require 'time'
+require_relative 'wire_formats'
 
 # Extract metadata from OpenAPI spec
 class MetadataExtractor
@@ -57,7 +58,7 @@ class MetadataExtractor
   def initialize(openapi_path)
     # Read as UTF-8 regardless of process locale (LC_ALL=C would otherwise read
     # as US-ASCII and JSON.parse dies on the spec's multibyte characters)
-    @openapi = JSON.parse(File.read(openapi_path, encoding: 'UTF-8'))
+    @openapi = WireFormats.collapse_open_enums(JSON.parse(File.read(openapi_path, encoding: 'UTF-8')))
   end
 
   def extract

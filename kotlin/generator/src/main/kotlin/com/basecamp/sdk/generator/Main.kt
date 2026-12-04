@@ -52,7 +52,7 @@ fun main(args: Array<String>) {
     require(behaviorFile.exists()) { "Behavior model file not found: ${behaviorFile.absolutePath}" }
 
     val json = Json { ignoreUnknownKeys = true }
-    val spec = json.parseToJsonElement(openapiFile.readText()) as JsonObject
+    val spec = collapseOpenEnums(json.parseToJsonElement(openapiFile.readText()) as JsonObject)
     val behaviorModel = json.parseToJsonElement(behaviorFile.readText()) as JsonObject
 
     val outputBase = File(outputDir)
