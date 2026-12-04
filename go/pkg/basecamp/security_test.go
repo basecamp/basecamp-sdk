@@ -861,3 +861,55 @@ func TestRedirect_UnfollowedIsAPIErrorNamingOnlyTheOrigin(t *testing.T) {
 		}
 	})
 }
+
+// contentTypeSentinelAuth is a strategy that sets Content-Type itself.
+type contentTypeSentinelAuth struct{}
+
+func (contentTypeSentinelAuth) Authenticate(_ context.Context, req *http.Request) error {
+	req.Header.Set("Authorization", "Bearer t")
+	req.Header.Set("Content-Type", "application/x-strategy-sentinel")
+	return nil
+}
+
+// Review finding: the cross-origin allowlist must not carry a header the auth
+// strategy set, Content-Type included, nor Content-Type on a bodyless request.
+func TestRedirect_CrossOriginDropsStrategyContentType(t *testing.T) {
+	var foreign http.Header
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		foreign = r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":1,"name":"elsewhere"}`)
+	}))
+	defer other.Close()
+	// 307: net/http drops Content-Type itself on a 302 or 303 that drops the
+	// body, but keeps every header on a 307 or 308.
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/elsewhere", http.StatusTemporaryRedirect)
+	}))
+	defer api.Close()
+
+	client := NewClient(&Config{BaseURL: api.URL}, nil, WithAuthStrategy(contentTypeSentinelAuth{}))
+	if _, err := client.ForAccount("1").Projects().Get(context.Background(), 1); err != nil {
+		t.Fatalf("typed GET: %v", err)
+	}
+	if foreign == nil || foreign.Get("Content-Type") != "" || foreign.Get("Authorization") != "" {
+		t.Fatalf("typed GET: the foreign origin saw %v", foreign)
+	}
+	foreign = nil
+	if _, err := client.Get(context.Background(), "/1/projects/1.json"); err != nil {
+		t.Fatalf("raw GET: %v", err)
+	}
+	if foreign == nil || foreign.Get("Content-Type") != "" {
+		t.Fatalf("raw GET: the foreign origin saw %v", foreign)
+	}
+	foreign = nil
+	exec := NewDefaultExecutor(&Config{BaseURL: api.URL}, nil, WithAuthStrategy(contentTypeSentinelAuth{}))
+	resp, err := exec.Execute(context.Background(), &ExecutorRequest{Method: "GET", URL: mustParseURL(api.URL + "/1/projects/1.json"), Header: http.Header{"Accept": {"application/json"}}, Idempotent: true})
+	if err != nil {
+		t.Fatalf("DefaultExecutor: %v", err)
+	}
+	_ = resp.Body.Close()
+	if foreign == nil || foreign.Get("Content-Type") != "" {
+		t.Fatalf("DefaultExecutor: the foreign origin saw %v", foreign)
+	}
+}

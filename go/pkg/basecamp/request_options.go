@@ -3,6 +3,7 @@ package basecamp
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -119,13 +120,45 @@ var crossOriginHeaders = map[string]bool{"User-Agent": true, "Accept": true, "Co
 // Authorization the SDK set, anything a caller's AuthStrategy set (a Cookie, a
 // signed header), and the caller's request-option headers. Keeping a short
 // allowlist rather than deleting known names means a strategy header nobody
-// listed cannot cross.
+// listed cannot cross. An allowlisted header the strategy set or changed
+// (recorded by authenticate) goes too, and Content-Type goes with the body.
 func stripForCrossOrigin(req *http.Request) {
+	touched, _ := req.Context().Value(authTouchedKey{}).([]string)
+	hasBody := req.Body != nil && req.Body != http.NoBody
 	for name := range req.Header {
-		if !crossOriginHeaders[http.CanonicalHeaderKey(name)] {
+		canonical := http.CanonicalHeaderKey(name)
+		if !crossOriginHeaders[canonical] || slices.Contains(touched, canonical) || canonical == "Content-Type" && !hasBody {
 			delete(req.Header, name)
 		}
 	}
+}
+
+// authTouchedKey carries, on a request's context, the cross-origin allowlisted
+// headers its auth strategy set or changed.
+type authTouchedKey struct{}
+
+// authenticate runs the client's AuthStrategy on req and records which of the
+// headers a cross-origin redirect would otherwise keep it set or changed, so
+// stripForCrossOrigin drops them: whatever a strategy writes may be a
+// credential.
+func (c *Client) authenticate(ctx context.Context, req *http.Request) error {
+	before := make(map[string][]string, len(crossOriginHeaders))
+	for name := range crossOriginHeaders {
+		before[name] = slices.Clone(req.Header.Values(name))
+	}
+	if err := c.authStrategy.Authenticate(ctx, req); err != nil {
+		return err
+	}
+	var touched []string
+	for name := range crossOriginHeaders {
+		if !slices.Equal(before[name], req.Header.Values(name)) {
+			touched = append(touched, name)
+		}
+	}
+	if len(touched) > 0 {
+		*req = *req.WithContext(context.WithValue(req.Context(), authTouchedKey{}, touched))
+	}
+	return nil
 }
 
 func validateRequestHeaders(h http.Header) error {
