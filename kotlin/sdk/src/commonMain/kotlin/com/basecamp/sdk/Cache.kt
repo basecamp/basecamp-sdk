@@ -86,13 +86,13 @@ class InMemoryCache(private val maxEntries: Int = MAX_CACHE_ENTRIES) : ResponseC
     override val persistent: Boolean get() = false
 
     override suspend fun get(partition: String, url: String): CachedResponse? =
-        mutex.withLock { entries[partition to url] }
+        mutex.withLock { entries[partition to url] }?.snapshot()
 
     override suspend fun set(partition: String, url: String, response: CachedResponse) {
         mutex.withLock {
             val key = partition to url
             entries.remove(key)
-            entries[key] = response
+            entries[key] = response.snapshot()
             while (entries.size > maxEntries) {
                 val oldest = entries.keys.iterator()
                 oldest.next()
@@ -112,6 +112,14 @@ class InMemoryCache(private val maxEntries: Int = MAX_CACHE_ENTRIES) : ResponseC
     override suspend fun clearAll() {
         mutex.withLock { entries.clear() }
     }
+
+    /**
+     * A copy sharing nothing mutable with [this]: a [ByteArray] body, or a
+     * header list a caller built as mutable, changed after a [set] or a [get]
+     * would otherwise change the held entry, as a disk store's never can.
+     */
+    private fun CachedResponse.snapshot(): CachedResponse =
+        CachedResponse(etag, lastModified, body.copyOf(), headers.mapValues { (_, values) -> values.toList() })
 
     /** How many entries are held, across every partition. */
     suspend fun size(): Int = mutex.withLock { entries.size }

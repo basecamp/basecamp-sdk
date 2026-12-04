@@ -640,7 +640,10 @@ abstract class BaseService(
             }
 
             val (answeredFirst, firstPageItems) = decodeAnswer(
-                info, currentResponse, { fn() },
+                // The refetch is networkOnly like every other decodeAnswer
+                // caller's: if removing the corrupt entry failed, a default
+                // refetch could be answered 304 from it again.
+                info, currentResponse, { callWithRequestOptions(currentRequestOptions().networkOnly(), fn) },
             ) { body, _ -> parseItems(body) }
             currentResponse = answeredFirst
             for (item in firstPageItems) emit(item)

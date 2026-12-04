@@ -24,6 +24,11 @@ import kotlinx.serialization.json.Json
  * a miss and is deleted. [clearAll] deletes only the partition directories
  * this store names, never anything else in [directory].
  *
+ * [directory] belongs to the store: give it one of its own. [clearAll]
+ * removes every directory in it named by 64 hex digits, which is how this
+ * store names partitions, so a store pointed at a shared directory could
+ * remove someone else's directory named the same way.
+ *
  * Persistent, so a client using it needs a `cacheIdentity`. The directory
  * holds response bodies: put it where the app keeps private data.
  */

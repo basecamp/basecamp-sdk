@@ -676,7 +676,8 @@ One call can choose how it uses the cache through the SDK's own request-options 
 
 ```kotlin
 val offline = RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly)
-account.projects.get(projectId, requestOptions = offline)   // sends nothing; BasecampException.CacheMiss if not stored
+account.projects.get(projectId, requestOptions = offline)   // with an SDK store: sends nothing, CacheMiss if not stored
+                                                            // with none: sends Cache-Control: only-if-cached
 account.projects.get(projectId, requestOptions = RequestOptions.with(CachePolicy.Key, CachePolicy.NetworkOnly))
 ```
 
@@ -699,9 +700,12 @@ val client = BasecampClient {
     cacheIdentity = "user-${userId}"     // non-empty, not starting with "credential:"
 }
 
-client.clearCache()                   // this client's identity only
-store.clear("user-${otherUserId}")     // another identity, by name
-store.clearAll()                      // everything
+// All three are suspend functions: call them from a coroutine.
+suspend fun signOut() {
+    client.clearCache()                   // this client's identity only
+    store.clear("user-${otherUserId}")     // another identity, by name
+    store.clearAll()                      // everything
+}
 ```
 
 ### Persistent cache

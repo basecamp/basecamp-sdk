@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -536,6 +537,42 @@ class ResponseCacheTest {
         // The request-level hooks saw the failed attempt, as for an uncached request.
         assertEquals(boom, hooks.requestEnds.single().error)
         assertEquals(0, server.requests.size)
+    }
+
+    @Test
+    fun observeOnAClientWithNoPartitionSendsOneRequestAndEmitsNothingFromTheStore() = runTest {
+        val server = Server(ok(project("Fresh"), "ETag" to "\"v1\""))
+        // Signs with nothing and names no cacheIdentity: there is no partition to read.
+        val client = testBasecampClient {
+            auth(AuthStrategy { })
+            baseUrl = base
+            engine = server.engine
+            enableCache = true
+            enableRetry = false
+        }
+        val account = client.forAccount("12345")
+
+        val emissions = client.observe { options -> account.projects.get(1L, requestOptions = options) }.toList()
+
+        assertEquals(listOf(ObservedSource.Network), emissions.map { it.source })
+        assertEquals(1, server.requests.size)
+        assertFailsWith<BasecampException.CacheMiss> { account.projects.get(1L, requestOptions = cacheOnly) }
+        assertEquals(1, server.requests.size)
+    }
+
+    @Test
+    fun anInMemoryEntryIsUnchangedByItsCallersArrays() = runTest {
+        val store = InMemoryCache()
+        val body = byteArrayOf(1, 2, 3)
+        val links = mutableListOf("a")
+        store.set("p", "u", CachedResponse("\"v1\"", null, body, mapOf("Link" to links)))
+        body[0] = 9
+        links.add("b")
+        store.get("p", "u")!!.body[1] = 9
+
+        val held = store.get("p", "u")!!
+        assertContentEquals(byteArrayOf(1, 2, 3), held.body)
+        assertEquals(listOf("a"), held.headers["Link"])
     }
 
     @Test

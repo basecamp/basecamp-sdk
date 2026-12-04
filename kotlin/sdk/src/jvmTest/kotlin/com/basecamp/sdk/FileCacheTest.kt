@@ -1,6 +1,11 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.projects
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.test.runTest
@@ -81,23 +86,42 @@ class FileCacheTest {
     @Test
     fun aClientWithAFileCacheSurvivesAcrossClientsUnderOneIdentity() = runTest {
         val dir = tempDir()
-        val store = FileCache(dir)
-        store.set("user-1", "http://localhost:3000/12345/projects/1", CachedResponse(
-            "\"v1\"", null,
-            ("""{"id":1,"status":"active","created_at":"2025-01-01T00:00:00Z","updated_at":"2025-01-01T00:00:00Z",""" +
-                """"name":"Stored","url":"https://x/1.json","app_url":"https://x/1"}""").encodeToByteArray(),
-            mapOf("Content-Type" to listOf("application/json")),
-        ))
-        val client = BasecampClient {
-            accessToken("t")
+        val body = """{"id":1,"status":"active","created_at":"2025-01-01T00:00:00Z","updated_at":"2025-01-01T00:00:00Z",""" +
+            """"name":"Stored","url":"https://x/1.json","app_url":"https://x/1"}"""
+        var sent = 0
+        val online = MockEngine {
+            sent++
+            respond(body, HttpStatusCode.OK, headersOf(
+                HttpHeaders.ContentType to listOf("application/json"),
+                HttpHeaders.ETag to listOf("\"v1\""),
+            ))
+        }
+        val first = BasecampClient {
+            accessToken("t1")
             baseUrl = "http://localhost:3000"
+            engine = online
             cache = FileCache(dir)
             cacheIdentity = "user-1"
         }
-        val name = client.forAccount("12345").projects.get(
+        first.forAccount("12345").projects.get(1L)
+        first.close()
+        assertEquals(1, sent)
+
+        // A new client, a new store object over the same directory, a refreshed
+        // token, and an engine that refuses everything: the read is the disk's.
+        val offline = MockEngine { error("the second client sent a request") }
+        val second = BasecampClient {
+            accessToken("t2")
+            baseUrl = "http://localhost:3000"
+            engine = offline
+            cache = FileCache(dir)
+            cacheIdentity = "user-1"
+        }
+        val name = second.forAccount("12345").projects.get(
             1L, requestOptions = RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly),
         ).name
-        client.close()
+        second.close()
         assertEquals("Stored", name)
+        assertEquals(0, offline.requestHistory.size)
     }
 }
