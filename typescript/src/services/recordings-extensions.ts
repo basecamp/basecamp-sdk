@@ -27,6 +27,8 @@ import { BasecampError, Errors, isBasecampError, truncateErrorMessage } from "..
 import type { BasecampErrorOptions, ErrorCode } from "../errors.js";
 import { RecordingsService as GeneratedRecordingsService } from "../generated/services/recordings.js";
 import type { RawClient } from "./base.js";
+import type { RequestOptions } from "../request-options.js";
+import { policyOf } from "../cache.js";
 import type { components } from "../generated/schema.js";
 import type { Person } from "../generated/services/people.js";
 import type { CampfireLine } from "../generated/services/campfires.js";
@@ -656,9 +658,10 @@ interface TtlEntry<V> {
  *
  * Go's version additionally distinguishes a load that failed because the
  * *loading caller's* context was cancelled, so a live waiter can load for
- * itself. There is no per-call cancellation to attribute here — the services
- * take no signal — so a failed load's rejection is simply shared by everyone
- * waiting on it, which is the half of that rule that matters: N waiters never
+ * itself. There is no per-call cancellation to attribute here — a summarize()
+ * whose options carry a signal (or a cache policy) discovers through an index
+ * of its own, so no caller sharing this cache carries one — and a failed load's
+ * rejection is simply shared by everyone waiting on it, which is the half of that rule that matters: N waiters never
  * re-run one failed load N times.
  */
 class TtlCache<K, V> {
@@ -716,12 +719,14 @@ class TtlCache<K, V> {
     // context.DeadlineExceeded)` with the owner still live. TypeScript has the
     // same ambiguity in a sharper form, since an aborted `fetch` rejects with
     // an `AbortError` whether a timeout or a caller fired the signal. There is
-    // nothing to attribute: the services take no per-call signal, so no caller
-    // can be dead while another is live, and no waiter ever re-runs a load.
+    // nothing to attribute: no caller sharing this cache carries a signal (a
+    // summarize() given request options discovers through an index of its own),
+    // so no caller can be dead while another is live, and no waiter ever re-runs
+    // a load.
     //
     // That is a property of the CALL SITES, not of the client — client.ts does
-    // thread an AbortSignal through its middleware and retry loop. Giving
-    // summarize() a per-call signal would make a load abortable by one caller
+    // thread an AbortSignal through its middleware and retry loop. Letting a
+    // call's signal reach THIS cache would make a load abortable by one caller
     // while another still waits, and this paragraph would stop being true: Go's
     // attribution would have to be ported with it, and it cannot be done from
     // the rejection, since an aborted fetch rejects with an AbortError
@@ -836,10 +841,14 @@ interface SourceRead {
  * dock-positioned Campfires, so this read is the only source that can name a
  * Ping's.
  */
-async function pingCampfires(sources: RecordingReadSources, bucketId: number): Promise<number[]> {
+async function pingCampfires(
+  sources: RecordingReadSources,
+  bucketId: number,
+  requestOptions?: RequestOptions,
+): Promise<number[]> {
   let ping;
   try {
-    ping = await sources.pings.get(bucketId);
+    ping = await sources.pings.get(bucketId, requestOptions);
   } catch (err) {
     if (isNotFound(err)) return [];
     throw err;
@@ -910,14 +919,15 @@ class CampfireIndex {
     sources: RecordingReadSources,
     bucketId: number,
     refresh: boolean,
+    requestOptions?: RequestOptions,
   ): Promise<SourceRead> {
     const hit = await this.#docks.get(bucketId, refresh, async () => {
       let project;
       try {
-        project = await sources.projects.get(bucketId);
+        project = await sources.projects.get(bucketId, requestOptions);
       } catch (err) {
         if (!isNotFound(err)) throw err;
-        return pingCampfires(sources, bucketId);
+        return pingCampfires(sources, bucketId, requestOptions);
       }
       // Two layers, as Go has two: its decoder refuses a dock id that is not a
       // number and fails the whole project read, and only then does it skip a
@@ -954,9 +964,10 @@ class CampfireIndex {
     sources: RecordingReadSources,
     bucketId: number,
     refresh: boolean,
+    requestOptions?: RequestOptions,
   ): Promise<SourceRead> {
     const hit = await this.#listings.get(LISTING_KEY, refresh, async () => {
-      const list = await sources.campfires.list({ maxItems: MAX_CAMPFIRE_LISTING });
+      const list = await sources.campfires.list({ maxItems: MAX_CAMPFIRE_LISTING }, requestOptions);
       if (list.meta.truncated) throw new CampfireListingOverflow();
       const byBucket = new Map<number, number[]>();
       for (const campfire of sourceItems(list, "the campfire listing")) {
@@ -1259,6 +1270,7 @@ class ChatLineSearch {
   constructor(
     private readonly sources: RecordingReadSources,
     private readonly lineId: number,
+    private readonly requestOptions?: RequestOptions,
   ) {}
 
   /**
@@ -1275,7 +1287,7 @@ class ChatLineSearch {
       }
       this.budget--;
       try {
-        const line = await this.sources.campfires.getLine(campfireId, this.lineId);
+        const line = await this.sources.campfires.getLine(campfireId, this.lineId, this.requestOptions);
         return { line, campfireId };
       } catch (err) {
         if (isNotFound(err)) {
@@ -1304,6 +1316,7 @@ class ChatLineSearch {
 export class RecordingsService extends GeneratedRecordingsService {
   readonly #sources?: () => RecordingReadSources;
   readonly #campfires: CampfireIndex;
+  readonly #now?: () => number;
 
   // Preserve BaseService's full positional signature, then append the read
   // sources — the shape uploads-extensions established, so an existing
@@ -1325,6 +1338,7 @@ export class RecordingsService extends GeneratedRecordingsService {
     // listing snapshots are shared by every summarize() through one client and
     // by nothing across two, which is the scope Go gives them on its Client.
     this.#campfires = new CampfireIndex(now);
+    this.#now = now;
   }
 
   /**
@@ -1350,8 +1364,12 @@ export class RecordingsService extends GeneratedRecordingsService {
    * });
    * summary.mentioned_person_ids; // [1049715915]
    * ```
+   *
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every read this makes.
+   *   A call whose options carry a signal or a cache policy discovers a chat line's
+   *   Campfire without the client's shared discovery cache, so they stay its own.
    */
-  async summarize(ref: RecordingRef): Promise<RecordingSummary> {
+  async summarize(ref: RecordingRef, requestOptions?: RequestOptions): Promise<RecordingSummary> {
     // `isSafeInteger`, not `isInteger`, and for two different reasons — one per
     // id, both worth stating because a reader checking only the first would
     // think the second was along for the ride.
@@ -1385,7 +1403,7 @@ export class RecordingsService extends GeneratedRecordingsService {
       throw Errors.usage("bucket id and recording id are required");
     }
     const kind = routeRecording(ref);
-    const summary = await this.#readSummary(ref, kind);
+    const summary = await this.#readSummary(ref, kind, requestOptions);
     // A bucket the read did not identify is Go's zero value: there is nothing
     // to disagree with, so the pointer stands rather than the call failing.
     // The bucket itself, not only its id: a string or an array where the object
@@ -1463,17 +1481,17 @@ export class RecordingsService extends GeneratedRecordingsService {
   }
 
   /** Performs the one typed read a kind names and projects it. */
-  async #readSummary(ref: RecordingRef, kind: SummaryKind): Promise<RecordingSummary> {
+  async #readSummary(ref: RecordingRef, kind: SummaryKind, requestOptions?: RequestOptions): Promise<RecordingSummary> {
     const reads = this.#reads;
     const id = ref.recordingId;
 
     switch (kind) {
       case "comment": {
-        const c = recordingBody(await reads.comments.get(id));
+        const c = recordingBody(await reads.comments.get(id, requestOptions));
         return projectRecording(c, c.title, c.content, { parent: c.parent, bucket: c.bucket, creator: c.creator });
       }
       case "message": {
-        const m = recordingBody(await reads.messages.get(id));
+        const m = recordingBody(await reads.messages.get(id, requestOptions));
         return projectRecording(m, firstNonEmpty("a message title", m.title, m.subject), m.content, {
           parent: m.parent,
           bucket: m.bucket,
@@ -1483,7 +1501,7 @@ export class RecordingsService extends GeneratedRecordingsService {
       case "todo": {
         // A to-do's content is its plain title; the rich text — where mentions
         // live — is the description.
-        const t = recordingBody(await reads.todos.get(id));
+        const t = recordingBody(await reads.todos.get(id, requestOptions));
         return projectRecording(t, firstNonEmpty("a recording title", t.title, t.content), t.description, {
           parent: t.parent,
           bucket: t.bucket,
@@ -1494,7 +1512,7 @@ export class RecordingsService extends GeneratedRecordingsService {
         });
       }
       case "card": {
-        const c = recordingBody(await reads.cards.get(id));
+        const c = recordingBody(await reads.cards.get(id, requestOptions));
         return projectRecording(c, c.title, firstNonEmpty("a recording rich text", c.content, c.description), {
           parent: c.parent,
           bucket: c.bucket,
@@ -1503,7 +1521,7 @@ export class RecordingsService extends GeneratedRecordingsService {
         });
       }
       case "chatLine": {
-        const { line: rawLine, campfireId } = await this.#resolveChatLine(ref.bucketId, id);
+        const { line: rawLine, campfireId } = await this.#resolveChatLine(ref.bucketId, id, requestOptions);
         const line = recordingBody(rawLine);
         const summary = projectRecording(line, line.title, line.content, {
           parent: line.parent,
@@ -1530,11 +1548,11 @@ export class RecordingsService extends GeneratedRecordingsService {
         return summary;
       }
       case "document": {
-        const d = recordingBody(await reads.documents.get(id));
+        const d = recordingBody(await reads.documents.get(id, requestOptions));
         return projectRecording(d, d.title, d.content, { parent: d.parent, bucket: d.bucket, creator: d.creator });
       }
       case "upload": {
-        const u = recordingBody(await reads.uploads.get(id));
+        const u = recordingBody(await reads.uploads.get(id, requestOptions));
         return projectRecording(u, firstNonEmpty("an upload title", u.title, u.filename), u.description, {
           parent: u.parent,
           bucket: u.bucket,
@@ -1542,7 +1560,7 @@ export class RecordingsService extends GeneratedRecordingsService {
         });
       }
       case "scheduleEntry": {
-        const e = recordingBody(await reads.schedules.getEntry(id));
+        const e = recordingBody(await reads.schedules.getEntry(id, requestOptions));
         return projectRecording(e, firstNonEmpty("a recording title", e.title, e.summary), e.description, {
           parent: e.parent,
           bucket: e.bucket,
@@ -1550,15 +1568,15 @@ export class RecordingsService extends GeneratedRecordingsService {
         });
       }
       case "question": {
-        const q = recordingBody(await reads.checkins.getQuestion(id));
+        const q = recordingBody(await reads.checkins.getQuestion(id, requestOptions));
         return projectRecording(q, q.title, "", { parent: q.parent, bucket: q.bucket, creator: q.creator });
       }
       case "questionAnswer": {
-        const a = recordingBody(await reads.checkins.getAnswer(id));
+        const a = recordingBody(await reads.checkins.getAnswer(id, requestOptions));
         return projectRecording(a, a.title, a.content, { parent: a.parent, bucket: a.bucket, creator: a.creator });
       }
       case "todolist": {
-        const l = recordingBody(await reads.todolists.get(id));
+        const l = recordingBody(await reads.todolists.get(id, requestOptions));
         return projectRecording(l, firstNonEmpty("a recording title", l.title, l.name), l.description, {
           parent: l.parent,
           bucket: l.bucket,
@@ -1568,11 +1586,11 @@ export class RecordingsService extends GeneratedRecordingsService {
         });
       }
       case "vault": {
-        const v = recordingBody(await reads.vaults.get(id));
+        const v = recordingBody(await reads.vaults.get(id, requestOptions));
         return projectRecording(v, v.title, "", { parent: v.parent, bucket: v.bucket, creator: v.creator });
       }
       case "forward": {
-        const f = recordingBody(await reads.forwards.get(id));
+        const f = recordingBody(await reads.forwards.get(id, requestOptions));
         return projectRecording(f, firstNonEmpty("a message title", f.title, f.subject), f.content, {
           parent: f.parent,
           bucket: f.bucket,
@@ -1580,7 +1598,7 @@ export class RecordingsService extends GeneratedRecordingsService {
         });
       }
       case "clientApproval": {
-        const a = recordingBody(await reads.clientApprovals.get(id));
+        const a = recordingBody(await reads.clientApprovals.get(id, requestOptions));
         return projectRecording(a, firstNonEmpty("a message title", a.title, a.subject), a.content, {
           parent: a.parent,
           bucket: a.bucket,
@@ -1588,7 +1606,7 @@ export class RecordingsService extends GeneratedRecordingsService {
         });
       }
       case "clientCorrespondence": {
-        const c = recordingBody(await reads.clientCorrespondences.get(id));
+        const c = recordingBody(await reads.clientCorrespondences.get(id, requestOptions));
         return projectRecording(c, firstNonEmpty("a message title", c.title, c.subject), c.content, {
           parent: c.parent,
           bucket: c.bucket,
@@ -1596,15 +1614,15 @@ export class RecordingsService extends GeneratedRecordingsService {
         });
       }
       case "googleDocument": {
-        const g = recordingBody(await reads.googleDocuments.googleDocument(id));
+        const g = recordingBody(await reads.googleDocuments.googleDocument(id, requestOptions));
         return projectRecording(g, g.title, g.description, { parent: g.parent, bucket: g.bucket, creator: g.creator });
       }
       case "cloudFile": {
-        const f = recordingBody(await reads.cloudFiles.cloudFile(id));
+        const f = recordingBody(await reads.cloudFiles.cloudFile(id, requestOptions));
         return projectRecording(f, f.title, f.description, { parent: f.parent, bucket: f.bucket, creator: f.creator });
       }
       case "cardStep": {
-        const s = recordingBody(await reads.cardSteps.get(id));
+        const s = recordingBody(await reads.cardSteps.get(id, requestOptions));
         return projectRecording(s, s.title, "", {
           parent: s.parent,
           bucket: s.bucket,
@@ -1613,27 +1631,27 @@ export class RecordingsService extends GeneratedRecordingsService {
         });
       }
       case "questionnaire": {
-        const q = recordingBody(await reads.checkins.getQuestionnaire(id));
+        const q = recordingBody(await reads.checkins.getQuestionnaire(id, requestOptions));
         return projectRecording(q, firstNonEmpty("a recording title", q.title, q.name), "", { bucket: q.bucket, creator: q.creator });
       }
       case "schedule": {
-        const s = recordingBody(await reads.schedules.get(id));
+        const s = recordingBody(await reads.schedules.get(id, requestOptions));
         return projectRecording(s, s.title, "", { bucket: s.bucket, creator: s.creator });
       }
       case "todoset": {
-        const t = recordingBody(await reads.todosets.get(id));
+        const t = recordingBody(await reads.todosets.get(id, requestOptions));
         return projectRecording(t, firstNonEmpty("a recording title", t.title, t.name), "", { bucket: t.bucket, creator: t.creator });
       }
       case "messageBoard": {
-        const b = recordingBody(await reads.messageBoards.get(id));
+        const b = recordingBody(await reads.messageBoards.get(id, requestOptions));
         return projectRecording(b, b.title, "", { bucket: b.bucket, creator: b.creator });
       }
       case "cardTable": {
-        const t = recordingBody(await reads.cardTables.get(id));
+        const t = recordingBody(await reads.cardTables.get(id, requestOptions));
         return projectRecording(t, t.title, "", { bucket: t.bucket, creator: t.creator });
       }
       case "cardColumn": {
-        const c = recordingBody(await reads.cardColumns.get(id));
+        const c = recordingBody(await reads.cardColumns.get(id, requestOptions));
         return projectRecording(c, c.title, c.description, {
           parent: c.parent,
           bucket: c.bucket,
@@ -1641,11 +1659,11 @@ export class RecordingsService extends GeneratedRecordingsService {
         });
       }
       case "inbox": {
-        const i = recordingBody(await reads.forwards.getInbox(id));
+        const i = recordingBody(await reads.forwards.getInbox(id, requestOptions));
         return projectRecording(i, i.title, "", { bucket: i.bucket, creator: i.creator });
       }
       case "campfire": {
-        const c = recordingBody(await reads.campfires.get(id));
+        const c = recordingBody(await reads.campfires.get(id, requestOptions));
         return projectRecording(c, c.title, "", { bucket: c.bucket, creator: c.creator });
       }
       default:
@@ -1702,10 +1720,16 @@ export class RecordingsService extends GeneratedRecordingsService {
    * list ({@link UnresolvedRecordingError.staleCampfireIds}) so a consumer can
    * see when visibility, not existence, is what changed.
    */
-  async #resolveChatLine(bucketId: number, lineId: number): Promise<ChatLineHit> {
+  async #resolveChatLine(bucketId: number, lineId: number, requestOptions?: RequestOptions): Promise<ChatLineHit> {
     const reads = this.#reads;
-    const index = this.#campfires;
-    const search = new ChatLineSearch(reads, lineId);
+    // A call whose options carry a signal or a cache policy discovers through
+    // an index of its own. The shared one single-flights loads across callers,
+    // so one caller's signal could abort another's wait, and a cache-only pass
+    // (observe's) would publish what the executor's cache held as the client's
+    // fresh snapshot. Headers and values alone share the cache.
+    const own = requestOptions?.signal !== undefined || policyOf(requestOptions) !== "default";
+    const index = own ? new CampfireIndex(this.#now) : this.#campfires;
+    const search = new ChatLineSearch(reads, lineId, requestOptions);
     const incomplete = (reason: string): CampfireDiscoveryIncompleteError =>
       new CampfireDiscoveryIncompleteError({ bucketId, recordingId: lineId, reason });
 
@@ -1714,7 +1738,7 @@ export class RecordingsService extends GeneratedRecordingsService {
     // slow request, and it is not made until the dock — including its refresh —
     // has had its say, so a listing that is down or over its cap never stands
     // between a project's line and the one project read that finds it.
-    let dock = await index.dockCampfires(reads, bucketId, false);
+    let dock = await index.dockCampfires(reads, bucketId, false, requestOptions);
     const fromDock = await search.try(dock.ids);
     if (fromDock !== undefined) return fromDock;
 
@@ -1750,7 +1774,7 @@ export class RecordingsService extends GeneratedRecordingsService {
     // on that fetch replaced a deterministic "incomplete" with a transient
     // error a consumer retries forever.
     if (search.budget > 0 && dock.cached) {
-      const again = await index.dockCampfires(reads, bucketId, true);
+      const again = await index.dockCampfires(reads, bucketId, true, requestOptions);
       if (again.fetchedAt > dock.fetchedAt || !again.cached) refreshed = true;
       dock = again;
       const fromRefreshedDock = await search.try(dock.ids);
@@ -1766,7 +1790,7 @@ export class RecordingsService extends GeneratedRecordingsService {
     } else {
       let again: SourceRead;
       try {
-        again = await index.listedCampfires(reads, bucketId, listCached);
+        again = await index.listedCampfires(reads, bucketId, listCached, requestOptions);
       } catch (err) {
         if (err instanceof CampfireListingOverflow) throw incomplete(err.message);
         throw err;

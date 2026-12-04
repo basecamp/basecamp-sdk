@@ -10,15 +10,32 @@ import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./generated/schema.js";
 import metadata from "./generated/metadata.js";
 import { PATH_TO_OPERATION } from "./generated/path-mapping.js";
-import type { BasecampHooks, RequestResult } from "./hooks.js";
-import { BasecampError } from "./errors.js";
+import type { BasecampHooks, OperationInfo, RequestResult } from "./hooks.js";
+import { BasecampError, noteCacheDirective } from "./errors.js";
 import { isLocalhost, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
+import { createDefaultTransport, setBodyReopener } from "./redirect.js";
+import { CACHE_POLICY, observe, policyOf, type Observed } from "./cache.js";
+import {
+  bodyLength,
+  openBody,
+  reportWholeBodySent,
+  mapExecutorError,
+  markExecutorClient,
+  requestBodyFor,
+  retryPolicyFor,
+  type ExecutorRequest,
+  type ExecutorRequestBody,
+  type RequestExecutor,
+} from "./executor.js";
 import {
   applyRequestOptions,
+  bindOperation,
+  bindRequestOptions,
   callerSetsHeader,
+  operationFor,
   requestOptionsFor,
   type RequestOptions,
 } from "./request-options.js";
@@ -250,8 +267,43 @@ export interface BasecampClient extends RawClient {
   readonly myAssignments: MyAssignmentsService;
   /** My notifications service - get and manage notifications */
   readonly myNotifications: MyNotificationsService;
-  /** Download file content from any API-routable download URL */
-  downloadURL(rawURL: string): Promise<DownloadResult>;
+  /**
+   * Download file content from any API-routable download URL. The request
+   * options reach hop 1 (the API request) only; hop 2 is the bare signed URL.
+   */
+  downloadURL(rawURL: string, requestOptions?: RequestOptions): Promise<DownloadResult>;
+  /**
+   * Cached-then-fresh over any read (SPEC "Reactive reads"): pass a closure
+   * that hands the options it is given to every call it makes.
+   *
+   * On a client built with an app executor the first pass is one read with
+   * the cache-only policy (`CACHE_POLICY`, and `Cache-Control:
+   * only-if-cached`): its success is emitted with `source: "cache"`, and any
+   * error (a `cache_miss`, say) emits nothing. The network pass always runs,
+   * with the default policy; its error ends the stream after any cache
+   * emission. Without an executor there is nothing local to ask, so the
+   * stream is the network emission alone.
+   *
+   * Leaving a `for await` loop early (or calling the iterator's `return()`)
+   * aborts the request in flight; to cancel an iterator that is merely
+   * dropped, pass a `signal` in the options.
+   *
+   * @example
+   * ```ts
+   * for await (const { value, source } of client.observe((o) => client.projects.get(id, o))) {
+   *   render(value, source);
+   * }
+   * ```
+   */
+  observe<T>(read: (options: RequestOptions) => Promise<T>, options?: RequestOptions): AsyncIterable<Observed<T>>;
+
+  /**
+   * Whether a RequestBody's `onProgress` fires on this client: true on the
+   * SDK's own stack, and under an executor what it declares
+   * (`supportsUploadProgress`, false when absent). Show an indeterminate
+   * state when false.
+   */
+  readonly supportsUploadProgress: boolean;
 }
 
 /**
@@ -295,6 +347,21 @@ export interface BasecampClientOptions {
    * the Launchpad and OAuth calls, which go to other origins.
    */
   fetch?: (request: Request) => Promise<Response>;
+  /**
+   * An app executor (SPEC §13 "Request Executor"): every API request — each
+   * call, each page a walk follows, each multipart upload, a download's first
+   * hop — is handed to it as an {@link ExecutorRequest}, exactly once, and the
+   * SDK's own policy steps aside: no auth (no token is needed), no retry, no
+   * ETag cache, no redirect policy, no `requestTimeoutMs` (the executor owns
+   * timeouts). Responses are still mapped, decoded and paginated as always,
+   * and request hooks fire once per execute with attempt 1.
+   *
+   * A call whose options set `configure` is refused with `usage` before
+   * execute. Refused with `usage` at construction together with `fetch` or
+   * `enableCache`. `accessToken`/`auth`, when given, are used only by the
+   * `authorization` service, which calls Launchpad rather than the API.
+   */
+  executor?: RequestExecutor;
 }
 
 export const VERSION = "0.40.0";
@@ -332,13 +399,33 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     hooks,
     maxPages,
     fetch: customFetch,
+    executor,
   } = options;
 
+  // An app executor replaces the SDK's own stack, so the options that belong
+  // to that stack are refused rather than silently ignored.
+  if (executor !== undefined) {
+    if (typeof executor !== "function") {
+      throw new BasecampError("usage", "'executor' must be a function taking an ExecutorRequest");
+    }
+    if (customFetch !== undefined) {
+      throw new BasecampError("usage", "Provide either 'executor' or 'fetch', not both", {
+        hint: "The transport belongs to the default executor; wrap defaultExecutor({ fetch }) instead.",
+      });
+    }
+    if (enableCache) {
+      throw new BasecampError("usage", "'enableCache' cannot be combined with 'executor'", {
+        hint: "An app executor owns caching.",
+      });
+    }
+  }
+
   // Validate auth options: exactly one of auth or accessToken must be provided
+  // (an app executor authenticates, so it needs neither)
   if (auth && accessToken) {
     throw new BasecampError("usage", "Provide either 'auth' or 'accessToken', not both");
   }
-  if (!auth && !accessToken) {
+  if (!auth && !accessToken && executor === undefined) {
     throw new BasecampError("usage", "Either 'auth' or 'accessToken' is required");
   }
 
@@ -380,12 +467,14 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     assertValidMaxPages(maxPages);
   }
 
-  const authStrategy: AuthStrategy = auth ?? bearerAuth(accessToken!);
+  const authStrategy: AuthStrategy = auth ?? (accessToken ? bearerAuth(accessToken) : missingAuth);
 
   // The transport. globalThis.fetch is resolved per request rather than
   // captured here, so test interceptors that patch it (MSW) are honored.
+  // The default transport follows redirects itself, under the SDK's origin
+  // policy (SPEC §13 "Never across an origin"); an injected one keeps its own.
   const transport: (request: Request) => Promise<Response> =
-    customFetch ?? ((request) => globalThis.fetch(request));
+    customFetch ?? createDefaultTransport();
 
   // Validate configuration (skip HTTPS check for localhost in dev/test)
   if (baseUrl) {
@@ -412,14 +501,21 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // so hook emission is single-sourced regardless of config.
   const client = createClient<paths>({
     baseUrl,
-    fetch: createRetryingFetch(lifecycle, authStrategy, enableRetry, transport),
+    fetch: executor
+      ? (request: Request) => executeOnce(executor, request, lifecycle, "begin")
+      : createRetryingFetch(lifecycle, authStrategy, enableRetry, transport),
   });
+  if (executor) markExecutorClient(client);
 
   // Apply middleware in order: auth, lifecycle, cache.
   // onRequest runs in this order; onResponse and onError run in reverse, so the
   // lifecycle middleware finalizes the terminal attempt only after the cache
   // middleware has had its chance to transform the response.
-  client.use(createAuthMiddleware(authStrategy, userAgent, requestTimeoutMs, baseUrl));
+  // Under an app executor the first is the descriptive half alone: no
+  // Authorization, no timeout.
+  client.use(executor
+    ? createDescribeMiddleware(userAgent, baseUrl)
+    : createAuthMiddleware(authStrategy, userAgent, requestTimeoutMs, baseUrl));
 
   // Registered even when no hooks are configured. It emits nothing in that case
   // (every call is optional-chained), but registering it unconditionally keeps
@@ -444,15 +540,24 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   });
 
   // Create fetchPage closure for pagination — uses same auth & User-Agent as main client
-  const fetchPage = async (url: string, requestOptions?: RequestOptions): Promise<Response> => {
+  const fetchPage = async (url: string, requestOptions?: RequestOptions, operation?: OperationInfo): Promise<Response> => {
     requireSameOrigin(url, baseUrl);
     const headers = new Headers({
       "User-Agent": userAgent,
       Accept: "application/json",
     });
+    if (executor) {
+      // One execute per page, with its own request hooks (attempt 1): the
+      // default stack's follow-up pages fire none, but SPEC §13 has every
+      // execute observed.
+      const request = new Request(url, { headers, signal: requestOptions?.signal });
+      if (requestOptions) bindRequestOptions(request, requestOptions);
+      if (operation) bindOperation(request, operation);
+      return executeOnce(executor, request, lifecycle, "both");
+    }
     await authStrategy.authenticate(headers);
-    const request = new Request(url, { headers, signal: requestOptions?.signal });
-    return transport(applyRequestOptions(request, requestOptions));
+    const request = applyRequestOptions(new Request(url, { headers, signal: requestOptions?.signal }), requestOptions);
+    return noteCacheDirective(request.headers, await transport(request));
   };
 
   // Authenticated fetch for multipart uploads — adds auth + User-Agent, caller controls body/method
@@ -460,10 +565,19 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     url: string,
     init: RequestInit,
     requestOptions?: RequestOptions,
+    operation?: OperationInfo,
   ): Promise<Response> => {
     requireSameOrigin(url, baseUrl);
     const headers = new Headers(init.headers);
     headers.set("User-Agent", userAgent);
+    if (executor) {
+      // The multipart loop fires this upload's request hooks itself, and runs
+      // a single attempt under an executor.
+      const request = new Request(url, { ...init, headers, signal: requestOptions?.signal });
+      if (requestOptions) bindRequestOptions(request, requestOptions);
+      if (operation) bindOperation(request, operation);
+      return executeOnce(executor, request, lifecycle, "none");
+    }
     await authStrategy.authenticate(headers);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), requestTimeoutMs);
@@ -471,8 +585,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       ? AbortSignal.any([requestOptions.signal, controller.signal])
       : controller.signal;
     try {
-      const request = new Request(url, { ...init, headers, signal });
-      return await transport(applyRequestOptions(request, requestOptions));
+      const request = applyRequestOptions(new Request(url, { ...init, headers, signal }), requestOptions);
+      return noteCacheDirective(request.headers, await transport(request));
     } finally {
       clearTimeout(timeoutId);
     }
@@ -499,6 +613,18 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // Defined before service factories so UploadsService can inject it.
   const downloadURLFn = createDownloadURL({
     authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry,
+    ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none") } : {}),
+  });
+  Object.defineProperty(enhancedClient, "supportsUploadProgress", {
+    value: executor ? executor.supportsUploadProgress === true : true,
+    writable: false,
+    enumerable: false,
+  });
+  Object.defineProperty(enhancedClient, "observe", {
+    value: <T>(read: (options: RequestOptions) => Promise<T>, observeOptions?: RequestOptions) =>
+      observe(read, observeOptions, executor !== undefined),
+    writable: false,
+    enumerable: false,
   });
   Object.defineProperty(enhancedClient, "downloadURL", {
     value: downloadURLFn,
@@ -582,6 +708,132 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   defineService("myNotifications", () => new MyNotificationsService(client, hooks, fetchPage, maxPages));
 
   return enhancedClient;
+}
+
+// =============================================================================
+// The app executor's send path
+// =============================================================================
+
+/** Stands in for an absent token on an executor client; only the Launchpad calls reach it. */
+const missingAuth: AuthStrategy = {
+  async authenticate(): Promise<void> {
+    throw new BasecampError(
+      "usage",
+      "This call needs 'accessToken' or 'auth': the client's executor authenticates API requests only",
+    );
+  },
+};
+
+/** The descriptive half of the auth middleware, for an executor client. */
+function createDescribeMiddleware(userAgent: string, baseUrl: string): Middleware {
+  return {
+    async onRequest({ request }) {
+      requireSameOrigin(request.url, baseUrl);
+      request.headers.set("User-Agent", userAgent);
+      if (request.body !== null && !request.headers.has("Content-Type")) {
+        request.headers.set("Content-Type", "application/json");
+      }
+      request.headers.set("Accept", "application/json");
+      return undefined;
+    },
+  };
+}
+
+const NATURALLY_IDEMPOTENT = new Set(["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]);
+
+/** SPEC §7's method set, or a POST the operation declares naturally idempotent. */
+function isIdempotent(method: string, operation: string): boolean {
+  if (NATURALLY_IDEMPOTENT.has(method)) return true;
+  if (method !== "POST") return false;
+  const meta = (metadata.operations as Record<string, { idempotent?: { natural?: boolean } } | undefined>)[operation];
+  return meta?.idempotent?.natural === true;
+}
+
+/** The operation a request no service bound (a raw `client.GET`), from its path. */
+function operationFromUrl(method: string, url: string): OperationInfo {
+  const name = PATH_TO_OPERATION[`${method}:${normalizeUrlPath(url)}`] ?? "";
+  return { service: "", operation: name, resourceType: "", isMutation: !(method === "GET" || method === "HEAD") };
+}
+
+/** The body as an executor receives it: a caller's RequestBody as given, else bytes. */
+async function executorBody(request: Request, headers: Headers): Promise<ExecutorRequestBody | null> {
+  const contentType = headers.get("Content-Type") ?? "application/octet-stream";
+  const given = requestBodyFor(request);
+  if (given) {
+    const length = bodyLength(given);
+    return { ...given, contentType, ...(length !== undefined ? { length } : {}) };
+  }
+  if (request.body === null) return null;
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  return { source: bytes, length: bytes.byteLength, contentType };
+}
+
+/**
+ * Hands one SDK-built request to the app executor, exactly once (SPEC §13):
+ * refuses `configure` as usage before execute, applies the caller's headers
+ * (and the cache policy's Cache-Control), fires the request hooks with attempt
+ * 1, maps a throw (SPEC §13 table), and marks an only-if-cached 504.
+ *
+ * `hooks`: "begin" when the lifecycle middleware finalizes (generated
+ * calls), "both" for a walk's follow-up page, "none" where the caller fires
+ * its own (multipart uploads, a download's hop 1).
+ */
+async function executeOnce(
+  executor: RequestExecutor,
+  request: Request,
+  lifecycle: RequestLifecycle,
+  hooks: "begin" | "both" | "none",
+): Promise<Response> {
+  const options = requestOptionsFor(request);
+  if (options?.configure) {
+    throw new BasecampError("usage", "Request option configure is not supported on a client built with an executor", {
+      hint: "configure edits the default executor's native request; carry what your executor needs in values or headers.",
+    });
+  }
+  const prepared = applyRequestOptions(request, options);
+  const method = prepared.method.toUpperCase();
+  const url = prepared.url;
+  const headers = new Headers(prepared.headers);
+  headers.delete("Authorization");
+  const operation = operationFor(request) ?? operationFromUrl(method, url);
+  const idempotent = isIdempotent(method, operation.operation);
+  const executorRequest: ExecutorRequest = {
+    operation,
+    method,
+    url,
+    headers,
+    body: await executorBody(prepared, headers),
+    idempotent,
+    retryPolicy: retryPolicyFor(operation.operation, idempotent),
+    // The cache policy applies to GETs only: a mutation is always sent.
+    requestOptions: method !== "GET" && policyOf(options) !== "default"
+      ? { ...options, values: { ...options?.values, [CACHE_POLICY]: "default" } }
+      : options ?? {},
+    signal: options?.signal,
+  };
+
+  if (hooks !== "none") lifecycle.begin(request, method, url, 1);
+  let response: unknown;
+  try {
+    response = await executor(executorRequest);
+    if (!(response instanceof Response)) {
+      throw new TypeError("the request executor resolved to something other than a Response");
+    }
+  } catch (error) {
+    const mapped = mapExecutorError(error, options?.signal);
+    if (hooks === "both") {
+      lifecycle.finalize(request, method, url, {
+        statusCode: 0,
+        error: mapped instanceof Error ? mapped : new Error(String(mapped)),
+      });
+    }
+    throw mapped;
+  }
+  // A Response built by hand has no url; it came from where it was sent.
+  if (!response.url) Object.defineProperty(response, "url", { value: url });
+  noteCacheDirective(headers, response);
+  if (hooks === "both") lifecycle.finalize(request, method, url, { statusCode: response.status });
+  return response;
 }
 
 // =============================================================================
@@ -1132,8 +1384,12 @@ function createRetryingFetch(
     // replays read from this buffer. Requests that can never retry — including
     // every non-idempotent POST, via NO_RETRY_CONFIG — skip the buffering.
     const upperMethod = method.toUpperCase();
+    // A caller-built RequestBody (the octet-stream uploads) is never buffered:
+    // a stream source is opened again for each attempt instead.
+    const given = requestBodyFor(request);
     let bodyBuffer: ArrayBuffer | null = null;
     if (
+      !given &&
       effectiveConfig.maxAttempts > 1 &&
       (upperMethod === "POST" || upperMethod === "PUT" || upperMethod === "PATCH") &&
       request.body
@@ -1148,12 +1404,14 @@ function createRetryingFetch(
         // onRequest middleware attached (auth, User-Agent, If-None-Match), and
         // the signal keeps the caller's cancellation and the per-request
         // timeout — one budget shared by all attempts and backoffs.
+        const reopened = given ? openBody(given) : undefined;
         attemptRequest = new Request(url, {
           method,
           headers: new Headers(sdkHeaders),
-          body: bodyBuffer,
+          body: reopened ? reopened.init : bodyBuffer,
           signal: request.signal,
-        });
+          ...(reopened?.stream ? { duplex: "half" } : {}),
+        } as RequestInit);
 
         // Refresh auth (the token may have rotated since the last attempt).
         // The attempt is already begun, so a throwing refresh lands on a live
@@ -1177,7 +1435,10 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      return transport(prepared);
+      if (given && typeof given.source === "function") setBodyReopener(prepared, () => openBody(given).init);
+      const response = noteCacheDirective(prepared.headers, await transport(prepared));
+      reportWholeBodySent(given);
+      return response;
     };
 
     const emit: RetryEmit = {

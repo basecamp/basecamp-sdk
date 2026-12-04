@@ -1,6 +1,8 @@
 import { TodolistsService as GeneratedTodolistsService } from "../generated/services/todolists.js";
+import type { RequestOptions } from "../request-options.js";
 import type { Todolist } from "../generated/services/todolists.js";
 import { Errors, truncateErrorMessage } from "../errors.js";
+import { mergeReadOptions } from "./merge-safe.js";
 
 /**
  * Renders a value for an error message without ever throwing.
@@ -229,6 +231,7 @@ export class TodolistsService extends GeneratedTodolistsService {
    *
    * @param id - The todolist ID
    * @param req - Fields to set; omitted fields are preserved
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every generated call this makes
    * @returns The updated Todolist
    * @throws {BasecampError} If the request fails
    *
@@ -238,11 +241,11 @@ export class TodolistsService extends GeneratedTodolistsService {
    * await client.todolists.update(123, { name: "Hardware" });
    * ```
    */
-  async update(id: number, req: UpdateTodolistRequest): Promise<Todolist> {
-    const fields = await this.currentFields(id);
+  async update(id: number, req: UpdateTodolistRequest, requestOptions?: RequestOptions): Promise<Todolist> {
+    const fields = await this.currentFields(id, requestOptions);
     if (req.name !== undefined) fields.name = req.name;
     if (req.description !== undefined) fields.description = req.description;
-    return this.putFields(id, fields);
+    return this.putFields(id, fields, requestOptions);
   }
 
   /**
@@ -259,6 +262,7 @@ export class TodolistsService extends GeneratedTodolistsService {
    *
    * @param id - The todolist ID
    * @param fn - Callback that mutates the todolist's writable fields in place
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every generated call this makes
    * @returns The updated Todolist
    * @throws {BasecampError} If the request fails
    *
@@ -270,15 +274,19 @@ export class TodolistsService extends GeneratedTodolistsService {
    * });
    * ```
    */
-  async edit(id: number, fn: (t: TodolistFields) => void | Promise<void>): Promise<Todolist> {
-    const fields = await this.currentFields(id);
+  async edit(
+    id: number,
+    fn: (t: TodolistFields) => void | Promise<void>,
+    requestOptions?: RequestOptions,
+  ): Promise<Todolist> {
+    const fields = await this.currentFields(id, requestOptions);
     await fn(fields);
-    return this.putFields(id, fields);
+    return this.putFields(id, fields, requestOptions);
   }
 
   /** Fetches the todolist and derives its full writable state. */
-  private async currentFields(id: number): Promise<TodolistFields> {
-    const current = requireTodolistObject(await this.get(id), "GetTodolistOrGroup");
+  private async currentFields(id: number, requestOptions?: RequestOptions): Promise<TodolistFields> {
+    const current = requireTodolistObject(await this.get(id, mergeReadOptions(requestOptions)), "GetTodolistOrGroup");
     return {
       name: writableString(current, "name", { nonEmpty: true }),
       description: writableString(current, "description"),
@@ -292,7 +300,7 @@ export class TodolistsService extends GeneratedTodolistsService {
    * and never by omission, which would leave the field to the server's own
    * clear-by-default and read as an accident rather than an intent.
    */
-  private async putFields(id: number, f: TodolistFields): Promise<Todolist> {
+  private async putFields(id: number, f: TodolistFields, requestOptions?: RequestOptions): Promise<Todolist> {
     // The caller's side of the origin rule. `currentFields` already rejected an
     // empty name coming off the wire, so by here an empty one can only have been
     // supplied by the caller — genuine misuse, since BC3 presence-validates the
@@ -313,7 +321,7 @@ export class TodolistsService extends GeneratedTodolistsService {
     // the caller as a `Todolist`; check its shape too rather than let an array
     // or a scalar out under that type.
     return requireTodolistObject(
-      await this.replace(id, { name, description }),
+      await this.replace(id, { name, description }, requestOptions),
       "UpdateTodolistOrGroup"
     );
   }

@@ -1058,6 +1058,10 @@ function generateService(service: ServiceDefinition): string {
   lines.push(`import { BaseService } from "../../services/base.js";`);
   lines.push(`import type { components } from "../schema.js";`);
   lines.push(`import type { RequestOptions } from "../../request-options.js";`);
+  // The octet-stream uploads also take a caller-built RequestBody (SPEC §13 "Bodies").
+  if (service.operations.some((op) => op.bodyContentType === "octet-stream")) {
+    lines.push(`import type { RequestBody } from "../../executor.js";`);
+  }
 
   // Import ListResult and PaginationOptions if any operation uses pagination
   const needsPagination = service.operations.some((op) =>
@@ -1338,7 +1342,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
     lines.push(`   * @param req - ${capitalize(op.resourceType)} ${reqVerb} parameters`);
   }
   if (op.bodyContentType === "octet-stream") {
-    lines.push(`   * @param data - Binary file data to upload`);
+    lines.push(`   * @param data - Binary file data to upload: bytes, a string, or a RequestBody (a Blob or a stream factory, with optional length and onProgress)`);
     lines.push(`   * @param contentType - MIME type of the file (e.g., "image/png", "application/pdf")`);
   }
   if (op.bodyContentType === "multipart") {
@@ -1524,7 +1528,9 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   lines.push(`      },`);
   lines.push(`      (init) =>`);
   lines.push(`        this.client.${op.httpMethod}("${op.path}", {`);
-  lines.push(`          ...init,`);
+  // A raw body goes through the base's rawBody, which passes bytes and strings
+  // as they are and binds a caller-built RequestBody to the request it rides.
+  lines.push(op.bodyContentType === "octet-stream" ? `          ...this.rawBody(init, data),` : `          ...init,`);
 
   // Params object
   const pathParamNames = op.pathParams.map((p) => p.name);
@@ -1554,10 +1560,6 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   if (op.bodySchemaRef && op.bodyContentType === "json") {
     // Convert camelCase request to snake_case API body
     lines.push(`          body: ${buildBodyMapping(op)},`);
-  } else if (isOctetStream) {
-    lines.push(`          body: data as unknown as string,`);
-    lines.push(`          // eslint-disable-next-line @typescript-eslint/no-explicit-any`);
-    lines.push(`          bodySerializer: (body: unknown) => body as any,`);
   }
 
   lines.push(`        })`);
@@ -1615,7 +1617,7 @@ function buildMethodSignature(op: ParsedOperation, resourceName: string): {
 
   // Binary upload
   if (op.bodyContentType === "octet-stream") {
-    params.push(`data: ArrayBuffer | Uint8Array | string`);
+    params.push(`data: ArrayBuffer | Uint8Array | string | RequestBody`);
     params.push(`contentType: string`);
   }
 
