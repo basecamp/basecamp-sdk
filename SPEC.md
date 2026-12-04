@@ -2174,8 +2174,8 @@ API origin. Download hop 2 (§14) and any request to another origin carry neithe
 Ruby and Rust never follow a redirect. Where the SDK owns the redirect policy of a stack
 that follows one (Go; Swift's `URLSessionTransport`; the Kotlin client the SDK builds), a
 hop that leaves the API origin loses the caller's headers as it loses `Authorization`
-(Redirect Handling above), and Swift does not follow such a hop at all when `configure` is
-set, since it cannot tell what `configure` changed. A transport or client the app injects
+(Redirect Handling above), and Swift and Kotlin do not follow such a hop at all when
+`configure` is set, since they cannot tell what `configure` changed. A transport or client the app injects
 (a Swift `Transport`, a Ktor `HttpClient`, a TypeScript `fetch`) follows its own redirect
 policy. TypeScript's default transport is the platform `fetch`, which drops only
 `Authorization` on a cross-origin redirect: a caller header follows it. (The
