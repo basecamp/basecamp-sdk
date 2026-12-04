@@ -1705,7 +1705,8 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
   lines.push(isWrapped
     ? `   * @returns Wrapper with ${op.paginationKey} as a Page of this page's items`
     : `   * @returns One page of results, with the continuation for the next`);
-  lines.push(`   * @throws {BasecampError} \`usage\` for a continuation that is not an absolute URL on the configured origin`);
+  lines.push(`   * @throws {BasecampError} \`usage\` for a continuation that is not an absolute URL on the configured origin,`);
+  lines.push(`   *   or whose path is not the one this call's path parameters build`);
   lines.push(`   *`);
   lines.push(`   * @example`);
   lines.push(`   * \`\`\`ts`);
@@ -1724,9 +1725,13 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
     ? `    return this.requestPageWrapped<"${op.paginationKey}", ${elementType}>(`
     : `    return this.requestPage(`);
   lines.push(...emitOperationCall(op, serviceName));
+  // The route of the first request, which a continuation's path must match
+  // (SPEC section 8, step 2c): the same template and path parameters fn sends.
+  const routeParams = op.pathParams.map((p) => p.name).join(", ");
+  const route = `{ path: "${op.path}", params: {${routeParams ? ` ${routeParams} ` : ""}} }`;
   lines.push(isWrapped
-    ? `      , "${op.paginationKey}", options?.continuation`
-    : `      , options?.continuation`);
+    ? `      , "${op.paginationKey}", options?.continuation, ${route}`
+    : `      , options?.continuation, ${route}`);
   lines.push(isWrapped ? `    ) as unknown as ${returnType};` : `    );`);
   lines.push(`  }`);
   return lines;

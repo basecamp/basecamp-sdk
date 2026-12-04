@@ -150,13 +150,13 @@ class TestProjectsListPage:
 
     @respx.mock
     def test_following_a_continuation_sends_one_request_to_that_url_verbatim(self, account):
-        first = respx.get(PROJECTS).mock(
-            return_value=httpx.Response(
-                200, json=[_project(1)], headers={"Link": '</12345/projects/archive.json?page=2>; rel="next"'}
-            )
-        )
-        second = respx.get(f"{ORIGIN}/12345/projects/archive.json").mock(
-            return_value=httpx.Response(200, json=[_project(3)])
+        route = respx.get(PROJECTS).mock(
+            side_effect=[
+                httpx.Response(
+                    200, json=[_project(1)], headers={"Link": '</12345/projects.json?page=2&x=y>; rel="next"'}
+                ),
+                httpx.Response(200, json=[_project(3)]),
+            ]
         )
         continuation = account.projects.list_page().next
         assert isinstance(continuation, str)
@@ -164,11 +164,26 @@ class TestProjectsListPage:
         # Query arguments are ignored once a continuation is given.
         page = account.projects.list_page(status="trashed", page=9, continuation=str(continuation))
 
-        assert first.call_count == 1
-        assert second.call_count == 1
-        assert str(second.calls.last.request.url) == f"{ORIGIN}/12345/projects/archive.json?page=2"
+        assert route.call_count == 2
+        assert str(route.calls.last.request.url) == f"{ORIGIN}/12345/projects.json?page=2&x=y"
         assert [p["id"] for p in page.items] == [3]
         assert page.next is None
+
+    @respx.mock
+    @pytest.mark.parametrize(
+        "continuation",
+        [
+            f"{ORIGIN}/12345/people.json?page=2",  # another operation
+            f"{ORIGIN}/99999/projects.json?page=2",  # another account
+            f"{ORIGIN}/12345/projects.json/x?page=2",  # another path
+            f"{ORIGIN}/1234%35/projects.json?page=2",  # the account's path, spelled another way
+        ],
+    )
+    def test_continuation_for_another_path_is_refused_before_any_request(self, account, continuation):
+        route = respx.route().mock(return_value=httpx.Response(200, json=[]))
+        with pytest.raises(UsageError, match="another list"):
+            account.projects.list_page(continuation=continuation)
+        assert route.call_count == 0
 
     @respx.mock
     def test_cross_origin_next_link_is_refused(self, account):

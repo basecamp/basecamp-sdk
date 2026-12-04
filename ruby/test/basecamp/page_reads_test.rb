@@ -70,7 +70,7 @@ class PageReadsTest < Minitest::Test
   end
 
   def test_following_a_continuation_sends_one_request_to_that_url_verbatim
-    continuation = "#{ORIGIN}/12345/projects/archive.json?page=2&status=archived"
+    continuation = "#{PROJECTS_URL}?page=2&status=archived"
     stub_request(:get, PROJECTS_URL).to_return(status: 500)
     followed = stub_request(:get, continuation).to_return(status: 200, body: projects(3).to_json, headers: json_headers)
 
@@ -81,6 +81,27 @@ class PageReadsTest < Minitest::Test
     assert_not_requested :get, PROJECTS_URL
     assert_equal [ 3 ], page.map { |p| p["id"] }
     assert_nil page.next
+  end
+
+  # SPEC §8 step 2c: a continuation on the configured origin is followed only
+  # on the path this call's arguments build.
+  def test_continuation_for_another_path_is_refused_before_any_request
+    [
+      "#{ORIGIN}/12345/people.json?page=2",              # another operation
+      "#{ORIGIN}/99999/projects.json?page=2",            # another account
+      "#{ORIGIN}/12345/reports/users/progress/1.json?page=2" # another person
+    ].each do |continuation|
+      error = assert_raises(Basecamp::UsageError) do
+        if continuation.include?("progress")
+          @account.reports.person_progress_page(person_id: 456, continuation: continuation)
+        else
+          @account.projects.list_page(continuation: continuation)
+        end
+      end
+      assert_match(/another list/, error.message)
+    end
+
+    assert_not_requested :any, /basecampapi/
   end
 
   def test_non_positive_page_is_not_sent

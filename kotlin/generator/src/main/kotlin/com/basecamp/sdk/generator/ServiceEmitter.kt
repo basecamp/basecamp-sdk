@@ -332,7 +332,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
         sb.appendLine("     * @param continuation The [Page.next] of a previous page of this operation, or null")
         sb.appendLine("     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any")
-        sb.appendLine("     *   request unless it is an absolute URL on the configured base URL's origin.")
+        sb.appendLine("     *   request unless it is an absolute URL on the configured base URL's origin whose")
+        sb.appendLine("     *   path is the one this call's path parameters build.")
         sb.appendLine("     */")
         if (op.queryParams.any { it.deprecated }) {
             sb.appendLine("    @Suppress(\"DEPRECATION\")")
@@ -351,12 +352,12 @@ class ServiceEmitter(private val api: OpenApiParser) {
             appendWrappedPaginatedCall(
                 sb, op, pathWithQuery,
                 primitive = "requestPageWrapped",
-                leadingArg = "continuation",
+                leadingArg = "continuation, $pathExpr",
                 resultClassName = returnType,
                 wrapperBodyName = "pageBody",
             )
         } else {
-            sb.appendLine("        return requestPage(info, continuation, {")
+            sb.appendLine("        return requestPage(info, continuation, $pathExpr, {")
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             sb.appendLine("        }) { body ->")
             sb.appendLine("            json.decodeFromString<List<$entityType>>(body)")

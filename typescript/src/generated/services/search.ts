@@ -112,7 +112,8 @@ export class SearchService extends BaseService {
    * @param q - q
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -136,7 +137,7 @@ export class SearchService extends BaseService {
             query: { q: q, "type_names[]": options?.typeNames, "bucket_ids[]": options?.bucketIds, "creator_ids[]": options?.creatorIds, "file_type": options?.fileType, "exclude_chat": options?.excludeChat, since: options?.since, sort: options?.sort, type: options?.type, "bucket_id": options?.bucketId, "creator_id": options?.creatorId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/search.json", params: {} }
     );
   }
 

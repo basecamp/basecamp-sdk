@@ -586,7 +586,7 @@ module Basecamp
         response, data = fetch_first_page(url, params: params, operation: operation)
         items = extract_page_items(data, key: key, page: 1)
       else
-        url = validate_continuation!(continuation)
+        url = validate_continuation!(continuation, first_url: build_url(path))
         response, data, items = fetch_followed_page(url, page: "continued", operation: operation, key: key)
         if key
           # The walk never reads a followed page's wrapper, but a page read
@@ -608,18 +608,28 @@ module Basecamp
     # A continuation is caller-held input, so it is checked before any request:
     # an absolute URL (scheme and host) on the configured base URL's origin.
     # No localhost carve-out — credentials go only where the client was
-    # configured to send them.
+    # configured to send them. Its path must also be +first_url+'s, the first
+    # request this call's path parameters build (SPEC §8 step 2c), so one
+    # saved from another list, operation or account is not read as this one.
     # @return [String] the continuation, unchanged
     # @raise [UsageError] otherwise
-    def validate_continuation!(continuation)
+    def validate_continuation!(continuation, first_url:)
       uri = continuation.is_a?(String) ? URI.parse(continuation) : nil
       absolute = uri && !uri.scheme.to_s.empty? && !uri.host.to_s.empty?
-      if absolute && Security.same_origin?(continuation, @config.base_url)
-        continuation
-      else
+      unless absolute && Security.same_origin?(continuation, @config.base_url)
         raise Basecamp::UsageError.new(
           "Page continuation must be an absolute URL on the configured base URL's origin: " \
           "#{Security.truncate(continuation.to_s)}"
+        )
+      end
+
+      expected_path = URI.parse(first_url).path
+      if uri.path == expected_path
+        continuation
+      else
+        raise Basecamp::UsageError.new(
+          "Page continuation is for another list: its path #{Security.truncate(uri.path)} " \
+          "is not this call's #{expected_path}"
         )
       end
     rescue URI::Error

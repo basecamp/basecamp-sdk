@@ -143,11 +143,12 @@ func (s *BoostsService) ListRecording(ctx context.Context, recordingID int64, op
 //
 // An empty continuation reads the first page: ListRecording's first request,
 // with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
 // ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *BoostsService) ListRecordingPage(ctx context.Context, recordingID int64, opts *BoostListOptions, continuation string) (result *Page[Boost], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Boosts", Operation: "ListRecording",
@@ -174,7 +175,7 @@ func (s *BoostsService) listRecordingFirst(ctx context.Context, recordingID int6
 	var params *generated.ListRecordingBoostsParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListRecordingBoostsParams{Page: page}
@@ -275,12 +276,12 @@ func (s *BoostsService) ListEvent(ctx context.Context, recordingID, eventID int6
 // "Single-Page Reads").
 //
 // An empty continuation reads the first page: ListEvent's first request, with
-// this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *BoostsService) ListEventPage(ctx context.Context, recordingID, eventID int64, opts *BoostListOptions, continuation string) (result *Page[Boost], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Boosts", Operation: "ListEvent",
@@ -307,7 +308,7 @@ func (s *BoostsService) listEventFirst(ctx context.Context, recordingID int64, e
 	var params *generated.ListEventBoostsParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListEventBoostsParams{Page: page}

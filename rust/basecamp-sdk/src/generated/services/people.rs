@@ -152,8 +152,9 @@ impl<'a> PeopleService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn list_page(
         &self,
         params: &ListPeopleParams,
@@ -199,8 +200,9 @@ impl<'a> PeopleService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn list_for_project_page(
         &self,
         project_id: i64,
@@ -234,8 +236,9 @@ impl<'a> PeopleService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn list_pingable_page(
         &self,
         continuation: Option<&str>,

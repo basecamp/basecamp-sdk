@@ -753,13 +753,13 @@ func (s *SchedulesService) ListEntries(ctx context.Context, scheduleID int64, op
 // request, that page's items, and a continuation for the page after it (SPEC
 // §8 "Single-Page Reads").
 //
-// An empty continuation reads the first page: ListEntries's first request,
-// with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// An empty continuation reads the first page: ListEntries's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *SchedulesService) ListEntriesPage(ctx context.Context, scheduleID int64, opts *ScheduleEntryListOptions, continuation string) (result *Page[ScheduleEntry], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Schedules", Operation: "ListEntries",
@@ -795,7 +795,7 @@ func (s *SchedulesService) listEntriesFirst(ctx context.Context, scheduleID int6
 		}
 		if opts.Page > 0 {
 			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
+			if page, err = pageParam(ctx, opts.Page); err != nil {
 				return nil, err
 			}
 			params.Page = page

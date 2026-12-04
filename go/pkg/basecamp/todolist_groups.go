@@ -168,12 +168,12 @@ func (s *TodolistGroupsService) List(ctx context.Context, todolistID int64, opts
 // Reads").
 //
 // An empty continuation reads the first page: List's first request, with this
-// call's filters, where a positive page starts at that page (0 or negative
-// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
-// verbatim with its own query, and this call's filters and page are ignored.
-// No item cap (Limit or a per-operation default) applies. A continuation that
-// is not an absolute URL on the client's base-URL origin fails with a usage
-// error before any request.
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *TodolistGroupsService) ListPage(ctx context.Context, todolistID int64, opts *TodolistGroupListOptions, continuation string) (result *Page[TodolistGroup], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "TodolistGroups", Operation: "List",
@@ -200,7 +200,7 @@ func (s *TodolistGroupsService) listFirst(ctx context.Context, todolistID int64,
 	var params *generated.ListTodolistGroupsParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListTodolistGroupsParams{Page: page}

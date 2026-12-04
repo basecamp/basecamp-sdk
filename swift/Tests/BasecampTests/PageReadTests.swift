@@ -106,7 +106,7 @@ final class PageReadTests: XCTestCase {
     }
 
     func testFollowingAContinuationSendsExactlyOneRequestToThatURL() async throws {
-        let continuation = "\(origin)/999999999/projects/archive.json?page=2&status=archived"
+        let continuation = "\(origin)/999999999/projects.json?page=2&status=archived"
         let transport = MockTransport { request in
             try respond(request, [projectJSON(3)])
         }
@@ -174,6 +174,25 @@ final class PageReadTests: XCTestCase {
             XCTAssertTrue(message.contains("different origin"), message)
         }
         XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    /// SPEC section 8, step 2c: same origin, but another operation or account.
+    func testAContinuationForAnotherPathIsRefusedBeforeAnyRequest() async {
+        let transport = MockTransport { request in
+            try respond(request, [projectJSON(1)])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        for continuation in [
+            "\(origin)/999999999/people.json?page=2",
+            "\(origin)/1/projects.json?page=2",
+            "\(origin)/999999999/projects.json/x?page=2",
+        ] {
+            await assertUsage {
+                _ = try await account.projects.listPage(continuation: continuation)
+            }
+        }
+        XCTAssertEqual(transport.requests.count, 0)
     }
 
     func testCrossOriginContinuationIsRefusedBeforeAnyRequest() async {

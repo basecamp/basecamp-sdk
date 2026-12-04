@@ -186,10 +186,10 @@ func (s *WebhooksService) List(ctx context.Context, bucketID int64, opts *Webhoo
 // An empty continuation reads the first page: List's first request. opts is
 // unused: it is taken only so a caller switches from List by adding Page, and
 // none of its fields (Limit, Page) applies. A non-empty continuation (a
-// previous Page.Next) wins: it is sent verbatim with its own query. No item
-// cap (Limit or a per-operation default) applies. A continuation that is not
-// an absolute URL on the client's base-URL origin fails with a usage error
-// before any request.
+// previous Page.Next) wins: it is sent verbatim with its own query. No item cap
+// (Limit or a per-operation default) applies. A continuation that is not an
+// absolute URL on the client's base-URL origin, or whose path is not the one
+// this call's arguments build, fails with a usage error before any request.
 func (s *WebhooksService) ListPage(ctx context.Context, bucketID int64, opts *WebhookListOptions, continuation string) (result *Page[Webhook], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Webhooks", Operation: "List",

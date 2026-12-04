@@ -45,7 +45,8 @@ class ReportsService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page(
             OperationInfo(service="reports", operation="progress", is_mutation=False),
@@ -160,7 +161,8 @@ class ReportsService(BaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return self._request_page_wrapped(
             OperationInfo(service="reports", operation="person_progress", is_mutation=False, resource_id=person_id),
@@ -207,7 +209,8 @@ class AsyncReportsService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page(
             OperationInfo(service="reports", operation="progress", is_mutation=False),
@@ -322,7 +325,8 @@ class AsyncReportsService(AsyncBaseService):
                 non-empty continuation wins: the request is a GET to it verbatim, using the
                 continuation's own query, and the filters and ``page`` given here are ignored. None
                 or an empty string reads the first page. One that is not an absolute URL on the
-                configured base URL's origin raises UsageError before any request.
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
         """
         return await self._request_page_wrapped(
             OperationInfo(service="reports", operation="person_progress", is_mutation=False, resource_id=person_id),

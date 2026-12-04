@@ -1474,11 +1474,12 @@ FUNCTION readPage(operation, params, continuation?) → Page<T>
        a. Parse continuation as a URL. If it does not parse, or is not absolute
           (no scheme or no host) → ⊥ BasecampError(code: "usage").
        b. If not isSameOrigin(continuation, config.base_url) → ⊥ BasecampError(code: "usage").
-       c. request ← GET continuation, verbatim. params' query filters and `page`
+       c. If continuation's path is not the path of the request step 1 would
+          build from params (its query aside) → ⊥ BasecampError(code: "usage").
+       d. request ← GET continuation, verbatim. params' query filters and `page`
           are ignored: the continuation already carries the query of the walk it
-          continues. Path parameters are still required by the signature and are
-          not compared against it.
-     Both checks run before any request is sent.
+          continues.
+     All three checks run before any request is sent.
   3. response ← send request through the operation's ordinary path: the same
      authentication, headers, hooks (OperationInfo names the walking
      operation), retry policy (§7) and error mapping. Exactly one request is
@@ -1513,10 +1514,24 @@ Rules that follow from it:
   write the caller's storage controls. Step 5 refuses a `Link` off the
   request's origin; step 2 refuses a continuation off the configured
   `base_url`'s origin, so credentials are never sent anywhere the client was
-  not configured to send them. Same-origin is the boundary, not same-path: a
-  tampered continuation can name another path on the configured origin, which
-  is a GET the caller's credentials could already make, decoded as the wrong
-  type and failing there.
+  not configured to send them.
+- **A continuation is scoped to its call's path.** Step 2c compares the
+  continuation's path with the path this call's own path parameters build,
+  the account's included, so one saved from project A's list and passed with
+  project B's parameters, to another operation, or under another account is
+  refused rather than read as if it answered this call. The comparison is
+  exact, on each URL's path as its parser reports it, percent-encoding kept:
+  every path parameter of a paginated operation is an id, which the server's
+  `Link` and the SDK spell alike. The path is all an SDK can see. Two people
+  on one account share every path, so a caller that persists continuations
+  keys them by identity, operation and path parameters, as it keys the pages
+  themselves. Known limitation: a page that answered from another path after
+  a redirect hands out a continuation on that path, which the original
+  parameters then refuse. For an endpoint whose first page redirects within
+  the origin, every follow-up page read is refused, so it can be read only by
+  its walk. That is accepted because Basecamp does not redirect API reads; a
+  redirecting endpoint would need the check to learn the redirect. Walks are
+  unaffected: they follow their own next links through step 5, never step 2.
 - **One code path.** Each SDK's walking method reads its first page with the
   same request as the page sibling and follows `Link` with the same
   next-link resolution and same-origin check, so the two cannot disagree about
@@ -1534,9 +1549,9 @@ Rules that follow from it:
 The conformance cases in `pagination.json` tagged `page-read` run the page
 siblings of `ListProjects` and `GetPersonProgress`. Their dispatch keys are the
 operation id with `Page` appended; the case fields `continuation` (a literal
-continuation for the first call) and `followNext` (how many times to call
-again with the previous page's `next`, passed through its string form) drive
-them, and `responseMeta` reads `itemCount`, `hasNext`, `totalCount` and
+continuation for the first call, `{origin}` in it standing for the mock
+server's origin) and `followNext` (how many times to call again with the
+previous page's `next`, passed through its string form) drive them, and `responseMeta` reads `itemCount`, `hasNext`, `totalCount` and
 `next` — the last with the mock server's origin written as `{origin}`.
 
 ### Same-Origin Validation Algorithm `[conformance]`
@@ -5550,6 +5565,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `pagination.json` | Walk refuses a next link on the origin a redirect landed on | §8, §9 |
 | `pagination.json` | Page read: one request, next continuation, relative link resolved, last page | §8 |
 | `pagination.json` | Page read: continuation followed verbatim | §8 |
+| `pagination.json` | Page read: continuation for another path, operation or account refused | §8 |
 | `pagination.json` | Page read: cross-origin Link and continuation refused | §8, §9 |
 | `pagination.json` | Page read: wrapped response | §8 |
 | `status-codes.json` | GET → 200 | §11 |

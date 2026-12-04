@@ -263,12 +263,12 @@ func (s *ForwardsService) List(ctx context.Context, inboxID int64, opts *Forward
 // Reads").
 //
 // An empty continuation reads the first page: List's first request, with this
-// call's filters, where a positive page starts at that page (0 or negative
-// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
-// verbatim with its own query, and this call's filters and page are ignored.
-// No item cap (Limit or a per-operation default) applies. A continuation that
-// is not an absolute URL on the client's base-URL origin fails with a usage
-// error before any request.
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *ForwardsService) ListPage(ctx context.Context, inboxID int64, opts *ForwardListOptions, continuation string) (result *Page[Forward], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Forwards", Operation: "List",
@@ -301,7 +301,7 @@ func (s *ForwardsService) listFirst(ctx context.Context, inboxID int64, opts *Fo
 		}
 		if opts.Page > 0 {
 			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
+			if page, err = pageParam(ctx, opts.Page); err != nil {
 				return nil, err
 			}
 			params.Page = page
@@ -430,13 +430,13 @@ func (s *ForwardsService) ListReplies(ctx context.Context, forwardID int64, opts
 // request, that page's items, and a continuation for the page after it (SPEC
 // §8 "Single-Page Reads").
 //
-// An empty continuation reads the first page: ListReplies's first request,
-// with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// An empty continuation reads the first page: ListReplies's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *ForwardsService) ListRepliesPage(ctx context.Context, forwardID int64, opts *ForwardReplyListOptions, continuation string) (result *Page[ForwardReply], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Forwards", Operation: "ListReplies",
@@ -464,7 +464,7 @@ func (s *ForwardsService) listRepliesFirst(ctx context.Context, forwardID int64,
 	var params *generated.ListForwardRepliesParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListForwardRepliesParams{Page: page}

@@ -50,7 +50,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingCompletedCardsPage(options: GetEverythingCompletedCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
         val info = OperationInfo(
@@ -66,7 +67,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/cards/completed.json", {
             httpGet("/cards/completed.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -111,7 +112,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingNoDueDateCardsPage(options: GetEverythingNoDueDateCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
         val info = OperationInfo(
@@ -127,7 +129,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/cards/no_due_date.json", {
             httpGet("/cards/no_due_date.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -172,7 +174,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingNotNowCardsPage(options: GetEverythingNotNowCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
         val info = OperationInfo(
@@ -188,7 +191,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/cards/not_now.json", {
             httpGet("/cards/not_now.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -233,7 +236,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingOpenCardsPage(options: GetEverythingOpenCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
         val info = OperationInfo(
@@ -249,7 +253,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/cards/open.json", {
             httpGet("/cards/open.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -318,7 +322,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingUnassignedCardsPage(options: GetEverythingUnassignedCardsPageOptions? = null, continuation: String? = null): Page<BucketCardsGroup> {
         val info = OperationInfo(
@@ -334,7 +339,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/cards/unassigned.json", {
             httpGet("/cards/unassigned.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketCardsGroup>>(body)
@@ -377,7 +382,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingCheckinsPage(options: GetEverythingCheckinsPageOptions? = null, continuation: String? = null): Page<Recording> {
         val info = OperationInfo(
@@ -391,7 +397,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/checkins.json", {
             httpGet("/checkins.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)
@@ -434,7 +440,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingCommentsPage(options: GetEverythingCommentsPageOptions? = null, continuation: String? = null): Page<Recording> {
         val info = OperationInfo(
@@ -448,7 +455,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/comments.json", {
             httpGet("/comments.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)
@@ -493,7 +500,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingFilesPage(options: GetEverythingFilesPageOptions? = null, continuation: String? = null): Page<EverythingFile> {
         val info = OperationInfo(
@@ -509,7 +517,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "people_ids[]" to options?.peopleIds,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/files.json", {
             httpGet("/files.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<EverythingFile>>(body)
@@ -552,7 +560,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingForwardsPage(options: GetEverythingForwardsPageOptions? = null, continuation: String? = null): Page<Recording> {
         val info = OperationInfo(
@@ -566,7 +575,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/forwards.json", {
             httpGet("/forwards.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)
@@ -609,7 +618,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingMessagesPage(options: GetEverythingMessagesPageOptions? = null, continuation: String? = null): Page<Recording> {
         val info = OperationInfo(
@@ -623,7 +633,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/messages.json", {
             httpGet("/messages.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Recording>>(body)
@@ -668,7 +678,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingCompletedTodosPage(options: GetEverythingCompletedTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
         val info = OperationInfo(
@@ -684,7 +695,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/todos/completed.json", {
             httpGet("/todos/completed.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketTodosGroup>>(body)
@@ -729,7 +740,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingNoDueDateTodosPage(options: GetEverythingNoDueDateTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
         val info = OperationInfo(
@@ -745,7 +757,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/todos/no_due_date.json", {
             httpGet("/todos/no_due_date.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketTodosGroup>>(body)
@@ -790,7 +802,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingOpenTodosPage(options: GetEverythingOpenTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
         val info = OperationInfo(
@@ -806,7 +819,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/todos/open.json", {
             httpGet("/todos/open.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketTodosGroup>>(body)
@@ -875,7 +888,8 @@ class EverythingService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun everythingUnassignedTodosPage(options: GetEverythingUnassignedTodosPageOptions? = null, continuation: String? = null): Page<BucketTodosGroup> {
         val info = OperationInfo(
@@ -891,7 +905,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             "due" to options?.due,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/todos/unassigned.json", {
             httpGet("/todos/unassigned.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<BucketTodosGroup>>(body)

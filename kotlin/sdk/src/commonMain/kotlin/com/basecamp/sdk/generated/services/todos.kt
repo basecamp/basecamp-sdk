@@ -82,7 +82,8 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun listPage(todolistId: Long, options: ListTodosPageOptions? = null, continuation: String? = null): Page<Todo> {
         val info = OperationInfo(
@@ -98,7 +99,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
             "completed" to options?.completed,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/todolists/${todolistId}/todos.json", {
             httpGet("/todolists/${todolistId}/todos.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Todo>>(body)

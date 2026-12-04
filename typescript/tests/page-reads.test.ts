@@ -102,6 +102,22 @@ describe("projects.listPage", () => {
     expect(page.next).toBe(`${BASE_URL}/projects.json?page=2`);
   });
 
+  it("follows the continuation it returned under a base URL with a doubled trailing slash", async () => {
+    // openapi-fetch drops one trailing slash from the base URL, so the first
+    // request keeps the other; step 2c must expect the path it really sent.
+    client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false, baseUrl: `${BASE_URL}//` });
+    const seen = serve([
+      () => HttpResponse.json([project(1)], { headers: { Link: '<?page=2>; rel="next"' } }),
+      () => HttpResponse.json([project(2)]),
+    ]);
+
+    const first = await client.projects.listPage();
+    const second = await client.projects.listPage({ continuation: first.next! });
+
+    expect(second.items.map((p) => p.id)).toEqual([2]);
+    expect(seen.map((s) => new URL(s.url).pathname)).toEqual(["/12345//projects.json", "/12345//projects.json"]);
+  });
+
   it("follows a continuation with exactly one authenticated request to that URL", async () => {
     const operations: string[] = [];
     const requests: string[] = [];
@@ -110,7 +126,7 @@ describe("projects.listPage", () => {
       onRequestStart: (info) => requests.push(info.url),
     };
     client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false, hooks });
-    const continuation = `${BASE_URL}/projects/archive.json?page=2&sort=name`;
+    const continuation = `${BASE_URL}/projects.json?page=2&sort=name`;
     const seen = serve([() => HttpResponse.json([project(3)])]);
 
     // The status filter is ignored: the continuation carries its own query.
@@ -123,6 +139,25 @@ describe("projects.listPage", () => {
     expect(requests).toEqual([continuation]);
     expect(page.items.map((p) => p.id)).toEqual([3]);
     expect(page.next).toBeNull();
+  });
+
+  it.each([
+    ["another operation", `${BASE_URL}/people.json?page=2`],
+    ["another account", `${ORIGIN}/99999/projects.json?page=2`],
+    ["another path under this one", `${BASE_URL}/projects.json/x?page=2`],
+  ])("refuses a continuation for %s before any request (SPEC section 8, step 2c)", async (_, continuation) => {
+    const requests: string[] = [];
+    client = createBasecampClient({
+      accountId: "12345", accessToken: "test-token", enableRetry: false,
+      hooks: { onRequestStart: (info) => requests.push(info.url) },
+    });
+    const seen = serve([() => HttpResponse.json([project(1)])]);
+
+    const err = await refusal(client.projects.listPage({ continuation }));
+
+    expect(err.code).toBe("usage");
+    expect(seen).toHaveLength(0);
+    expect(requests).toHaveLength(0);
   });
 
   it("round-trips the continuation through its string form", async () => {
@@ -401,6 +436,7 @@ describe("reports.personProgressPage", () => {
   it.each([
     ["a cross-origin continuation", "https://evil.example.com/12345/reports/users/progress/45678.json?page=2"],
     ["a relative continuation", "/12345/reports/users/progress/45678.json?page=2"],
+    ["another person's continuation", `${BASE_URL}/reports/users/progress/1.json?page=2`],
   ])("refuses %s with a usage error before any request", async (_label, continuation) => {
     const seen = serve([() => HttpResponse.json({ person: { id: 45678 }, events: [] })]);
 
@@ -437,6 +473,8 @@ describe("walks (SPEC section 8: one next-link rule for walks and page reads)", 
     expect(seen[0]!.url).toBe(`${BASE_URL}/projects.json`);
   });
 
+  // The walk follows onto a path its call never built: step 2c's continuation
+  // check (SPEC §8) is for page reads only, and walks never run it.
   it("resolves a relative next against the URL a same-origin redirect answered", async () => {
     const moved = `${BASE_URL}/moved/projects.json`;
     const seen = serve([

@@ -10,6 +10,15 @@ type pageParityCase struct {
 	walk, page func(ctx context.Context, ac *AccountClient) error
 }
 
+// continuationKey carries the continuation a pageParityCase's page call
+// passes; none is "", the first page.
+type continuationKey struct{}
+
+func continuationFrom(ctx context.Context) string {
+	c, _ := ctx.Value(continuationKey{}).(string)
+	return c
+}
+
 // pageSiblingParityCases lists every page sibling beyond the two
 // TestPageSiblingsShareTheWalksFirstRequest spells out, so that all 63
 // link-paginated operations are checked for one request, the walk's first
@@ -21,7 +30,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.MessageTypes().ListPage(ctx, 7, nil, "")
+			_, err := ac.MessageTypes().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Campfires.ListChatbots", `[]`,
@@ -30,7 +39,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Campfires().ListChatbotsPage(ctx, 7, 7, nil, "")
+			_, err := ac.Campfires().ListChatbotsPage(ctx, 7, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"ClientApprovals.List", `[]`,
@@ -39,7 +48,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.ClientApprovals().ListPage(ctx, 7, nil, "")
+			_, err := ac.ClientApprovals().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"ClientCorrespondences.List", `[]`,
@@ -48,7 +57,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.ClientCorrespondences().ListPage(ctx, 7, nil, "")
+			_, err := ac.ClientCorrespondences().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"ClientReplies.List", `[]`,
@@ -57,7 +66,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.ClientReplies().ListPage(ctx, 7, 7, nil, "")
+			_, err := ac.ClientReplies().ListPage(ctx, 7, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Webhooks.List", `[]`,
@@ -66,13 +75,13 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Webhooks().ListPage(ctx, 7, nil, "")
+			_, err := ac.Webhooks().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Cards.List", `[]`,
 		func(ctx context.Context, ac *AccountClient) error { _, err := ac.Cards().List(ctx, 7, nil); return err },
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Cards().ListPage(ctx, 7, nil, "")
+			_, err := ac.Cards().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.CompletedCards", `[]`,
@@ -81,7 +90,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().CompletedCardsPage(ctx, 0, nil, "")
+			_, err := ac.Everything().CompletedCardsPage(ctx, 0, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.NoDueDateCards", `[]`,
@@ -90,7 +99,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().NoDueDateCardsPage(ctx, 0, nil, "")
+			_, err := ac.Everything().NoDueDateCardsPage(ctx, 0, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.NotNowCards", `[]`,
@@ -99,7 +108,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().NotNowCardsPage(ctx, 0, nil, "")
+			_, err := ac.Everything().NotNowCardsPage(ctx, 0, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.OpenCards", `[]`,
@@ -108,7 +117,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().OpenCardsPage(ctx, 0, nil, "")
+			_, err := ac.Everything().OpenCardsPage(ctx, 0, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.UnassignedCards", `[]`,
@@ -117,7 +126,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().UnassignedCardsPage(ctx, 0, nil, "")
+			_, err := ac.Everything().UnassignedCardsPage(ctx, 0, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Campfires.List", `[]`,
@@ -126,7 +135,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Campfires().ListPage(ctx, nil, "")
+			_, err := ac.Campfires().ListPage(ctx, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Campfires.ListLines", `[]`,
@@ -135,7 +144,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Campfires().ListLinesPage(ctx, 7, nil, "")
+			_, err := ac.Campfires().ListLinesPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Campfires.ListUploads", `[]`,
@@ -144,7 +153,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Campfires().ListUploadsPage(ctx, 7, nil, "")
+			_, err := ac.Campfires().ListUploadsPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.Checkins", `[]`,
@@ -153,7 +162,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().CheckinsPage(ctx, 0, "")
+			_, err := ac.Everything().CheckinsPage(ctx, 0, continuationFrom(ctx))
 			return err
 		}},
 	{"People.Pingable", `[]`,
@@ -162,7 +171,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.People().PingablePage(ctx, nil, "")
+			_, err := ac.People().PingablePage(ctx, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.Comments", `[]`,
@@ -171,7 +180,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().CommentsPage(ctx, 0, "")
+			_, err := ac.Everything().CommentsPage(ctx, 0, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.Files", `[]`,
@@ -180,7 +189,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().FilesPage(ctx, 0, nil, "")
+			_, err := ac.Everything().FilesPage(ctx, 0, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.Forwards", `[]`,
@@ -189,7 +198,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().ForwardsPage(ctx, 0, "")
+			_, err := ac.Everything().ForwardsPage(ctx, 0, continuationFrom(ctx))
 			return err
 		}},
 	{"Forwards.ListReplies", `[]`,
@@ -198,7 +207,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Forwards().ListRepliesPage(ctx, 7, nil, "")
+			_, err := ac.Forwards().ListRepliesPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Forwards.List", `[]`,
@@ -207,7 +216,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Forwards().ListPage(ctx, 7, nil, "")
+			_, err := ac.Forwards().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Messages.List", `[]`,
@@ -216,7 +225,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Messages().ListPage(ctx, 7, nil, "")
+			_, err := ac.Messages().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.Messages", `[]`,
@@ -225,19 +234,19 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().MessagesPage(ctx, 0, "")
+			_, err := ac.Everything().MessagesPage(ctx, 0, continuationFrom(ctx))
 			return err
 		}},
 	{"Bookmarks.List", `[]`,
 		func(ctx context.Context, ac *AccountClient) error { _, err := ac.Bookmarks().List(ctx, 0); return err },
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Bookmarks().ListPage(ctx, 0, "")
+			_, err := ac.Bookmarks().ListPage(ctx, 0, continuationFrom(ctx))
 			return err
 		}},
 	{"Drafts.List", `[]`,
 		func(ctx context.Context, ac *AccountClient) error { _, err := ac.Drafts().List(ctx, 0); return err },
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Drafts().ListPage(ctx, 0, "")
+			_, err := ac.Drafts().ListPage(ctx, 0, continuationFrom(ctx))
 			return err
 		}},
 	{"Checkins.ListQuestionReminders", `[]`,
@@ -246,7 +255,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Checkins().ListQuestionRemindersPage(ctx, nil, "")
+			_, err := ac.Checkins().ListQuestionRemindersPage(ctx, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"MyNotifications.BubbleUps", `[]`,
@@ -255,13 +264,13 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.MyNotifications().BubbleUpsPage(ctx, 0, "")
+			_, err := ac.MyNotifications().BubbleUpsPage(ctx, 0, continuationFrom(ctx))
 			return err
 		}},
 	{"People.List", `[]`,
 		func(ctx context.Context, ac *AccountClient) error { _, err := ac.People().List(ctx, nil); return err },
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.People().ListPage(ctx, nil, "")
+			_, err := ac.People().ListPage(ctx, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Recordings.List", `[]`,
@@ -270,7 +279,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Recordings().ListPage(ctx, RecordingTypeTodo, nil, "")
+			_, err := ac.Recordings().ListPage(ctx, RecordingTypeTodo, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Gauges.ListNeedles", `[]`,
@@ -279,7 +288,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Gauges().ListNeedlesPage(ctx, 7, nil, "")
+			_, err := ac.Gauges().ListNeedlesPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"People.ListProjectPeople", `[]`,
@@ -288,7 +297,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.People().ListProjectPeoplePage(ctx, 7, nil, "")
+			_, err := ac.People().ListProjectPeoplePage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Timeline.ProjectTimeline", `[]`,
@@ -297,7 +306,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Timeline().ProjectTimelinePage(ctx, 7, nil, "")
+			_, err := ac.Timeline().ProjectTimelinePage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Timesheet.ProjectReport", `[]`,
@@ -306,7 +315,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Timesheet().ProjectReportPage(ctx, 7, nil, "")
+			_, err := ac.Timesheet().ProjectReportPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Checkins.ListQuestions", `[]`,
@@ -315,7 +324,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Checkins().ListQuestionsPage(ctx, 7, nil, "")
+			_, err := ac.Checkins().ListQuestionsPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Checkins.ListAnswers", `[]`,
@@ -324,7 +333,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Checkins().ListAnswersPage(ctx, 7, nil, "")
+			_, err := ac.Checkins().ListAnswersPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Checkins.ListAnswerers", `[]`,
@@ -333,7 +342,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Checkins().ListAnswerersPage(ctx, 7, nil, "")
+			_, err := ac.Checkins().ListAnswerersPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Checkins.ListAnswersByPerson", `[]`,
@@ -342,7 +351,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Checkins().ListAnswersByPersonPage(ctx, 7, 7, nil, "")
+			_, err := ac.Checkins().ListAnswersByPersonPage(ctx, 7, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Boosts.ListRecording", `[]`,
@@ -351,7 +360,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Boosts().ListRecordingPage(ctx, 7, nil, "")
+			_, err := ac.Boosts().ListRecordingPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Comments.List", `[]`,
@@ -360,7 +369,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Comments().ListPage(ctx, 7, nil, "")
+			_, err := ac.Comments().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Events.List", `[]`,
@@ -369,7 +378,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Events().ListPage(ctx, 7, nil, "")
+			_, err := ac.Events().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Boosts.ListEvent", `[]`,
@@ -378,7 +387,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Boosts().ListEventPage(ctx, 7, 7, nil, "")
+			_, err := ac.Boosts().ListEventPage(ctx, 7, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Subtasks.List", `[]`,
@@ -387,7 +396,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Subtasks().ListPage(ctx, 7, nil, "")
+			_, err := ac.Subtasks().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Timesheet.RecordingReport", `[]`,
@@ -396,13 +405,13 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Timesheet().RecordingReportPage(ctx, 7, nil, "")
+			_, err := ac.Timesheet().RecordingReportPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Gauges.List", `[]`,
 		func(ctx context.Context, ac *AccountClient) error { _, err := ac.Gauges().List(ctx, nil); return err },
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Gauges().ListPage(ctx, nil, "")
+			_, err := ac.Gauges().ListPage(ctx, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Timeline.Progress", `[]`,
@@ -411,7 +420,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Timeline().ProgressPage(ctx, nil, "")
+			_, err := ac.Timeline().ProgressPage(ctx, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Schedules.ListEntries", `[]`,
@@ -420,7 +429,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Schedules().ListEntriesPage(ctx, 7, nil, "")
+			_, err := ac.Schedules().ListEntriesPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Search.Search", `[]`,
@@ -429,7 +438,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Search().SearchPage(ctx, "q", nil, "")
+			_, err := ac.Search().SearchPage(ctx, "q", nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Templates.List", `[]`,
@@ -438,7 +447,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Templates().ListPage(ctx, nil, "")
+			_, err := ac.Templates().ListPage(ctx, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"TodolistGroups.List", `[]`,
@@ -447,13 +456,13 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.TodolistGroups().ListPage(ctx, 7, nil, "")
+			_, err := ac.TodolistGroups().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Todos.List", `[]`,
 		func(ctx context.Context, ac *AccountClient) error { _, err := ac.Todos().List(ctx, 7, nil); return err },
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Todos().ListPage(ctx, 7, nil, "")
+			_, err := ac.Todos().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.CompletedTodos", `[]`,
@@ -462,7 +471,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().CompletedTodosPage(ctx, 0, nil, "")
+			_, err := ac.Everything().CompletedTodosPage(ctx, 0, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.NoDueDateTodos", `[]`,
@@ -471,7 +480,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().NoDueDateTodosPage(ctx, 0, nil, "")
+			_, err := ac.Everything().NoDueDateTodosPage(ctx, 0, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.OpenTodos", `[]`,
@@ -480,7 +489,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().OpenTodosPage(ctx, 0, nil, "")
+			_, err := ac.Everything().OpenTodosPage(ctx, 0, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Everything.UnassignedTodos", `[]`,
@@ -489,7 +498,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Everything().UnassignedTodosPage(ctx, 0, nil, "")
+			_, err := ac.Everything().UnassignedTodosPage(ctx, 0, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"HillCharts.ListVersions", `[]`,
@@ -498,7 +507,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.HillCharts().ListVersionsPage(ctx, 7, nil, "")
+			_, err := ac.HillCharts().ListVersionsPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Todolists.List", `[]`,
@@ -507,7 +516,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Todolists().ListPage(ctx, 7, nil, "")
+			_, err := ac.Todolists().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Uploads.ListVersions", `[]`,
@@ -516,7 +525,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Uploads().ListVersionsPage(ctx, 7, nil, "")
+			_, err := ac.Uploads().ListVersionsPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Documents.List", `[]`,
@@ -525,7 +534,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Documents().ListPage(ctx, 7, nil, "")
+			_, err := ac.Documents().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Uploads.List", `[]`,
@@ -534,7 +543,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Uploads().ListPage(ctx, 7, nil, "")
+			_, err := ac.Uploads().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Vaults.List", `[]`,
@@ -543,7 +552,7 @@ var pageSiblingParityCases = []pageParityCase{
 			return err
 		},
 		func(ctx context.Context, ac *AccountClient) error {
-			_, err := ac.Vaults().ListPage(ctx, 7, nil, "")
+			_, err := ac.Vaults().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 }

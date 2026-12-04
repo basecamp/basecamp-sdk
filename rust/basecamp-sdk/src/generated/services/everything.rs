@@ -218,8 +218,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_checkins_page(
         &self,
         params: &GetEverythingCheckinsParams,
@@ -252,8 +253,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_comments_page(
         &self,
         params: &GetEverythingCommentsParams,
@@ -289,8 +291,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_completed_cards_page(
         &self,
         params: &GetEverythingCompletedCardsParams,
@@ -330,8 +333,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_completed_todos_page(
         &self,
         params: &GetEverythingCompletedTodosParams,
@@ -374,8 +378,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_files_page(
         &self,
         params: &GetEverythingFilesParams,
@@ -410,8 +415,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_forwards_page(
         &self,
         params: &GetEverythingForwardsParams,
@@ -444,8 +450,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_messages_page(
         &self,
         params: &GetEverythingMessagesParams,
@@ -481,8 +488,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_no_due_date_cards_page(
         &self,
         params: &GetEverythingNoDueDateCardsParams,
@@ -522,8 +530,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_no_due_date_todos_page(
         &self,
         params: &GetEverythingNoDueDateTodosParams,
@@ -563,8 +572,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_not_now_cards_page(
         &self,
         params: &GetEverythingNotNowCardsParams,
@@ -605,8 +615,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_open_cards_page(
         &self,
         params: &GetEverythingOpenCardsParams,
@@ -647,8 +658,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_open_todos_page(
         &self,
         params: &GetEverythingOpenTodosParams,
@@ -720,8 +732,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_unassigned_cards_page(
         &self,
         params: &GetEverythingUnassignedCardsParams,
@@ -761,8 +774,9 @@ impl<'a> EverythingService<'a> {
     /// `continuation` wins: pass a page's
     /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
     /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
-    /// continuation that is not an absolute URL on the client's `base_url` origin is refused
-    /// with a `usage` error before anything is sent.
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
     pub async fn everything_unassigned_todos_page(
         &self,
         params: &GetEverythingUnassignedTodosParams,

@@ -78,7 +78,8 @@ class PageSiblingTest {
             "suspend fun listPage(options: ListWidgetsPageOptions? = null, continuation: String? = null): Page<JsonElement>" in out,
             out,
         )
-        assertTrue("return requestPage(info, continuation, {" in out, out)
+        // The first request's path goes along, for the continuation's path check (SPEC section 8, step 2c).
+        assertTrue("return requestPage(info, continuation, \"/widgets.json\", {" in out, out)
         assertTrue("operation = \"ListWidgets\"" in out.substringAfter("suspend fun listPage("), "hooks name the walking operation")
     }
 

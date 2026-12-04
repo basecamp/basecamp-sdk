@@ -219,12 +219,12 @@ func (s *PeopleService) List(ctx context.Context, opts *PeopleListOptions) (resu
 // Reads").
 //
 // An empty continuation reads the first page: List's first request, with this
-// call's filters, where a positive page starts at that page (0 or negative
-// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
-// verbatim with its own query, and this call's filters and page are ignored.
-// No item cap (Limit or a per-operation default) applies. A continuation that
-// is not an absolute URL on the client's base-URL origin fails with a usage
-// error before any request.
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *PeopleService) ListPage(ctx context.Context, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "People", Operation: "List",
@@ -251,7 +251,7 @@ func (s *PeopleService) listFirst(ctx context.Context, opts *PeopleListOptions) 
 	var params *generated.ListPeopleParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListPeopleParams{Page: page}
@@ -527,8 +527,9 @@ func (s *PeopleService) ListProjectPeople(ctx context.Context, projectID int64, 
 // (0 or negative pins none). A non-empty continuation (a previous Page.Next)
 // wins: it is sent verbatim with its own query, and this call's filters and
 // page are ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *PeopleService) ListProjectPeoplePage(ctx context.Context, projectID int64, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "People", Operation: "ListProjectPeople",
@@ -556,7 +557,7 @@ func (s *PeopleService) listProjectPeopleFirst(ctx context.Context, projectID in
 	var params *generated.ListProjectPeopleParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListProjectPeopleParams{Page: page}
@@ -652,13 +653,13 @@ func (s *PeopleService) Pingable(ctx context.Context, opts *PeopleListOptions) (
 // that page's items, and a continuation for the page after it (SPEC §8
 // "Single-Page Reads").
 //
-// An empty continuation reads the first page: Pingable's first request. opts
-// is unused: it is taken only so a caller switches from Pingable by adding
-// Page, and none of its fields (Limit, Page) applies. A non-empty continuation
-// (a previous Page.Next) wins: it is sent verbatim with its own query. No item
-// cap (Limit or a per-operation default) applies. A continuation that is not
-// an absolute URL on the client's base-URL origin fails with a usage error
-// before any request.
+// An empty continuation reads the first page: Pingable's first request. opts is
+// unused: it is taken only so a caller switches from Pingable by adding Page,
+// and none of its fields (Limit, Page) applies. A non-empty continuation (a
+// previous Page.Next) wins: it is sent verbatim with its own query. No item cap
+// (Limit or a per-operation default) applies. A continuation that is not an
+// absolute URL on the client's base-URL origin, or whose path is not the one
+// this call's arguments build, fails with a usage error before any request.
 func (s *PeopleService) PingablePage(ctx context.Context, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "People", Operation: "Pingable",

@@ -43,7 +43,8 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      * empty or null continuation reads the first page from this call's arguments.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun listPingablePage(continuation: String? = null): Page<Person> {
         val info = OperationInfo(
@@ -54,7 +55,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/circles/people.json", {
             httpGet("/circles/people.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Person>>(body)
@@ -234,7 +235,8 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun listPage(options: ListPeoplePageOptions? = null, continuation: String? = null): Page<Person> {
         val info = OperationInfo(
@@ -248,7 +250,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/people.json", {
             httpGet("/people.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Person>>(body)
@@ -427,7 +429,8 @@ class PeopleService(client: AccountClient) : BaseService(client) {
      *   A positive `page` starts the page reads at that page; zero or negative pins none.
      * @param continuation The [Page.next] of a previous page of this operation, or null
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
-     *   request unless it is an absolute URL on the configured base URL's origin.
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
      */
     suspend fun listForProjectPage(projectId: Long, options: ListProjectPeoplePageOptions? = null, continuation: String? = null): Page<Person> {
         val info = OperationInfo(
@@ -441,7 +444,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, {
+        return requestPage(info, continuation, "/projects/${projectId}/people.json", {
             httpGet("/projects/${projectId}/people.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Person>>(body)

@@ -1267,14 +1267,21 @@ private fun compareValues(label: String, expected: JsonElement?, actual: Any?): 
     return null
 }
 
+/** The mock server's origin: what fixtures write as `{origin}`. */
+private fun mockOrigin(tc: TestCase): String =
+    Url(tc.configOverrides?.baseUrl ?: DEFAULT_RUNNER_BASE_URL).let { "${it.protocol.name}://${it.hostWithPort}" }
+
+/** The case's literal continuation, its leading `{origin}` written as the mock server's origin. */
+private fun firstContinuation(tc: TestCase): String? =
+    tc.continuation?.let { if (it.startsWith("{origin}")) mockOrigin(tc) + it.removePrefix("{origin}") else it }
+
 /**
  * A page read's responseMeta: `next` has the mock server's origin written as
  * the literal `{origin}`, so a fixture can pin the continuation without
  * knowing which origin the runner serves from.
  */
 private fun pageReadMeta(tc: TestCase, page: Page<*>): Map<String, Any?> {
-    val origin = Url(tc.configOverrides?.baseUrl ?: DEFAULT_RUNNER_BASE_URL)
-        .let { "${it.protocol.name}://${it.hostWithPort}" }
+    val origin = mockOrigin(tc)
     val next = page.next?.let { if (it.startsWith(origin)) "{origin}" + it.removePrefix(origin) else it }
     return mapOf(
         "itemCount" to page.items.size,
@@ -1297,7 +1304,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         "ListProjectsPage" -> {
             val firstPage = tc.configOverrides?.page?.takeIf { it > 0 }
             val opts = firstPage?.let { ListProjectsPageOptions(page = it) }
-            var result = account.projects.listPage(opts, tc.continuation)
+            var result = account.projects.listPage(opts, firstContinuation(tc))
             repeat(tc.followNext) {
                 val next = result.next ?: return@repeat
                 result = account.projects.listPage(continuation = next.toString())
@@ -1309,7 +1316,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             val personId = tc.pathParams.longParam("personId")
             val firstPage = tc.configOverrides?.page?.takeIf { it > 0 }
             val opts = firstPage?.let { GetPersonProgressPageOptions(page = it) }
-            var result = account.reports.personProgressPage(personId, opts, tc.continuation)
+            var result = account.reports.personProgressPage(personId, opts, firstContinuation(tc))
             repeat(tc.followNext) {
                 val next = result.events.next ?: return@repeat
                 result = account.reports.personProgressPage(personId, continuation = next.toString())

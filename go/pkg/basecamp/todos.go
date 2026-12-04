@@ -468,12 +468,12 @@ func (s *TodosService) List(ctx context.Context, todolistID int64, opts *TodoLis
 // Reads").
 //
 // An empty continuation reads the first page: List's first request, with this
-// call's filters, where a positive page starts at that page (0 or negative
-// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
-// verbatim with its own query, and this call's filters and page are ignored.
-// No item cap (Limit or a per-operation default) applies. A continuation that
-// is not an absolute URL on the client's base-URL origin fails with a usage
-// error before any request.
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *TodosService) ListPage(ctx context.Context, todolistID int64, opts *TodoListOptions, continuation string) (result *Page[Todo], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Todos", Operation: "List",
@@ -496,7 +496,7 @@ func (s *TodosService) ListPage(ctx context.Context, todolistID int64, opts *Tod
 // checks its status.
 func (s *TodosService) listFirst(ctx context.Context, todolistID int64, opts *TodoListOptions) (*generated.ListTodosResponse, error) {
 	var err error
-	if opts != nil && opts.Status != "" && opts.Status != "archived" && opts.Status != "trashed" {
+	if opts != nil && opts.Status != "" && opts.Status != "archived" && opts.Status != "trashed" && !probingPath(ctx) {
 		err = ErrUsage(fmt.Sprintf("todo list status must be empty, %q, or %q (got %q)", "archived", "trashed", opts.Status))
 		return nil, err
 	}
@@ -509,7 +509,7 @@ func (s *TodosService) listFirst(ctx context.Context, todolistID int64, opts *To
 		params = &generated.ListTodosParams{Status: omitzero(opts.Status), Completed: omitzero(opts.Completed)}
 		if opts.Page > 0 {
 			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
+			if page, err = pageParam(ctx, opts.Page); err != nil {
 				return nil, err
 			}
 			params.Page = page

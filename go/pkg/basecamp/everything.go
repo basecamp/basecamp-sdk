@@ -191,11 +191,12 @@ func (s *EverythingService) Messages(ctx context.Context, page int32) (result *R
 // "Single-Page Reads").
 //
 // An empty continuation reads the first page: Messages's first request, with
-// this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *EverythingService) MessagesPage(ctx context.Context, page int32, continuation string) (result *Page[Recording], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "Messages", ResourceType: "recording", IsMutation: false})
 	if err != nil {
@@ -250,11 +251,12 @@ func (s *EverythingService) Comments(ctx context.Context, page int32) (result *R
 // "Single-Page Reads").
 //
 // An empty continuation reads the first page: Comments's first request, with
-// this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *EverythingService) CommentsPage(ctx context.Context, page int32, continuation string) (result *Page[Recording], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "Comments", ResourceType: "recording", IsMutation: false})
 	if err != nil {
@@ -310,11 +312,12 @@ func (s *EverythingService) Checkins(ctx context.Context, page int32) (result *R
 // "Single-Page Reads").
 //
 // An empty continuation reads the first page: Checkins's first request, with
-// this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *EverythingService) CheckinsPage(ctx context.Context, page int32, continuation string) (result *Page[Recording], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "Checkins", ResourceType: "recording", IsMutation: false})
 	if err != nil {
@@ -370,11 +373,12 @@ func (s *EverythingService) Forwards(ctx context.Context, page int32) (result *R
 // "Single-Page Reads").
 //
 // An empty continuation reads the first page: Forwards's first request, with
-// this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *EverythingService) ForwardsPage(ctx context.Context, page int32, continuation string) (result *Page[Recording], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "Forwards", ResourceType: "recording", IsMutation: false})
 	if err != nil {
@@ -482,11 +486,12 @@ func (s *EverythingService) Files(ctx context.Context, page int32, opts *Everyth
 // Reads").
 //
 // An empty continuation reads the first page: Files's first request, with this
-// call's filters, where a positive page starts at that page (0 or negative
-// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
 // verbatim with its own query, and this call's filters and page are ignored. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *EverythingService) FilesPage(ctx context.Context, page int32, opts *EverythingFilesOptions, continuation string) (result *Page[EverythingFile], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "Files", ResourceType: "file", IsMutation: false})
 	if err != nil {
@@ -705,11 +710,12 @@ func (s *EverythingService) OpenTodos(ctx context.Context, page int32, filters *
 // "Single-Page Reads").
 //
 // An empty continuation reads the first page: OpenTodos's first request, with
-// this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *EverythingService) OpenTodosPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketTodosGroup], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "OpenTodos", ResourceType: "todo"})
 	if err != nil {
@@ -764,10 +770,11 @@ func (s *EverythingService) CompletedTodos(ctx context.Context, page int32, filt
 //
 // An empty continuation reads the first page: CompletedTodos's first request,
 // with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
 // ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
 func (s *EverythingService) CompletedTodosPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketTodosGroup], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "CompletedTodos", ResourceType: "todo"})
 	if err != nil {
@@ -822,10 +829,11 @@ func (s *EverythingService) UnassignedTodos(ctx context.Context, page int32, fil
 //
 // An empty continuation reads the first page: UnassignedTodos's first request,
 // with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
 // ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
 func (s *EverythingService) UnassignedTodosPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketTodosGroup], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "UnassignedTodos", ResourceType: "todo"})
 	if err != nil {
@@ -880,10 +888,11 @@ func (s *EverythingService) NoDueDateTodos(ctx context.Context, page int32, filt
 //
 // An empty continuation reads the first page: NoDueDateTodos's first request,
 // with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
 // ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
 func (s *EverythingService) NoDueDateTodosPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketTodosGroup], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "NoDueDateTodos", ResourceType: "todo"})
 	if err != nil {
@@ -937,11 +946,12 @@ func (s *EverythingService) OpenCards(ctx context.Context, page int32, filters *
 // "Single-Page Reads").
 //
 // An empty continuation reads the first page: OpenCards's first request, with
-// this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *EverythingService) OpenCardsPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketCardsGroup], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "OpenCards", ResourceType: "card"})
 	if err != nil {
@@ -996,10 +1006,11 @@ func (s *EverythingService) CompletedCards(ctx context.Context, page int32, filt
 //
 // An empty continuation reads the first page: CompletedCards's first request,
 // with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
 // ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
 func (s *EverythingService) CompletedCardsPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketCardsGroup], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "CompletedCards", ResourceType: "card"})
 	if err != nil {
@@ -1054,10 +1065,11 @@ func (s *EverythingService) UnassignedCards(ctx context.Context, page int32, fil
 //
 // An empty continuation reads the first page: UnassignedCards's first request,
 // with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
 // ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
 func (s *EverythingService) UnassignedCardsPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketCardsGroup], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "UnassignedCards", ResourceType: "card"})
 	if err != nil {
@@ -1112,10 +1124,11 @@ func (s *EverythingService) NoDueDateCards(ctx context.Context, page int32, filt
 //
 // An empty continuation reads the first page: NoDueDateCards's first request,
 // with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
 // ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
 func (s *EverythingService) NoDueDateCardsPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketCardsGroup], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "NoDueDateCards", ResourceType: "card"})
 	if err != nil {
@@ -1169,12 +1182,13 @@ func (s *EverythingService) NotNowCards(ctx context.Context, page int32, filters
 // request, that page's items, and a continuation for the page after it (SPEC
 // §8 "Single-Page Reads").
 //
-// An empty continuation reads the first page: NotNowCards's first request,
-// with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. A continuation that is not an absolute URL on the client's base-URL
-// origin fails with a usage error before any request.
+// An empty continuation reads the first page: NotNowCards's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *EverythingService) NotNowCardsPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketCardsGroup], err error) {
 	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "NotNowCards", ResourceType: "card"})
 	if err != nil {

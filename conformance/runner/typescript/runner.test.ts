@@ -770,7 +770,12 @@ async function readPageChain<R>(
   read: (continuation: string | undefined, first: boolean) => Promise<R>,
   pageOf: (result: R) => Page<unknown> = (result) => result as unknown as Page<unknown>,
 ): Promise<R> {
-  let result = await read(tc.continuation, true);
+  const origin = new URL(tc.configOverrides?.baseUrl ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`).origin;
+  // A case's literal continuation names the mock server as {origin}.
+  const first = tc.continuation?.startsWith("{origin}")
+    ? origin + tc.continuation.slice("{origin}".length)
+    : tc.continuation;
+  let result = await read(first, true);
   for (let i = 0; i < (tc.followNext ?? 0); i++) {
     const next = pageOf(result).next;
     if (next === null) break;

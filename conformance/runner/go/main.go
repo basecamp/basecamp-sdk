@@ -914,10 +914,10 @@ func summarizeSearch(results []basecamp.SearchResult) map[string]interface{} {
 // FollowNext more, each passed the previous page's continuation through its
 // string form, stopping early on the last page. read returns that page's
 // continuation ("" on the last page).
-func followPages(tc TestCase, read func(continuation string) (string, error)) error {
+func followPages(tc TestCase, origin string, read func(continuation string) (string, error)) error {
 	continuation := ""
 	if tc.Continuation != nil {
-		continuation = *tc.Continuation
+		continuation = withOrigin(*tc.Continuation, origin)
 	}
 	next, err := read(continuation)
 	if err != nil {
@@ -940,6 +940,15 @@ func firstPageOverride(tc TestCase) int {
 		return 0
 	}
 	return tc.ConfigOverrides.Page
+}
+
+// withOrigin writes the mock server's origin in for a leading "{origin}" in a
+// case's literal continuation, the inverse of what pageMeta does to next.
+func withOrigin(continuation, origin string) string {
+	if rest, ok := strings.CutPrefix(continuation, "{origin}"); ok {
+		return origin + rest
+	}
+	return continuation
 }
 
 // pageMeta exposes a page's portable metadata for responseMeta assertions:
@@ -977,7 +986,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			listOpts = &basecamp.ProjectListOptions{Page: pin}
 		}
 		var last *basecamp.Page[basecamp.Project]
-		err := followPages(tc, func(continuation string) (string, error) {
+		err := followPages(tc, origin, func(continuation string) (string, error) {
 			page, err := account.Projects().ListPage(ctx, listOpts, continuation)
 			if err != nil {
 				return "", err
@@ -997,7 +1006,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			progressOpts = &basecamp.TimelineListOptions{Page: pin}
 		}
 		var last *basecamp.PersonProgressPageResult
-		err := followPages(tc, func(continuation string) (string, error) {
+		err := followPages(tc, origin, func(continuation string) (string, error) {
 			result, err := account.Timeline().PersonProgressPage(ctx, personID, progressOpts, continuation)
 			if err != nil {
 				return "", err

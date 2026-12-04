@@ -339,7 +339,7 @@ class AsyncBaseService:
         (continuation) page, and the parsed, person-normalized body.
         """
         if continuation:
-            validate_continuation(continuation, self._client.config.base_url)
+            validate_continuation(continuation, self._client.config.base_url, self._first_page_url(path))
             url, params = continuation, None
         else:
             url = self._first_page_url(path)

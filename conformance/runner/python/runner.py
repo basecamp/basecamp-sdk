@@ -897,8 +897,8 @@ class OperationMapper:
     def __init__(self, account_client):
         self._account = account_client
 
-    @staticmethod
     def _page_chain(
+        self,
         read: Any, continuation: str | None, follow_next: int, first_page: int | None, page_of: Any = None
     ) -> Any:
         """Read a page, then follow its next ``follow_next`` times, stopping early on the last page.
@@ -909,6 +909,9 @@ class OperationMapper:
         caller persists, with no page. Returns the last result read.
         """
         pinned = first_page if isinstance(first_page, int) and first_page > 0 else None
+        if continuation is not None and continuation.startswith("{origin}"):
+            # The case's literal continuation names the mock server as {origin}.
+            continuation = self._mock_origin() + continuation[len("{origin}") :]
         result = read(continuation, pinned)
         for _ in range(follow_next or 0):
             current = page_of(result) if page_of else result
@@ -917,10 +920,14 @@ class OperationMapper:
             result = read(str(current.next), None)
         return result
 
+    def _mock_origin(self) -> str:
+        """The configured base URL's origin: the mock server, which fixtures write as {origin}."""
+        base = httpx.URL(self._account.config.base_url)
+        return f"{base.scheme}://{base.netloc.decode('ascii')}"
+
     def _summarize_page(self, page: Any) -> dict[str, Any]:
         """The responseMeta keys of a page read, its next relative to the mock origin."""
-        base = httpx.URL(self._account.config.base_url)
-        origin = f"{base.scheme}://{base.netloc.decode('ascii')}"
+        origin = self._mock_origin()
         next_value = page.next
         if next_value is not None and next_value.startswith(origin):
             next_value = "{origin}" + next_value[len(origin) :]

@@ -115,7 +115,8 @@ export class ReportsService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -139,7 +140,7 @@ export class ReportsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/reports/progress.json", params: {} }
     );
   }
 
@@ -275,7 +276,8 @@ export class ReportsService extends BaseService {
    * @param personId - The person ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns Wrapper with events as a Page of this page's items
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -301,7 +303,7 @@ export class ReportsService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , "events", options?.continuation
+      , "events", options?.continuation, { path: "/reports/users/progress/{personId}.json", params: { personId } }
     ) as unknown as { person: Person; events: Page<TimelineEvent> };
   }
 }

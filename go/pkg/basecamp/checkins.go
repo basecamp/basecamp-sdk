@@ -377,11 +377,12 @@ func (s *CheckinsService) ListQuestions(ctx context.Context, questionnaireID int
 //
 // An empty continuation reads the first page: ListQuestions's first request,
 // with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
 // ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *CheckinsService) ListQuestionsPage(ctx context.Context, questionnaireID int64, opts *QuestionListOptions, continuation string) (result *Page[Question], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Checkins", Operation: "ListQuestions",
@@ -409,7 +410,7 @@ func (s *CheckinsService) listQuestionsFirst(ctx context.Context, questionnaireI
 	var params *generated.ListQuestionsParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListQuestionsParams{Page: page}
@@ -740,13 +741,13 @@ func (s *CheckinsService) ListAnswers(ctx context.Context, questionID int64, opt
 // request, that page's items, and a continuation for the page after it (SPEC
 // §8 "Single-Page Reads").
 //
-// An empty continuation reads the first page: ListAnswers's first request,
-// with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// An empty continuation reads the first page: ListAnswers's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *CheckinsService) ListAnswersPage(ctx context.Context, questionID int64, opts *AnswerListOptions, continuation string) (result *Page[QuestionAnswer], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Checkins", Operation: "ListAnswers",
@@ -774,7 +775,7 @@ func (s *CheckinsService) listAnswersFirst(ctx context.Context, questionID int64
 	var params *generated.ListAnswersParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.ListAnswersParams{Page: page}
@@ -867,8 +868,9 @@ func (s *CheckinsService) ListAnswersByPerson(ctx context.Context, questionID, p
 // (0 or negative pins none). A non-empty continuation (a previous Page.Next)
 // wins: it is sent verbatim with its own query, and this call's filters and
 // page are ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *CheckinsService) ListAnswersByPersonPage(ctx context.Context, questionID, personID int64, opts *AnswerListOptions, continuation string) (result *Page[QuestionAnswer], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Checkins", Operation: "ListAnswersByPerson",
@@ -895,7 +897,7 @@ func (s *CheckinsService) listAnswersByPersonFirst(ctx context.Context, question
 	var params *generated.GetAnswersByPersonParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.GetAnswersByPersonParams{Page: page}
@@ -991,9 +993,10 @@ func (s *CheckinsService) ListAnswerers(ctx context.Context, questionID int64, o
 // opts is unused: it is taken only so a caller switches from ListAnswerers by
 // adding Page, and none of its fields (Limit, Page) applies. A non-empty
 // continuation (a previous Page.Next) wins: it is sent verbatim with its own
-// query. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// query. No item cap (Limit or a per-operation default) applies. A continuation
+// that is not an absolute URL on the client's base-URL origin, or whose path is
+// not the one this call's arguments build, fails with a usage error before any
+// request.
 func (s *CheckinsService) ListAnswerersPage(ctx context.Context, questionID int64, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Checkins", Operation: "ListAnswerers",
@@ -1243,8 +1246,9 @@ func (s *CheckinsService) ListQuestionReminders(ctx context.Context, opts *Quest
 // (0 or negative pins none). A non-empty continuation (a previous Page.Next)
 // wins: it is sent verbatim with its own query, and this call's filters and
 // page are ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *CheckinsService) ListQuestionRemindersPage(ctx context.Context, opts *QuestionReminderListOptions, continuation string) (result *Page[QuestionReminder], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Checkins", Operation: "ListQuestionReminders",
@@ -1270,7 +1274,7 @@ func (s *CheckinsService) listQuestionRemindersFirst(ctx context.Context, opts *
 	var params *generated.GetQuestionRemindersParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.GetQuestionRemindersParams{Page: page}

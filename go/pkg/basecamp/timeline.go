@@ -239,12 +239,12 @@ func (s *TimelineService) Progress(ctx context.Context, opts *TimelineListOption
 // "Single-Page Reads").
 //
 // An empty continuation reads the first page: Progress's first request, with
-// this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
-// ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
 func (s *TimelineService) ProgressPage(ctx context.Context, opts *TimelineListOptions, continuation string) (result *Page[TimelineEvent], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Timeline", Operation: "Progress",
@@ -271,7 +271,7 @@ func (s *TimelineService) progressFirst(ctx context.Context, opts *TimelineListO
 	var params *generated.GetProgressReportParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.GetProgressReportParams{Page: page}
@@ -365,11 +365,12 @@ func (s *TimelineService) ProjectTimeline(ctx context.Context, projectID int64, 
 //
 // An empty continuation reads the first page: ProjectTimeline's first request,
 // with this call's filters, where a positive page starts at that page (0 or
-// negative pins none). A non-empty continuation (a previous Page.Next) wins:
-// it is sent verbatim with its own query, and this call's filters and page are
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
 // ignored. No item cap (Limit or a per-operation default) applies. A
-// continuation that is not an absolute URL on the client's base-URL origin
-// fails with a usage error before any request.
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
 func (s *TimelineService) ProjectTimelinePage(ctx context.Context, projectID int64, opts *TimelineListOptions, continuation string) (result *Page[TimelineEvent], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Timeline", Operation: "ProjectTimeline",
@@ -397,7 +398,7 @@ func (s *TimelineService) projectTimelineFirst(ctx context.Context, projectID in
 	var params *generated.GetProjectTimelineParams
 	if opts != nil && opts.Page > 0 {
 		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
+		if page, err = pageParam(ctx, opts.Page); err != nil {
 			return nil, err
 		}
 		params = &generated.GetProjectTimelineParams{Page: page}
@@ -560,10 +561,12 @@ type PersonProgressPageResult struct {
 // An empty continuation reads the first page: PersonProgress's first request,
 // where a positive opts.Page starts at that page (0 or negative pins none). A
 // non-empty continuation (a previous Events.Next) wins: it is sent verbatim
-// with its own query, and opts.Page is ignored; personID is still required but
-// not compared against it. opts.Limit and DefaultTimelineLimit do not apply: a
-// page read takes no item cap. A continuation that is not an absolute URL on
-// the client's base-URL origin fails with a usage error before any request.
+// with its own query, and opts.Page is ignored; its path must be the one
+// personID builds, or it fails with a usage error before any request.
+// opts.Limit and DefaultTimelineLimit do not apply: a page read takes no item
+// cap. A continuation that is not an absolute URL on the client's base-URL
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
 func (s *TimelineService) PersonProgressPage(ctx context.Context, personID int64, opts *TimelineListOptions, continuation string) (result *PersonProgressPageResult, err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Timeline", Operation: "PersonProgress",
@@ -582,7 +585,10 @@ func (s *TimelineService) PersonProgressPage(ctx context.Context, personID int64
 		body        *generated.GetPersonProgressResponseContent
 	)
 	if continuation != "" {
-		resp, err := s.client.parent.fetchContinuation(ctx, continuation)
+		resp, err := s.client.parent.fetchContinuation(ctx, continuation, func(ctx context.Context) error {
+			_, err := s.personProgressFirst(ctx, personID, opts)
+			return err
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -613,7 +619,7 @@ func (s *TimelineService) PersonProgressPage(ctx context.Context, personID int64
 func (s *TimelineService) personProgressFirst(ctx context.Context, personID int64, opts *TimelineListOptions) (*generated.GetPersonProgressResponse, error) {
 	var params *generated.GetPersonProgressParams
 	if opts != nil && opts.Page > 0 {
-		page, err := pageParam(opts.Page)
+		page, err := pageParam(ctx, opts.Page)
 		if err != nil {
 			return nil, err
 		}

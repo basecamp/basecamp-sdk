@@ -178,7 +178,8 @@ export class CampfiresService extends BaseService {
    * @param campfireId - The campfire ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -204,7 +205,7 @@ export class CampfiresService extends BaseService {
             path: { bucketId, campfireId },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/buckets/{bucketId}/chats/{campfireId}/integrations.json", params: { bucketId, campfireId } }
     );
   }
 
@@ -397,7 +398,8 @@ export class CampfiresService extends BaseService {
    * continuation reads the first page.
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -421,7 +423,7 @@ export class CampfiresService extends BaseService {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/chats.json", params: {} }
     );
   }
 
@@ -502,7 +504,8 @@ export class CampfiresService extends BaseService {
    * @param campfireId - The campfire ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -528,7 +531,7 @@ export class CampfiresService extends BaseService {
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/chats/{campfireId}/lines.json", params: { campfireId } }
     );
   }
 
@@ -715,7 +718,8 @@ export class CampfiresService extends BaseService {
    * @param campfireId - The campfire ID
    * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
    * @returns One page of results, with the continuation for the next
-   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
    *
    * @example
    * ```ts
@@ -741,7 +745,7 @@ export class CampfiresService extends BaseService {
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation
+      , options?.continuation, { path: "/chats/{campfireId}/uploads.json", params: { campfireId } }
     );
   }
 
