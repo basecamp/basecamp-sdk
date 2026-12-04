@@ -66,8 +66,9 @@ class TimelineService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun projectTimelinePage(projectId: Long, options: GetProjectTimelinePageOptions? = null, continuation: String? = null): Page<TimelineEvent> {
+    suspend fun projectTimelinePage(projectId: Long, options: GetProjectTimelinePageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<TimelineEvent> {
         val info = OperationInfo(
             service = "Timeline",
             operation = "GetProjectTimeline",
@@ -79,7 +80,7 @@ class TimelineService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/projects/${projectId}/timeline.json", {
+        return requestPage(info, continuation, "/projects/${projectId}/timeline.json", requestOptions, {
             httpGet("/projects/${projectId}/timeline.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<TimelineEvent>>(body)

@@ -57,6 +57,21 @@ data class Observed<out T>(
 )
 
 /**
+ * One emission of [BasecampClient.observePages] (SPEC.md §13 "Reactive Reads").
+ *
+ * [pages] are in order from the first page. On a [ObservedSource.Cache]
+ * emission they are the stored prefix of the list, and [complete] says whether
+ * the last of them had no next page; on the [ObservedSource.Network] emission
+ * they are the whole walk, and [complete] is always true: the walk ended, at the
+ * last page or at the client's `maxPages`, as a whole walk does.
+ */
+data class ObservedPages<T>(
+    val pages: List<Page<T>>,
+    val source: ObservedSource,
+    val complete: Boolean,
+)
+
+/**
  * The `Cache-Control` a GET carries for [policy] when the client has no SDK
  * store (SPEC.md §13 "No SDK store"), or null for none.
  */

@@ -56,8 +56,9 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun forProjectPage(projectId: Long, options: GetProjectTimesheetPageOptions? = null, continuation: String? = null): Page<TimesheetEntry> {
+    suspend fun forProjectPage(projectId: Long, options: GetProjectTimesheetPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetProjectTimesheet",
@@ -72,7 +73,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             "person_id" to options?.personId,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/projects/${projectId}/timesheet.json", {
+        return requestPage(info, continuation, "/projects/${projectId}/timesheet.json", requestOptions, {
             httpGet("/projects/${projectId}/timesheet.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<TimesheetEntry>>(body)
@@ -123,8 +124,9 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun forRecordingPage(recordingId: Long, options: GetRecordingTimesheetPageOptions? = null, continuation: String? = null): Page<TimesheetEntry> {
+    suspend fun forRecordingPage(recordingId: Long, options: GetRecordingTimesheetPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<TimesheetEntry> {
         val info = OperationInfo(
             service = "Timesheets",
             operation = "GetRecordingTimesheet",
@@ -139,7 +141,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             "person_id" to options?.personId,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/recordings/${recordingId}/timesheet.json", {
+        return requestPage(info, continuation, "/recordings/${recordingId}/timesheet.json", requestOptions, {
             httpGet("/recordings/${recordingId}/timesheet.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<TimesheetEntry>>(body)

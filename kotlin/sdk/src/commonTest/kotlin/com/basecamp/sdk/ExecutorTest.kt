@@ -2,6 +2,7 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.attachments
 import com.basecamp.sdk.generated.projects
+import com.basecamp.sdk.generated.reports
 import com.basecamp.sdk.generated.services.CreateProjectBody
 import com.basecamp.sdk.generated.services.ReplaceTodoBody
 import com.basecamp.sdk.generated.services.UpdateTodoBody
@@ -20,6 +21,10 @@ import io.ktor.http.headersOf
 import io.ktor.util.AttributeKey
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -814,5 +819,212 @@ class ExecutorTest {
         val seen = c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.toList()
         assertEquals(listOf(ObservedSource.Network), seen.map { it.source })
         assertEquals(1, calls)
+    }
+
+    // -- Walk origin: resolve against the final URL, check the API origin (SPEC §8) --
+
+    /** A walk to port Go's walkCases: its name, its page body, and the call. */
+    private class WalkCase(val name: String, val body: String, val walk: suspend (AccountClient) -> Unit)
+
+    private val walkCases = listOf(
+        WalkCase("projects.list", "[$project]") { it.projects.list() },
+        WalkCase("reports.personProgress", """{"person":{"id":1,"name":"x"},"events":[]}""") { it.reports.personProgress(1L) },
+    )
+
+    /** An executor answering request n with finals[n] as its final URL and links[n] as its next link. */
+    private fun pages(body: String, finals: List<String>, links: List<String>) = Recording { r, n ->
+        ExecutorResponse(
+            200,
+            Headers.build {
+                appendAll(json)
+                links.getOrNull(n - 1)?.let { append("Link", "<$it>; rel=\"next\"") }
+            },
+            body.encodeToByteArray(),
+            finals.getOrNull(n - 1) ?: r.url,
+        )
+    }
+
+    /** What the default stack throws for a first page whose next link is [target]. */
+    private suspend fun defaultStackRefusal(wc: WalkCase, target: String): Throwable? {
+        val c = testBasecampClient {
+            accessToken("t")
+            baseUrl = base
+            enableRetry = false
+            engine = MockEngine { respond(wc.body, HttpStatusCode.OK, Headers.build { appendAll(json); append("Link", "<$target>; rel=\"next\"") }) }
+        }
+        return try {
+            wc.walk(c.forAccount("12345")); null
+        } catch (e: BasecampException) {
+            e
+        } finally {
+            c.close()
+        }
+    }
+
+    @Test
+    fun walksResolveAgainstTheFinalUrlAndCheckTheApiOrigin() = runTest {
+        for (wc in walkCases) {
+            // A relative link resolves against each page's final URL.
+            run {
+                val ex = pages(
+                    wc.body,
+                    listOf("$base/12345/moved/first.json", "$base/12345/elsewhere/second.json"),
+                    listOf("next.json?page=2", "after.json?page=3"),
+                )
+                wc.walk(client(ex).forAccount("12345"))
+                assertEquals(3, ex.requests.size, wc.name)
+                assertEquals("$base/12345/moved/next.json?page=2", ex.requests[1].url, wc.name)
+                assertEquals("$base/12345/elsewhere/after.json?page=3", ex.requests[2].url, wc.name)
+            }
+            // An absolute link back to the API origin from a foreign final URL, with no redirect history, is followed.
+            run {
+                val ex = pages(wc.body, listOf("https://mirror.example.com/12345/first.json"), listOf("$base/12345/projects.json?page=2"))
+                wc.walk(client(ex).forAccount("12345"))
+                assertEquals(2, ex.requests.size, wc.name)
+                assertEquals("$base/12345/projects.json?page=2", ex.requests[1].url, wc.name)
+            }
+            // A link on the final URL's foreign origin is refused as the default stack refuses it.
+            for (link in listOf("next.json?page=2", "https://mirror.example.com/12345/next.json?page=2")) {
+                val ex = pages(wc.body, listOf("https://mirror.example.com/12345/first.json"), listOf(link))
+                val thrown = try {
+                    wc.walk(client(ex).forAccount("12345")); null
+                } catch (e: BasecampException) {
+                    e
+                }
+                val want = defaultStackRefusal(wc, "https://mirror.example.com/12345/next.json?page=2")
+                assertTrue(want is BasecampException.Api, "${wc.name}: default stack gave $want")
+                assertTrue(thrown is BasecampException.Api, "${wc.name} $link: $thrown")
+                assertEquals(want.message, thrown.message, "${wc.name} $link")
+                assertEquals(want.httpStatus, thrown.httpStatus, "${wc.name} $link")
+                assertEquals(1, ex.requests.size, "${wc.name} $link was never sent")
+            }
+        }
+    }
+
+    // -- observePages (SPEC §13 "Reactive Reads") --
+
+    private val page2 = "$base/12345/projects.json?page=2"
+
+    private fun firstPage(next: String?) = ExecutorResponse(
+        200,
+        Headers.build { appendAll(json); if (next != null) append("Link", "<$next>; rel=\"next\"") },
+        "[$project]".encodeToByteArray(),
+    )
+
+    private fun BasecampClient.observeProjectPages() =
+        observePages { continuation, o -> forAccount("12345").projects.listPage(continuation = continuation, requestOptions = o) }
+
+    @Test
+    fun observePagesEmitsTheCachedPrefixThenTheWholeNetworkWalk() = runTest {
+        val ex = Recording { r, _ ->
+            val cacheOnly = r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly
+            when {
+                r.url == page2 && cacheOnly -> throw ExecutorException.CacheMiss()
+                r.url == page2 -> status(200, "[$project,$project]")
+                else -> firstPage(page2)
+            }
+        }
+        val seen = client(ex).observeProjectPages().toList()
+
+        assertEquals(listOf(ObservedSource.Cache, ObservedSource.Network), seen.map { it.source })
+        assertEquals(1, seen[0].pages.size)
+        assertFalse(seen[0].complete)
+        assertEquals(page2, seen[0].pages[0].next)
+        assertEquals(listOf(1, 2), seen[1].pages.map { it.items.size })
+        assertTrue(seen[1].complete)
+        assertEquals(
+            listOf(CachePolicy.CacheOnly, CachePolicy.CacheOnly, CachePolicy.NetworkOnly, CachePolicy.NetworkOnly),
+            ex.requests.map { it.requestOptions[CachePolicy.Key] },
+        )
+        assertEquals(listOf(null, page2, null, page2).map { it ?: "$base/12345/projects.json" }, ex.requests.map { it.url })
+    }
+
+    @Test
+    fun observePagesMarksAFullyCachedListComplete() = runTest {
+        val ex = Recording { r, _ -> if (r.url == page2) status(200, "[$project]") else firstPage(page2) }
+        val seen = client(ex).observeProjectPages().toList()
+        assertEquals(listOf(true, true), seen.map { it.complete })
+        assertEquals(listOf(2, 2), seen.map { it.pages.size })
+    }
+
+    @Test
+    fun observePagesEmitsOnlyTheNetworkWhenTheFirstPageMisses() = runTest {
+        val ex = Recording { r, _ ->
+            if (r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) throw ExecutorException.CacheMiss() else firstPage(null)
+        }
+        val seen = client(ex).observeProjectPages().toList()
+        assertEquals(listOf(ObservedSource.Network), seen.map { it.source })
+        assertEquals(2, ex.requests.size)
+    }
+
+    @Test
+    fun observePagesWithoutAStoreOrExecutorMakesOnlyTheNetworkPass() = runTest {
+        var calls = 0
+        val c = testBasecampClient {
+            accessToken("t")
+            baseUrl = base
+            engine = MockEngine { request ->
+                calls++
+                assertEquals("no-cache", request.headers[HttpHeaders.CacheControl])
+                val headers = Headers.build { appendAll(json); if (calls == 1) append("Link", "<$page2>; rel=\"next\"") }
+                respond("[$project]", HttpStatusCode.OK, headers)
+            }
+        }
+        val seen = c.observeProjectPages().toList()
+        assertEquals(listOf(ObservedSource.Network), seen.map { it.source })
+        assertEquals(2, seen[0].pages.size)
+        assertTrue(seen[0].complete)
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun observePagesNetworkEmissionIsCompleteAtTheMaxPagesCap() = runTest {
+        var calls = 0
+        val c = testBasecampClient {
+            accessToken("t")
+            baseUrl = base
+            maxPages = 1
+            engine = MockEngine {
+                calls++
+                respond("[$project]", HttpStatusCode.OK, Headers.build { appendAll(json); append("Link", "<$page2>; rel=\"next\"") })
+            }
+        }
+        val seen = c.observeProjectPages().toList()
+        assertEquals(1, calls)
+        assertEquals(page2, seen.single().pages.single().next)
+        assertTrue(seen.single().complete, "a network emission is the whole walk (SPEC §13 observePages)")
+    }
+
+    @Test
+    fun observePagesKeepsTheCachedEmissionWhenTheNetworkFails() = runTest {
+        val boom = IllegalStateException("offline")
+        val ex = Recording { r, _ ->
+            if (r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) firstPage(null) else throw boom
+        }
+        val seen = mutableListOf<ObservedPages<*>>()
+        val e = assertFailsWith<BasecampException.Network> { client(ex).observeProjectPages().collect { seen.add(it) } }
+        assertSame(boom, e.cause)
+        assertEquals(listOf(ObservedSource.Cache), seen.map { it.source })
+    }
+
+    @Test
+    fun cancellingObservePagesCancelsTheReadInFlight() = runTest {
+        val started = CompletableDeferred<Unit>()
+        var cancelled = false
+        val ex = Recording { r, _ ->
+            if (r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) throw ExecutorException.CacheMiss()
+            started.complete(Unit)
+            try {
+                awaitCancellation()
+            } catch (e: CancellationException) {
+                cancelled = true
+                throw e
+            }
+        }
+        val job = launch { client(ex).observeProjectPages().collect { } }
+        started.await()
+        job.cancelAndJoin()
+        assertTrue(cancelled, "the executor's read was cancelled")
+        assertTrue(job.isCancelled)
     }
 }

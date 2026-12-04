@@ -72,8 +72,9 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(options: ListProjectsPageOptions? = null, continuation: String? = null): Page<Project> {
+    suspend fun listPage(options: ListProjectsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Project> {
         val info = OperationInfo(
             service = "Projects",
             operation = "ListProjects",
@@ -86,7 +87,7 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             "status" to options?.status,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/projects.json", {
+        return requestPage(info, continuation, "/projects.json", requestOptions, {
             httpGet("/projects.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Project>>(body)

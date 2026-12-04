@@ -1357,10 +1357,11 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         "ListProjectsPage" -> {
             val firstPage = tc.configOverrides?.page?.takeIf { it > 0 }
             val opts = firstPage?.let { ListProjectsPageOptions(page = it) }
-            var result = account.projects.listPage(opts, firstContinuation(tc))
+            val ro = requestOptionsOf(tc)
+            var result = account.projects.listPage(opts, firstContinuation(tc), ro)
             repeat(tc.followNext) {
                 val next = result.next ?: return@repeat
-                result = account.projects.listPage(continuation = next.toString())
+                result = account.projects.listPage(continuation = next.toString(), requestOptions = ro)
             }
             DispatchResult(pageMeta = pageReadMeta(tc, result))
         }
@@ -1372,10 +1373,11 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             val q = tc.queryParams?.get("q")?.let { it.asString() ?: it.toString() }
             val firstPage = tc.configOverrides?.page?.takeIf { it > 0 }
             val opts = firstPage?.let { SearchPageOptions(page = it) }
-            var result = account.search.searchPage(q, opts, firstContinuation(tc))
+            val ro = requestOptionsOf(tc)
+            var result = account.search.searchPage(q, opts, firstContinuation(tc), ro)
             repeat(tc.followNext) {
                 val next = result.next ?: return@repeat
-                result = account.search.searchPage(continuation = next.toString())
+                result = account.search.searchPage(continuation = next.toString(), requestOptions = ro)
             }
             DispatchResult(pageMeta = pageReadMeta(tc, result))
         }
@@ -1384,10 +1386,11 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             val personId = tc.pathParams.longParam("personId")
             val firstPage = tc.configOverrides?.page?.takeIf { it > 0 }
             val opts = firstPage?.let { GetPersonProgressPageOptions(page = it) }
-            var result = account.reports.personProgressPage(personId, opts, firstContinuation(tc))
+            val ro = requestOptionsOf(tc)
+            var result = account.reports.personProgressPage(personId, opts, firstContinuation(tc), ro)
             repeat(tc.followNext) {
                 val next = result.events.next ?: return@repeat
-                result = account.reports.personProgressPage(personId, continuation = next.toString())
+                result = account.reports.personProgressPage(personId, continuation = next.toString(), requestOptions = ro)
             }
             DispatchResult(pageMeta = pageReadMeta(tc, result.events) + ("personId" to result.person.id))
         }

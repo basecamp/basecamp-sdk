@@ -2680,6 +2680,7 @@ overridden.
 | Swift | `client.observe { options in try await … (requestOptions: options) }` | `AsyncThrowingStream<Observed<T>, Error>` |
 | Swift | `client.observePages { continuation, options in try await …Page(continuation: continuation, requestOptions: options) }` | `AsyncThrowingStream<ObservedPages<T>, Error>` |
 | Kotlin | `client.observe { options -> … (requestOptions = options) }` | cold `Flow<Observed<T>>` |
+| Kotlin | `client.observePages { continuation, options -> …Page(continuation = continuation, requestOptions = options) }` | cold `Flow<ObservedPages<T>>` |
 | TypeScript | `client.observe((options) => …(…, options))` | `AsyncIterable<Observed<T>>` |
 | TypeScript | `client.observePages((continuation, options) => …Page({ continuation }, options))` | `AsyncIterable<ObservedPages<T>>` |
 
@@ -2728,7 +2729,7 @@ END
 
 `observePages` keeps the cached prefix where `observe` over a whole walk is all or nothing
 (a miss on page 2 would discard page 1). It takes a page sibling (§8 single-page reads) and
-lands with them: Swift and TypeScript have it; a client without page siblings has only `observe`. Same SDKs as `observe`.
+lands with them, in the same SDKs as `observe`: Swift, Kotlin and TypeScript.
 
 
 ---

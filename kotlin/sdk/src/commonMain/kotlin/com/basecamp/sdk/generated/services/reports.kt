@@ -90,8 +90,9 @@ class ReportsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun progressPage(options: GetProgressReportPageOptions? = null, continuation: String? = null): Page<TimelineEvent> {
+    suspend fun progressPage(options: GetProgressReportPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<TimelineEvent> {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetProgressReport",
@@ -103,7 +104,7 @@ class ReportsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/reports/progress.json", {
+        return requestPage(info, continuation, "/reports/progress.json", requestOptions, {
             httpGet("/reports/progress.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<TimelineEvent>>(body)
@@ -247,8 +248,9 @@ class ReportsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun personProgressPage(personId: Long, options: GetPersonProgressPageOptions? = null, continuation: String? = null): PersonProgressPageResult {
+    suspend fun personProgressPage(personId: Long, options: GetPersonProgressPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): PersonProgressPageResult {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetPersonProgress",
@@ -260,7 +262,7 @@ class ReportsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPageWrapped<TimelineEvent, PersonProgressPageResult>(info, continuation, "/reports/users/progress/${personId}.json", {
+        return requestPageWrapped<TimelineEvent, PersonProgressPageResult>(info, continuation, "/reports/users/progress/${personId}.json", requestOptions, {
             httpGet("/reports/users/progress/${personId}.json" + qs, operationName = info.operation)
         }, { body ->
             json.decodeFromJsonElement<List<TimelineEvent>>(

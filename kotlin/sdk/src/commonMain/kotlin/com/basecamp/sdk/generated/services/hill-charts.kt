@@ -99,8 +99,9 @@ class HillChartsService(client: AccountClient) : BaseService(client) {
      *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
      *   request unless it is an absolute URL on the configured base URL's origin whose
      *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listVersionsPage(todosetId: Long, options: ListHillChartVersionsPageOptions? = null, continuation: String? = null): Page<HillChartVersion> {
+    suspend fun listVersionsPage(todosetId: Long, options: ListHillChartVersionsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<HillChartVersion> {
         val info = OperationInfo(
             service = "HillCharts",
             operation = "ListHillChartVersions",
@@ -112,7 +113,7 @@ class HillChartsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/todosets/${todosetId}/hills/versions.json", {
+        return requestPage(info, continuation, "/todosets/${todosetId}/hills/versions.json", requestOptions, {
             httpGet("/todosets/${todosetId}/hills/versions.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<HillChartVersion>>(body)

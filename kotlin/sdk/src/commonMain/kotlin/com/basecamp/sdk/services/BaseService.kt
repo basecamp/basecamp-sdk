@@ -567,7 +567,10 @@ abstract class BaseService(
      * GET to the continuation, verbatim, after checking that it is an absolute
      * URL on the configured base URL's origin. Either way it runs through the
      * ordinary transport — the same auth, headers, retry policy and error
-     * mapping — and [info] names the walking operation for hooks.
+     * mapping — and [info] names the walking operation for hooks. The
+     * caller's [requestOptions] go on that request as a walk puts them on
+     * each of its pages, validated (and `configure` refused under an app
+     * executor) before it is sent (SPEC section 13).
      *
      * The page's items are decoded by [parseItems], exactly as the walk decodes
      * each page, and [Page.next] comes from [nextPageUrl], the same resolution
@@ -578,9 +581,10 @@ abstract class BaseService(
         info: OperationInfo,
         continuation: String?,
         path: String,
+        requestOptions: RequestOptions,
         fn: suspend () -> HttpResponse,
         parseItems: (String) -> List<T>,
-    ): Page<T> = requestPageWrapped(info, continuation, path, fn, parseItems) { _, page -> page }
+    ): Page<T> = requestPageWrapped(info, continuation, path, requestOptions, fn, parseItems) { _, page -> page }
 
     /**
      * [requestPage] for a wrapped operation: [buildResult] decodes this
@@ -592,6 +596,7 @@ abstract class BaseService(
         info: OperationInfo,
         continuation: String?,
         path: String,
+        requestOptions: RequestOptions,
         fn: suspend () -> HttpResponse,
         parseItems: (String) -> List<T>,
         buildResult: (String, Page<T>) -> R,
@@ -605,7 +610,11 @@ abstract class BaseService(
             // follows: the validated continuation, or the first-page URL, which
             // [fn] builds from the base URL (see [firstRequestOrigin]).
             val requestUrl = if (continuation.isNullOrEmpty()) firstRequestOrigin else checkedContinuation(continuation, path)
-            val response = if (continuation.isNullOrEmpty()) fn() else fetchNextPage(info, requestUrl)
+            val response = if (continuation.isNullOrEmpty()) {
+                callWithRequestOptions(requestOptions, info, fn)
+            } else {
+                callWithRequestOptions(requestOptions, info) { fetchNextPage(info, requestUrl, requestOptions) }
+            }
             val decoded = decodePage(info, response, parseItems)
             val page = Page(
                 items = decoded.items,
