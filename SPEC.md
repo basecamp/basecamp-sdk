@@ -1923,9 +1923,8 @@ and the one either-or shape `ISO8601DateOrTimestamp`, with
 | Date or instant | no `format`; `x-basecamp-date-or-date-time: true` | a schedule entry bound: a bare date for an all-day entry, an instant otherwise (`starts_at_date_or_time`) |
 
 A generator reads the format, never a field-name suffix (`_at`, `_on`): the
-suffix rule typed `Recording.group_on`, a plain `String` in the model, as a
-date, and missed every date not named `*_on` (`start_date`, `date`,
-`back_on_date`). The date-or-instant form is not a `oneOf` of the two formats
+suffix rule missed every date not named `*_on` (`start_date`, `date`,
+`back_on_date`), and a name says nothing a reader can check. The date-or-instant form is not a `oneOf` of the two formats
 because JSON Schema treats `format` as an annotation by default, so a bare date
 satisfies both branches and fails `oneOf`; and it is not `format: date-time`,
 which would make a strict decoder refuse an all-day entry.
@@ -1936,10 +1935,11 @@ re-encodes as the same `YYYY-MM-DD` it read: the merge-safe composites (§5,
 §18) send back what they read, and a date that came back as a different day in
 another time zone would be a write nobody asked for.
 
-**The date-or-instant form is kept verbatim** (§5, Merge-Safe Write Surface
-(Schedule Entries)): a string, or a type that holds the string and can say which
-form it is (`FlexibleTime` in Go and Rust). Request bounds are always the
-string the caller wrote.
+**The date-or-instant form keeps which form it is** (§5, Merge-Safe Write
+Surface (Schedule Entries)): a string, or a type that can say which form it is
+(`FlexibleTime` in Go and Rust; Rust's holds the string, Go's a `time.Time`
+whose re-encoding may spell an instant differently). Request bounds are always
+a string, the caller's or the one read off the wire, never a re-encoding.
 
 **Decoding is the type's job, not the decoder's.** Where a model field is a
 native instant or date type, decoding it must not depend on a strategy set on
@@ -1950,7 +1950,7 @@ them again with its own decoder must get the same values.
 |-----|-------------|--------|-----------------|
 | Go | `time.Time` | `types.Date` (generated); `YYYY-MM-DD` `string` on the hand-written `basecamp` structs | `types.FlexibleTime` (response), `string` (request) |
 | Rust | `types::DateTime` (jiff `Timestamp`) | `types::Date` (jiff `civil::Date`) | `types::FlexibleTime` (response), `String` (request) |
-| Swift | `Date` (decoded and encoded by each model's own `init(from:)`/`encode(to:)`, written as UTC with milliseconds) | `CalendarDate` | `String` |
+| Swift | `Date` (decoded and encoded by each model's own `init(from:)`/`encode(to:)`, written as UTC with milliseconds) | `CalendarDate` (its `startOfDay(in:)` and `init?(_:in:)` use its own proleptic Gregorian calendar, never Foundation's 1582 cutover) | `String` |
 | Kotlin | `kotlin.time.Instant` | `CalendarDate` (SDK-owned; `toJavaLocalDate()` on the JVM) | `String` |
 | TypeScript | `string` | `string` | `string` |
 | Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`) |
@@ -1964,10 +1964,9 @@ types' documentation. Query parameters with a date format stay strings in every
 SDK.
 
 Conformance: `conformance/tests/typed_values.json` decodes timestamps with
-milliseconds and a numeric offset and without a fraction, and asserts that
-dates re-encode unchanged; `schedule_entries_write.json` covers the all-day
-bound.
-
+milliseconds and a numeric offset and without a fraction, asserts each
+re-encodes as the same instant, and asserts that dates re-encode unchanged;
+`schedule_entries_write.json` covers the all-day bound.
 ### Open Enums `[static]` `[conformance]`
 
 A Smithy `enum` is open — adding a member is a compatible change — and BC3

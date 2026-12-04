@@ -1,7 +1,7 @@
 [
   {
     "name": "typed values: an unknown project status decodes, and re-encodes as the value the server sent",
-    "description": "ProjectStatus is an open enum (x-basecamp-open-enum). A status BC3 adds after this SDK shipped must not fail the read: it decodes into the unknown case, which keeps the raw string and re-encodes it unchanged. purpose 'guide' is a value the spec's old prose omitted (bc3 app/models/project/purpose.rb) and must decode as a known value. The timestamps carry milliseconds and a numeric offset, both of which BC3 can send; the dates are bare RFC 3339 full-dates. The responseBody assertions read the re-serialized result, so a decoder that drops or rewrites the unknown value fails here. Timestamps are asserted only to decode: an SDK with a native instant type may re-render one in a different but equal spelling.",
+    "description": "ProjectStatus is an open enum (x-basecamp-open-enum). A status BC3 adds after this SDK shipped must not fail the read: it decodes into the unknown case, which keeps the raw string and re-encodes it unchanged. purpose 'guide' is a value the spec's old prose omitted (bc3 app/models/project/purpose.rb) and must decode as a known value. The timestamps carry milliseconds and a numeric offset, both of which BC3 can send; the dates are bare RFC 3339 full-dates. The responseBody assertions read the re-serialized result, so a decoder that drops or rewrites the unknown value fails here. Timestamps are asserted as instants: a runner whose SDK has a native instant type compares the re-encoded value to the expected one by the moment it names, so a re-render in a different but equal spelling passes and a dropped offset or fraction fails.",
     "operation": "GetProject",
     "method": "GET",
     "path": "/projects/{projectId}",
@@ -140,6 +140,16 @@
         "type": "responseBody",
         "path": "end_date",
         "expected": "2024-12-31"
+      },
+      {
+        "type": "responseBody",
+        "path": "created_at",
+        "expected": "2022-10-28T08:23:58.169+05:30"
+      },
+      {
+        "type": "responseBody",
+        "path": "updated_at",
+        "expected": "2022-11-22T17:56:27Z"
       }
     ],
     "tags": [
@@ -387,6 +397,16 @@
         "type": "responseBody",
         "path": "parent.type",
         "expected": "Chat::Lines::Text"
+      },
+      {
+        "type": "responseBody",
+        "path": "created_at",
+        "expected": "2022-10-28T15:21:46+00:00"
+      },
+      {
+        "type": "responseBody",
+        "path": "updated_at",
+        "expected": "2022-10-28T15:21:46.169Z"
       }
     ],
     "tags": [

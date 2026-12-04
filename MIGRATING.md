@@ -135,13 +135,15 @@ known values complete; `enums.ts` exports the values (`RecordingStatus.Active`).
 The raw client is typed over the new `WirePaths`, where open enums are plain
 `string`: if you build your own openapi-fetch client, use
 `createClient<WirePaths>` rather than `createClient<paths>`. Lineup marker and
-timesheet entry create and update now reject a `date` that is not
-`YYYY-MM-DD` before sending.
+timesheet entry create and update now check `date` before sending, and every
+date member now refuses a day that doesn't exist (`2024-02-30`), where it
+checked only the `YYYY-MM-DD` shape; an optional date left `""` still goes
+through, as the clearable `due_on` members need.
 
 **Python.** No runtime change: values stay `str`. Enum fields are annotated
 `X | str` with `X` a `StrEnum` of the known values, dates `DateTimeString` /
-`DateString` (aliases of `str`). The `document_type`, `purpose`, `admissions`
-and `first_week_day` parameters were wrongly annotated `dict` and are `str`.
+`DateString` (aliases of `str`), all importable from `basecamp.generated.types`. The `first_week_day` parameter was wrongly
+annotated `dict` and is `FirstWeekDay | str`.
 
 **Ruby.** No runtime change: enum values stay `String`, with constants such as
 `Basecamp::Types::RecordingType::KANBAN_CARD` and `::ALL`; `Basecamp::Types`
