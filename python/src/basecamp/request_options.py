@@ -177,7 +177,7 @@ def effective(options: RequestOptions | None) -> RequestOptions | None:
     return None if options.is_empty else options
 
 
-def apply(request: httpx.Request, options: RequestOptions) -> None:
+def apply(request: httpx.Request, options: RequestOptions, *, set_headers: bool = True) -> None:
     """Attach ``options`` to one outgoing API request (SPEC section 13 order).
 
     Called after the SDK has built the request, owned headers included: the
@@ -186,8 +186,12 @@ def apply(request: httpx.Request, options: RequestOptions) -> None:
     the options in its extensions.
     """
     request.extensions[REQUEST_OPTIONS_EXTENSION] = options
-    for name, value in options.headers.items():
-        request.headers[name] = value
+    # set_headers=False: the request was built from an ExecutorRequest whose
+    # headers already carry the caller's (and whatever a wrapping executor did
+    # to them), so they are sent as given.
+    if set_headers:
+        for name, value in options.headers.items():
+            request.headers[name] = value
     if options.configure is not None:
         before = _origin(request.url)
         method = request.method

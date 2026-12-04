@@ -1,0 +1,172 @@
+package com.basecamp.sdk
+
+import io.ktor.http.Headers
+import io.ktor.http.HttpMethod
+import io.ktor.utils.io.ByteReadChannel
+
+/**
+ * The seam above the SDK's retry, auth and cache loop (SPEC.md §13 "Request
+ * Executor"). Generated operations describe the request; the executor decides
+ * how to send it.
+ *
+ * A client built with no executor uses the SDK's own stack, unchanged. A
+ * client built with one (`BasecampClient { executor = … }`) sends every API
+ * request through it, exactly once per call (per page of a walk), and the SDK's
+ * own policy steps aside: no Authorization, no retry, no cache, no redirect
+ * policy. Hooks still fire, once per [execute], with attempt 1.
+ *
+ * Outcomes: return an [ExecutorResponse] for any status the server answered
+ * (a 401, a 429 and a 503 included, mapped by SPEC §6); throw
+ * [ExecutorException.CacheMiss] for an `only-if-cached` read you cannot answer,
+ * [ExecutorException.Timeout] when you gave up waiting, any other exception for
+ * a failure to send; let [kotlin.coroutines.cancellation.CancellationException]
+ * propagate.
+ *
+ * [DefaultExecutor] is the SDK's own stack behind this interface, for an app
+ * that wants to wrap it rather than replace it.
+ */
+fun interface RequestExecutor {
+    suspend fun execute(request: ExecutorRequest): ExecutorResponse
+}
+
+/**
+ * One request, as the SDK built it (SPEC.md §13 "ExecutorRequest").
+ *
+ * [headers] carries User-Agent, Accept, Content-Type (when there is a body),
+ * the `Cache-Control` the call's [CachePolicy] implies, and the caller's
+ * validated headers. Never Authorization: the executor authenticates.
+ */
+class ExecutorRequest(
+    /** What the call is (SPEC §12). */
+    val operation: OperationInfo,
+    /** The method the SDK built; never changed after this point. */
+    val method: HttpMethod,
+    /** Absolute, on the API origin (a walk's next page: same-origin by SPEC §8). */
+    val url: String,
+    val headers: Headers,
+    /** The body, or null. JSON bodies are [RequestBody.Source.Bytes]. */
+    val body: RequestBody?,
+    /** Whether resending after a lost answer is safe (SPEC §7's method set or the operation's idempotent trait). */
+    val idempotent: Boolean,
+    /** The call's options, values untouched. Read [CachePolicy.Key] here for the call's cache policy. */
+    val requestOptions: RequestOptions,
+) {
+    /** Names the method and the URL's origin and path only: a query can carry a signature. */
+    override fun toString(): String = "ExecutorRequest(${operation.operation}, ${method.value} ${displayUrl(url)})"
+}
+
+/**
+ * The final response an executor got, whatever its status (SPEC.md §13
+ * "ExecutorResponse").
+ */
+class ExecutorResponse(
+    val status: Int,
+    val headers: Headers = Headers.Empty,
+    val body: ByteArray = ByteArray(0),
+    /** Where the final response came from, when the executor followed a redirect; null otherwise. */
+    val url: String? = null,
+)
+
+/** The typed outcomes an executor throws (SPEC.md §13 "Request Executor"). */
+sealed class ExecutorException(message: String, cause: Throwable?) : Exception(message, cause) {
+    /**
+     * An `only-if-cached` read (the call's [CachePolicy] is
+     * [CachePolicy.CacheOnly]) that the executor cannot answer from its cache.
+     * Surfaces as [BasecampException.CacheMiss], not retryable.
+     */
+    class CacheMiss(
+        message: String = "Nothing is cached for this request",
+        cause: Throwable? = null,
+    ) : ExecutorException(message, cause)
+
+    /** The executor gave up waiting. Surfaces as a retryable [BasecampException.Network]; the SDK never resends. */
+    class Timeout(
+        message: String = "The request executor timed out",
+        cause: Throwable? = null,
+    ) : ExecutorException(message, cause)
+}
+
+/**
+ * A request body (SPEC.md §13 "Bodies"): bytes, a file, or a stream factory,
+ * with an optional progress callback.
+ *
+ * The raw-body operations (`attachments.create` and `campfires.createUpload`)
+ * take one, so a large upload is never held in memory. A stream's [open] may
+ * be called more than once: once per attempt under [DefaultExecutor], which
+ * re-opens the stream for each resend.
+ *
+ * An executor must deliver every byte [open] yields and, when [onProgress] is
+ * set, report progress as it sends.
+ */
+class RequestBody private constructor(
+    val contentType: String,
+    /** Bytes, when known. */
+    val length: Long?,
+    val source: Source,
+    /** Upload progress: bytes sent so far, and the total when known. */
+    val onProgress: ((sent: Long, total: Long?) -> Unit)?,
+) {
+    /** Where the bytes come from. */
+    sealed class Source {
+        class Bytes(val bytes: ByteArray) : Source()
+
+        /** A file on the local filesystem. */
+        class File(val path: String) : Source()
+
+        /**
+         * A factory for the body's bytes. Called once per send; each call must
+         * return a fresh channel positioned at the start.
+         */
+        class Stream(val open: suspend () -> ByteReadChannel) : Source()
+    }
+
+    /**
+     * Opens the body as a fresh channel, whatever its [source]: the one way an
+     * executor needs to read it. Call it once per send.
+     */
+    suspend fun open(): ByteReadChannel = when (source) {
+        is Source.Bytes -> ByteReadChannel(source.bytes)
+        is Source.File -> openFileChannel(source.path)
+        is Source.Stream -> source.open()
+    }
+
+    /** A copy reporting progress to [onProgress]. */
+    fun withProgress(onProgress: (sent: Long, total: Long?) -> Unit): RequestBody =
+        RequestBody(contentType, length, source, onProgress)
+
+    override fun toString(): String = "RequestBody($contentType, length=$length, ${source::class.simpleName})"
+
+    companion object {
+        /** A body held in memory. */
+        fun bytes(
+            bytes: ByteArray,
+            contentType: String,
+            onProgress: ((sent: Long, total: Long?) -> Unit)? = null,
+        ): RequestBody = RequestBody(contentType, bytes.size.toLong(), Source.Bytes(bytes), onProgress)
+
+        /** A file read as it is sent; its length is read from the filesystem. */
+        fun file(
+            path: String,
+            contentType: String,
+            onProgress: ((sent: Long, total: Long?) -> Unit)? = null,
+        ): RequestBody = RequestBody(contentType, fileLength(path), Source.File(path), onProgress)
+
+        /**
+         * A stream: [open] returns a fresh [ByteReadChannel] each time it is
+         * called. Give [length] when known, so the request carries a
+         * Content-Length and progress a total.
+         */
+        fun stream(
+            contentType: String,
+            length: Long? = null,
+            onProgress: ((sent: Long, total: Long?) -> Unit)? = null,
+            open: suspend () -> ByteReadChannel,
+        ): RequestBody = RequestBody(contentType, length, Source.Stream(open), onProgress)
+    }
+}
+
+/** Opens a local file as a channel (platform file I/O). */
+internal expect fun openFileChannel(path: String): ByteReadChannel
+
+/** A local file's length, or null when it cannot be read. */
+internal expect fun fileLength(path: String): Long?

@@ -13,7 +13,7 @@ module Basecamp
       # @return [Hash] response data
       def create(url:, request_options: nil)
         with_operation(service: "embeds", operation: "create", is_mutation: true) do
-          http_post("/embeds.json", body: compact_params(url: url), request_options: request_options).json(operation: "CreateEmbed")
+          http_post("/embeds.json", body: compact_params(url: url), operation: "CreateEmbed", request_options: request_options).json(operation: "CreateEmbed")
         end
       end
 

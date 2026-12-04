@@ -6,9 +6,12 @@ from importlib import resources
 from typing import TYPE_CHECKING, Any, Self
 
 from basecamp._async_http import AsyncHttpClient
+from basecamp._executor_http import AsyncExecutorHttpClient, check_async_executor
 from basecamp.async_auth import AsyncAuthStrategy, AsyncBearerAuth, AsyncStaticTokenProvider, AsyncTokenProvider
 from basecamp.config import Config
 from basecamp.download import DownloadResult, download_async
+from basecamp.errors import UsageError
+from basecamp.executor import AsyncRequestExecutor
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, safe_hook
 from basecamp.services._campfire_index import AsyncCampfireIndex
 from basecamp.services.authorization import AsyncAuthorizationService
@@ -38,9 +41,23 @@ class AsyncClient:
         hooks: BasecampHooks | None = None,
         user_agent: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        executor: AsyncRequestExecutor | None = None,
     ):
         given = sum(1 for x in (access_token, token_provider, auth) if x is not None)
-        if given != 1:
+        if executor is not None:
+            # SPEC section 13 "Request Executor": the executor authenticates, so
+            # no credential is needed; one given is never called. A transport
+            # belongs to the default executor, and ignoring it silently would
+            # leave the caller believing it applied.
+            if transport is not None:
+                raise UsageError(
+                    "AsyncClient(executor=...) cannot also take transport=: the transport belongs to "
+                    "the default executor (wrap AsyncDefaultExecutor(transport=...) instead)"
+                )
+            check_async_executor(executor)
+            if given > 1:
+                raise ValueError("Provide at most one of: access_token, token_provider, auth")
+        elif given != 1:
             raise ValueError("Provide exactly one of: access_token, token_provider, auth")
 
         self.config = config or Config()
@@ -52,14 +69,24 @@ class AsyncClient:
         if token_provider and not auth:
             auth = AsyncBearerAuth(token_provider)
 
-        self._http = AsyncHttpClient(
-            self.config,
-            auth,
-            self._hooks,
-            user_agent=user_agent,
-            metadata=self._metadata,
-            transport=transport,
-        )
+        self._http: AsyncHttpClient | AsyncExecutorHttpClient
+        if executor is not None:
+            self._http = AsyncExecutorHttpClient(
+                self.config,
+                executor,
+                self._hooks,
+                user_agent=user_agent,
+                metadata=self._metadata,
+            )
+        else:
+            self._http = AsyncHttpClient(
+                self.config,
+                auth,
+                self._hooks,
+                user_agent=user_agent,
+                metadata=self._metadata,
+                transport=transport,
+            )
         self._lock = threading.Lock()
         self._authorization: AsyncAuthorizationService | None = None
         self._campfire_index: AsyncCampfireIndex | None = None
@@ -72,7 +99,7 @@ class AsyncClient:
             return self._authorization
 
     @property
-    def http(self) -> AsyncHttpClient:
+    def http(self) -> AsyncHttpClient | AsyncExecutorHttpClient:
         return self._http
 
     @property
@@ -130,7 +157,7 @@ class AsyncAccountClient:
         return self._parent.config
 
     @property
-    def http(self) -> AsyncHttpClient:
+    def http(self) -> AsyncHttpClient | AsyncExecutorHttpClient:
         return self._parent._http
 
     @property

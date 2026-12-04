@@ -184,13 +184,15 @@ module Basecamp
       # @param highlighted [Boolean, nil] new highlight (nil = leave to BC3, false removes)
       # @param notify [Boolean, nil] notify participants (nil = do not address)
       # @return [Hash] the updated schedule entry
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
       def update_entry(entry_id:, summary: nil, starts_at: nil, ends_at: nil, description: nil,
-                       all_day: nil, participant_ids: nil, url: nil, highlighted: nil, notify: nil)
+                       all_day: nil, participant_ids: nil, url: nil, highlighted: nil, notify: nil,
+                       request_options: nil)
         # Delegating to edit_entry is not a shortcut: it makes "the caller
         # addressed this" one rule with one implementation. A non-nil argument
         # invokes the same writer a block would, so the carve-outs are recorded
         # by exactly the mechanism edit_entry documents.
-        edit_entry(entry_id: entry_id) do |entry|
+        edit_entry(entry_id: entry_id, request_options: request_options) do |entry|
           entry.summary = summary unless summary.nil?
           entry.starts_at = starts_at unless starts_at.nil?
           entry.ends_at = ends_at unless ends_at.nil?
@@ -228,12 +230,13 @@ module Basecamp
       # @yieldparam fields [ScheduleEntryFields] the entry's writable state, to mutate in place
       # @return [Hash] the updated schedule entry
       # @raise [ArgumentError] if no block is given
-      def edit_entry(entry_id:)
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
+      def edit_entry(entry_id:, request_options: nil)
         raise ArgumentError, "edit_entry requires a block" unless block_given?
 
-        fields = fields_from_entry(get_entry(entry_id: entry_id))
+        fields = fields_from_entry(get_entry(entry_id: entry_id, request_options: request_options))
         yield fields
-        put_entry_fields(entry_id, fields)
+        put_entry_fields(entry_id, fields, request_options)
       end
 
       private
@@ -312,7 +315,7 @@ module Basecamp
       # substituted for one they asked to preserve. Normalising nil is not that
       # check — it is the addressedness contract, since a nil would be stripped
       # by +compact_params+ and turn a stated clear into an omission.
-      def put_entry_fields(entry_id, fields)
+      def put_entry_fields(entry_id, fields, request_options = nil)
         replace_entry(
           entry_id: entry_id,
           summary: caller_value(fields.summary, :summary),
@@ -320,7 +323,8 @@ module Basecamp
           ends_at: caller_value(fields.ends_at, :ends_at),
           description: caller_value(fields.description, :description),
           all_day: caller_value(fields.all_day, :all_day),
-          **addressed_carve_outs(fields)
+          **addressed_carve_outs(fields),
+          request_options: request_options
         )
       end
 

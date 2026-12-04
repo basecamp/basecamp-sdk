@@ -47,14 +47,32 @@ module Basecamp
     #   +env.request.context[RequestOptions::CONTEXT_KEY]+. OAuth, discovery and
     #   the download's signed second hop use their own connections and never
     #   see it.
-    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil, faraday: nil)
+    # @param executor [#call, nil] the app's request executor (SPEC §13
+    #   "Request Executor"): any object whose +call(request)+ takes a
+    #   {ExecutorRequest} and returns an {ExecutorResponse}. Every API request
+    #   then goes through it, once per call (once per page of a walk): the SDK
+    #   neither authenticates (no token is needed), retries, caches nor follows
+    #   redirects, and a call whose request options carry +configure+ is
+    #   refused. Hooks still fire, once per execute. Download hop 1 goes
+    #   through it; the signed hop 2, OAuth and the authorization document do
+    #   not. Cannot be combined with +faraday:+, which belongs to the default
+    #   stack ({DefaultExecutor}).
+    # @raise [UsageError] when executor does not respond to #call, or is given with faraday:
+    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil, faraday: nil, executor: nil)
       raise ArgumentError, "provide either token_provider or auth_strategy, not both" if token_provider && auth_strategy
-      raise ArgumentError, "provide token_provider or auth_strategy" if !token_provider && !auth_strategy
+      if executor
+        raise UsageError.new("executor must respond to #call") unless executor.respond_to?(:call)
+        raise UsageError.new("executor: and faraday: cannot be combined", \
+          hint: "faraday: configures the default executor's transport, which a client with an app executor never " \
+                "uses; install it on a Basecamp::DefaultExecutor instead, or drop it.") if faraday
+      elsif !token_provider && !auth_strategy
+        raise ArgumentError, "provide token_provider or auth_strategy"
+      end
 
       @config = config
       @hooks = hooks || NoopHooks.new
       @http = Http.new(config: config, token_provider: token_provider, auth_strategy: auth_strategy, hooks: @hooks, \
-        faraday: faraday)
+        faraday: faraday, executor: executor)
       @mutex = Mutex.new
     end
 
@@ -187,8 +205,10 @@ module Basecamp
     # @param params [Hash] query parameters
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def get(path, params: {}, operation: nil, request_options: nil)
-      @parent.http.get(account_path(path), params: params, operation: operation, request_options: request_options)
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def get(path, params: {}, operation: nil, request_options: nil, operation_info: nil)
+      @parent.http.get(account_path(path), params: params, operation: operation, request_options: request_options, \
+        operation_info: operation_info)
     end
 
     # Performs a POST request scoped to this account.
@@ -196,8 +216,11 @@ module Basecamp
     # @param body [Hash, nil] request body
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def post(path, body: nil, request_options: nil)
-      @parent.http.post(account_path(path), body: body, request_options: request_options)
+    # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def post(path, body: nil, request_options: nil, operation: nil, operation_info: nil)
+      @parent.http.post(account_path(path), body: body, request_options: request_options, operation: operation, \
+        operation_info: operation_info)
     end
 
     # Performs a PUT request scoped to this account.
@@ -205,16 +228,22 @@ module Basecamp
     # @param body [Hash, nil] request body
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def put(path, body: nil, request_options: nil)
-      @parent.http.put(account_path(path), body: body, request_options: request_options)
+    # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def put(path, body: nil, request_options: nil, operation: nil, operation_info: nil)
+      @parent.http.put(account_path(path), body: body, request_options: request_options, operation: operation, \
+        operation_info: operation_info)
     end
 
     # Performs a DELETE request scoped to this account.
     # @param path [String] URL path (without account prefix)
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def delete(path, request_options: nil)
-      @parent.http.delete(account_path(path), request_options: request_options)
+    # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def delete(path, request_options: nil, operation: nil, operation_info: nil)
+      @parent.http.delete(account_path(path), request_options: request_options, operation: operation, \
+        operation_info: operation_info)
     end
 
     # Performs a POST request with raw binary data scoped to this account.
@@ -224,9 +253,11 @@ module Basecamp
     # @param content_type [String] MIME content type
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def post_raw(path, body:, content_type:, request_options: nil)
+    # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def post_raw(path, body:, content_type:, request_options: nil, operation: nil, operation_info: nil)
       @parent.http.post_raw(account_path(path), body: body, content_type: content_type, \
-        request_options: request_options)
+        request_options: request_options, operation: operation, operation_info: operation_info)
     end
 
     # Performs a PUT request with raw binary data scoped to this account.
@@ -236,9 +267,11 @@ module Basecamp
     # @param content_type [String] MIME content type
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def put_raw(path, body:, content_type:, request_options: nil)
+    # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def put_raw(path, body:, content_type:, request_options: nil, operation: nil, operation_info: nil)
       @parent.http.put_raw(account_path(path), body: body, content_type: content_type, \
-        request_options: request_options)
+        request_options: request_options, operation: operation, operation_info: operation_info)
     end
 
     # Fetches all pages of a paginated resource.
@@ -249,9 +282,9 @@ module Basecamp
     # @yield [Hash] each item from the response
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [ListEnumerator] metadata-carrying lazy enumerator
-    def paginate(path, params: {}, operation: nil, max_items: nil, request_options: nil, &)
+    def paginate(path, params: {}, operation: nil, max_items: nil, request_options: nil, operation_info: nil, &)
       @parent.http.paginate(account_path(path), params: params, operation: operation, max_items: max_items, \
-        request_options: request_options, &)
+        request_options: request_options, operation_info: operation_info, &)
     end
 
     # Fetches all pages of a paginated resource, extracting items from a key.
@@ -263,9 +296,10 @@ module Basecamp
     #   nil or non-positive means no cap
     # @yield [Hash] each item from the response
     # @return [ListEnumerator] metadata-carrying lazy enumerator
-    def paginate_key(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil, &)
+    def paginate_key(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil, operation_info: nil,
+      &)
       @parent.http.paginate_key(account_path(path), key: key, params: params, operation: operation, \
-        max_items: max_items, request_options: request_options, &)
+        max_items: max_items, request_options: request_options, operation_info: operation_info, &)
     end
 
     # Fetches a wrapped paginated resource, returning wrapper fields + lazy paginated items.
@@ -275,9 +309,10 @@ module Basecamp
     # @param max_items [Integer, nil] cap on items yielded across pages;
     #   nil or non-positive means no cap
     # @return [Hash] wrapper fields merged with key => ListEnumerator of all items
-    def paginate_wrapped(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil)
+    def paginate_wrapped(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil,
+      operation_info: nil)
       @parent.http.paginate_wrapped(account_path(path), key: key, params: params, operation: operation, \
-        max_items: max_items, request_options: request_options)
+        max_items: max_items, request_options: request_options, operation_info: operation_info)
     end
 
     # Downloads file content from any API-routable download URL.
@@ -323,7 +358,7 @@ module Basecamp
 
         # Hop 1: Authenticated API request under the SPEC §14 hop-1 retry
         # policy (captures redirect; every attempt is authenticated)
-        response = http.get_download(rewritten_url)
+        response = http.get_download(rewritten_url, operation_info: op)
 
         result = case response.status
         when 301, 302, 303, 307, 308

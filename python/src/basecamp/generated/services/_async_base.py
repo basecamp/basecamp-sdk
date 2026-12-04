@@ -29,6 +29,9 @@ from basecamp._person_id import decode_person_id_sites as _decode_person_id_site
 from basecamp.generated.services._person_id_sites import PERSON_ID_SITES as _PERSON_ID_SITES
 from basecamp.hooks import OperationInfo, OperationResult, safe_hook
 from basecamp.request_options import RequestOptions
+from basecamp.executor import RequestBody
+from basecamp._executor_http import link_base
+from basecamp.generated.services._base import _raw_payload
 
 
 def _embedded_people(response: object) -> bool:
@@ -72,13 +75,18 @@ class AsyncBaseService:
         try:
             if method == "GET":
                 response = await self._client.http.get(
-                    self._client.account_path(path), params=params, operation=operation, request_options=request_options
+                    self._client.account_path(path),
+                    params=params,
+                    operation=operation,
+                    info=info,
+                    request_options=request_options,
                 )
             elif method == "POST":
                 response = await self._client.http.post(
                     self._client.account_path(path),
                     json_body=json_body,
                     operation=operation,
+                    info=info,
                     request_options=request_options,
                 )
             elif method == "PUT":
@@ -86,11 +94,12 @@ class AsyncBaseService:
                     self._client.account_path(path),
                     json_body=json_body,
                     operation=operation,
+                    info=info,
                     request_options=request_options,
                 )
             elif method == "DELETE":
                 response = await self._client.http.delete(
-                    self._client.account_path(path), operation=operation, request_options=request_options
+                    self._client.account_path(path), operation=operation, info=info, request_options=request_options
                 )
             else:
                 raise ValueError(f"Unsupported method: {method}")
@@ -125,7 +134,11 @@ class AsyncBaseService:
         safe_hook(self._hooks.on_operation_start, info)
         try:
             response = await self._client.http.get(
-                self._client.account_path(path), params=params, operation=operation, request_options=request_options
+                self._client.account_path(path),
+                params=params,
+                operation=operation,
+                info=info,
+                request_options=request_options,
             )
             _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
             try:
@@ -167,6 +180,7 @@ class AsyncBaseService:
                     self._client.account_path(path),
                     json_body=json_body,
                     operation=operation,
+                    info=info,
                     request_options=request_options,
                 )
             elif method == "PUT":
@@ -174,11 +188,12 @@ class AsyncBaseService:
                     self._client.account_path(path),
                     json_body=json_body,
                     operation=operation,
+                    info=info,
                     request_options=request_options,
                 )
             elif method == "DELETE":
                 await self._client.http.delete(
-                    self._client.account_path(path), operation=operation, request_options=request_options
+                    self._client.account_path(path), operation=operation, info=info, request_options=request_options
                 )
             else:
                 raise ValueError(f"Unsupported method: {method}")
@@ -215,6 +230,7 @@ class AsyncBaseService:
                 content_type=content_type,
                 params=params,
                 operation=operation,
+                info=info,
                 request_options=request_options,
             )
             duration_ms = int((time.monotonic() - start) * 1000)
@@ -229,8 +245,9 @@ class AsyncBaseService:
         info: OperationInfo,
         path: str,
         *,
-        content: bytes,
-        content_type: str,
+        content: bytes | None = None,
+        content_type: str | None = None,
+        body: RequestBody | None = None,
         params: dict | None = None,
         operation: str | None = None,
         request_options: RequestOptions | None = None,
@@ -238,12 +255,14 @@ class AsyncBaseService:
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
         try:
+            payload, payload_type = _raw_payload(content, content_type, body)
             response = await self._client.http.post_raw(
                 self._client.account_path(path),
-                content=content,
-                content_type=content_type,
+                content=payload,
+                content_type=payload_type,
                 params=params,
                 operation=operation,
+                info=info,
                 request_options=request_options,
             )
             result = response.json()
@@ -271,7 +290,12 @@ class AsyncBaseService:
         safe_hook(self._hooks.on_operation_start, info)
         try:
             result = await self._paginate(
-                path, params=params, max_items=max_items, operation=operation, request_options=request_options
+                path,
+                params=params,
+                max_items=max_items,
+                operation=operation,
+                info=info,
+                request_options=request_options,
             )
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
@@ -296,7 +320,13 @@ class AsyncBaseService:
         safe_hook(self._hooks.on_operation_start, info)
         try:
             result = await self._paginate_key(
-                path, key, params=params, max_items=max_items, operation=operation, request_options=request_options
+                path,
+                key,
+                params=params,
+                max_items=max_items,
+                operation=operation,
+                info=info,
+                request_options=request_options,
             )
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
@@ -321,7 +351,13 @@ class AsyncBaseService:
         safe_hook(self._hooks.on_operation_start, info)
         try:
             result = await self._paginate_wrapped(
-                path, key, params=params, max_items=max_items, operation=operation, request_options=request_options
+                path,
+                key,
+                params=params,
+                max_items=max_items,
+                operation=operation,
+                info=info,
+                request_options=request_options,
             )
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
@@ -338,6 +374,7 @@ class AsyncBaseService:
         params: dict | None = None,
         max_items: int | None = None,
         operation: str | None = None,
+        info: OperationInfo | None = None,
         request_options: RequestOptions | None = None,
     ) -> ListResult:
         if max_items is not None and max_items <= 0:
@@ -351,7 +388,11 @@ class AsyncBaseService:
         for page in range(1, self._client.config.max_pages + 1):
             safe_hook(self._hooks.on_paginate, url, page)
             response = await self._client.http.get(
-                url, params=params if page == 1 else None, operation=operation, request_options=request_options
+                url,
+                params=params if page == 1 else None,
+                operation=operation,
+                info=info,
+                request_options=request_options,
             )
             _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
 
@@ -392,7 +433,9 @@ class AsyncBaseService:
             if not next_url:
                 break
 
-            next_url = _security.resolve_url(url, next_url)
+            # Against where the page came from: an executor that followed a
+            # redirect says so on the response (SPEC section 13).
+            next_url = _security.resolve_url(link_base(response, url), next_url)
             if not _security.same_origin(next_url, base_url):
                 raise ApiError(f"Pagination Link header points to different origin: {_security.truncate(next_url)}")
 
@@ -410,6 +453,7 @@ class AsyncBaseService:
         params: dict | None = None,
         max_items: int | None = None,
         operation: str | None = None,
+        info: OperationInfo | None = None,
         request_options: RequestOptions | None = None,
     ) -> ListResult:
         if max_items is not None and max_items <= 0:
@@ -423,7 +467,11 @@ class AsyncBaseService:
         for page in range(1, self._client.config.max_pages + 1):
             safe_hook(self._hooks.on_paginate, url, page)
             response = await self._client.http.get(
-                url, params=params if page == 1 else None, operation=operation, request_options=request_options
+                url,
+                params=params if page == 1 else None,
+                operation=operation,
+                info=info,
+                request_options=request_options,
             )
             _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
 
@@ -463,7 +511,9 @@ class AsyncBaseService:
             if not next_url:
                 break
 
-            next_url = _security.resolve_url(url, next_url)
+            # Against where the page came from: an executor that followed a
+            # redirect says so on the response (SPEC section 13).
+            next_url = _security.resolve_url(link_base(response, url), next_url)
             if not _security.same_origin(next_url, base_url):
                 raise ApiError(f"Pagination Link header points to different origin: {_security.truncate(next_url)}")
 
@@ -481,6 +531,7 @@ class AsyncBaseService:
         params: dict | None = None,
         max_items: int | None = None,
         operation: str | None = None,
+        info: OperationInfo | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict:
         if max_items is not None and max_items <= 0:
@@ -489,7 +540,7 @@ class AsyncBaseService:
 
         safe_hook(self._hooks.on_paginate, base_url, 1)
         first_response = await self._client.http.get(
-            base_url, params=params, operation=operation, request_options=request_options
+            base_url, params=params, operation=operation, info=info, request_options=request_options
         )
         _security.check_body_size(first_response.content, _security.MAX_RESPONSE_BODY_BYTES)
 
@@ -508,6 +559,7 @@ class AsyncBaseService:
 
         next_link = parse_next_link(first_response.headers.get("link"))
         url = base_url
+        link_from = link_base(first_response, url)
         page = 1
 
         # SPEC section 8: a positive `page` selects exactly that page, so the
@@ -520,12 +572,14 @@ class AsyncBaseService:
                 break
 
             page += 1
-            next_url = _security.resolve_url(url, next_link)
+            next_url = _security.resolve_url(link_from, next_link)
             if not _security.same_origin(next_url, base_url):
                 raise ApiError(f"Pagination Link header points to different origin: {_security.truncate(next_url)}")
 
             safe_hook(self._hooks.on_paginate, next_url, page)
-            response = await self._client.http.get(next_url, operation=operation, request_options=request_options)
+            response = await self._client.http.get(
+                next_url, operation=operation, info=info, request_options=request_options
+            )
             _security.check_body_size(response.content, _security.MAX_RESPONSE_BODY_BYTES)
 
             try:
@@ -542,6 +596,7 @@ class AsyncBaseService:
             all_items.extend(decoded_envelope_array(envelope, key, f"the {key!r} list (page {page})"))
             next_link = parse_next_link(response.headers.get("link"))
             url = next_url
+            link_from = link_base(response, url)
 
         truncated = next_link is not None
         if max_items and len(all_items) >= max_items:

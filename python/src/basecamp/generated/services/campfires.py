@@ -9,6 +9,7 @@ from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult
 from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
+from basecamp.executor import RequestBody
 
 
 class CampfiresService(BaseService):
@@ -337,8 +338,9 @@ class CampfiresService(BaseService):
         self,
         *,
         campfire_id: int,
-        content: bytes,
-        content_type: str,
+        content: bytes | None = None,
+        content_type: str | None = None,
+        body: RequestBody | None = None,
         name: str,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
@@ -346,8 +348,11 @@ class CampfiresService(BaseService):
 
         Args:
             campfire_id: The campfire id.
-            content: Raw bytes of the file to upload.
-            content_type: MIME content type of the upload (e.g. "image/png").
+            content: Raw bytes of the file to upload (or pass body=).
+            content_type: MIME content type of the upload (e.g. "image/png"); required with
+                content=, optional with a body that carries its own.
+            body: The upload as a RequestBody (a file, or a stream factory, with optional progress),
+                sent without holding it in memory. Pass exactly one of content= or body=.
             name: Filename for the uploaded file (e.g. "report.pdf").
         """
         return self._request_raw(
@@ -355,6 +360,7 @@ class CampfiresService(BaseService):
             f"/chats/{campfire_id}/uploads.json",
             content=content,
             content_type=content_type,
+            body=body,
             params=self._compact(name=name),
             operation="CreateCampfireUpload",
             request_options=request_options,
@@ -689,8 +695,9 @@ class AsyncCampfiresService(AsyncBaseService):
         self,
         *,
         campfire_id: int,
-        content: bytes,
-        content_type: str,
+        content: bytes | None = None,
+        content_type: str | None = None,
+        body: RequestBody | None = None,
         name: str,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
@@ -698,8 +705,11 @@ class AsyncCampfiresService(AsyncBaseService):
 
         Args:
             campfire_id: The campfire id.
-            content: Raw bytes of the file to upload.
-            content_type: MIME content type of the upload (e.g. "image/png").
+            content: Raw bytes of the file to upload (or pass body=).
+            content_type: MIME content type of the upload (e.g. "image/png"); required with
+                content=, optional with a body that carries its own.
+            body: The upload as a RequestBody (a file, or a stream factory, with optional progress),
+                sent without holding it in memory. Pass exactly one of content= or body=.
             name: Filename for the uploaded file (e.g. "report.pdf").
         """
         return await self._request_raw(
@@ -707,6 +717,7 @@ class AsyncCampfiresService(AsyncBaseService):
             f"/chats/{campfire_id}/uploads.json",
             content=content,
             content_type=content_type,
+            body=body,
             params=self._compact(name=name),
             operation="CreateCampfireUpload",
             request_options=request_options,

@@ -2,6 +2,7 @@ package com.basecamp.sdk.services
 
 import com.basecamp.sdk.AccountClient
 import com.basecamp.sdk.BasecampException
+import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.campfires
 import com.basecamp.sdk.generated.cardColumns
 import com.basecamp.sdk.generated.cardSteps
@@ -78,8 +79,11 @@ class RecordingsService(private val account: AccountClient) :
      * [BasecampException.RECORDING_BUCKET_MISMATCH] when the read returned a
      * recording from another bucket.
      */
-    suspend fun summarize(ref: RecordingRef): RecordingSummary =
-        summarize(ref, account.parent.campfireIndex)
+    suspend fun summarize(
+        ref: RecordingRef,
+        requestOptions: RequestOptions = RequestOptions.Default,
+    ): RecordingSummary =
+        summarize(ref, account.parent.campfireIndex, requestOptions)
 
     /**
      * [summarize] against a given discovery index.
@@ -90,12 +94,16 @@ class RecordingsService(private val account: AccountClient) :
      * passes the client's own index — the one shared across every account client
      * the client hands out.
      */
-    internal suspend fun summarize(ref: RecordingRef, index: CampfireIndex): RecordingSummary {
+    internal suspend fun summarize(
+        ref: RecordingRef,
+        index: CampfireIndex,
+        requestOptions: RequestOptions = RequestOptions.Default,
+    ): RecordingSummary {
         if (ref.bucketId <= 0 || ref.recordingId <= 0) {
             throw BasecampException.Usage("bucket id and recording id are required")
         }
         val kind = routeRecording(ref)
-        val summary = readSummary(ref, kind, index)
+        val summary = readSummary(ref, kind, index, requestOptions)
         val bucketId = summary.bucket?.id
         if (bucketId != null && bucketId != 0L && bucketId != ref.bucketId) {
             throw BasecampException.RecordingSummaryFailure(
@@ -112,17 +120,22 @@ class RecordingsService(private val account: AccountClient) :
 
     /** Performs the one typed read a kind names and projects it. */
     @Suppress("CyclomaticComplexMethod", "LongMethod")
-    private suspend fun readSummary(ref: RecordingRef, kind: SummaryKind, index: CampfireIndex): RecordingSummary {
+    private suspend fun readSummary(
+        ref: RecordingRef,
+        kind: SummaryKind,
+        index: CampfireIndex,
+        requestOptions: RequestOptions,
+    ): RecordingSummary {
         val id = ref.recordingId
         return when (kind) {
-            SummaryKind.COMMENT -> account.comments.get(id).let {
+            SummaryKind.COMMENT -> account.comments.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     it.parent, it.bucket, it.creator, null, it.content, it.updatedAt,
                 )
             }
 
-            SummaryKind.MESSAGE -> account.messages.get(id).let {
+            SummaryKind.MESSAGE -> account.messages.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, firstNonEmpty(it.title, it.subject), it.appUrl,
                     it.parent, it.bucket, it.creator, null, it.content, it.updatedAt,
@@ -131,7 +144,7 @@ class RecordingsService(private val account: AccountClient) :
 
             // A to-do's content is its plain title; the rich text — where
             // mentions live — is the description.
-            SummaryKind.TODO -> account.todos.get(id).let {
+            SummaryKind.TODO -> account.todos.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, firstNonEmpty(it.title, it.content), it.appUrl,
                     it.parent.asRecordingParent(), it.bucket, it.creator, it.assignees,
@@ -139,7 +152,7 @@ class RecordingsService(private val account: AccountClient) :
                 )
             }
 
-            SummaryKind.CARD -> account.cards.get(id).let {
+            SummaryKind.CARD -> account.cards.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     it.parent, it.bucket, it.creator, it.assignees,
@@ -148,7 +161,7 @@ class RecordingsService(private val account: AccountClient) :
             }
 
             SummaryKind.CHAT_LINE -> {
-                val (line, campfireId) = resolveChatLine(index, ref.bucketId, id)
+                val (line, campfireId) = resolveChatLine(index, ref.bucketId, id, requestOptions)
                 val content = line.content.orEmpty()
                 summaryOf(
                     line.id, line.status, line.type, line.title, line.appUrl,
@@ -165,70 +178,70 @@ class RecordingsService(private val account: AccountClient) :
                 )
             }
 
-            SummaryKind.DOCUMENT -> account.documents.get(id).let {
+            SummaryKind.DOCUMENT -> account.documents.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     it.parent, it.bucket, it.creator, null, it.content.orEmpty(), it.updatedAt,
                 )
             }
 
-            SummaryKind.UPLOAD -> account.uploads.get(id).let {
+            SummaryKind.UPLOAD -> account.uploads.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, firstNonEmpty(it.title, it.filename), it.appUrl,
                     it.parent, it.bucket, it.creator, null, it.description.orEmpty(), it.updatedAt,
                 )
             }
 
-            SummaryKind.SCHEDULE_ENTRY -> account.schedules.getEntry(id).let {
+            SummaryKind.SCHEDULE_ENTRY -> account.schedules.getEntry(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, firstNonEmpty(it.title, it.summary), it.appUrl,
                     it.parent, it.bucket, it.creator, null, it.description.orEmpty(), it.updatedAt,
                 )
             }
 
-            SummaryKind.QUESTION -> account.checkins.getQuestion(id).let {
+            SummaryKind.QUESTION -> account.checkins.getQuestion(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     it.parent, it.bucket.asTodoBucket(), it.creator, null, "", it.updatedAt,
                 )
             }
 
-            SummaryKind.QUESTION_ANSWER -> account.checkins.getAnswer(id).let {
+            SummaryKind.QUESTION_ANSWER -> account.checkins.getAnswer(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     it.parent, it.bucket.asTodoBucket(), it.creator, null, it.content, it.updatedAt,
                 )
             }
 
-            SummaryKind.TODOLIST -> account.todolists.get(id).let {
+            SummaryKind.TODOLIST -> account.todolists.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, firstNonEmpty(it.title, it.name), it.appUrl,
                     it.parent.asRecordingParent(), it.bucket, it.creator, null, it.description, it.updatedAt,
                 )
             }
 
-            SummaryKind.VAULT -> account.vaults.get(id).let {
+            SummaryKind.VAULT -> account.vaults.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     it.parent, it.bucket, it.creator, null, "", it.updatedAt,
                 )
             }
 
-            SummaryKind.FORWARD -> account.forwards.get(id).let {
+            SummaryKind.FORWARD -> account.forwards.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, firstNonEmpty(it.title, it.subject), it.appUrl,
                     it.parent, it.bucket, it.creator, null, it.content.orEmpty(), it.updatedAt,
                 )
             }
 
-            SummaryKind.CLIENT_APPROVAL -> account.clientApprovals.get(id).let {
+            SummaryKind.CLIENT_APPROVAL -> account.clientApprovals.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, firstNonEmpty(it.title, it.subject), it.appUrl,
                     it.parent, it.bucket.asTodoBucket(), it.creator, null, it.content.orEmpty(), it.updatedAt,
                 )
             }
 
-            SummaryKind.CLIENT_CORRESPONDENCE -> account.clientCorrespondences.get(id).let {
+            SummaryKind.CLIENT_CORRESPONDENCE -> account.clientCorrespondences.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, firstNonEmpty(it.title, it.subject), it.appUrl,
                     it.parent, it.bucket.asTodoBucket(), it.creator, null, it.content.orEmpty(), it.updatedAt,
@@ -240,67 +253,67 @@ class RecordingsService(private val account: AccountClient) :
             // than a named type. The projection reads the same keys the other
             // content recordings expose.
             SummaryKind.GOOGLE_DOCUMENT ->
-                untypedRecordingSummary("GetGoogleDocument", account.googleDocuments.googleDocument(id))
+                untypedRecordingSummary("GetGoogleDocument", account.googleDocuments.googleDocument(id, requestOptions = requestOptions))
 
-            SummaryKind.CLOUD_FILE -> untypedRecordingSummary("GetCloudFile", account.cloudFiles.cloudFile(id))
+            SummaryKind.CLOUD_FILE -> untypedRecordingSummary("GetCloudFile", account.cloudFiles.cloudFile(id, requestOptions = requestOptions))
 
-            SummaryKind.CARD_STEP -> account.cardSteps.get(id).let {
+            SummaryKind.CARD_STEP -> account.cardSteps.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     it.parent, it.bucket, it.creator, it.assignees, "", it.updatedAt,
                 )
             }
 
-            SummaryKind.QUESTIONNAIRE -> account.checkins.getQuestionnaire(id).let {
+            SummaryKind.QUESTIONNAIRE -> account.checkins.getQuestionnaire(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, firstNonEmpty(it.title, it.name), it.appUrl,
                     null, it.bucket.asTodoBucket(), it.creator, null, "", it.updatedAt,
                 )
             }
 
-            SummaryKind.SCHEDULE -> account.schedules.get(id).let {
+            SummaryKind.SCHEDULE -> account.schedules.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     null, it.bucket, it.creator, null, "", it.updatedAt,
                 )
             }
 
-            SummaryKind.TODOSET -> account.todosets.get(id).let {
+            SummaryKind.TODOSET -> account.todosets.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, firstNonEmpty(it.title, it.name), it.appUrl,
                     null, it.bucket, it.creator, null, "", it.updatedAt,
                 )
             }
 
-            SummaryKind.MESSAGE_BOARD -> account.messageBoards.get(id).let {
+            SummaryKind.MESSAGE_BOARD -> account.messageBoards.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     null, it.bucket, it.creator, null, "", it.updatedAt,
                 )
             }
 
-            SummaryKind.CARD_TABLE -> account.cardTables.get(id).let {
+            SummaryKind.CARD_TABLE -> account.cardTables.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     null, it.bucket, it.creator, null, "", it.updatedAt,
                 )
             }
 
-            SummaryKind.CARD_COLUMN -> account.cardColumns.get(id).let {
+            SummaryKind.CARD_COLUMN -> account.cardColumns.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     it.parent, it.bucket, it.creator, null, it.description.orEmpty(), it.updatedAt,
                 )
             }
 
-            SummaryKind.INBOX -> account.forwards.getInbox(id).let {
+            SummaryKind.INBOX -> account.forwards.getInbox(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     null, it.bucket, it.creator, null, "", it.updatedAt,
                 )
             }
 
-            SummaryKind.CAMPFIRE -> account.campfires.get(id).let {
+            SummaryKind.CAMPFIRE -> account.campfires.get(id, requestOptions = requestOptions).let {
                 summaryOf(
                     it.id, it.status, it.type, it.title, it.appUrl,
                     null, it.bucket, it.creator, null, "", it.updatedAt,
@@ -395,7 +408,7 @@ class RecordingsService(private val account: AccountClient) :
     // existence, is what changed.
 
     /** One `summarize` call's discovery state. */
-    private inner class ChatLineSearch(val lineId: Long) {
+    private inner class ChatLineSearch(val lineId: Long, val requestOptions: RequestOptions) {
         /** Candidates that answered 404, in order. */
         val tried = mutableListOf<Long>()
 
@@ -423,7 +436,7 @@ class RecordingsService(private val account: AccountClient) :
                 currentCoroutineContext().ensureActive()
                 budget--
                 val line = try {
-                    account.campfires.getLine(campfireId, lineId)
+                    account.campfires.getLine(campfireId, lineId, requestOptions = requestOptions)
                 } catch (e: BasecampException.NotFound) {
                     tried.add(campfireId)
                     continue
@@ -442,8 +455,9 @@ class RecordingsService(private val account: AccountClient) :
         index: CampfireIndex,
         bucketId: Long,
         lineId: Long,
+        requestOptions: RequestOptions,
     ): Pair<CampfireLine, Long> {
-        val search = ChatLineSearch(lineId)
+        val search = ChatLineSearch(lineId, requestOptions)
 
         // Pass 1: what the sources already hold — the bucket's own Campfire (the
         // project's dock, or a Ping; read if it must be), then the
@@ -452,7 +466,7 @@ class RecordingsService(private val account: AccountClient) :
         // its refresh — has had its say, so a listing that is down, over its cap,
         // or stalled never stands between a project's or a ping's line and the
         // one read that finds it.
-        var dock = index.dockCampfires(account, bucketId, refresh = false)
+        var dock = index.dockCampfires(account, bucketId, refresh = false, requestOptions)
         search.tryAll(dock.ids)?.let { return it }
         val listed = index.cachedListedCampfires(account.accountId, bucketId)
         val listCached = listed != null
@@ -485,7 +499,7 @@ class RecordingsService(private val account: AccountClient) :
         var refreshed = false
         var listedIds = listed?.ids.orEmpty()
         if (search.budget > 0 && dock.cached) {
-            val again = index.dockCampfires(account, bucketId, refresh = true)
+            val again = index.dockCampfires(account, bucketId, refresh = true, requestOptions)
             if (again.fetched > dock.fetched || !again.cached) refreshed = true
             dock = again
             search.tryAll(dock.ids)?.let { return it }
@@ -494,7 +508,7 @@ class RecordingsService(private val account: AccountClient) :
             if (!listCached) throw budgetSpentBeforeListing(bucketId, lineId)
         } else {
             val again = try {
-                index.listedCampfires(account, bucketId, refresh = listCached)
+                index.listedCampfires(account, bucketId, refresh = listCached, requestOptions)
             } catch (e: CampfireListingOverflow) {
                 throw BasecampException.RecordingSummaryFailure(
                     BasecampException.CAMPFIRE_DISCOVERY_INCOMPLETE,

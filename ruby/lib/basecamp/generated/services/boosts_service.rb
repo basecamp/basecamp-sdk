@@ -24,7 +24,7 @@ module Basecamp
       # @return [Hash] response data
       def update_boost(boost_id:, content:, request_options: nil)
         with_operation(service: "boosts", operation: "update_boost", is_mutation: true, resource_id: boost_id) do
-          http_put("/boosts/#{boost_id}", body: compact_params(content: content), request_options: request_options).json(operation: "UpdateBoost")
+          http_put("/boosts/#{boost_id}", body: compact_params(content: content), operation: "UpdateBoost", request_options: request_options).json(operation: "UpdateBoost")
         end
       end
 
@@ -34,7 +34,7 @@ module Basecamp
       # @return [void]
       def delete_boost(boost_id:, request_options: nil)
         with_operation(service: "boosts", operation: "delete_boost", is_mutation: true, resource_id: boost_id) do
-          http_delete("/boosts/#{boost_id}", request_options: request_options)
+          http_delete("/boosts/#{boost_id}", request_options: request_options, operation: "DeleteBoost")
           nil
         end
       end
@@ -59,7 +59,7 @@ module Basecamp
       # @return [Hash] response data
       def create_recording_boost(recording_id:, content:, request_options: nil)
         with_operation(service: "boosts", operation: "create_recording_boost", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/boosts.json", body: compact_params(content: content), request_options: request_options).json(operation: "CreateRecordingBoost")
+          http_post("/recordings/#{recording_id}/boosts.json", body: compact_params(content: content), operation: "CreateRecordingBoost", request_options: request_options).json(operation: "CreateRecordingBoost")
         end
       end
 
@@ -85,7 +85,7 @@ module Basecamp
       # @return [Hash] response data
       def create_event_boost(recording_id:, event_id:, content:, request_options: nil)
         with_operation(service: "boosts", operation: "create_event_boost", is_mutation: true, resource_id: event_id) do
-          http_post("/recordings/#{recording_id}/events/#{event_id}/boosts.json", body: compact_params(content: content), request_options: request_options).json(operation: "CreateEventBoost")
+          http_post("/recordings/#{recording_id}/events/#{event_id}/boosts.json", body: compact_params(content: content), operation: "CreateEventBoost", request_options: request_options).json(operation: "CreateEventBoost")
         end
       end
     end

@@ -3,9 +3,12 @@ package com.basecamp.sdk.services
 import com.basecamp.sdk.AccountClient
 import com.basecamp.sdk.BasecampException
 import com.basecamp.sdk.PaginationOptions
+import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.campfires
 import com.basecamp.sdk.generated.pings
 import com.basecamp.sdk.generated.projects
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -14,8 +17,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.cancellation.CancellationException
-import kotlin.time.TimeSource
 
 /**
  * How long a cached discovery source — a bucket's own Campfire, the account's
@@ -415,11 +416,16 @@ internal class CampfireIndex(now: () -> Long = ::monotonicMillis) {
      * neither (a 404 on both reads) has none; any other failure of either read is
      * raised.
      */
-    suspend fun dockCampfires(account: AccountClient, bucketId: Long, refresh: Boolean): SourceRead {
+    suspend fun dockCampfires(
+        account: AccountClient,
+        bucketId: Long,
+        refresh: Boolean,
+        requestOptions: RequestOptions = RequestOptions.Default,
+    ): SourceRead {
         val key = CampfireBucketKey(account.accountId, bucketId)
         val hit = docks.get(key, refresh) {
             val project = try {
-                account.projects.get(bucketId)
+                account.projects.get(bucketId, requestOptions = requestOptions)
             } catch (e: BasecampException.NotFound) {
                 null
             }
@@ -427,7 +433,7 @@ internal class CampfireIndex(now: () -> Long = ::monotonicMillis) {
                 return@get project.dock.orEmpty().filter { it.name == "chat" && it.id != 0L }.map { it.id }
             }
             val ping = try {
-                account.pings.get(bucketId)
+                account.pings.get(bucketId, requestOptions = requestOptions)
             } catch (e: BasecampException.NotFound) {
                 return@get emptyList()
             }
@@ -451,9 +457,14 @@ internal class CampfireIndex(now: () -> Long = ::monotonicMillis) {
      * [CampfireListingOverflow], which the caller reports as incomplete
      * discovery.
      */
-    suspend fun listedCampfires(account: AccountClient, bucketId: Long, refresh: Boolean): SourceRead {
+    suspend fun listedCampfires(
+        account: AccountClient,
+        bucketId: Long,
+        refresh: Boolean,
+        requestOptions: RequestOptions = RequestOptions.Default,
+    ): SourceRead {
         val hit = listings.get(account.accountId, refresh) {
-            val listed = account.campfires.list(PaginationOptions(maxItems = MAX_CAMPFIRE_LISTING))
+            val listed = account.campfires.list(PaginationOptions(maxItems = MAX_CAMPFIRE_LISTING), requestOptions)
             if (listed.meta.truncated) throw CampfireListingOverflow()
             // The reference skips a listing entry with no bucket AND one whose
             // bucket id is zero. Only the second is a shape BC3 can send, so

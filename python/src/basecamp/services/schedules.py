@@ -59,6 +59,7 @@ from basecamp.generated.services.schedules import (
     AsyncSchedulesService as _GeneratedAsyncSchedulesService,
 )
 from basecamp.generated.services.schedules import SchedulesService as _GeneratedSchedulesService
+from basecamp.request_options import RequestOptions
 from basecamp.services._merge_safe import (
     require_mapping,
     required_writable_boolean,
@@ -262,18 +263,21 @@ class ScheduleEntryEdit(_ScheduleEntryEditBase):
     written.
     """
 
-    def __init__(self, service: SchedulesService, entry_id: int) -> None:
+    def __init__(self, service: SchedulesService, entry_id: int, request_options: RequestOptions | None = None) -> None:
         super().__init__(entry_id)
         self._service = service
+        self._request_options = request_options
 
     def __enter__(self) -> ScheduleEntryEdit:
-        self._load(self._service.get_entry(entry_id=self._entry_id))
+        self._load(self._service.get_entry(entry_id=self._entry_id, request_options=self._request_options))
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
             self._result = self._service.replace_entry(
-                entry_id=self._entry_id, **_replace_kwargs(self._fields(), self._addressed())
+                entry_id=self._entry_id,
+                request_options=self._request_options,
+                **_replace_kwargs(self._fields(), self._addressed()),
             )
             self._completed = True
 
@@ -281,18 +285,23 @@ class ScheduleEntryEdit(_ScheduleEntryEditBase):
 class AsyncScheduleEntryEdit(_ScheduleEntryEditBase):
     """Async twin of :class:`ScheduleEntryEdit`, for ``async with``."""
 
-    def __init__(self, service: AsyncSchedulesService, entry_id: int) -> None:
+    def __init__(
+        self, service: AsyncSchedulesService, entry_id: int, request_options: RequestOptions | None = None
+    ) -> None:
         super().__init__(entry_id)
         self._service = service
+        self._request_options = request_options
 
     async def __aenter__(self) -> AsyncScheduleEntryEdit:
-        self._load(await self._service.get_entry(entry_id=self._entry_id))
+        self._load(await self._service.get_entry(entry_id=self._entry_id, request_options=self._request_options))
         return self
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
             self._result = await self._service.replace_entry(
-                entry_id=self._entry_id, **_replace_kwargs(self._fields(), self._addressed())
+                entry_id=self._entry_id,
+                request_options=self._request_options,
+                **_replace_kwargs(self._fields(), self._addressed()),
             )
             self._completed = True
 
@@ -314,6 +323,7 @@ class SchedulesService(_GeneratedSchedulesService):
         url: str | None = None,
         highlighted: bool | None = None,
         notify: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Set the given fields on a schedule entry and preserve everything else.
 
@@ -337,7 +347,7 @@ class SchedulesService(_GeneratedSchedulesService):
         one round-trip). Use :meth:`replace_entry` to overwrite deliberately.
         """
         fields = _overlay(
-            _fields_from_entry(_require_entry(self.get_entry(entry_id=entry_id))),
+            _fields_from_entry(_require_entry(self.get_entry(entry_id=entry_id, request_options=request_options))),
             summary=summary,
             starts_at=starts_at,
             ends_at=ends_at,
@@ -347,9 +357,11 @@ class SchedulesService(_GeneratedSchedulesService):
         addressed = _addressed_carve_outs(
             participant_ids=participant_ids, url=url, highlighted=highlighted, notify=notify
         )
-        return self.replace_entry(entry_id=entry_id, **_replace_kwargs(fields, addressed))
+        return self.replace_entry(
+            entry_id=entry_id, request_options=request_options, **_replace_kwargs(fields, addressed)
+        )
 
-    def edit_entry(self, *, entry_id: int) -> ScheduleEntryEdit:
+    def edit_entry(self, *, entry_id: int, request_options: RequestOptions | None = None) -> ScheduleEntryEdit:
         """Open a read-modify-write edit of a schedule entry, as a context manager.
 
         Entering the ``with`` block GETs the current entry and exposes its full
@@ -372,7 +384,7 @@ class SchedulesService(_GeneratedSchedulesService):
         GET and PUT is overwritten (last write wins for the whole
         representation; the window is one round-trip).
         """
-        return ScheduleEntryEdit(self, entry_id)
+        return ScheduleEntryEdit(self, entry_id, request_options)
 
 
 class AsyncSchedulesService(_GeneratedAsyncSchedulesService):
@@ -391,10 +403,13 @@ class AsyncSchedulesService(_GeneratedAsyncSchedulesService):
         url: str | None = None,
         highlighted: bool | None = None,
         notify: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Async twin of :meth:`SchedulesService.update_entry`."""
         fields = _overlay(
-            _fields_from_entry(_require_entry(await self.get_entry(entry_id=entry_id))),
+            _fields_from_entry(
+                _require_entry(await self.get_entry(entry_id=entry_id, request_options=request_options))
+            ),
             summary=summary,
             starts_at=starts_at,
             ends_at=ends_at,
@@ -404,13 +419,15 @@ class AsyncSchedulesService(_GeneratedAsyncSchedulesService):
         addressed = _addressed_carve_outs(
             participant_ids=participant_ids, url=url, highlighted=highlighted, notify=notify
         )
-        return await self.replace_entry(entry_id=entry_id, **_replace_kwargs(fields, addressed))
+        return await self.replace_entry(
+            entry_id=entry_id, request_options=request_options, **_replace_kwargs(fields, addressed)
+        )
 
-    def edit_entry(self, *, entry_id: int) -> AsyncScheduleEntryEdit:
+    def edit_entry(self, *, entry_id: int, request_options: RequestOptions | None = None) -> AsyncScheduleEntryEdit:
         """Async twin of :meth:`SchedulesService.edit_entry`, for ``async with``::
 
         async with client.schedules.edit_entry(entry_id=123) as e:
             e.summary = f"🚨 {e.summary}"
         updated = e.result
         """
-        return AsyncScheduleEntryEdit(self, entry_id)
+        return AsyncScheduleEntryEdit(self, entry_id, request_options)

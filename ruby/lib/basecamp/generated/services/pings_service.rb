@@ -24,7 +24,7 @@ module Basecamp
       # @return [Hash] response data
       def create(user_ids:, new_group: nil, request_options: nil)
         with_operation(service: "pings", operation: "create", is_mutation: true) do
-          http_post("/circles.json", body: compact_params(user_ids: user_ids, new_group: new_group), request_options: request_options).json(operation: "CreatePing")
+          http_post("/circles.json", body: compact_params(user_ids: user_ids, new_group: new_group), operation: "CreatePing", request_options: request_options).json(operation: "CreatePing")
         end
       end
 

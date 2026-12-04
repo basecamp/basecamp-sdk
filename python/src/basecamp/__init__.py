@@ -1,3 +1,4 @@
+from basecamp._default_executor import AsyncDefaultExecutor, DefaultExecutor
 from basecamp._pagination import ListMeta, ListResult
 from basecamp._version import API_VERSION, VERSION
 from basecamp.async_auth import (
@@ -18,6 +19,7 @@ from basecamp.errors import (
     AuthError,
     BasecampError,
     BucketMismatchError,
+    CacheMissError,
     CampfireDiscoveryIncompleteError,
     CampfireIndexLoadAbortedError,
     ErrorCode,
@@ -35,6 +37,15 @@ from basecamp.errors import (
     UsageError,
     ValidationError,
 )
+from basecamp.executor import (
+    AsyncRequestExecutor,
+    ExecutorCacheMiss,
+    ExecutorRequest,
+    ExecutorResponse,
+    ExecutorTimeout,
+    RequestBody,
+    RequestExecutor,
+)
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, RequestInfo, RequestResult
 from basecamp.mentions import mention_markup, mentioned_person_ids, person_id_from_sgid, with_mentions
 from basecamp.request_options import REQUEST_OPTIONS_EXTENSION, RequestOptions
@@ -48,6 +59,16 @@ __all__ = [
     "Client",
     "RequestOptions",
     "REQUEST_OPTIONS_EXTENSION",
+    "RequestExecutor",
+    "AsyncRequestExecutor",
+    "DefaultExecutor",
+    "AsyncDefaultExecutor",
+    "ExecutorRequest",
+    "ExecutorResponse",
+    "ExecutorCacheMiss",
+    "ExecutorTimeout",
+    "RequestBody",
+    "CacheMissError",
     "AccountClient",
     "AsyncClient",
     "AsyncAccountClient",
