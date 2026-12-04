@@ -52,6 +52,7 @@ CASES = (
     "non-idempotent-once",
     "cache-miss",
     "streaming-body",
+    "revalidation",
     "cancellation",
 )
 
@@ -70,6 +71,10 @@ STATUS_CODES = {
 _ACCOUNT = "1"
 _CACHE_PROJECT = 7
 _HOLD_PROJECT = 9
+#: The project revalidation reads: 200 with ETag "v1", 304 to If-None-Match "v1".
+_ETAG_PROJECT = 8
+_ETAG = '"v1"'
+_ETAG_BODY = b'{"id": 8, "name": "revalidated"}'
 _STREAM_LENGTH = 1 << 20
 _STREAM_CHUNK = 16 * 1024
 _ECHO_BODY = b"conformance-response-\x00\xff"
@@ -204,6 +209,12 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
                 self._reply(503, b'{"error": "unavailable"}', {"Content-Type": "application/json"})
                 return
             code = _status_for(path)
+            if code == _ETAG_PROJECT:
+                if _ETAG in (self.headers.get("If-None-Match") or ""):
+                    self._reply(304, b"", {"ETag": _ETAG})
+                else:
+                    self._reply(200, _ETAG_BODY, {"Content-Type": "application/json", "ETag": _ETAG})
+                return
             if code == _HOLD_PROJECT:
                 state.held.set()
                 state.release.wait(30)
@@ -491,11 +502,24 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 declares_progress=supports_upload_progress(executor),
             )
 
+        def revalidation() -> None:
+            client = account(executor)
+            for read in ("first", "second"):
+                try:
+                    project = client.projects.get(project_id=_ETAG_PROJECT)
+                except BasecampError as e:
+                    raise _Failed(
+                        f"the {read} read raised {e.code} (HTTP {e.http_status}); an executor that sends "
+                        "If-None-Match must answer a 304 with its stored 200"
+                    ) from None
+                _check(project.get("name") == "revalidated", f"the {read} read came back {project!r}")
+
         results.append(_run("sends-as-given", sends))
         results.append(_run("statuses-pass-through", statuses))
         results.append(_run("non-idempotent-once", once))
         results.append(_run("cache-miss", cache_miss))
         results.append(_run("streaming-body", streaming))
+        results.append(_run("revalidation", revalidation))
         results.append(
             CaseResult(
                 "cancellation",
@@ -614,7 +638,21 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
         results.append(await run("statuses-pass-through", statuses))
         results.append(await run("non-idempotent-once", once))
         results.append(await run("cache-miss", cache_miss))
+
+        async def revalidation() -> None:
+            client = account(executor)
+            for read in ("first", "second"):
+                try:
+                    project = await client.projects.get(project_id=_ETAG_PROJECT)
+                except BasecampError as e:
+                    raise _Failed(
+                        f"the {read} read raised {e.code} (HTTP {e.http_status}); an executor that sends "
+                        "If-None-Match must answer a 304 with its stored 200"
+                    ) from None
+                _check(project.get("name") == "revalidated", f"the {read} read came back {project!r}")
+
         results.append(await run("streaming-body", streaming))
+        results.append(await run("revalidation", revalidation))
         results.append(await run("cancellation", cancellation))
     return ExecutorConformanceReport(tuple(results))
 
