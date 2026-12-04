@@ -240,10 +240,6 @@ export interface CacheLayerOptions {
   cacheIdentity?: string;
 }
 
-/**
- * The client's cache step (SPEC §17 "Cache Algorithm"), one per client.
- * {@link send} wraps every GET the client makes.
- */
 /** What a transmit beneath the cache reports about each attempt it sends. */
 export interface AttemptHooks {
   /** A later attempt, re-signed: re-key it to its credential's partition. */
@@ -252,6 +248,10 @@ export interface AttemptHooks {
   prepared?: (attempt: Request) => void;
 }
 
+/**
+ * The client's cache step (SPEC §17 "Cache Algorithm"), one per client.
+ * {@link send} wraps every GET the client makes.
+ */
 export class CacheLayer {
   readonly store: ResponseCache | undefined;
   readonly cacheIdentity: string | undefined;
