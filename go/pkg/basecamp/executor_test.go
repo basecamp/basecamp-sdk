@@ -1194,8 +1194,8 @@ func TestExecutor_DownloadCancellationHidesTheQuery(t *testing.T) {
 	h := &errHooks{execRecordingHooks: &execRecordingHooks{}}
 	_, account := executorAccount(t, f, nil, WithHooks(h))
 	_, err := account.DownloadURL(ctx, "https://3.basecampapi.com/1/blobs/x/download/a.txt")
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("got %v, want context.Canceled", err)
+	if err != context.Canceled { //nolint:errorlint // SPEC §13: cancellation propagates unwrapped
+		t.Fatalf("got %v, want the bare context.Canceled", err)
 	}
 	if strings.Contains(fmt.Sprintf("%v %+v", err, err), "SECRET") {
 		t.Fatalf("caller's error shows the query: %v", err)
@@ -1269,6 +1269,14 @@ func TestOperationHooksFireOncePerCall(t *testing.T) {
 		if h.opStart != 1 || h.opEnd != 1 {
 			t.Fatalf("OnOperationStart %d, OnOperationEnd %d, want 1 and 1", h.opStart, h.opEnd)
 		}
+		// Request hooks pair on every outcome; a cancellation is one
+		// request, started and ended once.
+		if h.reqStart != h.reqEnd || h.reqStart == 0 {
+			t.Fatalf("OnRequestStart %d, OnRequestEnd %d, want them paired", h.reqStart, h.reqEnd)
+		}
+		if outcome == "canceled" && h.reqStart != 1 {
+			t.Fatalf("OnRequestStart %d on a cancellation, want 1", h.reqStart)
+		}
 	}
 
 	for name, call := range calls {
@@ -1330,5 +1338,38 @@ func TestOperationHooksFireOncePerCall(t *testing.T) {
 				check(t, h, call(ctx, a), outcome)
 			})
 		}
+	}
+}
+
+// SPEC §13: a canceled download, either hop, on the default stack returns the
+// bare context sentinel, and so renders no URL.
+func TestDownloadCancellationIsTheBareSentinel(t *testing.T) {
+	for _, hop := range []int{1, 2} {
+		t.Run(fmt.Sprintf("hop %d", hop), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			block := func(r *http.Request) {
+				cancel()
+				select {
+				case <-r.Context().Done():
+				case <-time.After(5 * time.Second):
+				}
+			}
+			signed := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { block(r) }))
+			defer signed.Close()
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if hop == 1 {
+					block(r)
+					return
+				}
+				http.Redirect(w, r, signed.URL+"/blob?sig=SECRET", http.StatusFound)
+			}))
+			defer api.Close()
+			c := NewClient(&Config{BaseURL: api.URL}, &StaticTokenProvider{Token: "t"})
+			_, err := c.ForAccount("1").DownloadURL(ctx, api.URL+"/1/blobs/x/download/a.txt")
+			if err != context.Canceled { //nolint:errorlint // SPEC §13: cancellation propagates unwrapped
+				t.Fatalf("got %v, want the bare context.Canceled", err)
+			}
+		})
 	}
 }

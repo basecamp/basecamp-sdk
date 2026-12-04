@@ -208,7 +208,7 @@ func (t *loggingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	if err != nil {
 		result.Error = err
 		if download {
-			result.Error = downloadNetworkError(err)
+			result.Error = downloadTransportError(req.Context().Err(), err)
 		}
 	} else {
 		result.StatusCode = resp.StatusCode

@@ -425,8 +425,12 @@ func (c *Client) executorError(ctx context.Context, err error, download bool) er
 	case errors.Is(err, ErrExecutorTimeout):
 		return ErrNetwork(err)
 	case download:
-		// Even a cancellation: a *url.Error renders the signed URL. The
-		// projection keeps the bare context sentinel as its cause.
+		// A *url.Error renders the signed URL. The executor's Cancelled
+		// outcome is the bare context sentinel (SPEC §13), anything else the
+		// opaque network error.
+		if sentinel := contextSentinel(err); sentinel != nil {
+			return sentinel
+		}
 		return downloadNetworkError(err)
 	case ctx.Err() != nil, errors.Is(err, context.Canceled):
 		// The language's own cancellation propagates unwrapped.
@@ -518,8 +522,8 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 		resp, err := doer.Do(hr) // #nosec G704 -- SDK HTTP client: URL is on the configured origin
 		if err != nil && isDownloadRequest(ctx) {
 			// A *url.Error renders the signed URL: what OnRetry and the
-			// caller see is the projection, cause the bare context sentinel.
-			err = downloadNetworkError(err)
+			// caller see is the bare context sentinel or the projection.
+			err = downloadTransportError(ctx.Err(), err)
 		}
 		var lastErr error
 		switch {
