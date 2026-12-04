@@ -179,7 +179,9 @@ private func emitMethod(
         lines.append("    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the")
         lines.append("    /// page after it. A non-empty `continuation` wins: this call's filters and")
         lines.append("    /// `page` are ignored and the continuation's own query is sent. A nil or")
-        lines.append("    /// empty `continuation` reads the first page.")
+        lines.append("    /// empty `continuation` reads the first page. One not on the configured base")
+        lines.append("    /// URL's origin, or whose path is not the one this call's path parameters")
+        lines.append("    /// build, throws a usage error before any request.")
     }
 
     // Required query params are emitted directly in the signature (optional ones

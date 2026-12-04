@@ -27,6 +27,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param bucket_id [Integer] bucket id ID
       # @param sort [String, nil] created_at|updated_at
       # @param direction [String, nil] asc|desc

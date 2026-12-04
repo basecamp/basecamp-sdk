@@ -37,6 +37,8 @@ module Basecamp
       # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
       # A non-empty continuation wins: this call's filters and page are ignored and
       # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
       # @param q [String] q
       # @param type_names [Array, nil] Recording types to include. Use `key` values from the metadata
       #   endpoint's `recording_search_types`. Available since Basecamp 5.

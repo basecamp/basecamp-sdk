@@ -960,6 +960,8 @@ class ServiceGenerator
     lines << '      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").'
     lines << '      # A non-empty continuation wins: this call\'s filters and page are ignored and'
     lines << '      # the continuation\'s own query is used. A nil or empty one reads the first page.'
+    lines << '      # One not on the configured base URL\'s origin, or whose path is not the one'
+    lines << '      # this call\'s path parameters build, raises UsageError before any request.'
     lines.concat(param_doc_lines(op))
     lines << '      # @param continuation [String, nil] a previous page\'s #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page'
     lines << if op[:pagination_key]

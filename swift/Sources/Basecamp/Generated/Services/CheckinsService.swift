@@ -138,7 +138,9 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<Answer> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -180,7 +182,9 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func remindersPage(options: RemindersPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<QuestionReminder> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -222,7 +226,9 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<Answer> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -250,7 +256,9 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func answerersPage(questionId: Int, continuation: String? = nil) async throws -> Page<Person> {
         return try await requestPage(
             OperationInfo(service: "Checkins", operation: "ListQuestionAnswerers", resourceType: "question_answerer", isMutation: false, resourceId: questionId),
@@ -278,7 +286,9 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
     /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
     /// page after it. A non-empty `continuation` wins: this call's filters and
     /// `page` are ignored and the continuation's own query is sent. A nil or
-    /// empty `continuation` reads the first page.
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
     public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions? = nil, continuation: String? = nil) async throws -> Page<Question> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
