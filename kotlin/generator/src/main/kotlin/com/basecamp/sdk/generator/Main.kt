@@ -104,7 +104,7 @@ fun main(args: Array<String>) {
     val modelCount = rendered.size
     println("Generated $modelCount models")
 
-    // Open enums (SPEC.md §10): one value class per enum component, emitted
+    // Open enums (SPEC.md §10): one class per enum component, emitted
     // whether or not a model references it (FirstWeekDay is request-only).
     val enumEmitter = EnumEmitter(api)
     val openEnums = api.openEnumSchemas()

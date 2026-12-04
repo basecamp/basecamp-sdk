@@ -179,7 +179,7 @@ class ModelEmitter(private val api: OpenApiParser) {
         val ref = schema["\$ref"]?.jsonPrimitive?.content
         if (ref != null) {
             val refName = api.resolveRef(ref)
-            // An open enum: a value class over the raw string (EnumEmitter).
+            // An open enum: a class over the raw string (EnumEmitter).
             if (api.isOpenEnum(refName)) return if (isRequired) refName else "$refName?"
             // Use TYPE_ALIASES for mapped names, fall back to schema name for supporting types.
             // Only use the schema name if it's a generatable object (has properties).

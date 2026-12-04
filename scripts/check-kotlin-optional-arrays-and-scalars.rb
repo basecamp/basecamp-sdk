@@ -17,7 +17,7 @@
 #                         Float, Char; and the scalar wire types a string can
 #                         decode into: Instant (`format: date-time`),
 #                         CalendarDate (`format: date`) and every open-enum
-#                         value class (SPEC.md §10). Those were String fields
+#                         class (SPEC.md §10). Those were String fields
 #                         before typing, and a sentinel default is no less
 #                         wrong for them, so they stay in scope.
 #
@@ -85,7 +85,7 @@ MODELS_DIR = File.join(GENERATED_DIR, "models")
 OPENAPI_FILE = File.join(PROJECT_ROOT, "openapi.json")
 
 # Kotlin primitive scalars, plus the typed string scalars (dates and open-enum
-# value classes, read from the spec so a new enum is covered without an edit
+# classes, read from the spec so a new enum is covered without an edit
 # here). Reference types (objects, JsonElement, Map) are intentionally excluded
 # — see the Scope note above.
 PRIMITIVE_SCALARS = %w[String Int Long Short Byte Boolean Double Float Char Instant CalendarDate].freeze
@@ -237,7 +237,7 @@ request_bodies = build_request_body_map(spec)
 files.each do |path|
   rel = path.sub("#{PROJECT_ROOT}/", "")
   in_models = path.start_with?("#{MODELS_DIR}/")
-  # An open enum's file is its value class: the vals in it are the companion's
+  # An open enum's file is its class: the vals in it are the companion's
   # known-value constants, not wire members, so there is no presence to check.
   next if in_models && OPEN_ENUMS.include?(File.basename(path, ".kt"))
   # In models/ the file basename IS the component. In services/ a single file

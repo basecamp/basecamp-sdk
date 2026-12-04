@@ -56,10 +56,14 @@ class OpenEnumTest {
     }
 
     @Test
-    fun emitsAValueClassWithEveryValueAndRawStringLiterals() {
+    fun emitsAFinalClassWithEveryValueAndRawStringLiterals() {
         val a = api("RecordingType" to enumSchema("Chat::Lines::Text", "Kanban::Card", "Price\$"))
         val src = EnumEmitter(a).generateEnum("RecordingType", a.openEnumSchemas().single().second)
-        assertTrue("value class RecordingType(val value: String)" in src)
+        assertTrue("class RecordingType private constructor(val value: String)" in src)
+        // Not a value class: those mangle every JVM signature that touches them.
+        assertTrue("value class" !in src && "@JvmInline" !in src)
+        assertTrue("@Serializable(with = RecordingType.Serializer::class)" in src)
+        assertTrue("@JvmStatic\n        fun of(value: String): RecordingType" in src)
         assertTrue("val CHAT_LINES_TEXT: RecordingType = RecordingType(\"Chat::Lines::Text\")" in src)
         assertTrue("val KANBAN_CARD: RecordingType = RecordingType(\"Kanban::Card\")" in src)
         // A '$' in a value is escaped, not read as a Kotlin template.

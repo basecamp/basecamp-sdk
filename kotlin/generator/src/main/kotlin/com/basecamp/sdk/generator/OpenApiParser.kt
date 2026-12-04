@@ -139,7 +139,7 @@ class OpenApiParser(private val root: JsonObject) {
     fun schemaToKotlinType(schema: JsonObject): String {
         val ref = schema["\$ref"]?.jsonPrimitive?.content
         if (ref != null) {
-            // An open enum is a string on the wire; its value class carries it.
+            // An open enum is a string on the wire; its class carries it.
             val refName = resolveRef(ref)
             return if (isOpenEnum(refName)) refName else "JsonObject"
         }

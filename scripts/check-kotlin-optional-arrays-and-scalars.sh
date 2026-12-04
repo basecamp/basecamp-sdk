@@ -4,7 +4,7 @@
 # no default, and no zero-value sentinel defaults anywhere.
 #
 # Object-typed properties are deliberately OUT of scope; typed string scalars
-# (Instant, CalendarDate, open-enum value classes) are in — see the Scope note in
+# (Instant, CalendarDate, open-enum classes) are in — see the Scope note in
 # scripts/check-kotlin-optional-arrays-and-scalars.rb.
 set -euo pipefail
 

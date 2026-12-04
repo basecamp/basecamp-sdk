@@ -118,13 +118,12 @@ SDK's own `YYYY-MM-DD` type; the SDK adds no date library. On the JVM both
 convert to java.time: `instant.toJavaInstant()` / `javaInstant.toKotlinInstant()`
 (`kotlin.time`), and `date.toJavaLocalDate()` / `localDate.toCalendarDate()`
 (`com.basecamp.sdk`; from Java, `CalendarDates.toJavaLocalDate(date)`). Enums are
-`@JvmInline value class`es over the raw string with companion constants, so
-`when` needs an `else`. Request bodies keep string dates. From Java, you can
-read model fields whose type is not an enum (`getId()`, `getCreatedAt()`,
-`getStartDate()`), but not enum-typed getters, enum constants, or the
-constructors and `copy` of a model with an enum field: their JVM names are
-mangled (`getStatus-9xrl9jU`) or take a synthetic marker, so call those from
-Kotlin. A Java caller of `project.getStatus()` loses it in this release.
+final classes over the raw string with companion constants, so `when` needs an
+`else`; `ProjectPurpose("new_value")` (Java: `ProjectPurpose.of("new_value")`)
+keeps a value the SDK doesn't list. From Java the getters keep their names
+(`project.getStatus()` now returns a `ProjectStatus`; `.getValue()` is the
+string) and the constants are static fields (`ProjectStatus.ACTIVE`). Request
+bodies keep string dates.
 
 | Was | Now |
 |---|---|
