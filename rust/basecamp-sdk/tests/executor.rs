@@ -981,6 +981,29 @@ async fn a_page_read_checks_its_next_link_against_the_api_origin_not_the_executo
     }
 }
 
+/// SPEC §13 `retryPolicy`: the policy handed to the executor is the one the client would
+/// follow itself, so it carries the client's `max_retries` cap, as the download hop does.
+#[tokio::test]
+async fn the_retry_policy_carries_the_clients_max_retries_cap() {
+    for (cap, want) in [(1, 1), (2, 2), (10, 3)] {
+        let executor = AppExecutor::new(vec![Outcome::Status(200, vec![], PROJECT)]);
+        Client::builder(config().with_max_retries(cap))
+            .executor(executor.clone())
+            .build()
+            .unwrap()
+            .for_account("999")
+            .projects()
+            .get(1)
+            .await
+            .unwrap();
+        assert_eq!(
+            executor.seen(0).retry_policy().max_attempts,
+            want,
+            "max_retries {cap}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_composite_carries_the_options_to_every_constituent_execute() {
     const TODO: &str = include_str!("../../../spec/fixtures/todos/get.json");
@@ -1810,6 +1833,59 @@ mod conformance {
         };
         let report = executor_conformance::run(commented).await;
         assert!(report.case("sends-as-given").unwrap().passed(), "{report}");
+    }
+
+    #[tokio::test]
+    async fn the_suite_reads_an_escaped_parenthesis_in_a_comment_as_text() {
+        // An escaped ")" does not close the comment, so its comma is still text.
+        let escaped_close = FoldsUserAgent {
+            inner: default_executor(),
+            value: r"App/1.0 (a \) , b)",
+        };
+        let report = executor_conformance::run(escaped_close).await;
+        assert!(report.case("sends-as-given").unwrap().passed(), "{report}");
+        // An escaped "(" opens nothing, so the comma after the comment joins a list.
+        let escaped_open = FoldsUserAgent {
+            inner: default_executor(),
+            value: r"App/1.0 (a \() , Other/2.0",
+        };
+        let report = executor_conformance::run(escaped_open).await;
+        let case = report.case("sends-as-given").unwrap();
+        assert!(
+            case.failures
+                .iter()
+                .any(|failure| failure.contains("joined list")),
+            "{report}"
+        );
+    }
+
+    /// Sends an empty User-Agent in place of the SDK's.
+    struct BlanksUserAgent(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for BlanksUserAgent {
+        async fn execute(
+            &self,
+            mut request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            request.headers.insert(
+                basecamp_sdk::http::header::USER_AGENT,
+                HeaderValue::from_static(""),
+            );
+            self.0.execute(request).await
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_empty_user_agent() {
+        let report = executor_conformance::run(BlanksUserAgent(default_executor())).await;
+        let case = report.case("sends-as-given").unwrap();
+        assert!(
+            case.failures
+                .iter()
+                .any(|failure| failure.contains("User-Agent arrived empty")),
+            "{report}"
+        );
     }
 
     /// Replaces the SDK's User-Agent with the app's own, appending the SDK's token, as

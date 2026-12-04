@@ -252,12 +252,8 @@ async fn sends_as_given(server: &Server, executor: &Arc<dyn RequestExecutor>) ->
                     failures.push(format!("{name} arrived {count} times, not once"));
                 }
             }
-            // Two User-Agents folded onto one comma-joined line are still two: a comma
-            // outside a (comment) joins list members, where one inside a comment is text.
-            if let Some(agent) = seen.header("user-agent")
-                && is_joined_list(agent)
-            {
-                failures.push(format!("User-Agent arrived as a joined list: {agent:?}"));
+            if let Some(failure) = user_agent_failure(seen.header("user-agent")) {
+                failures.push(failure);
             }
             if seen.body != body {
                 failures.push("the body did not arrive unchanged".into());
@@ -267,12 +263,31 @@ async fn sends_as_given(server: &Server, executor: &Arc<dyn RequestExecutor>) ->
     report("sends-as-given", failures)
 }
 
+/// What is wrong with the User-Agent that arrived, if anything: empty, or two folded onto
+/// one comma-joined line, which are still two (a comma outside a (comment) joins list
+/// members, where one inside a comment is text).
+fn user_agent_failure(agent: Option<&str>) -> Option<String> {
+    match agent {
+        Some(agent) if agent.trim().is_empty() => Some("User-Agent arrived empty".into()),
+        Some(agent) if is_joined_list(agent) => {
+            Some(format!("User-Agent arrived as a joined list: {agent:?}"))
+        }
+        _ => None,
+    }
+}
+
 /// Whether a header value is a comma-joined list: a comma at comment depth zero. Comments
 /// (RFC 9110 §5.6.5) nest, and a comma inside one is part of its text.
 fn is_joined_list(value: &str) -> bool {
     let mut depth = 0_usize;
-    for character in value.chars() {
+    let mut characters = value.chars();
+    while let Some(character) = characters.next() {
         match character {
+            // A quoted-pair inside a comment is text: an escaped parenthesis opens or
+            // closes nothing (RFC 9110 §5.6.5).
+            '\\' if depth > 0 => {
+                characters.next();
+            }
             '(' => depth += 1,
             ')' => depth = depth.saturating_sub(1),
             ',' if depth == 0 => return true,
