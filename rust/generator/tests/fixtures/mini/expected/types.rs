@@ -24,17 +24,23 @@ pub struct CreateWidgetRequestContent {
     /// `owner`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<Owner>,
+    /// `retired_on`.
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
+    pub retired_on: Option<Date>,
 }
 
 impl CreateWidgetRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
-    pub fn new(name: impl Into<String>) -> Self {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    /// A required member that may be `null` takes an `Option`: `None` sends `null`.
+    pub fn new(name: impl Into<String>, retired_on: Option<Date>) -> Self {
         Self {
             name: name.into(),
             color: None,
             due_on: None,
             owner: None,
+            retired_on,
         }
     }
 }
@@ -127,8 +133,7 @@ pub struct Owner {
 }
 
 impl Owner {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(id: i64) -> Self {
         Self { id }
     }
@@ -156,6 +161,13 @@ impl Kind {
             Kind::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, Kind::Unknown(_))
+    }
 }
 
 impl From<&str> for Kind {
@@ -164,6 +176,16 @@ impl From<&str> for Kind {
             "basic" => Kind::Basic,
             "fancy" => Kind::Fancy,
             other => Kind::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for Kind {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "basic" => Kind::Basic,
+            "fancy" => Kind::Fancy,
+            _ => Kind::Unknown(value),
         }
     }
 }
@@ -189,8 +211,7 @@ impl Serialize for Kind {
 
 impl<'de> Deserialize<'de> for Kind {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 

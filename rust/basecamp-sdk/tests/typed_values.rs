@@ -46,6 +46,8 @@ macro_rules! every_value_is_known {
                 stringify!($ty)
             );
             assert_eq!(decoded, $ty::from(value.as_str()));
+            assert_eq!(decoded, $ty::from(value.clone()));
+            assert!(decoded.is_known(), "{}: {value:?} is not known", stringify!($ty));
             assert_eq!(decoded.as_str(), value);
             assert_eq!(decoded.to_string(), *value);
             assert_eq!(serde_json::to_value(&decoded).unwrap(), json!(value));
@@ -60,6 +62,8 @@ macro_rules! every_value_is_known {
         // value sent as if the caller had chosen it.
         assert_eq!($ty::default(), $ty::Unknown(String::new()), "{}", stringify!($ty));
         assert_eq!(serde_json::to_value($ty::default()).unwrap(), json!(""));
+        assert!(!$ty::default().is_known());
+        assert!(!$ty::from(String::from("not-a-declared-value")).is_known());
         $checked.insert(stringify!($ty).to_string());
     )+};
 }
@@ -129,6 +133,21 @@ fn an_unknown_value_decodes_and_re_encodes_as_sent() {
     assert_eq!(serde_json::to_string(&decoded).unwrap(), r#""frozen""#);
     // Not a string at all is still a malformed body.
     assert!(serde_json::from_value::<ProjectStatus>(json!(7)).is_err());
+}
+
+#[test]
+fn an_owned_unknown_string_is_kept_without_a_copy() {
+    let raw = String::from("Chat::Lines::Hologram");
+    let buffer = raw.as_ptr();
+    let RecordingType::Unknown(kept) = RecordingType::from(raw) else {
+        panic!("an undeclared value converted to a known variant");
+    };
+    assert_eq!(kept, "Chat::Lines::Hologram");
+    assert_eq!(kept.as_ptr(), buffer, "the unknown value was re-allocated");
+    assert_eq!(
+        RecordingType::from(String::from("Kanban::Card")),
+        RecordingType::KanbanCard
+    );
 }
 
 #[test]

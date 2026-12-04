@@ -691,10 +691,10 @@ fn an_enum_without_the_open_marker_is_still_open() {
     assert!(kind.contains("Unknown(String),"), "{kind}");
 }
 
-/// The rule the shipped types are held to, read off the generated `types.rs` itself rather
-/// than the generator's own logic: a request struct (no `#[non_exhaustive]`) with any member
-/// that is not an `Option` derives no `Default` and has a `new`, one whose members are all
-/// optional keeps `Default`, and every open enum defaults to its empty unknown value rather
+/// The rule the shipped types are held to, read off the generated `types.rs` and the
+/// `required` lists of `openapi.json` rather than the generator's own logic: a request struct
+/// (no `#[non_exhaustive]`) with any required member, nullable or not, derives no `Default` and
+/// has a `new` taking each one, one with no required member keeps `Default`, and every open enum defaults to its empty unknown value rather
 /// than a declared one. A defaulted required member is sent as if the caller chose it: a
 /// civil date as `1970-01-01`, an enum as its first value.
 #[test]
@@ -702,6 +702,11 @@ fn shipped_request_structs_with_a_required_member_have_new_and_no_default() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../basecamp-sdk/src/generated/types.rs");
     let source = fs::read_to_string(path).unwrap();
     let lines: Vec<&str> = source.lines().collect();
+    let openapi: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../openapi.json"))
+            .unwrap(),
+    )
+    .unwrap();
     let (mut constructed, mut defaulted, mut enums) = (Vec::new(), Vec::new(), Vec::new());
     for (index, line) in lines.iter().enumerate() {
         if let Some(rest) = line.strip_prefix("pub enum ") {
@@ -734,12 +739,23 @@ fn shipped_request_structs_with_a_required_member_have_new_and_no_default() {
         }
         let derive = lines[index - 1];
         assert!(derive.starts_with("#[derive("), "{name}: {derive}");
-        let required = lines[index + 1..]
+        let required: Vec<&str> = openapi["components"]["schemas"][name]["required"]
+            .as_array()
+            .map(|list| list.iter().map(|wire| wire.as_str().unwrap()).collect())
+            .unwrap_or_default();
+        // A member that is not an `Option` is required on the wire: the check below cannot
+        // pass by misreading a schema name, since such a struct has a required list.
+        let declared_required = lines[index + 1..]
             .iter()
             .take_while(|line| **line != "}")
             .filter_map(|line| line.trim_start().strip_prefix("pub "))
-            .filter(|member| !member.split_once(": ").unwrap().1.starts_with("Option<"))
-            .count();
+            .any(|member| !member.split_once(": ").unwrap().1.starts_with("Option<"));
+        assert!(
+            !required.is_empty() || !declared_required,
+            "{name}: a non-Option member but no required list in openapi.json"
+        );
+        check_new(&lines, index, name, &required);
+        let required = required.len();
         let has_new = source.contains(&format!("impl {name} {{\n"))
             && lines
                 .iter()
@@ -774,4 +790,60 @@ fn shipped_request_structs_with_a_required_member_have_new_and_no_default() {
         defaulted.len()
     );
     assert!(enums.len() >= 10, "{} enums", enums.len());
+}
+
+/// `name`'s `new` takes every member `required` names, and its doc says only what holds: a
+/// `None` sentence only where some member is optional, an `Into<String>` one only where some
+/// argument takes it.
+fn check_new(lines: &[&str], index: usize, name: &str, required: &[&str]) {
+    // `new`'s parameter list, whether rustfmt kept it on one line or broke it over several.
+    let signature = lines
+        .iter()
+        .skip_while(|line| **line != format!("impl {name} {{"))
+        .skip_while(|line| !line.trim_start().starts_with("pub fn new("))
+        .scan(false, |done, line| {
+            let emit = (!*done).then_some(*line);
+            *done = line.contains(") -> Self");
+            emit
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    for wire in required {
+        let ident = if *wire == "type" {
+            "r#type".to_string()
+        } else {
+            (*wire).to_string()
+        };
+        assert!(
+            signature.contains(&format!("{ident}: ")),
+            "{name}::new does not take required member {wire}: {signature}"
+        );
+    }
+    if !required.is_empty() {
+        // The doc says only what holds: a `None` sentence only where some member is optional,
+        // an `Into<String>` one only where some argument takes it.
+        let doc: Vec<&str> = lines
+            .iter()
+            .skip_while(|line| **line != format!("impl {name} {{"))
+            .skip(1)
+            .take_while(|line| line.trim_start().starts_with("///"))
+            .copied()
+            .collect();
+        let members = lines[index + 1..]
+            .iter()
+            .take_while(|line| **line != "}")
+            .filter(|line| line.trim_start().starts_with("pub "))
+            .count();
+        assert_eq!(
+            doc.iter()
+                .any(|line| line.contains("Every optional member")),
+            members > required.len(),
+            "{name}: {doc:?}"
+        );
+        assert_eq!(
+            doc.iter().any(|line| line.contains("Into<String>")),
+            signature.contains("impl Into<String>"),
+            "{name}: {doc:?}"
+        );
+    }
 }

@@ -89,9 +89,10 @@
           "name": {"type": "string"},
           "color": {"type": "string"},
           "due_on": {"type": "string", "format": "date", "nullable": true},
-          "owner": {"$ref": "#/components/schemas/Owner"}
+          "owner": {"$ref": "#/components/schemas/Owner"},
+          "retired_on": {"type": "string", "format": "date", "nullable": true}
         },
-        "required": ["name"]
+        "required": ["name", "retired_on"]
       },
       "CreateWidgetResponseContent": {"$ref": "#/components/schemas/Widget"},
       "GetWidgetProgressResponseContent": {"type": "object", "properties": {"owner": {"$ref": "#/components/schemas/Owner"}, "events": {"type": "array", "items": {"$ref": "#/components/schemas/Widget"}}}, "required": ["owner", "events"]},

@@ -154,6 +154,13 @@ impl AdmissionsPolicy {
             AdmissionsPolicy::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, AdmissionsPolicy::Unknown(_))
+    }
 }
 
 impl From<&str> for AdmissionsPolicy {
@@ -163,6 +170,17 @@ impl From<&str> for AdmissionsPolicy {
             "employee" => AdmissionsPolicy::Employee,
             "team" => AdmissionsPolicy::Team,
             other => AdmissionsPolicy::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for AdmissionsPolicy {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "invite" => AdmissionsPolicy::Invite,
+            "employee" => AdmissionsPolicy::Employee,
+            "team" => AdmissionsPolicy::Team,
+            _ => AdmissionsPolicy::Unknown(value),
         }
     }
 }
@@ -188,8 +206,7 @@ impl Serialize for AdmissionsPolicy {
 
 impl<'de> Deserialize<'de> for AdmissionsPolicy {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -310,8 +327,8 @@ pub struct CalendarAttributes {
 }
 
 impl CalendarAttributes {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(color: impl Into<String>) -> Self {
         Self {
             color: color.into(),
@@ -1182,8 +1199,9 @@ pub struct CreateCampfireLineRequestContent {
 }
 
 impl CreateCampfireLineRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -1213,8 +1231,9 @@ pub struct CreateCardColumnRequestContent {
 }
 
 impl CreateCardColumnRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -1247,8 +1266,9 @@ pub struct CreateCardRequestContent {
 }
 
 impl CreateCardRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -1277,8 +1297,9 @@ pub struct CreateCardStepRequestContent {
 }
 
 impl CreateCardStepRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -1302,8 +1323,9 @@ pub struct CreateChatbotRequestContent {
 }
 
 impl CreateChatbotRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(service_name: impl Into<String>) -> Self {
         Self {
             service_name: service_name.into(),
@@ -1333,8 +1355,9 @@ pub struct CreateClientRequest {
 }
 
 impl CreateClientRequest {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(email_address: impl Into<String>) -> Self {
         Self {
             email_address: email_address.into(),
@@ -1372,8 +1395,9 @@ pub struct CreateCloudFileRequestContent {
 }
 
 impl CreateCloudFileRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(url: impl Into<String>, service: impl Into<String>) -> Self {
         Self {
             url: url.into(),
@@ -1397,8 +1421,8 @@ pub struct CreateCommentRequestContent {
 }
 
 impl CreateCommentRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -1429,8 +1453,9 @@ pub struct CreateDocumentRequestContent {
 }
 
 impl CreateDocumentRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -1464,8 +1489,9 @@ pub struct CreateDoorPayload {
 }
 
 impl CreateDoorPayload {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(service: impl Into<String>, url: impl Into<String>) -> Self {
         Self {
             service: service.into(),
@@ -1489,8 +1515,8 @@ pub struct CreateDoorRequestContent {
 }
 
 impl CreateDoorRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     pub fn new(door: CreateDoorPayload) -> Self {
         Self {
             door,
@@ -1510,8 +1536,8 @@ pub struct CreateEmbedRequestContent {
 }
 
 impl CreateEmbedRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(url: impl Into<String>) -> Self {
         Self { url: url.into() }
     }
@@ -1528,8 +1554,8 @@ pub struct CreateEventBoostRequestContent {
 }
 
 impl CreateEventBoostRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -1575,8 +1601,8 @@ pub struct CreateGaugeNeedleRequestContent {
 }
 
 impl CreateGaugeNeedleRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     pub fn new(gauge_needle: GaugeNeedlePayload) -> Self {
         Self {
             gauge_needle,
@@ -1617,8 +1643,9 @@ pub struct CreateGoogleDocumentRequestContent {
 }
 
 impl CreateGoogleDocumentRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(url: impl Into<String>, document_type: GoogleDocumentType) -> Self {
         Self {
             url: url.into(),
@@ -1664,8 +1691,8 @@ pub struct CreateLineupMarkerRequestContent {
 }
 
 impl CreateLineupMarkerRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>, date: Date) -> Self {
         Self {
             name: name.into(),
@@ -1700,8 +1727,9 @@ pub struct CreateMessageRequestContent {
 }
 
 impl CreateMessageRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(subject: impl Into<String>) -> Self {
         Self {
             subject: subject.into(),
@@ -1727,8 +1755,8 @@ pub struct CreateMessageTypeRequestContent {
 }
 
 impl CreateMessageTypeRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>, icon: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -1756,8 +1784,9 @@ pub struct CreatePersonRequest {
 }
 
 impl CreatePersonRequest {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>, email_address: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -1780,8 +1809,8 @@ pub struct CreatePingRequestContent {
 }
 
 impl CreatePingRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     pub fn new(user_ids: Vec<i64>) -> Self {
         Self {
             user_ids,
@@ -1801,8 +1830,7 @@ pub struct CreateProjectFromTemplateRequestContent {
 }
 
 impl CreateProjectFromTemplateRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(project: ProjectConstructionAttributes) -> Self {
         Self { project }
     }
@@ -1845,8 +1873,9 @@ pub struct CreateProjectRequestContent {
 }
 
 impl CreateProjectRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -1876,8 +1905,9 @@ pub struct CreateQuestionRequestContent {
 }
 
 impl CreateQuestionRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(title: impl Into<String>, schedule: QuestionScheduleInput) -> Self {
         Self {
             title: title.into(),
@@ -1898,8 +1928,8 @@ pub struct CreateRecordingBoostRequestContent {
 }
 
 impl CreateRecordingBoostRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -1992,8 +2022,9 @@ pub struct CreateScheduleEntryRequestContent {
 }
 
 impl CreateScheduleEntryRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(
         summary: impl Into<String>,
         starts_at: impl Into<String>,
@@ -2048,8 +2079,9 @@ pub struct CreateSubtaskRequestContent {
 }
 
 impl CreateSubtaskRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -2070,8 +2102,8 @@ pub struct CreateTemplateLibraryCardTableRequestContent {
 }
 
 impl CreateTemplateLibraryCardTableRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
         Self { name: name.into() }
     }
@@ -2102,8 +2134,8 @@ pub struct CreateTemplateLibraryCopyRequestContent {
 }
 
 impl CreateTemplateLibraryCopyRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     pub fn new(template_recording_id: i64) -> Self {
         Self {
             template_recording_id,
@@ -2128,8 +2160,9 @@ pub struct CreateTemplateLibraryTodolistRequestContent {
 }
 
 impl CreateTemplateLibraryTodolistRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -2152,8 +2185,9 @@ pub struct CreateTemplateRequestContent {
 }
 
 impl CreateTemplateRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -2202,8 +2236,9 @@ pub struct CreateTimesheetEntryRequestContent {
 }
 
 impl CreateTimesheetEntryRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(date: Date, hours: impl Into<String>) -> Self {
         Self {
             date,
@@ -2243,8 +2278,9 @@ pub struct CreateTodoRequestContent {
 }
 
 impl CreateTodoRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -2269,8 +2305,8 @@ pub struct CreateTodolistGroupRequestContent {
 }
 
 impl CreateTodolistGroupRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
         Self { name: name.into() }
     }
@@ -2293,8 +2329,9 @@ pub struct CreateTodolistRequestContent {
 }
 
 impl CreateTodolistRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -2333,8 +2370,9 @@ pub struct CreateTodosetTodoRequestContent {
 }
 
 impl CreateTodosetTodoRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -2365,8 +2403,9 @@ pub struct CreateToolRequestContent {
 }
 
 impl CreateToolRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(tool_type: impl Into<String>) -> Self {
         Self {
             tool_type: tool_type.into(),
@@ -2399,8 +2438,9 @@ pub struct CreateUploadRequestContent {
 }
 
 impl CreateUploadRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(attachable_sgid: impl Into<String>) -> Self {
         Self {
             attachable_sgid: attachable_sgid.into(),
@@ -2439,8 +2479,9 @@ pub struct CreateUploadVersionRequestContent {
 }
 
 impl CreateUploadVersionRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(attachable_sgid: impl Into<String>) -> Self {
         Self {
             attachable_sgid: attachable_sgid.into(),
@@ -2463,8 +2504,8 @@ pub struct CreateVaultRequestContent {
 }
 
 impl CreateVaultRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -2488,8 +2529,9 @@ pub struct CreateWebhookRequestContent {
 }
 
 impl CreateWebhookRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(payload_url: impl Into<String>, types: Vec<String>) -> Self {
         Self {
             payload_url: payload_url.into(),
@@ -2510,8 +2552,7 @@ pub struct CreateWormholeRequestContent {
 }
 
 impl CreateWormholeRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(destination_recording_id: i64) -> Self {
         Self {
             destination_recording_id,
@@ -2796,6 +2837,13 @@ impl EmbedStatus {
             EmbedStatus::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, EmbedStatus::Unknown(_))
+    }
 }
 
 impl From<&str> for EmbedStatus {
@@ -2805,6 +2853,17 @@ impl From<&str> for EmbedStatus {
             "active" => EmbedStatus::Active,
             "not_found" => EmbedStatus::NotFound,
             other => EmbedStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for EmbedStatus {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "pending" => EmbedStatus::Pending,
+            "active" => EmbedStatus::Active,
+            "not_found" => EmbedStatus::NotFound,
+            _ => EmbedStatus::Unknown(value),
         }
     }
 }
@@ -2830,8 +2889,7 @@ impl Serialize for EmbedStatus {
 
 impl<'de> Deserialize<'de> for EmbedStatus {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -2846,8 +2904,7 @@ pub struct EnableOutOfOfficeRequestContent {
 }
 
 impl EnableOutOfOfficeRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(out_of_office: OutOfOfficePayload) -> Self {
         Self { out_of_office }
     }
@@ -3204,6 +3261,13 @@ impl FilingStatus {
             FilingStatus::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, FilingStatus::Unknown(_))
+    }
 }
 
 impl From<&str> for FilingStatus {
@@ -3214,6 +3278,18 @@ impl From<&str> for FilingStatus {
             "completed" => FilingStatus::Completed,
             "failed" => FilingStatus::Failed,
             other => FilingStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for FilingStatus {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "pending" => FilingStatus::Pending,
+            "processing" => FilingStatus::Processing,
+            "completed" => FilingStatus::Completed,
+            "failed" => FilingStatus::Failed,
+            _ => FilingStatus::Unknown(value),
         }
     }
 }
@@ -3239,8 +3315,7 @@ impl Serialize for FilingStatus {
 
 impl<'de> Deserialize<'de> for FilingStatus {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -3281,6 +3356,13 @@ impl FirstWeekDay {
             FirstWeekDay::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, FirstWeekDay::Unknown(_))
+    }
 }
 
 impl From<&str> for FirstWeekDay {
@@ -3294,6 +3376,21 @@ impl From<&str> for FirstWeekDay {
             "Friday" => FirstWeekDay::Friday,
             "Saturday" => FirstWeekDay::Saturday,
             other => FirstWeekDay::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for FirstWeekDay {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "Sunday" => FirstWeekDay::Sunday,
+            "Monday" => FirstWeekDay::Monday,
+            "Tuesday" => FirstWeekDay::Tuesday,
+            "Wednesday" => FirstWeekDay::Wednesday,
+            "Thursday" => FirstWeekDay::Thursday,
+            "Friday" => FirstWeekDay::Friday,
+            "Saturday" => FirstWeekDay::Saturday,
+            _ => FirstWeekDay::Unknown(value),
         }
     }
 }
@@ -3319,8 +3416,7 @@ impl Serialize for FirstWeekDay {
 
 impl<'de> Deserialize<'de> for FirstWeekDay {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -3679,8 +3775,8 @@ pub struct GaugeNeedlePayload {
 }
 
 impl GaugeNeedlePayload {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     pub fn new(position: i32) -> Self {
         Self {
             position,
@@ -3701,8 +3797,8 @@ pub struct GaugeNeedleUpdatePayload {
 }
 
 impl GaugeNeedleUpdatePayload {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(description: impl Into<String>) -> Self {
         Self {
             description: description.into(),
@@ -3718,8 +3814,7 @@ pub struct GaugeTogglePayload {
 }
 
 impl GaugeTogglePayload {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(enabled: bool) -> Self {
         Self { enabled }
     }
@@ -4201,6 +4296,13 @@ impl GoogleDocumentType {
             GoogleDocumentType::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, GoogleDocumentType::Unknown(_))
+    }
 }
 
 impl From<&str> for GoogleDocumentType {
@@ -4211,6 +4313,18 @@ impl From<&str> for GoogleDocumentType {
             "slide" => GoogleDocumentType::Slide,
             "other" => GoogleDocumentType::Other,
             other => GoogleDocumentType::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for GoogleDocumentType {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "doc" => GoogleDocumentType::Doc,
+            "sheet" => GoogleDocumentType::Sheet,
+            "slide" => GoogleDocumentType::Slide,
+            "other" => GoogleDocumentType::Other,
+            _ => GoogleDocumentType::Unknown(value),
         }
     }
 }
@@ -4236,8 +4350,7 @@ impl Serialize for GoogleDocumentType {
 
 impl<'de> Deserialize<'de> for GoogleDocumentType {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -4297,8 +4410,7 @@ pub struct HillChartDotPosition {
 }
 
 impl HillChartDotPosition {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(id: i64, position: i32) -> Self {
         Self { id, position }
     }
@@ -4635,8 +4747,7 @@ pub struct MarkAsReadRequestContent {
 }
 
 impl MarkAsReadRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(readables: Vec<String>) -> Self {
         Self { readables }
     }
@@ -4778,8 +4889,8 @@ pub struct MoveCardColumnRequestContent {
 }
 
 impl MoveCardColumnRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     pub fn new(source_id: i64, target_id: i64) -> Self {
         Self {
             source_id,
@@ -4801,8 +4912,8 @@ pub struct MoveCardRequestContent {
 }
 
 impl MoveCardRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     pub fn new(column_id: i64) -> Self {
         Self {
             column_id,
@@ -4848,8 +4959,8 @@ pub struct MoveRecordingToVaultRequestContent {
 }
 
 impl MoveRecordingToVaultRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     pub fn new(parent_id: i64) -> Self {
         Self {
             parent_id,
@@ -4984,8 +5095,8 @@ pub struct MyNoteAttributes {
 }
 
 impl MyNoteAttributes {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -5128,8 +5239,7 @@ pub struct OutOfOfficePayload {
 }
 
 impl OutOfOfficePayload {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(start_date: Date, end_date: Date) -> Self {
         Self {
             start_date,
@@ -5422,8 +5532,7 @@ pub struct PrioritizeAssignmentRequestContent {
 }
 
 impl PrioritizeAssignmentRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(id: i64) -> Self {
         Self { id }
     }
@@ -5571,8 +5680,9 @@ pub struct ProjectConstructionAttributes {
 }
 
 impl ProjectConstructionAttributes {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -5615,6 +5725,13 @@ impl ProjectConstructionStatus {
             ProjectConstructionStatus::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, ProjectConstructionStatus::Unknown(_))
+    }
 }
 
 impl From<&str> for ProjectConstructionStatus {
@@ -5625,6 +5742,18 @@ impl From<&str> for ProjectConstructionStatus {
             "completed" => ProjectConstructionStatus::Completed,
             "failed" => ProjectConstructionStatus::Failed,
             other => ProjectConstructionStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for ProjectConstructionStatus {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "pending" => ProjectConstructionStatus::Pending,
+            "processing" => ProjectConstructionStatus::Processing,
+            "completed" => ProjectConstructionStatus::Completed,
+            "failed" => ProjectConstructionStatus::Failed,
+            _ => ProjectConstructionStatus::Unknown(value),
         }
     }
 }
@@ -5650,8 +5779,7 @@ impl Serialize for ProjectConstructionStatus {
 
 impl<'de> Deserialize<'de> for ProjectConstructionStatus {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -5708,6 +5836,13 @@ impl ProjectPurpose {
             ProjectPurpose::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, ProjectPurpose::Unknown(_))
+    }
 }
 
 impl From<&str> for ProjectPurpose {
@@ -5718,6 +5853,18 @@ impl From<&str> for ProjectPurpose {
             "company_hq" => ProjectPurpose::CompanyHq,
             "guide" => ProjectPurpose::Guide,
             other => ProjectPurpose::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for ProjectPurpose {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "topic" => ProjectPurpose::Topic,
+            "team" => ProjectPurpose::Team,
+            "company_hq" => ProjectPurpose::CompanyHq,
+            "guide" => ProjectPurpose::Guide,
+            _ => ProjectPurpose::Unknown(value),
         }
     }
 }
@@ -5743,8 +5890,7 @@ impl Serialize for ProjectPurpose {
 
 impl<'de> Deserialize<'de> for ProjectPurpose {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -5789,6 +5935,13 @@ impl ProjectStatus {
             ProjectStatus::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, ProjectStatus::Unknown(_))
+    }
 }
 
 impl From<&str> for ProjectStatus {
@@ -5802,6 +5955,21 @@ impl From<&str> for ProjectStatus {
             "deleted" => ProjectStatus::Deleted,
             "importing" => ProjectStatus::Importing,
             other => ProjectStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for ProjectStatus {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "active" => ProjectStatus::Active,
+            "drafted" => ProjectStatus::Drafted,
+            "archived" => ProjectStatus::Archived,
+            "trashed" => ProjectStatus::Trashed,
+            "playgrounded" => ProjectStatus::Playgrounded,
+            "deleted" => ProjectStatus::Deleted,
+            "importing" => ProjectStatus::Importing,
+            _ => ProjectStatus::Unknown(value),
         }
     }
 }
@@ -5827,8 +5995,7 @@ impl Serialize for ProjectStatus {
 
 impl<'de> Deserialize<'de> for ProjectStatus {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -5962,8 +6129,9 @@ pub struct QuestionAnswerPayload {
 }
 
 impl QuestionAnswerPayload {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -5983,8 +6151,9 @@ pub struct QuestionAnswerUpdatePayload {
 }
 
 impl QuestionAnswerUpdatePayload {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -6343,6 +6512,13 @@ impl RecordingStatus {
             RecordingStatus::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, RecordingStatus::Unknown(_))
+    }
 }
 
 impl From<&str> for RecordingStatus {
@@ -6355,6 +6531,20 @@ impl From<&str> for RecordingStatus {
             "deleted" => RecordingStatus::Deleted,
             "copying" => RecordingStatus::Copying,
             other => RecordingStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for RecordingStatus {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "active" => RecordingStatus::Active,
+            "drafted" => RecordingStatus::Drafted,
+            "archived" => RecordingStatus::Archived,
+            "trashed" => RecordingStatus::Trashed,
+            "deleted" => RecordingStatus::Deleted,
+            "copying" => RecordingStatus::Copying,
+            _ => RecordingStatus::Unknown(value),
         }
     }
 }
@@ -6380,8 +6570,7 @@ impl Serialize for RecordingStatus {
 
 impl<'de> Deserialize<'de> for RecordingStatus {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -6601,6 +6790,13 @@ impl RecordingType {
             RecordingType::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, RecordingType::Unknown(_))
+    }
 }
 
 impl From<&str> for RecordingType {
@@ -6676,6 +6872,79 @@ impl From<&str> for RecordingType {
     }
 }
 
+impl From<String> for RecordingType {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "Attachment" => RecordingType::Attachment,
+            "AutolinkedImage" => RecordingType::AutolinkedImage,
+            "Chat::Transcript" => RecordingType::ChatTranscript,
+            "Chat::Lines::Code" => RecordingType::ChatLinesCode,
+            "Chat::Lines::Integration" => RecordingType::ChatLinesIntegration,
+            "Chat::Lines::MembershipChange" => RecordingType::ChatLinesMembershipChange,
+            "Chat::Lines::Play" => RecordingType::ChatLinesPlay,
+            "Chat::Lines::Reimaging" => RecordingType::ChatLinesReimaging,
+            "Chat::Lines::Renaming" => RecordingType::ChatLinesRenaming,
+            "Chat::Lines::RichText" => RecordingType::ChatLinesRichText,
+            "Chat::Lines::Text" => RecordingType::ChatLinesText,
+            "Chat::Lines::Upload" => RecordingType::ChatLinesUpload,
+            "Client::Board" => RecordingType::ClientBoard,
+            "Client::Introduction" => RecordingType::ClientIntroduction,
+            "Client::Correspondence" => RecordingType::ClientCorrespondence,
+            "Client::Forward" => RecordingType::ClientForward,
+            "Client::Reply" => RecordingType::ClientReply,
+            "Client::Approval" => RecordingType::ClientApproval,
+            "Client::Approval::Response" => RecordingType::ClientApprovalResponse,
+            "CloudFile" => RecordingType::CloudFile,
+            "Comment" => RecordingType::Comment,
+            "Dock" => RecordingType::Dock,
+            "Document" => RecordingType::Document,
+            "Door" => RecordingType::Door,
+            "Embed" => RecordingType::Embed,
+            "Gallery" => RecordingType::Gallery,
+            "Gauge" => RecordingType::Gauge,
+            "Gauge::Needle" => RecordingType::GaugeNeedle,
+            "GoogleDocument" => RecordingType::GoogleDocument,
+            "Hill::Dot" => RecordingType::HillDot,
+            "Hill::Version" => RecordingType::HillVersion,
+            "Inbox" => RecordingType::Inbox,
+            "Inbox::Forward" => RecordingType::InboxForward,
+            "Inbox::Reply" => RecordingType::InboxReply,
+            "Journal" => RecordingType::Journal,
+            "Journal::Entry" => RecordingType::JournalEntry,
+            "Kanban::Boardset" => RecordingType::KanbanBoardset,
+            "Kanban::Board" => RecordingType::KanbanBoard,
+            "Kanban::Card" => RecordingType::KanbanCard,
+            "Kanban::Column" => RecordingType::KanbanColumn,
+            "Kanban::DoneColumn" => RecordingType::KanbanDoneColumn,
+            "Kanban::NotNowColumn" => RecordingType::KanbanNotNowColumn,
+            "Kanban::OnHold" => RecordingType::KanbanOnHold,
+            "Kanban::Step" => RecordingType::KanbanStep,
+            "Kanban::Triage" => RecordingType::KanbanTriage,
+            "Kanban::Wormhole" => RecordingType::KanbanWormhole,
+            "Message" => RecordingType::Message,
+            "Message::Board" => RecordingType::MessageBoard,
+            "Notebook::Note" => RecordingType::NotebookNote,
+            "Printout" => RecordingType::Printout,
+            "Questionnaire" => RecordingType::Questionnaire,
+            "Question" => RecordingType::Question,
+            "Question::Answer" => RecordingType::QuestionAnswer,
+            "Relay" => RecordingType::Relay,
+            "Schedule" => RecordingType::Schedule,
+            "Schedule::Entry" => RecordingType::ScheduleEntry,
+            "Schedule::Entry::Occurrence" => RecordingType::ScheduleEntryOccurrence,
+            "Timeline" => RecordingType::Timeline,
+            "Timesheet" => RecordingType::Timesheet,
+            "Timesheet::Entry" => RecordingType::TimesheetEntry,
+            "Todoset" => RecordingType::Todoset,
+            "Todolist" => RecordingType::Todolist,
+            "Todo" => RecordingType::Todo,
+            "Upload" => RecordingType::Upload,
+            "Vault" => RecordingType::Vault,
+            _ => RecordingType::Unknown(value),
+        }
+    }
+}
+
 impl Default for RecordingType {
     /// The empty, unknown value (`""`), not any value the API declares.
     fn default() -> Self {
@@ -6697,8 +6966,7 @@ impl Serialize for RecordingType {
 
 impl<'de> Deserialize<'de> for RecordingType {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -6712,8 +6980,7 @@ pub struct ReorderUpNextRequestContent {
 }
 
 impl ReorderUpNextRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(source_id: i64, position: i32) -> Self {
         Self {
             source_id,
@@ -6799,8 +7066,9 @@ pub struct ReplaceScheduleEntryRequestContent {
 }
 
 impl ReplaceScheduleEntryRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(starts_at: impl Into<String>, ends_at: impl Into<String>) -> Self {
         Self {
             summary: None,
@@ -6845,8 +7113,9 @@ pub struct ReplaceTodoRequestContent {
 }
 
 impl ReplaceTodoRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -6875,8 +7144,7 @@ pub struct RepositionCardStepRequestContent {
 }
 
 impl RepositionCardStepRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(source_id: i64, position: i32) -> Self {
         Self {
             source_id,
@@ -6893,8 +7161,7 @@ pub struct RepositionSubtaskRequestContent {
 }
 
 impl RepositionSubtaskRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(position: i32) -> Self {
         Self { position }
     }
@@ -6912,8 +7179,8 @@ pub struct RepositionTodoRequestContent {
 }
 
 impl RepositionTodoRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     pub fn new(position: i32) -> Self {
         Self {
             position,
@@ -6930,8 +7197,7 @@ pub struct RepositionTodolistGroupRequestContent {
 }
 
 impl RepositionTodolistGroupRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(position: i32) -> Self {
         Self { position }
     }
@@ -6945,8 +7211,7 @@ pub struct RepositionTodolistRequestContent {
 }
 
 impl RepositionTodolistRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(position: i32) -> Self {
         Self { position }
     }
@@ -6960,8 +7225,7 @@ pub struct RepositionToolRequestContent {
 }
 
 impl RepositionToolRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(position: i32) -> Self {
         Self { position }
     }
@@ -7531,8 +7795,8 @@ pub struct SetCardColumnColorRequestContent {
 }
 
 impl SetCardColumnColorRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(color: impl Into<String>) -> Self {
         Self {
             color: color.into(),
@@ -7551,8 +7815,8 @@ pub struct SetCardStepCompletionRequestContent {
 }
 
 impl SetCardStepCompletionRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(completion: impl Into<String>) -> Self {
         Self {
             completion: completion.into(),
@@ -7571,8 +7835,7 @@ pub struct SetClientVisibilityRequestContent {
 }
 
 impl SetClientVisibilityRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(visible_to_clients: bool) -> Self {
         Self { visible_to_clients }
     }
@@ -8427,8 +8690,7 @@ pub struct ToggleGaugeRequestContent {
 }
 
 impl ToggleGaugeRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(gauge: GaugeTogglePayload) -> Self {
         Self { gauge }
     }
@@ -8717,8 +8979,8 @@ pub struct UpdateAccountNameRequestContent {
 }
 
 impl UpdateAccountNameRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
         Self { name: name.into() }
     }
@@ -8735,8 +8997,8 @@ pub struct UpdateBoostRequestContent {
 }
 
 impl UpdateBoostRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -8755,8 +9017,7 @@ pub struct UpdateCalendarRequestContent {
 }
 
 impl UpdateCalendarRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(calendar: CalendarAttributes) -> Self {
         Self { calendar }
     }
@@ -8773,8 +9034,8 @@ pub struct UpdateCampfireLineRequestContent {
 }
 
 impl UpdateCampfireLineRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -8849,8 +9110,9 @@ pub struct UpdateChatbotRequestContent {
 }
 
 impl UpdateChatbotRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(service_name: impl Into<String>) -> Self {
         Self {
             service_name: service_name.into(),
@@ -8883,8 +9145,9 @@ pub struct UpdateCloudFileRequestContent {
 }
 
 impl UpdateCloudFileRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(url: impl Into<String>, service: impl Into<String>) -> Self {
         Self {
             url: url.into(),
@@ -8907,8 +9170,8 @@ pub struct UpdateCommentRequestContent {
 }
 
 impl UpdateCommentRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
@@ -8960,8 +9223,8 @@ pub struct UpdateFolderRequestContent {
 }
 
 impl UpdateFolderRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
         Self { name: name.into() }
     }
@@ -8978,8 +9241,7 @@ pub struct UpdateGaugeNeedleRequestContent {
 }
 
 impl UpdateGaugeNeedleRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(gauge_needle: GaugeNeedleUpdatePayload) -> Self {
         Self { gauge_needle }
     }
@@ -9010,8 +9272,9 @@ pub struct UpdateGoogleDocumentRequestContent {
 }
 
 impl UpdateGoogleDocumentRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(url: impl Into<String>, document_type: GoogleDocumentType) -> Self {
         Self {
             url: url.into(),
@@ -9100,8 +9363,7 @@ pub struct UpdateMyNoteRequestContent {
 }
 
 impl UpdateMyNoteRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(note: MyNoteAttributes) -> Self {
         Self { note }
     }
@@ -9118,8 +9380,7 @@ pub struct UpdateMyPreferencesRequestContent {
 }
 
 impl UpdateMyPreferencesRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(person: PreferencesPayload) -> Self {
         Self { person }
     }
@@ -9236,8 +9497,9 @@ pub struct UpdateProjectRequestContent {
 }
 
 impl UpdateProjectRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -9304,8 +9566,7 @@ pub struct UpdateScheduleSettingsRequestContent {
 }
 
 impl UpdateScheduleSettingsRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(include_due_assignments: bool) -> Self {
         Self {
             include_due_assignments,
@@ -9392,8 +9653,9 @@ pub struct UpdateTodolistOrGroupRequestContent {
 }
 
 impl UpdateTodolistOrGroupRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -9413,8 +9675,8 @@ pub struct UpdateToolRequestContent {
 }
 
 impl UpdateToolRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -9475,8 +9737,7 @@ pub struct UpdateWormholeRequestContent {
 }
 
 impl UpdateWormholeRequestContent {
-    /// Builds the request from its required members, in declaration order; every optional
-    /// member starts as `None`. A `String` member accepts anything `Into<String>`.
+    /// Builds the request from its required members, in declaration order.
     pub fn new(destination_recording_id: i64) -> Self {
         Self {
             destination_recording_id,

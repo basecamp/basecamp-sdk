@@ -86,8 +86,8 @@ fn people(model: &Model) -> BTreeSet<String> {
 }
 
 /// The shapes that implement `Default`. A request struct with a required member has none (see
-/// `render_constructor`), and neither has any struct holding such a struct in a member that is
-/// not an `Option`: a derived `Default` needs one for every member. Found as a fixed point, since
+/// `render_constructor`), nullable or not, and neither has any struct holding such a struct in
+/// a member that is not an `Option`: a derived `Default` needs one for every member. Found as a fixed point, since
 /// a shape can lose it through another that lost it.
 fn defaults(model: &Model, people: &BTreeSet<String>) -> BTreeSet<String> {
     let mut defaults: BTreeSet<String> = model
@@ -95,8 +95,7 @@ fn defaults(model: &Model, people: &BTreeSet<String>) -> BTreeSet<String> {
         .iter()
         .filter(|schema| match &schema.shape {
             Shape::Struct(fields) => {
-                schema.role == Role::Response
-                    || fields.iter().all(|field| is_optional(field, people))
+                schema.role == Role::Response || fields.iter().all(|field| !field.required)
             }
             _ => true,
         })
@@ -109,7 +108,7 @@ fn defaults(model: &Model, people: &BTreeSet<String>) -> BTreeSet<String> {
             .filter(|schema| defaults.contains(&schema.name))
             .filter(|schema| match &schema.shape {
                 Shape::Struct(fields) => fields.iter().any(|field| {
-                    !is_optional(field, people) && !has_default(&field.kind, &defaults)
+                    !is_declared_option(field, people) && !has_default(&field.kind, &defaults)
                 }),
                 Shape::Alias(kind) => !has_default(kind, &defaults),
                 Shape::Enum(_) | Shape::Bytes => false,
@@ -212,16 +211,18 @@ fn render_struct(
         writeln!(out, "    pub {ident}: {declared},").unwrap();
     }
     out.push_str("}\n\n");
-    if schema.role == Role::Request && fields.iter().any(|field| !is_optional(field, people)) {
+    if schema.role == Role::Request && fields.iter().any(|field| field.required) {
         render_constructor(out, schema, fields, people);
     }
 }
 
 /// A request struct with a required member gets no `Default`: a defaulted civil date is
-/// `1970-01-01` and a defaulted open enum is the empty unknown value, both sent as if the
-/// caller had chosen them. Instead `new` takes every required member, in declaration order,
-/// and starts every optional one at `None`. A `String` member takes `impl Into<String>`, so a
-/// literal needs no `.into()`; every other member takes its own type.
+/// `1970-01-01`, a defaulted open enum the empty unknown value, and a defaulted required but
+/// nullable member an explicit `null`, each sent as if the caller had chosen it. Instead `new`
+/// takes every required member, in declaration order, and starts every optional one at `None`.
+/// A required nullable member takes its declared `Option<T>`, so `null` is the caller's call.
+/// A `String` member takes `impl Into<String>`, so a literal needs no `.into()`; every other
+/// member takes its own declared type.
 fn render_constructor(
     out: &mut String,
     schema: &Schema,
@@ -232,9 +233,7 @@ fn render_constructor(
     let mut members = Vec::new();
     for field in fields {
         let ident = field_ident(&field.wire_name);
-        if is_optional(field, people) {
-            members.push(format!("            {ident}: None,"));
-        } else {
+        if field.required {
             let (declared, _) = declare(field, people);
             if declared == "String" {
                 arguments.push(format!("{ident}: impl Into<String>"));
@@ -243,12 +242,35 @@ fn render_constructor(
                 arguments.push(format!("{ident}: {declared}"));
                 members.push(format!("            {ident},"));
             }
+        } else {
+            members.push(format!("            {ident}: None,"));
         }
     }
     writeln!(out, "impl {} {{", schema.name).unwrap();
-    out.push_str(
-        "    /// Builds the request from its required members, in declaration order; every optional\n    /// member starts as `None`. A `String` member accepts anything `Into<String>`.\n",
-    );
+    // The doc says only what holds for this struct: no `None` sentence where every member is
+    // required, no `Into<String>` one where no argument takes it.
+    let mut lines =
+        vec!["Builds the request from its required members, in declaration order.".to_string()];
+    if fields.iter().any(|field| !field.required) {
+        lines.push("Every optional member starts as `None`.".into());
+    }
+    if arguments
+        .iter()
+        .any(|argument| argument.ends_with(": impl Into<String>"))
+    {
+        lines.push("A `String` member accepts anything `Into<String>`.".into());
+    }
+    if fields
+        .iter()
+        .any(|field| field.required && declare(field, people).0.starts_with("Option<"))
+    {
+        lines.push(
+            "A required member that may be `null` takes an `Option`: `None` sends `null`.".into(),
+        );
+    }
+    for line in &lines {
+        writeln!(out, "    /// {line}").unwrap();
+    }
     if arguments.len() > 7 {
         out.push_str("    #[allow(clippy::too_many_arguments)]\n");
     }
@@ -262,8 +284,8 @@ fn render_constructor(
 
 /// A field's declared Rust type and its serde attributes. A field is `Option` unless it is
 /// required, not nullable and not a `FlexInt` (an absent required `FlexInt` reads as `None`).
-/// The struct body and the request constructor both read this, so they cannot disagree on
-/// which members a caller must supply.
+/// The struct body and the request constructor both read this, so a constructor argument always
+/// has its member's declared type.
 fn declare(field: &Field, people: &BTreeSet<String>) -> (String, Vec<String>) {
     let mut attributes = Vec::new();
     let kind = rust_type(&field.kind, field.recursive);
@@ -340,8 +362,9 @@ fn declare(field: &Field, people: &BTreeSet<String>) -> (String, Vec<String>) {
     (declared, attributes)
 }
 
-/// Whether a field is declared as an `Option`, so a constructor can leave it `None`.
-fn is_optional(field: &Field, people: &BTreeSet<String>) -> bool {
+/// Whether a field is declared as an `Option`, so a derived `Default` needs nothing of its type.
+/// Not whether a caller may leave it out: a required nullable member is an `Option` too.
+fn is_declared_option(field: &Field, people: &BTreeSet<String>) -> bool {
     declare(field, people).0.starts_with("Option<")
 }
 
@@ -371,7 +394,14 @@ fn render_enum(out: &mut String, schema: &Schema, values: &[String]) {
         .unwrap();
     }
     writeln!(out, "            {}::Unknown(value) => value,", schema.name).unwrap();
-    out.push_str("        }\n    }\n}\n\n");
+    out.push_str("        }\n    }\n\n");
+    out.push_str("    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared\n    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared\n    /// spelling arises only by building one by hand.\n");
+    writeln!(
+        out,
+        "    pub fn is_known(&self) -> bool {{\n        !matches!(self, {}::Unknown(_))\n    }}\n}}\n",
+        schema.name
+    )
+    .unwrap();
 
     writeln!(out, "impl From<&str> for {} {{", schema.name).unwrap();
     out.push_str("    fn from(value: &str) -> Self {\n        match value {\n");
@@ -391,6 +421,22 @@ fn render_enum(out: &mut String, schema: &Schema, values: &[String]) {
         schema.name
     )
     .unwrap();
+    out.push_str("        }\n    }\n}\n\n");
+
+    // An owned string becomes an unknown value without a second allocation.
+    writeln!(out, "impl From<String> for {} {{", schema.name).unwrap();
+    out.push_str("    fn from(value: String) -> Self {\n        match value.as_str() {\n");
+    for value in values {
+        writeln!(
+            out,
+            "            {} => {}::{},",
+            string_literal(value),
+            schema.name,
+            variant_name(value)
+        )
+        .unwrap();
+    }
+    writeln!(out, "            _ => {}::Unknown(value),", schema.name).unwrap();
     out.push_str("        }\n    }\n}\n\n");
 
     // No known value is a better default than another, and the first one would be sent as if
@@ -415,7 +461,7 @@ fn render_enum(out: &mut String, schema: &Schema, values: &[String]) {
     .unwrap();
     writeln!(
         out,
-        "impl<'de> Deserialize<'de> for {} {{\n    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {{\n        let value = String::deserialize(deserializer)?;\n        Ok(Self::from(value.as_str()))\n    }}\n}}\n",
+        "impl<'de> Deserialize<'de> for {} {{\n    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {{\n        Ok(Self::from(String::deserialize(deserializer)?))\n    }}\n}}\n",
         schema.name
     )
     .unwrap();
