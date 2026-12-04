@@ -70,7 +70,7 @@ export function applyCachePolicyHeader(request: Request, options: RequestOptions
  * The cache pass runs only when `hasCache` (a client built with an app
  * executor, whose cache is the executor's to say): one read with the
  * cache-only policy, which emits on success and emits nothing on any error
- * (`cache_miss` included). The network pass always runs, with the default
+ * (`cache_miss` included). The network pass always runs, with the network-only
  * policy; its error ends the stream after any cache emission. Leaving a
  * `for await` early (or calling `return()`) aborts the request in flight.
  */
@@ -106,7 +106,7 @@ export function observe<T>(
           }
           if (phase === "network") {
             phase = "done";
-            const value = await read(withPolicy("default"));
+            const value = await read(withPolicy("network-only"));
             return { done: false, value: { value, source: "network", notModified: false } };
           }
           return done();

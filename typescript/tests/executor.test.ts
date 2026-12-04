@@ -632,7 +632,10 @@ async function collect<T>(iterable: AsyncIterable<Observed<T>>): Promise<{ emiss
   return { emissions };
 }
 
-/** A caching executor: stores each 200 by URL, and answers only-if-cached from the store or with CacheMissError. */
+/**
+ * A caching executor: stores only what a network-only read (Cache-Control: no-cache) brings back,
+ * and answers only-if-cached from the store or with CacheMissError.
+ */
 function cachingExecutor(network: (request: ExecutorRequest) => Response | Promise<Response>) {
   const store = new Map<string, string>();
   const seen: ExecutorRequest[] = [];
@@ -644,14 +647,14 @@ function cachingExecutor(network: (request: ExecutorRequest) => Response | Promi
       return json(JSON.parse(hit));
     }
     const response = await network(request);
-    if (response.ok) store.set(request.url, await response.clone().text());
+    if (response.ok && request.headers.get("Cache-Control") === "no-cache") store.set(request.url, await response.clone().text());
     return response;
   };
   return { seen, store, executor };
 }
 
 describe("observe over an app executor's cache", () => {
-  it("a hit emits cache then network; a miss emits network only", async () => {
+  it("the first observe emits [network]; the second, after the network pass stored, emits [cache, network]", async () => {
     let n = 0;
     const t = cachingExecutor(() => json(project(1, `v${++n}`)));
     const c = client(t.executor);
@@ -664,15 +667,15 @@ describe("observe over an app executor's cache", () => {
       ["cache", "v1", false],
       ["network", "v2", false],
     ]);
-    expect(t.seen.map((r) => r.headers.get("Cache-Control"))).toEqual(["only-if-cached", null, "only-if-cached", null]);
-    expect(t.seen.map((r) => r.requestOptions.values?.[CACHE_POLICY])).toEqual(["cache-only", "default", "cache-only", "default"]);
+    expect(t.seen.map((r) => r.headers.get("Cache-Control"))).toEqual(["only-if-cached", "no-cache", "only-if-cached", "no-cache"]);
+    expect(t.seen.map((r) => r.requestOptions.values?.[CACHE_POLICY])).toEqual(["cache-only", "network-only", "cache-only", "network-only"]);
   });
 
   it("a network error after the cache emission keeps it and ends with the error", async () => {
     let n = 0;
     const t = cachingExecutor(() => (++n === 1 ? json(project(1)) : json({ error: "busy" }, { status: 503 })));
     const c = client(t.executor);
-    await c.projects.get(1);
+    await c.projects.get(1, { values: { [CACHE_POLICY]: "network-only" } });
     const { emissions, error } = await collect(c.observe((o) => c.projects.get(1, o)));
     expect(emissions.map((e) => e.source)).toEqual(["cache"]);
     expect(error).toBeInstanceOf(BasecampError);
@@ -681,12 +684,12 @@ describe("observe over an app executor's cache", () => {
   it("passes the caller's options through with the policy replaced", async () => {
     const t = cachingExecutor(() => json(project(1)));
     const c = client(t.executor);
-    await c.projects.get(1);
+    await c.projects.get(1, { values: { [CACHE_POLICY]: "network-only" } });
     const mine = Symbol("mine");
-    await collect(c.observe((o) => c.projects.get(1, o), { values: { [mine]: "kept", [CACHE_POLICY]: "network-only" }, headers: { "X-Tag": "t" } }));
+    await collect(c.observe((o) => c.projects.get(1, o), { values: { [mine]: "kept", [CACHE_POLICY]: "cache-only" }, headers: { "X-Tag": "t" } }));
     expect(t.seen.slice(1).map((r) => [r.requestOptions.values?.[CACHE_POLICY], r.requestOptions.values?.[mine], r.headers.get("X-Tag")])).toEqual([
       ["cache-only", "kept", "t"],
-      ["default", "kept", "t"],
+      ["network-only", "kept", "t"],
     ]);
   });
 
