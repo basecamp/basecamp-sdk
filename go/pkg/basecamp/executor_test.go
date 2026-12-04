@@ -1055,3 +1055,183 @@ func TestExecutorRequest_NewHTTPRequestWithoutURL(t *testing.T) {
 		t.Fatal("want an error for a request with no URL")
 	}
 }
+
+// walkCase drives one of the SDK's next-Link walks on an account.
+type walkCase struct {
+	name string
+	body string
+	walk func(c *Client, a *AccountClient) error
+}
+
+var walkCases = []walkCase{
+	{"followPagination", `[{"id":1,"name":"p"}]`, func(_ *Client, a *AccountClient) error {
+		_, err := a.Projects().List(context.Background(), nil)
+		return err
+	}},
+	{"GetAll", `[{"id":1}]`, func(c *Client, _ *AccountClient) error {
+		_, err := c.GetAll(context.Background(), "/1/projects.json")
+		return err
+	}},
+	{"PersonProgress", `{"person":{"id":1,"name":"x"},"events":[]}`, func(_ *Client, a *AccountClient) error {
+		_, err := a.Timeline().PersonProgress(context.Background(), 1, nil)
+		return err
+	}},
+}
+
+// defaultStackWalkErr is the error the default stack gives the walk for a
+// next link to target.
+func defaultStackWalkErr(t *testing.T, wc walkCase, target string) error {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Link", "<"+target+">; rel=\"next\"")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, wc.body)
+	}))
+	defer srv.Close()
+	c := NewClient(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"})
+	err := wc.walk(c, c.ForAccount("1"))
+	if err == nil {
+		t.Fatalf("%s: the default stack followed a link to %s", wc.name, target)
+	}
+	return err
+}
+
+// pages answers request n with the n'th page: its final URL and its Link.
+func pages(body string, finals, links []string) func(int, *ExecutorRequest) (*http.Response, error) {
+	return func(n int, req *ExecutorRequest) (*http.Response, error) {
+		var resp *http.Response
+		if n < len(links) && links[n] != "" {
+			resp = answer(200, body, "Link", "<"+links[n]+">; rel=\"next\"")
+		} else {
+			resp = answer(200, body)
+		}
+		final := req.URL
+		if n < len(finals) && finals[n] != "" {
+			final = mustParseURL(finals[n])
+		}
+		resp.Request = &http.Request{Method: req.Method, URL: final}
+		return resp, nil
+	}
+}
+
+// SPEC §13 walk rule: a next link resolves against the page's final URL and
+// must be on the configured base URL's origin, refused as the default stack
+// refuses it.
+func TestExecutor_WalksResolveAgainstFinalURLAndCheckTheAPIOrigin(t *testing.T) {
+	for _, wc := range walkCases {
+		t.Run(wc.name+"/relative link resolves against each page's final URL", func(t *testing.T) {
+			finals := []string{"https://3.basecampapi.com/1/moved/first.json", "https://3.basecampapi.com/1/elsewhere/second.json"}
+			f := &fakeExecutor{respond: pages(wc.body, finals, []string{"next.json?page=2", "after.json?page=3"})} //nolint:bodyclose // the SDK under test closes each answer
+			c, a := executorAccount(t, f, nil)
+			if err := wc.walk(c, a); err != nil {
+				t.Fatal(err)
+			}
+			if f.count() != 3 {
+				t.Fatalf("%d executes, want 3", f.count())
+			}
+			if got := f.reqs[1].URL.String(); got != "https://3.basecampapi.com/1/moved/next.json?page=2" {
+				t.Fatalf("request 2 went to %s", got)
+			}
+			if got := f.reqs[2].URL.String(); got != "https://3.basecampapi.com/1/elsewhere/after.json?page=3" {
+				t.Fatalf("request 3 went to %s", got)
+			}
+		})
+		t.Run(wc.name+"/absolute link back to the API origin is followed", func(t *testing.T) {
+			links := []string{"https://3.basecampapi.com/1/projects.json?page=2"}
+			f := &fakeExecutor{respond: pages(wc.body, []string{"https://mirror.example.com/1/first.json"}, links)} //nolint:bodyclose // the SDK under test closes each answer
+			c, a := executorAccount(t, f, nil)
+			if err := wc.walk(c, a); err != nil {
+				t.Fatal(err)
+			}
+			if f.count() != 2 || f.reqs[1].URL.String() != "https://3.basecampapi.com/1/projects.json?page=2" {
+				t.Fatalf("%d executes, last to %s", f.count(), f.reqs[f.count()-1].URL)
+			}
+		})
+		for _, link := range []string{"next.json?page=2", "https://mirror.example.com/1/next.json?page=2"} {
+			t.Run(wc.name+"/link on the final URL's foreign origin is refused: "+link, func(t *testing.T) {
+				f := &fakeExecutor{respond: pages(wc.body, []string{"https://mirror.example.com/1/first.json"}, []string{link})} //nolint:bodyclose // the SDK under test closes each answer
+				c, a := executorAccount(t, f, nil)
+				err := wc.walk(c, a)
+				want := defaultStackWalkErr(t, wc, "https://mirror.example.com/1/next.json?page=2")
+				if err == nil || err.Error() != want.Error() {
+					t.Fatalf("walk returned %v, want the default stack's %v", err, want)
+				}
+				if f.count() != 1 {
+					t.Fatalf("%d executes, the second to %s", f.count(), f.reqs[1].URL)
+				}
+			})
+		}
+	}
+}
+
+type errHooks struct {
+	*execRecordingHooks
+	mu        sync.Mutex
+	endErrs   []error
+	retryErrs []error
+}
+
+func (h *errHooks) OnRequestEnd(_ context.Context, _ RequestInfo, r RequestResult) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.endErrs = append(h.endErrs, r.Error)
+}
+
+func (h *errHooks) OnRetry(_ context.Context, _ RequestInfo, _ int, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.retryErrs = append(h.retryErrs, err)
+}
+
+// A download hop 1 canceled under an app executor never shows the signed
+// query, to the hooks or the caller, and is still context.Canceled.
+func TestExecutor_DownloadCancellationHidesTheQuery(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	f := &fakeExecutor{respond: func(_ int, req *ExecutorRequest) (*http.Response, error) {
+		cancel()
+		return nil, &url.Error{Op: "Get", URL: req.URL.String() + "&sig=SECRET", Err: context.Canceled}
+	}}
+	h := &errHooks{execRecordingHooks: &execRecordingHooks{}}
+	_, account := executorAccount(t, f, nil, WithHooks(h))
+	_, err := account.DownloadURL(ctx, "https://3.basecampapi.com/1/blobs/x/download/a.txt")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v, want context.Canceled", err)
+	}
+	if strings.Contains(fmt.Sprintf("%v %+v", err, err), "SECRET") {
+		t.Fatalf("caller's error shows the query: %v", err)
+	}
+	for _, e := range h.endErrs {
+		if e != nil && strings.Contains(e.Error(), "SECRET") {
+			t.Fatalf("OnRequestEnd error shows the query: %v", e)
+		}
+	}
+}
+
+// DefaultExecutor's transport error on a download hop never shows the query
+// to OnRetry or the caller.
+func TestDefaultExecutor_DownloadTransportErrorHidesTheQuery(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}))
+	defer srv.Close()
+	h := &errHooks{execRecordingHooks: &execRecordingHooks{}}
+	e := NewDefaultExecutor(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"}, WithHooks(h), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+	resp, err := e.Execute(markDownloadRequest(context.Background()), &ExecutorRequest{Method: "GET", URL: mustParseURL(srv.URL + "/1/blobs/x/download/a.txt?sig=SECRET"), Header: http.Header{}, Idempotent: true})
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	if err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Fatalf("Execute returned %v", err)
+	}
+	if len(h.retryErrs) == 0 {
+		t.Fatal("no retry: the case needs a retried transport error")
+	}
+	for _, re := range h.retryErrs {
+		if re != nil && strings.Contains(re.Error(), "SECRET") {
+			t.Fatalf("OnRetry error shows the query: %v", re)
+		}
+	}
+}
