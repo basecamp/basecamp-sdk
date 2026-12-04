@@ -392,6 +392,147 @@ let projects = try await account.projects.list(
 
 See SPEC section 13, "Per-Call Request Options".
 
+### Cache policy and cached-then-fresh reads
+
+`CachePolicy.Key` is the one request-options key the SDK itself reads. On a GET
+it sends the policy as `Cache-Control` (`cacheOnly` is `only-if-cached`,
+`networkOnly` is `no-cache`), before your own headers, so a caller
+`Cache-Control` replaces it. A 504 answering an `only-if-cached` request is
+`BasecampError.cacheMiss` and is never retried.
+
+`observe` reads cached-then-fresh: with an app executor (below) it runs the read
+once under `.cacheOnly`, emitting if your executor answered from its cache, then
+once under `.networkOnly` (revalidate with the origin and store the answer).
+Without one there is no SDK store, so it emits once, from the network.
+
+```swift
+for try await update in account.observe({ options in
+    try await account.todos.list(todolistId: 1, requestOptions: options)
+}) {
+    render(update.value)          // update.source is .cache, then .network
+}
+```
+
+Every hand-written composite (`todos.update`, `recordings.summarize`, ...)
+takes `requestOptions` and passes them to each request it makes.
+
+## Bring your own executor
+
+An app that already has an HTTP layer (its own auth refresh, cache, offline
+queue, metrics) can have the SDK send every API request through it.
+`BasecampClient(executor:userAgent:)` takes a `RequestExecutor`; the SDK
+still builds each request (URL, method, body, its own headers and your
+`requestOptions.headers`), decodes the response, maps errors and walks pages,
+and your executor sends it.
+
+```swift
+struct AppExecutor: RequestExecutor {
+    let session: URLSession
+    let auth: AppAuth          // your token store and refresh
+    let cache: AppCache        // your response cache
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        if request.header("Cache-Control") == "only-if-cached" {
+            guard let hit = cache.response(for: request.url) else { throw ExecutorError.cacheMiss }
+            return hit
+        }
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method
+        for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+        urlRequest.setValue("Bearer \(try await auth.token())", forHTTPHeaderField: "Authorization")
+
+        var (data, response) = try await send(urlRequest, body: request.body)
+        if (response as? HTTPURLResponse)?.statusCode == 401, try await auth.refresh() {
+            urlRequest.setValue("Bearer \(try await auth.token())", forHTTPHeaderField: "Authorization")
+            (data, response) = try await send(urlRequest, body: request.body)
+        }
+        let http = response as! HTTPURLResponse
+        let result = ExecutorResponse(
+            status: http.statusCode,
+            headers: http.allHeaderFields as? [String: String] ?? [:],
+            body: data, url: http.url)
+        if request.method == "GET", http.statusCode == 200 { cache.store(result, for: request.url) }
+        return result
+    }
+
+    private func send(_ request: URLRequest, body: RequestBody?) async throws -> (Data, URLResponse) {
+        guard let body else { return try await session.data(for: request) }
+        var request = request
+        request.httpBodyStream = try body.makeStream()   // opened afresh for each send
+        return try await session.data(for: request)
+    }
+}
+
+let client = try BasecampClient(executor: AppExecutor(session: .shared, auth: auth, cache: cache),
+                                userAgent: "MyApp/1.0 (you@example.com)")
+```
+
+What the SDK does and doesn't do on this path:
+
+- **One `execute` per call, per page.** No SDK auth (`Authorization` is never
+  set), retry, backoff, ETag cache or redirect policy: those are the
+  executor's. `request.idempotent` says whether a retry is safe; a
+  non-idempotent request must not be resent once it may have reached the
+  server. `request.retryPolicy` is the operation's own retry policy (the
+  default stack's attempts, statuses, base delay and backoff; `maxAttempts`
+  is 1 when a resend is not safe), for an executor that wants to retry the
+  way the SDK would. The SDK never checks what you did with it.
+- **Headers are the complete set.** Set each of `request.headers` on the
+  outgoing request, replacing what your own stack would add under the same
+  name; don't append. An interceptor that appends its own `User-Agent` or
+  `Accept` sends the header twice. Add only headers the request doesn't
+  carry, such as `Authorization`. The conformance suite checks that
+  `User-Agent`, `Accept` and `Content-Type` each arrive exactly once.
+- **Merge reads revalidate.** The read a merge-safe update makes before its
+  write (`todos.update`/`edit`, `todolists.update`/`edit`,
+  `documents.update`/`edit`, `schedules.updateEntry`/`editEntry`) carries
+  your options, but its `CachePolicy` is `.networkOnly` and it sends
+  `Cache-Control: no-cache` in place of any of yours. An executor cache that
+  honours either must go to the origin for it: a stale read there is written
+  back over someone else's change. The write itself, and read-only composites,
+  keep your options as given.
+- **Return every status.** A 4xx or 5xx comes back as an `ExecutorResponse`;
+  the SDK turns it into `BasecampError` (reading `Retry-After` and
+  `X-Request-Id` in any case). Throw only when there is no response:
+  `ExecutorError.cacheMiss` (nothing stored for an `only-if-cached` request),
+  `ExecutorError.timedOut`, cancellation (`CancellationError` or
+  `URLError(.cancelled)`, surfaced as `CancellationError`), or any other error,
+  surfaced as `BasecampError.network`.
+- **Hooks** fire once per `execute`, at attempt 1; `onRetry` never fires.
+- **Bodies:** `request.body` is a `RequestBody` (`.data`, `.file` or
+  `.stream`). Upload operations also take one (`attachments.create(body:name:)`,
+  `campfires.createUpload(campfireId:body:name:)`), so a large file is streamed,
+  never buffered, with `onProgress` reporting bytes sent.
+- **Refused:** `requestOptions.configure` (it edits a `URLRequest` the SDK
+  no longer builds) throws `BasecampError.usage` before `execute`, and so does
+  `BasecampConfig(enableCache: true)` at construction. There is no `transport`
+  parameter.
+- **Downloads:** `downloadURL`'s first hop (the API request) goes through
+  the executor; the second, to the signed storage URL, goes straight to
+  `URLSession` with no credentials. OAuth token exchange never uses the
+  executor.
+
+`DefaultExecutor` is the SDK's own stack (auth, retry, ETag cache) as an
+executor, for wrapping: an executor that adds metrics and forwards to a
+`DefaultExecutor` keeps everything a plain client does.
+
+### Checking an executor
+
+The `BasecampExecutorConformance` library runs the executor contract against
+yours, over a loopback server on 127.0.0.1, with no test framework:
+
+```swift
+import BasecampExecutorConformance
+
+let report = await ExecutorConformance.run(AppExecutor(session: .shared, auth: auth, cache: cache))
+XCTAssertTrue(report.passed, report.description)
+```
+
+It checks six cases: requests sent as given, every status passed through
+(and mapped by a client), a non-idempotent request sent once, a cache miss,
+a streamed body sent whole with progress, and cancellation. Point your
+executor's auth at anything; the loopback server ignores it.
+
 ## Error Handling
 
 The SDK uses a `BasecampError` enum with associated values for exhaustive `switch` matching:
@@ -460,6 +601,7 @@ do {
 | `.ambiguous` | - | 8 | Multiple matches found |
 | `.validation` | 400, 422 | 9 | Invalid request data |
 | `.limitExceeded` | 507 | 10 | Account limit reached (file storage, projects, webhooks) — never retryable |
+| `.cacheMiss` | 504 to `only-if-cached`, or none | 11 | A `CachePolicy.cacheOnly` read found nothing stored — never retryable |
 | `.usage` | - | 1 | Configuration or argument error |
 
 ### Validation Errors

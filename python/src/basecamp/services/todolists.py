@@ -34,6 +34,7 @@ from basecamp.errors import ApiError, UsageError
 from basecamp.generated.services.todolists import AsyncTodolistsService as _GeneratedAsyncTodolistsService
 from basecamp.generated.services.todolists import TodolistsService as _GeneratedTodolistsService
 from basecamp.request_options import RequestOptions
+from basecamp.services._merge_safe import revalidating
 
 
 def _describe(value: object) -> str:
@@ -271,7 +272,7 @@ class TodolistEdit(_TodolistEditBase):
         self._request_options = request_options
 
     def __enter__(self) -> TodolistEdit:
-        self._load(self._service.get(id=self._id, request_options=self._request_options))
+        self._load(self._service.get(id=self._id, request_options=revalidating(self._request_options)))
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
@@ -291,7 +292,7 @@ class AsyncTodolistEdit(_TodolistEditBase):
         self._request_options = request_options
 
     async def __aenter__(self) -> AsyncTodolistEdit:
-        self._load(await self._service.get(id=self._id, request_options=self._request_options))
+        self._load(await self._service.get(id=self._id, request_options=revalidating(self._request_options)))
         return self
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
@@ -334,7 +335,7 @@ class TodolistsService(_GeneratedTodolistsService):
         :meth:`edit` to read the current values before deciding.
         """
         fields = _overlay(
-            _fields_from_todolist(self.get(id=id, request_options=request_options)),
+            _fields_from_todolist(self.get(id=id, request_options=revalidating(request_options))),
             name=name,
             description=description,
         )
@@ -374,7 +375,7 @@ class AsyncTodolistsService(_GeneratedAsyncTodolistsService):
     ) -> dict[str, Any]:
         """Async twin of :meth:`TodolistsService.update`."""
         fields = _overlay(
-            _fields_from_todolist(await self.get(id=id, request_options=request_options)),
+            _fields_from_todolist(await self.get(id=id, request_options=revalidating(request_options))),
             name=name,
             description=description,
         )

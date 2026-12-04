@@ -680,7 +680,7 @@ func (s *TodosService) Update(ctx context.Context, todoID int64, req *UpdateTodo
 		return nil, ErrUsage("update request is required")
 	}
 
-	current, err := s.Get(ctx, todoID)
+	current, err := s.Get(mergeReadContext(ctx), todoID)
 	if err != nil {
 		return nil, err
 	}
@@ -730,7 +730,7 @@ func (s *TodosService) Edit(ctx context.Context, todoID int64, fn func(*TodoFiel
 		return nil, ErrUsage("edit function is required")
 	}
 
-	current, err := s.Get(ctx, todoID)
+	current, err := s.Get(mergeReadContext(ctx), todoID)
 	if err != nil {
 		return nil, err
 	}

@@ -690,7 +690,8 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 description: rb.optString("description"),
                 dueOn: rb.optString("due_on"),
                 notify: rb.optBool("notify"),
-                startsOn: rb.optString("starts_on")))
+                startsOn: rb.optString("starts_on")),
+            requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
 
     // The raw read. BC3 renders a to-do list and a group through the same

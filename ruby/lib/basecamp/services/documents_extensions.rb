@@ -52,7 +52,7 @@ module Basecamp
       # @return [Hash] the updated document
       # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
       def update(document_id:, title: nil, content: nil, request_options: nil)
-        fields = fields_from_document(get(document_id: document_id, request_options: request_options))
+        fields = fields_from_document(get(document_id: document_id, request_options: MergeSafe.merge_read_options(request_options)))
         fields.title = title unless title.nil?
         fields.content = content unless content.nil?
         put_fields(document_id, fields, request_options)
@@ -80,7 +80,7 @@ module Basecamp
       def edit(document_id:, request_options: nil)
         raise ArgumentError, "edit requires a block" unless block_given?
 
-        fields = fields_from_document(get(document_id: document_id, request_options: request_options))
+        fields = fields_from_document(get(document_id: document_id, request_options: MergeSafe.merge_read_options(request_options)))
         yield fields
         put_fields(document_id, fields, request_options)
       end

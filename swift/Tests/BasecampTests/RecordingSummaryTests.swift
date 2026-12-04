@@ -957,3 +957,20 @@ private final class RecordingServer: @unchecked Sendable {
         return json
     }
 }
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension RecordingSummaryTests {
+    func testSummarizePassesItsRequestOptionsToEveryRequestCampfireDiscoveryIncluded() async throws {
+        let server = RecordingServer(dockCampfireIds: [10])
+        let executor = TestExecutor(transport: server.makeTransport())
+        let account = try makeExecutorClient(executor).forAccount(accountId)
+
+        _ = try await account.recordings.summarize(
+            RecordingRef(bucketId: 1, recordingId: 7, eventType: "chat.line.created"), requestOptions: tracedOptions)
+        _ = try await account.recordings.summarize(
+            RecordingRef(bucketId: 1, recordingId: 7, eventType: "comment.created"), requestOptions: tracedOptions)
+
+        XCTAssertEqual(executor.count, 3, "the dock read, the line read, the comment read")
+        XCTAssertTrue(allTraced(executor.requests))
+    }
+}

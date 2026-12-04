@@ -1,6 +1,6 @@
 import Foundation
 
-/// How one call uses the response cache (SPEC §17 "Cache Policy").
+/// How one call uses the response cache (SPEC §13 "Cache Policy and Reactive Reads").
 ///
 /// Set it under ``CachePolicy/Key``, the one ``RequestOptions`` value key the
 /// SDK reads:
@@ -25,7 +25,9 @@ public enum CachePolicy: Sendable, Equatable {
     /// Answer from the store without sending anything; nothing stored throws
     /// `BasecampError.cacheMiss`. HTTP's `only-if-cached`.
     case cacheOnly
-    /// Send no validators and store what comes back. HTTP's `no-cache`.
+    /// Go to the origin before using anything stored (RFC 9111 §5.2.1.4):
+    /// validators may be sent and a 304 confirms what is stored; store what
+    /// comes back. HTTP's `no-cache`.
     case networkOnly
 
     /// The request-options key the SDK reads the policy from.
@@ -43,8 +45,8 @@ public enum CachePolicy: Sendable, Equatable {
     }
 }
 
-/// One emission of ``BasecampClient/observe(requestOptions:_:)`` (SPEC §17
-/// "Reactive Reads").
+/// One emission of ``BasecampClient/observe(requestOptions:_:)`` (SPEC §13
+/// "Cache Policy and Reactive Reads").
 public struct Observed<Value: Sendable>: Sendable {
     /// Where the value came from.
     public enum Source: Sendable, Equatable {
@@ -70,14 +72,31 @@ public struct Observed<Value: Sendable>: Sendable {
     }
 }
 
+extension RequestOptions {
+    /// The options for the read a merge-safe composite makes before its write
+    /// (SPEC §18 rule 7): the caller's headers, values and `configure`, but the
+    /// cache policy is `networkOnly` and `Cache-Control: no-cache` replaces any
+    /// caller `Cache-Control`, so every cache beneath it (an app executor's,
+    /// a URLCache) revalidates. A merge read served stale writes stale fields
+    /// back over a concurrent change.
+    var forMergeRead: RequestOptions {
+        var options = with(CachePolicy.Key.self, .networkOnly)
+        for name in options.headers.keys where name.caseInsensitiveCompare("Cache-Control") == .orderedSame {
+            options.headers.removeValue(forKey: name)
+        }
+        options.headers["Cache-Control"] = "no-cache"
+        return options
+    }
+}
+
 extension BasecampClient {
     /// Reads cached-then-fresh: yields what the store holds, then what the
-    /// server says (SPEC §17 "Reactive Reads").
+    /// server says (SPEC §13 "Cache Policy and Reactive Reads").
     ///
     /// `read` is any read — a generated operation, a composite — that passes
-    /// the options it is handed to every call it makes. A read that drops them
-    /// (a composite taking no request options, such as `recordings.summarize`)
-    /// sends its cache pass over the network, so don't observe one:
+    /// the options it is handed to every call it makes (every hand-written
+    /// composite takes `requestOptions` and passes them on). A read that drops
+    /// them sends its cache pass over the network, so don't observe one:
     ///
     /// ```swift
     /// for try await update in client.observe({ options in
@@ -91,11 +110,13 @@ extension BasecampClient {
     /// under `.cacheOnly` — one `execute` per request, carrying the policy in
     /// its options and `Cache-Control: only-if-cached` — and emits only if it
     /// succeeds: the executor's `ExecutorError.cacheMiss` or a 504 means
-    /// nothing was stored. The second runs under `.default` and always emits,
+    /// nothing was stored. The second runs under `.networkOnly`, so a cache
+    /// beneath it revalidates with the origin and stores the answer, and always emits,
     /// or ends the stream with its error after the cached emission. Under the
     /// default executor there is no SDK store yet, so there is one network
     /// emission: an `only-if-cached` sent to the origin could come back fresh
-    /// and be labelled `.cache`. The options handed to `read` are
+    /// and be labelled `.cache`. That emission's request still carries
+    /// `Cache-Control: no-cache`, as any `.networkOnly` GET does. The options handed to `read` are
     /// `requestOptions` with the policy key replaced. Cancelling the iterating
     /// task, or dropping the stream, cancels the read in flight. Each pass is an
     /// ordinary call, so it fires the hooks any call does and nothing more.
@@ -118,7 +139,7 @@ extension BasecampClient {
                         }
                     }
                     try Task.checkCancellation()
-                    let fresh = try await read(requestOptions.with(CachePolicy.Key.self, .default))
+                    let fresh = try await read(requestOptions.with(CachePolicy.Key.self, .networkOnly))
                     // No SDK store answers a 304 yet, so a network emission is
                     // never `notModified` here.
                     continuation.yield(Observed(value: fresh, source: .network, notModified: false))

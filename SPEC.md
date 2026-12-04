@@ -2322,6 +2322,10 @@ same name (an interceptor that appends `User-Agent` or `Accept` doubles the head
 add headers of its own, such as `Authorization`, that the request does not carry. The
 executor conformance suite checks that `User-Agent`, `Accept` and `Content-Type` each
 arrive exactly once.
+`Accept` and `Content-Type` arrive unchanged. `User-Agent` is the one the executor may replace:
+an app's own (`BC3 iOS/5.x`) identifies the app better than the SDK's. It should then append
+the SDK's token (`BC3 iOS/5.x basecamp-sdk-swift/x.y`), so the API can still tell which SDK
+version sent the request.
 
 **What still happens under either executor.** The SDK builds the request (path and query
 from the operation, body compaction §18, the three descriptive headers), validates and
@@ -2367,6 +2371,12 @@ progress where its HTTP stack can (Swift, Kotlin). An app executor must deliver 
 `open`'s stream yields, and report progress when `onProgress` is set. The multipart
 operations (logos, avatar, wallpaper) still take bytes.
 
+Upload progress is a declared capability: an executor says `supportsUploadProgress` (false
+unless it says otherwise) when it calls `onProgress` as bytes go out. The default executor
+declares it where its stack can report (Swift, Kotlin; elsewhere as each SDK's README
+says). The SDK never assumes `onProgress` fires: a caller that shows progress reads the
+client's executor capability and shows an indeterminate state otherwise.
+
 **Downloads.** The download helpers (§14) send hop 1 through the executor, as the API
 request it is; if the executor returns the 3xx, the SDK reads `Location` and fetches
 hop 2 itself through its bare Transport, unauthenticated, as §14 says; if the executor
@@ -2381,11 +2391,11 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 
 | Case | Proves |
 |---|---|
-| `sends-as-given` | Method, URL with query, every header (caller headers included) and the body reach the server unchanged, `User-Agent`, `Accept` and `Content-Type` each exactly once, and the response's status, headers and body come back unchanged. |
+| `sends-as-given` | Method, URL with query, every header (caller headers included) and the body reach the server unchanged, `User-Agent`, `Accept` and `Content-Type` each exactly once (`Accept` and `Content-Type` unchanged; `User-Agent` may be the executor's own), and the response's status, headers and body come back unchanged. |
 | `statuses-pass-through` | 304, 401, 403, 404, 422, 429 (with `Retry-After`), 500 and 503 come back as responses, not errors, and a client on the executor maps each as §6 does. |
 | `non-idempotent-once` | A request with `idempotent: false` answered 503 reaches the server exactly once; a client on the executor makes exactly one `execute` per call even for an idempotent 503. |
 | `cache-miss` | A GET carrying `Cache-Control: only-if-cached` for a URL never fetched ends in `CacheMiss` or a 504, and a client on the executor surfaces `cache_miss`. |
-| `streaming-body` | A stream body of 1 MiB arrives whole and in order; where `onProgress` is set, the last report's `sent` equals the length. |
+| `streaming-body` | A stream body of 1 MiB arrives whole and in order. When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`. |
 
 | SDK | Executor | Default | Typed outcomes | Conformance entry point |
@@ -2420,11 +2430,13 @@ one request wide:
 |--------|-----------|--------------------|
 | default | (none) | Revalidate: send the stored validators; a 304 is answered from the store. |
 | cacheOnly | `only-if-cached` | Answer from the store without sending anything; no entry is ⊥ `cache_miss` (§6), the analogue of the 504 RFC 9111 prescribes. |
-| networkOnly | `no-cache` | Send no validators; store what comes back. For a caller that does not trust what is stored. |
+| networkOnly | `no-cache` | Go to the origin before using anything stored, as RFC 9111 §5.2.1.4 says: validators may be sent and a 304 confirms what is stored; store what comes back. For a caller that must not be answered from storage without the origin's word. |
 
 A value that is not one of these (a caller's own type under the key in a dynamically
 typed language) is treated as default. The policy has no effect on a request that is not
-a GET. "Cached-then-fresh" is not a policy: one request cannot be both. It is a
+a GET. Nor does it reach an executor on one: on a non-GET request the SDK replaces the
+policy with default in the options it hands `execute`, so a composite's write, or any
+mutation, called with a caller's cacheOnly is sent, not refused as a miss. "Cached-then-fresh" is not a policy: one request cannot be both. It is a
 sequence of two, which "Reactive Reads" below composes.
 
 **No SDK store.** When the client has no store, the SDK acts on the policy in HTTP's
@@ -2460,7 +2472,7 @@ FUNCTION observe(read: (RequestOptions) → T, options) → Stream<Observed<T>>
        cached ← read(options with policy cacheOnly)
        success → emit Observed(cached, "cache", false)
        any error (cache_miss, a corrupt entry, …) → emit nothing for the cache
-  2. fresh ← read(options with policy default)
+  2. fresh ← read(options with policy networkOnly)
      success → emit Observed(fresh, "network", not_modified); the stream ends
      error   → the stream ends with the error, as §6 maps it (its retryable flag set);
                a cache emission already made stands
@@ -2507,6 +2519,27 @@ overridden.
   when it arrives. If it differs from the cached one, the list shifted, and later pages
   read from the store may overlap or skip items, so re-observe them from the fresh
   continuation.
+
+  **The network pass is networkOnly**, not default: its whole point is the origin's
+  answer, stored for the next cache pass. Under an app executor whose cache stores
+  only what a networkOnly read brings back (a common model: default may be answered
+  from storage and stores nothing new), a default network pass would never fill the
+  cache, and every observe would emit the network value alone. With networkOnly the
+  first observe of a URL emits network, and the next emits cache then network.
+
+FUNCTION observePages(readPage: (Continuation?, RequestOptions) → Page<T>, options) → Stream<ObservedPages<T>>
+  1. Cache pass, when the client has a store or an app executor: read the first page with
+     policy cacheOnly, then each next page from its continuation, stopping at the first
+     cache_miss or error. If at least one page hit, emit
+     ObservedPages(pages: the hits, source: "cache", complete: whether the last hit had no next).
+  2. Network pass: walk from the first page with policy networkOnly; emit
+     ObservedPages(pages: all of them, source: "network", complete: true); the stream ends.
+     An error ends the stream with it; a cache emission already made stands.
+END
+
+`observePages` keeps the cached prefix where `observe` over a whole walk is all or nothing
+(a miss on page 2 would discard page 1). It takes a page sibling (§8 single-page reads) and
+lands with them: until a client has page siblings it has only `observe`. Same SDKs as `observe`.
 
 
 ---

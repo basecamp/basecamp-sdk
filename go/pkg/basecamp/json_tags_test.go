@@ -42,6 +42,7 @@ var jsonTagExemptTypes = map[string]string{
 	"Match":               "local URL-parser result with no API counterpart",
 	"ExecutorRequest":     "request handed to an app executor, not an API shape",
 	"RequestBody":         "caller-supplied upload source (bytes, file or stream)",
+	"RetryPolicy":         "read-only retry policy handed to an app executor",
 }
 
 var snakeCaseJSONName = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)

@@ -425,7 +425,7 @@ module ConformanceProbe
 
   # The operations whose mapper arms forward request_options. A case naming
   # another fails loudly instead of running without its options.
-  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject].freeze
+  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject UpdateTodo].freeze
 
   class Middleware < Faraday::Middleware
     def on_request(env)
@@ -761,7 +761,8 @@ class OperationMapper
     when "UpdateTodo"
       @account.todos.update(
         todo_id: path_params["todoId"],
-        **todo_write_kwargs(body)
+        **todo_write_kwargs(body),
+        request_options: request_options
       )
     # ReplaceScheduleEntry is the real operationId; UpdateScheduleEntry and
     # EditScheduleEntry are SYNTHETIC scenario keys. All three ride the one wire

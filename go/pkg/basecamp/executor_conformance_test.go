@@ -61,6 +61,30 @@ func (x headerDroppingExecutor) Execute(ctx context.Context, req *basecamp.Execu
 	return x.inner.Execute(ctx, &clone)
 }
 
+// headerAppendingExecutor's stack adds its own User-Agent and Accept to the
+// SDK's rather than replacing them, as an interceptor that appends does.
+// net/http writes only the first User-Agent value, so the second is folded
+// into the one line, the way such stacks commonly join it.
+type headerAppendingExecutor struct{ inner basecamp.Executor }
+
+func (x headerAppendingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	clone := *req
+	clone.Header = req.Header.Clone()
+	clone.Header.Set("User-Agent", req.Header.Get("User-Agent")+" app-stack/1.0")
+	clone.Header.Add("Accept", "*/*")
+	return x.inner.Execute(ctx, &clone)
+}
+
+// userAgentAppendingExecutor appends a second User-Agent and nothing else.
+type userAgentAppendingExecutor struct{ inner basecamp.Executor }
+
+func (x userAgentAppendingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	clone := *req
+	clone.Header = req.Header.Clone()
+	clone.Header.Set("User-Agent", req.Header.Get("User-Agent")+", app-stack/1.0")
+	return x.inner.Execute(ctx, &clone)
+}
+
 // cancelIgnoringExecutor sends on a context that is never cancelled.
 type cancelIgnoringExecutor struct{ inner basecamp.Executor }
 
@@ -82,6 +106,8 @@ func TestExecutorConformance_CatchesBrokenExecutors(t *testing.T) {
 		{"throws on 404", throwingExecutor{defaultExecutor()}, executortest.CaseStatusesPassThrough},
 		{"drops caller headers", headerDroppingExecutor{defaultExecutor()}, executortest.CaseSendsAsGiven},
 		{"ignores cancellation", cancelIgnoringExecutor{defaultExecutor()}, executortest.CaseCancellation},
+		{"appends to User-Agent and Accept", headerAppendingExecutor{defaultExecutor()}, executortest.CaseSendsAsGiven},
+		{"appends a second User-Agent", userAgentAppendingExecutor{defaultExecutor()}, executortest.CaseSendsAsGiven},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
