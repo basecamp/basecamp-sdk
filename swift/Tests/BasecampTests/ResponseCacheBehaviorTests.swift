@@ -510,6 +510,25 @@ final class ResponseCacheBehaviorTests: XCTestCase {
         }
     }
 
+    func testARetryUnderARefreshedCredentialStoresUnderTheRefreshedPartition() async throws {
+        let transport = server { n, _ in n == 1 ? (503, Data(), [:]) : (200, Self.project("fresh"), ["ETag": "\"v1\""]) }
+        let store = InMemoryCache()
+        let account = BasecampClient(
+            auth: RotatingAuth(), userAgent: "test-suite",
+            config: BasecampConfig(enableRetry: true, cache: store), transport: transport
+        ).forAccount("999999999")
+
+        _ = try await account.projects.get(projectId: 1)
+
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(header(transport, 1, "Authorization"), "Bearer rotated-2")
+        func partition(_ authorization: String) -> String {
+            "credential:" + sha256Hex(Data(authorization.utf8)).prefix(16)
+        }
+        XCTAssertNil(store.get(partition: partition("Bearer rotated-1"), url: Self.projectURL))
+        XCTAssertEqual(store.get(partition: partition("Bearer rotated-2"), url: Self.projectURL)?.etag, "\"v1\"")
+    }
+
     func testCacheOnlyIgnoresCallerIfNoneMatchAndNeverSends() async throws {
         let transport = server { _, _ in (200, Self.project("stored"), ["ETag": "\"v1\""]) }
         let account = client(transport)
@@ -706,6 +725,14 @@ private final class Counter: @unchecked Sendable {
     private let lock = NSLock()
     private var value = 0
     func next() -> Int { lock.withLock { value += 1; return value } }
+}
+
+/// Signs each attempt with a new bearer token, as a refreshing provider would.
+private struct RotatingAuth: AuthStrategy {
+    let counter = Counter()
+    func authenticate(_ request: inout URLRequest) async throws {
+        request.setValue("Bearer rotated-\(counter.next())", forHTTPHeaderField: "Authorization")
+    }
 }
 
 private struct CookieAuth: AuthStrategy {

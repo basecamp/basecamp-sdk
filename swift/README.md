@@ -328,7 +328,7 @@ by default**, so nothing private is stored unless you ask.
 
 ```swift
 let client = BasecampClient(
-    accessToken: token,
+    accessToken: "your-token",
     userAgent: "MyApp/1.0 (you@example.com)",
     config: BasecampConfig(enableCache: true)   // InMemoryCache()
 )

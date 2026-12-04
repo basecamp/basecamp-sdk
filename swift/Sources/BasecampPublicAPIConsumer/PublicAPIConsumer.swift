@@ -273,7 +273,7 @@ public enum PublicAPIConsumer {
         }
         let cachedOnly = RequestOptions().with(Basecamp.CachePolicy.Key.self, .cacheOnly)
         do {
-            latest = Array(try await account.projects.list(requestOptions: cachedOnly))
+            _ = try await account.projects.list(requestOptions: cachedOnly)
         } catch BasecampError.cacheMiss {
             // nothing stored
         }

@@ -55,16 +55,23 @@ final class ResponseCacheTests: XCTestCase {
     }
 
     func testInMemoryClearPartitionLeavesOthers() {
-        let cache = InMemoryCache()
+        let cache = InMemoryCache(maxEntries: 2)
         cache.set(partition: "A", url: "u", response: entry("a"))
         cache.set(partition: "B", url: "u", response: entry("b"))
         cache.clear(partition: "A")
         XCTAssertNil(cache.get(partition: "A", url: "u"))
         XCTAssertEqual(cache.get(partition: "B", url: "u"), entry("b"))
-        // The insertion order forgot A too: filling to capacity evicts B, not a ghost.
-        cache.remove(partition: "B", url: "u")
-        XCTAssertEqual(cache.count, 0)
+        // The insertion order forgot A too. Refilling to capacity evicts
+        // nothing, and only exceeding it evicts B/u, the oldest real entry: a
+        // ghost A at the front would be evicted in its place, leaving three.
         cache.set(partition: "B", url: "v", response: entry("v"))
+        XCTAssertEqual(cache.count, 2)
+        XCTAssertNotNil(cache.get(partition: "B", url: "u"))
+        cache.set(partition: "B", url: "w", response: entry("w"))
+        XCTAssertEqual(cache.count, 2)
+        XCTAssertNil(cache.get(partition: "B", url: "u"))
+        XCTAssertNotNil(cache.get(partition: "B", url: "v"))
+        XCTAssertNotNil(cache.get(partition: "B", url: "w"))
         cache.clearAll()
         XCTAssertEqual(cache.count, 0)
     }
@@ -136,8 +143,24 @@ final class ResponseCacheTests: XCTestCase {
         try cache.remove(partition: "B", url: "u")
         try cache.remove(partition: "B", url: "u")  // removing nothing is fine
         try cache.set(partition: "C", url: "u", response: entry("c"))
+        // A caller's own things beside the store: a file, a directory, and a
+        // file named like a partition directory but not one.
+        let hexName = String(repeating: "a", count: 64)
+        let neighbors = [
+            directory.appendingPathComponent("notes.txt"),
+            directory.appendingPathComponent("keep", isDirectory: true),
+            directory.appendingPathComponent(hexName),
+        ]
+        try Data("x".utf8).write(to: neighbors[0])
+        try FileManager.default.createDirectory(at: neighbors[1], withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: neighbors[2])
         try cache.clearAll()
         XCTAssertNil(try cache.get(partition: "C", url: "u"))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.path), "clearAll empties, never deletes, the directory")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.path), "clearAll never deletes the directory")
+        for neighbor in neighbors {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: neighbor.path), "clearAll left \(neighbor.lastPathComponent)")
+        }
+        let left = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        XCTAssertEqual(Set(left), ["notes.txt", "keep", hexName], "every partition directory is gone")
     }
 }

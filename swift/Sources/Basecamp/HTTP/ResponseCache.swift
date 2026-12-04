@@ -74,7 +74,7 @@ public protocol ResponseCache: Sendable {
 ///
 /// Bounded to `maxEntries` across partitions (`MAX_CACHE_ENTRIES`, 1000, by
 /// default). When full, the oldest-inserted entry is evicted (FIFO, not LRU);
-/// replacing an entry re-inserts it.
+/// replacing an entry re-inserts it. `maxEntries` must be positive.
 public final class InMemoryCache: ResponseCache, @unchecked Sendable {
     /// SPEC §17 `MAX_CACHE_ENTRIES`.
     public static let defaultMaxEntries = 1000
@@ -91,7 +91,8 @@ public final class InMemoryCache: ResponseCache, @unchecked Sendable {
     private var insertionOrder: [Key] = []
 
     public init(maxEntries: Int = defaultMaxEntries) {
-        self.maxEntries = max(maxEntries, 1)
+        precondition(maxEntries > 0, "maxEntries must be positive, got: \(maxEntries)")
+        self.maxEntries = maxEntries
     }
 
     public var persistent: Bool { false }
@@ -149,8 +150,13 @@ public final class InMemoryCache: ResponseCache, @unchecked Sendable {
 /// to a temporary file renamed into place, so a crash never leaves half an
 /// entry; a file that does not parse is a miss and is deleted. Neither the
 /// partition nor the URL appears in a path.
+///
+/// Give it a directory of its own. `clearAll()` removes only what this store
+/// writes there (the 64-hex-digit partition directories), but anything else
+/// named that way would go with them.
 public final class FileCache: ResponseCache, Sendable {
-    /// The directory the cache owns. `clearAll()` empties it.
+    /// The directory the cache writes into. `clearAll()` removes the partition
+    /// directories it holds and leaves any other file or directory alone.
     public let directory: URL
 
     public init(directory: URL) {
@@ -196,9 +202,21 @@ public final class FileCache: ResponseCache, Sendable {
 
     public func clearAll() throws {
         guard FileManager.default.fileExists(atPath: directory.path) else { return }
-        for item in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+        let items = try FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.isDirectoryKey])
+        for item in items where Self.isPartitionDirectory(item) {
             try removeIfPresent(item)
         }
+    }
+
+    /// A directory named as `partitionDirectory` names one: 64 lowercase hex
+    /// digits.
+    private static func isPartitionDirectory(_ item: URL) -> Bool {
+        let name = item.lastPathComponent
+        guard name.utf8.count == 64,
+              name.utf8.allSatisfy({ (0x30...0x39).contains($0) || (0x61...0x66).contains($0) })
+        else { return false }
+        return (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
     }
 
     private func removeIfPresent(_ url: URL) throws {

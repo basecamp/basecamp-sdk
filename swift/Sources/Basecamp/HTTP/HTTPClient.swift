@@ -383,6 +383,19 @@ package final class HTTPClient: Sendable {
         return "credential:" + sha256Hex(Data(authorization.utf8)).prefix(16)
     }
 
+    /// The plan for the request as last authenticated. A retry re-authenticates,
+    /// and a refreshed credential derives another partition: the answer is
+    /// stored under the credential that fetched it, not the one the plan was
+    /// made with. The validators sent stay right, being for the same URL and
+    /// the same account. Unchanged when the partition is (always, under a
+    /// cacheIdentity), or when the refreshed request derives none.
+    private func rebound(_ plan: CachePlan, to request: URLRequest) -> CachePlan {
+        guard case .send(let planned, let url, let entry) = plan,
+              let current = partition(for: request), current != planned
+        else { return plan }
+        return .send(partition: current, url: url, entry: entry)
+    }
+
     /// SPEC §17 cache algorithm steps 1–6, run once per request after
     /// authentication and before the caller's headers are applied.
     private func planCache(
@@ -691,7 +704,7 @@ package final class HTTPClient: Sendable {
             // events for an attempt that already ended, no wrapping.
             switch directive {
             case .done(let data, let response):
-                return finishCache(plan, data: data, response: response)
+                return finishCache(rebound(plan, to: request), data: data, response: response)
             case .fail(let error):
                 throw error
             case .retry(let error, let delaySeconds):
