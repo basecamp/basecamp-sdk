@@ -718,7 +718,10 @@ It checks that a request is sent as given (`Accept` and `Content-Type`
 exactly once and unchanged, `User-Agent` exactly once, the request's or your
 app's own) and its reply returned as received, every status passes through,
 a non-idempotent request is sent once, a cache-only read misses as
-`CacheMiss` (or a 504), a streamed body arrives whole (with progress
+`CacheMiss` (or a 504), a resource read twice comes back both times even
+when the server answers a revalidation with 304 (the SDK sends no validator,
+so a 304 reaching it is an `api_error`: an executor that adds
+`If-None-Match` answers the 304 with its stored 200), a streamed body arrives whole (with progress
 reported, if your executor declares `supports_upload_progress?`), and
 cancellation propagates.
 

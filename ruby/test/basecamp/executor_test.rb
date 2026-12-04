@@ -801,6 +801,53 @@ class ExecutorTest < Minitest::Test
     assert_match(/User-Agent as .*app-stack.*expected exactly once/, report["sends-as-given"].message)
   end
 
+  # Sends through NetHttpExecutor, adding If-None-Match from what it stored.
+  # resolve: answers a 304 with the stored 200, as SPEC §13 asks; without
+  # it, hands the raw 304 back.
+  class RevalidatingExecutor
+    attr_reader :validated
+
+    def initialize(resolve:)
+      @resolve = resolve
+      @wire = NetHttpExecutor.new
+      @stored = {}
+      @validated = 0
+    end
+
+    def call(request)
+      stored = request.method == "GET" ? @stored[request.url] : nil
+      etag = stored&.headers&.find { |name, _| name.casecmp?("ETag") }&.last
+      sent = etag ? request.with(headers: request.headers.merge("If-None-Match" => etag)) : request
+      response = @wire.call(sent)
+      @validated += 1 if response.status == 304
+      @stored[request.url] = response if response.status == 200 && request.method == "GET"
+      response.status == 304 && @resolve && stored ? stored : response
+    end
+  end
+
+  def test_revalidation_passes_without_validators_and_with_a_resolving_cache
+    [ default_executor, NetHttpExecutor.new, RevalidatingExecutor.new(resolve: true) ].each do |executor|
+      report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[revalidation]) }
+      assert report.passed?, "#{executor.class}: #{report}"
+    end
+  end
+
+  def test_a_resolving_cache_really_revalidates
+    executor = RevalidatingExecutor.new(resolve: true)
+    with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[revalidation]) }
+
+    assert_equal 1, executor.validated, "the second read should have been a 304 the executor resolved"
+  end
+
+  def test_an_executor_handing_back_a_raw_304_fails_revalidation
+    report = with_loopback do
+      Basecamp::ExecutorConformance.run(RevalidatingExecutor.new(resolve: false), cases: %w[revalidation])
+    end
+
+    assert_not report.passed?
+    assert_match(/read 2 .*api_error/, report["revalidation"].message)
+  end
+
   def test_unknown_conformance_cases_are_refused
     assert_raises(Basecamp::UsageError) { Basecamp::ExecutorConformance.run(default_executor, cases: %w[nope]) }
   end
