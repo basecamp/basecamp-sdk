@@ -40,13 +40,14 @@ public struct CalendarDate: Sendable, Hashable, Comparable, Codable, CustomStrin
         self.init(year: year, month: month, day: day)
     }
 
-    /// The calendar day `date` falls on in `timeZone`.
-    public init(_ date: Date, in timeZone: TimeZone) {
-        let local = Int((date.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: date))).rounded(.down))
+    /// The calendar day `date` falls on in `timeZone`, or nil when that day
+    /// has no `YYYY-MM-DD` spelling: a non-finite `date`, or a local day outside
+    /// years 0000...9999 (`0000-01-01T00:00:00Z` is still 31 December of year
+    /// -1 an hour west of UTC).
+    public init?(_ date: Date, in timeZone: TimeZone) {
+        guard let local = WireDateMath.localSeconds(date, in: timeZone) else { return nil }
         let (y, m, d) = WireDateMath.civil(fromDays: WireDateMath.floorDiv(local, 86_400))
-        self.year = y
-        self.month = m
-        self.day = d
+        self.init(year: y, month: m, day: d)
     }
 
     /// `YYYY-MM-DD`, zero-padded: the wire spelling.
@@ -54,16 +55,30 @@ public struct CalendarDate: Sendable, Hashable, Comparable, Codable, CustomStrin
         WireDateMath.pad(year, 4) + "-" + WireDateMath.pad(month, 2) + "-" + WireDateMath.pad(day, 2)
     }
 
-    /// The instant this day starts at in `timeZone`.
+    /// The first instant of this day in `timeZone`: local midnight, or — where
+    /// the zone skipped midnight — the transition the day begins at. Computed in
+    /// the same proleptic Gregorian arithmetic as the rest of the type, never
+    /// Foundation's `.gregorian` calendar, whose 1582 Julian cutover would put
+    /// earlier days on other dates. `CalendarDate(d.startOfDay(in: z), in: z)`
+    /// is `d` for every day the zone has.
+    ///
+    /// A day the zone skipped entirely (`Pacific/Apia` jumped from 29 to 31
+    /// December 2011) has no first instant; this returns the one at which the
+    /// next day the zone has begins, where the skipped day would have started.
     public func startOfDay(in timeZone: TimeZone) -> Date {
-        // Qualified: the generated `Calendar` model shadows Foundation's here.
-        var calendar = Foundation.Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let components = DateComponents(year: year, month: month, day: day)
-        if let start = calendar.date(from: components) { return calendar.startOfDay(for: start) }
-        // Unreachable for a valid day; fall back to the zone's offset at UTC midnight.
-        let utc = Date(timeIntervalSince1970: Double(WireDateMath.days(year: year, month: month, day: day)) * 86_400)
-        return utc.addingTimeInterval(-Double(timeZone.secondsFromGMT(for: utc)))
+        // Midnight as the local clock reads it, in seconds since 1970.
+        let today = WireDateMath.days(year: year, month: month, day: day)
+        let midnight = today * 86_400
+        func offset(_ t: Int) -> Int { timeZone.secondsFromGMT(for: Date(timeIntervalSince1970: Double(t))) }
+        // An instant reads `midnight` locally under exactly one of the offsets in
+        // force around it; real offsets stay within ±18 hours, so sampling a
+        // day either side and the fixed-point steps finds every one.
+        let first = midnight - offset(midnight)
+        let samples = [midnight - 86_400, midnight, midnight + 86_400, first, midnight - offset(first)]
+        let candidates = Set(samples.map { midnight - offset($0) }).sorted()
+        func localDay(_ t: Int) -> Int { WireDateMath.floorDiv(t + offset(t), 86_400) }
+        let start = candidates.first { localDay($0) == today } ?? candidates.first { localDay($0) > today } ?? first
+        return Date(timeIntervalSince1970: Double(start))
     }
 
     public static func < (lhs: CalendarDate, rhs: CalendarDate) -> Bool {
@@ -177,6 +192,18 @@ enum WireDateMath {
         case 4, 6, 9, 11: return 30
         default: return 31
         }
+    }
+
+    /// `date` read on `timeZone`'s local clock, in whole seconds since
+    /// 1970-01-01T00:00:00 local; nil when it is not finite or falls outside
+    /// years 0000...9999.
+    static func localSeconds(_ date: Date, in timeZone: TimeZone) -> Int? {
+        let utc = date.timeIntervalSince1970
+        guard utc.isFinite, abs(utc) < 1e12 else { return nil }
+        let local = (utc + Double(timeZone.secondsFromGMT(for: date))).rounded(.down)
+        guard local >= Double(days(year: 0, month: 1, day: 1)) * 86_400,
+              local < Double(days(year: 10_000, month: 1, day: 1)) * 86_400 else { return nil }
+        return Int(local)
     }
 
     static func floorDiv(_ a: Int, _ b: Int) -> Int { a >= 0 ? a / b : -((-a + b - 1) / b) }

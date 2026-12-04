@@ -71,12 +71,25 @@ public struct RFC3339Instant: Equatable, Sendable {
     }
 }
 
+/// Which traffic an assertion reads: what the SDK decoded from a response, or
+/// what it sent in a request.
+public enum AssertedSide: Sendable {
+    case response
+    case request
+}
+
 /// Whether two fixture strings are both RFC 3339 date-times naming the same
-/// instant — the Go, Rust and TypeScript runners' rule, so a fixture can pin a
-/// time without making one language's rendering the contract:
-/// `2024-01-20T15:30:00.000-06:00` and `2024-01-20T21:30:00Z` agree. Nil when
-/// either is not a date-time, so the caller falls back to string equality.
-public func sameRFC3339Instant(_ expected: String, _ actual: String) -> Bool? {
-    guard let e = RFC3339Instant(expected), let a = RFC3339Instant(actual) else { return nil }
+/// instant, for an assertion on `side` — nil when the instant rule does not
+/// decide it and the caller compares the strings as they are.
+///
+/// Response side: the Go, Rust and TypeScript runners' rule, so a fixture can
+/// pin a decoded time without making one language's rendering the contract
+/// (`2024-01-20T15:30:00.000-06:00` and `2024-01-20T21:30:00Z` agree).
+///
+/// Request side: never. What the SDK sends is the contract — a schedule
+/// entry's `starts_at`/`ends_at` go out verbatim (SPEC §5), so a bound
+/// re-spelled in another offset is a different request, not an equal one.
+public func sameRFC3339Instant(_ expected: String, _ actual: String, side: AssertedSide) -> Bool? {
+    guard side == .response, let e = RFC3339Instant(expected), let a = RFC3339Instant(actual) else { return nil }
     return e == a
 }

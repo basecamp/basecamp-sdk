@@ -351,14 +351,77 @@ final class TypedValuesTests: XCTestCase {
     /// zone asked, and the day itself never moves.
     func testCalendarDateDoesNotShiftAcrossTimeZones() throws {
         let instant = try XCTUnwrap(WireInstant.parse("2024-02-29T23:30:00Z"))
-        XCTAssertEqual(CalendarDate(instant, in: TimeZone(identifier: "UTC")!).description, "2024-02-29")
-        XCTAssertEqual(CalendarDate(instant, in: TimeZone(identifier: "Asia/Tokyo")!).description, "2024-03-01")
-        XCTAssertEqual(CalendarDate(instant, in: TimeZone(identifier: "America/Los_Angeles")!).description, "2024-02-29")
+        XCTAssertEqual(CalendarDate(instant, in: TimeZone(identifier: "UTC")!)?.description, "2024-02-29")
+        XCTAssertEqual(CalendarDate(instant, in: TimeZone(identifier: "Asia/Tokyo")!)?.description, "2024-03-01")
+        XCTAssertEqual(CalendarDate(instant, in: TimeZone(identifier: "America/Los_Angeles")!)?.description, "2024-02-29")
         let day = try XCTUnwrap(CalendarDate("2024-02-29"))
         for zone in ["UTC", "Asia/Tokyo", "America/Los_Angeles", "Pacific/Kiritimati", "Pacific/Pago_Pago"] {
             let tz = TimeZone(identifier: zone)!
             XCTAssertEqual(CalendarDate(day.startOfDay(in: tz), in: tz), day, zone)
         }
+    }
+
+    /// An instant whose local day has no `YYYY-MM-DD` spelling is no day: nil,
+    /// never a trap or a `00-1-12-31` that its own decoder refuses.
+    func testCalendarDateFromAnInstantRefusesWhatHasNoDay() throws {
+        let utc = TimeZone(identifier: "UTC")!
+        let westOfUTC = TimeZone(secondsFromGMT: -3600)!
+        let eastOfUTC = TimeZone(secondsFromGMT: 3600)!
+        for bad in [Date(timeIntervalSince1970: .nan), Date(timeIntervalSince1970: .infinity),
+                    Date(timeIntervalSince1970: -.infinity), Date(timeIntervalSince1970: 1e300),
+                    Date(timeIntervalSince1970: -1e300)] {
+            XCTAssertNil(CalendarDate(bad, in: utc), "\(bad.timeIntervalSince1970)")
+        }
+        let yearZero = try XCTUnwrap(WireInstant.parse("0000-01-01T00:00:00Z"))
+        XCTAssertNil(CalendarDate(yearZero, in: westOfUTC))
+        XCTAssertEqual(CalendarDate(yearZero, in: utc)?.description, "0000-01-01")
+        let lastSecond = try XCTUnwrap(WireInstant.parse("9999-12-31T23:59:59Z"))
+        XCTAssertEqual(CalendarDate(lastSecond, in: utc)?.description, "9999-12-31")
+        XCTAssertNil(CalendarDate(lastSecond, in: eastOfUTC))
+    }
+
+    /// `startOfDay` is proleptic Gregorian like the rest of the type, so it
+    /// round-trips before the 1582 Julian cutover Foundation's `.gregorian`
+    /// calendar applies, and lands on UTC midnight exactly in UTC.
+    func testStartOfDayRoundTripsBeforeAndAfterTheJulianCutover() throws {
+        let days = ["0000-01-01", "0001-01-01", "1000-06-15", "1500-03-01", "1582-10-04", "1582-10-10", "1582-10-15",
+                    "1883-11-18", "1900-01-01", "1969-12-31", "2024-02-29", "9999-12-31"]
+        let zones = ["UTC", "Asia/Tokyo", "America/New_York", "Europe/Amsterdam", "Pacific/Kiritimati", "Pacific/Pago_Pago"]
+        for wire in days {
+            let day = try XCTUnwrap(CalendarDate(wire))
+            let utcStart = day.startOfDay(in: TimeZone(identifier: "UTC")!)
+            XCTAssertEqual(WireInstant.format(utcStart), wire + "T00:00:00.000Z")
+            for zone in zones {
+                let tz = TimeZone(identifier: zone)!
+                XCTAssertEqual(CalendarDate(day.startOfDay(in: tz), in: tz), day, "\(wire) in \(zone)")
+            }
+        }
+    }
+
+    /// Where a zone skipped midnight (São Paulo's DST began at 00:00 on
+    /// 2018-11-04), the day starts at the transition: 01:00 local.
+    func testStartOfDayWhereMidnightWasSkippedIsTheTransition() throws {
+        let saoPaulo = TimeZone(identifier: "America/Sao_Paulo")!
+        let day = try XCTUnwrap(CalendarDate("2018-11-04"))
+        let start = day.startOfDay(in: saoPaulo)
+        XCTAssertEqual(WireInstant.format(start), "2018-11-04T03:00:00.000Z")
+        XCTAssertEqual(CalendarDate(start, in: saoPaulo), day)
+        XCTAssertEqual(CalendarDate(start.addingTimeInterval(-1), in: saoPaulo)?.description, "2018-11-03")
+    }
+
+    /// Samoa skipped 2011-12-30 entirely. The days either side round-trip; the
+    /// skipped day returns the instant the next day begins (documented on
+    /// `startOfDay`), which reads as the 31st.
+    func testStartOfDayForADayTheZoneSkippedIsWhereTheNextDayBegins() throws {
+        let apia = TimeZone(identifier: "Pacific/Apia")!
+        for wire in ["2011-12-29", "2011-12-31"] {
+            let day = try XCTUnwrap(CalendarDate(wire))
+            XCTAssertEqual(CalendarDate(day.startOfDay(in: apia), in: apia), day, wire)
+        }
+        let skipped = try XCTUnwrap(CalendarDate("2011-12-30")).startOfDay(in: apia)
+        XCTAssertEqual(WireInstant.format(skipped), "2011-12-30T10:00:00.000Z")
+        XCTAssertEqual(CalendarDate(skipped, in: apia)?.description, "2011-12-31")
+        XCTAssertEqual(skipped, try XCTUnwrap(CalendarDate("2011-12-31")).startOfDay(in: apia))
     }
 
     // MARK: - Models under a consumer's decoder

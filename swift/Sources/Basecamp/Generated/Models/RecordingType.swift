@@ -1,6 +1,13 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 
+/// A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+/// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+/// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+/// reason the set is open.
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+///
 /// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not
 /// know yet. It decodes with its raw string, never as an error, and encodes back
 /// unchanged. A `switch` over it matches the constants and needs a `default`;

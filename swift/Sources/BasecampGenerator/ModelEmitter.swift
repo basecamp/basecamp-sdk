@@ -194,7 +194,12 @@ func emitDeprecatedAliasModel(alias: String, target: String, schemas: [String: A
 }
 
 /// Emits a Swift Codable struct for an entity or supporting schema.
-func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Bool = true) -> String {
+///
+/// `strictOpenEnums` is `strictlyOpenEnumComponents(openapiData:)`, which
+/// `main.swift` always passes. Nil reads `x-basecamp-open-enum` from the
+/// `JSONSerialization` tree, where a JSON `1` passes too; only unit tests of
+/// other shapes leave it out.
+func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Bool = true, strictOpenEnums: Set<String>? = nil) -> String {
     guard let schema = schemas[schemaName] as? [String: Any] else { return "" }
 
     let typeName = typeAliases[schemaName]?.name ?? schemaName
@@ -202,17 +207,20 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
     // String enum schemas are open (SPEC §10, Open Enums).
     if (schema["type"] as? String) == "string",
        let enumValues = schema["enum"] as? [String] {
-        guard schema["x-basecamp-open-enum"] as? Bool == true else {
-            fatalError("\(schemaName): enum schema without x-basecamp-open-enum — every enum is open (SPEC §10, Open Enums); this generator emits no closed enum")
+        if let problem = openEnumRefusal(schemaName: schemaName, schema: schema, strictOpenEnums: strictOpenEnums) {
+            fatalError(problem)
         }
         return emitOpenEnum(typeName: typeName, values: enumValues, schema: schema)
+    }
+
+    if let problem = nestedInstantRefusals(schemaName: schemaName, schemas: schemas, typedDates: typedDates).first {
+        fatalError(problem)
     }
 
     // Handle additionalProperties-only schemas as typealiases
     if schema["additionalProperties"] != nil && schema["properties"] == nil {
         let valueSchema = schema["additionalProperties"] as? [String: Any] ?? ["type": "String"]
         let valueType = schemaToSwiftType(valueSchema, typedDates: typedDates)
-        refuseNestedInstant(valueType, at: schemaName)
         var lines: [String] = []
         lines.append("// @generated from OpenAPI spec \u{2014} do not edit directly")
         lines.append("import Foundation")
@@ -263,11 +271,10 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
     // A `Date` member is coded by the model, through the wire-instant helpers
     // (`WireDates.swift`): synthesized Codable would hand it to the coder's
     // date strategy, which is the consumer's to set (SPEC §10).
+    // Any other placement of one was refused above (`nestedInstantRefusals`).
     let hasInstant = orderedProps.contains { propName in
         guard let ps = properties[propName] as? [String: Any] else { return false }
-        let type = schemaToSwiftType(ps, typedDates: typedDates)
-        refuseNestedInstant(type, at: "\(schemaName).\(propName)")
-        return type == "Date"
+        return schemaToSwiftType(ps, typedDates: typedDates) == "Date"
     }
 
     for propName in orderedProps {
@@ -386,15 +393,71 @@ func personListElement(_ propSchema: [String: Any], schemas: [String: Any]) -> S
     return isPersonSchema(name, schemas: schemas) ? name : nil
 }
 
-/// Stops the run on an instant anywhere but directly in a model member — an
-/// array element (`[Date]`), a map value (`[String: Date]`), a map typealias.
-/// Those are coded by the container's synthesized `Codable`, which hands a
-/// `Date` to the coder's date strategy (SPEC §10: decoding is the type's job).
-/// None exists today; one needs a wrapper or helper before it can be emitted.
-func refuseNestedInstant(_ swiftType: String, at location: String) {
-    guard swiftType != "Date", swiftType != "Date?",
-          swiftType.range(of: #"(?<![A-Za-z0-9_])Date(?![A-Za-z0-9_])"#, options: .regularExpression) != nil else { return }
-    fatalError("\(location): \(swiftType) nests a date-time where only a direct model member can code it (SPEC §10, Date/Time Fields)")
+/// Every place in one schema's emitted type where an instant would sit
+/// anywhere but directly in a model member — an array element (`[Date]`), a
+/// map value (`[String: Date]`), the value of a map typealias — as one refusal
+/// message each; empty when there is none. Those are coded by the container's
+/// synthesized `Codable`, which hands a `Date` to the coder's date strategy
+/// (SPEC §10: decoding is the type's job). None exists today; one needs a
+/// wrapper or helper before it can be emitted. Every property is checked, not
+/// just those before the first direct `Date`.
+func nestedInstantRefusals(schemaName: String, schemas: [String: Any], typedDates: Bool) -> [String] {
+    guard let schema = schemas[schemaName] as? [String: Any] else { return [] }
+    func refusal(_ swiftType: String, at location: String) -> String {
+        "\(location): \(swiftType) nests a date-time where only a direct model member can code it (SPEC §10, Date/Time Fields)"
+    }
+    if schema["additionalProperties"] != nil && schema["properties"] == nil {
+        let valueSchema = schema["additionalProperties"] as? [String: Any] ?? ["type": "String"]
+        let mapType = "[String: \(schemaToSwiftType(valueSchema, typedDates: typedDates))]"
+        return swiftTypeNamesDate(mapType) ? [refusal(mapType, at: schemaName)] : []
+    }
+    let properties = schema["properties"] as? [String: Any] ?? [:]
+    return properties.keys.sorted().compactMap { propName in
+        guard let ps = properties[propName] as? [String: Any] else { return nil }
+        let swiftType = schemaToSwiftType(ps, typedDates: typedDates)
+        guard swiftType != "Date", swiftTypeNamesDate(swiftType) else { return nil }
+        return refusal(swiftType, at: "\(schemaName).\(propName)")
+    }
+}
+
+/// Whether a Swift type spelling mentions `Date` as a whole identifier
+/// (`CalendarDate` does not).
+private func swiftTypeNamesDate(_ swiftType: String) -> Bool {
+    swiftType.range(of: #"(?<![A-Za-z0-9_])Date(?![A-Za-z0-9_])"#, options: .regularExpression) != nil
+}
+
+/// Why an enum schema cannot be emitted as an open enum, or nil when it can:
+/// it must carry `x-basecamp-open-enum` as the JSON boolean `true` (every enum
+/// is open, SPEC §10, Open Enums; this generator emits no closed enum) and name
+/// at least one value (an empty list would emit an `isKnown` switch with an
+/// empty `case`).
+func openEnumRefusal(schemaName: String, schema: [String: Any], strictOpenEnums: Set<String>?) -> String? {
+    let open = strictOpenEnums.map { $0.contains(schemaName) } ?? (schema["x-basecamp-open-enum"] as? Bool == true)
+    guard open else {
+        return "\(schemaName): enum schema without x-basecamp-open-enum: true (a JSON boolean) — every enum is open (SPEC §10, Open Enums); this generator emits no closed enum"
+    }
+    guard let values = schema["enum"] as? [Any], !values.isEmpty else {
+        return "\(schemaName): enum schema with no values — an open enum needs at least one known value"
+    }
+    return nil
+}
+
+/// The components whose `x-basecamp-open-enum` is the JSON boolean `true`,
+/// read with `JSONDecoder` for the reason `strictlyDeprecatedComponents` gives:
+/// in the `JSONSerialization` tree a JSON `1` bridges to `true`.
+func strictlyOpenEnumComponents(openapiData: Data) -> Set<String> {
+    struct Flag: Decodable {
+        let isTrue: Bool
+        enum Key: String, CodingKey { case open = "x-basecamp-open-enum" }
+        init(from decoder: Decoder) throws {
+            let container = try? decoder.container(keyedBy: Key.self)
+            isTrue = (try? container?.decode(Bool.self, forKey: .open)) == true
+        }
+    }
+    struct Components: Decodable { let schemas: [String: Flag]? }
+    struct Document: Decodable { let components: Components? }
+    guard let document = try? JSONDecoder().decode(Document.self, from: openapiData) else { return [] }
+    return Set((document.components?.schemas ?? [:]).filter { $0.value.isTrue }.keys)
 }
 
 /// Emits the `ZeroPerson` conformance: the value a `null` list element decodes
@@ -694,6 +757,10 @@ func emitOpenEnum(typeName: String, values: [String], schema: [String: Any]) -> 
     l.append("// @generated from OpenAPI spec \u{2014} do not edit directly")
     l.append("import Foundation")
     l.append("")
+    if let description = schema["description"] as? String, !description.isEmpty {
+        l += deprecationDocLines(reason: description, indent: "", leader: "")
+        l.append("///")
+    }
     l.append("/// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not")
     l.append("/// know yet. It decodes with its raw string, never as an error, and encodes back")
     l.append("/// unchanged. A `switch` over it matches the constants and needs a `default`;")

@@ -1,6 +1,11 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 
+/// What a project is for. Values from bc3 app/models/project/purpose.rb
+/// (`enum_with_change_tracking :purpose`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+///
 /// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not
 /// know yet. It decodes with its raw string, never as an error, and encodes back
 /// unchanged. A `switch` over it matches the constants and needs a `default`;
