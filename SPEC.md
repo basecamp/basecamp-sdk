@@ -2290,7 +2290,11 @@ the SDK's own policy steps aside entirely:
    resends, whatever comes back: a 429, a 503, a network error and a 401 are all
    answered once. `idempotent` tells the executor whether a resend of its own is safe.
 3. **No cache.** Neither the ETag cache nor a response cache (§17) is consulted or
-   written. The executor owns caching, and reads the call's cache policy from its options.
+   written. The executor owns caching, and reads the call's cache policy from its options:
+   the SDK's own cache-policy value (§17) reaches the executor in `requestOptions` like any
+   other value, and is the one way a caller (or §17's `observe`, whose cache pass runs over
+   an app executor this way) asks the executor for a cache-only read. `CacheMiss`, or a 504
+   answering `only-if-cached`, is how the executor says that read found nothing.
 4. **No redirect policy.** The executor follows redirects by its own rules and returns the
    final response; `url` says where it came from. A 3xx it returns is mapped as any status.
 
