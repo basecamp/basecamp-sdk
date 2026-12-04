@@ -145,7 +145,9 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
                 hookUrl = displayUrl(rewrittenURL),
                 opaqueNetworkError = true,
             )
-            return completeDownload(parent.downloadClient, hop1, rawURL, rewrittenURL)
+            // The bare client is built only when hop 2 runs (SPEC §13): a hop 1
+            // that answers 200 builds no engine.
+            return completeDownload({ parent.downloadClient }, hop1, rawURL, rewrittenURL)
         }
 
         // Create one-shot client with no redirect following, sharing the engine
@@ -173,7 +175,7 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
             val baseDelayMs = parent.config.baseRetryDelay.inWholeMilliseconds
             val response = downloadHop1(client, rewrittenURL, maxAttempts, baseDelayMs)
 
-            completeDownload(client, response, rawURL, rewrittenURL)
+            completeDownload({ client }, response, rawURL, rewrittenURL)
         }
     } catch (e: CancellationException) {
         throw e
@@ -195,7 +197,7 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
  * other status is mapped by the shared SPEC §6 parser.
  */
 private suspend fun AccountClient.completeDownload(
-    client: HttpClient,
+    client: () -> HttpClient,
     response: HttpResponse,
     rawURL: String,
     rewrittenURL: String,
@@ -221,7 +223,7 @@ private suspend fun AccountClient.completeDownload(
             // Hop 2: fetch from signed URL (no auth, no hooks)
             val signedResponse: HttpResponse
             try {
-                signedResponse = client.request(resolvedLocation) {
+                signedResponse = client().request(resolvedLocation) {
                     method = HttpMethod.Get
                     // No auth, no User-Agent — bare request
                 }

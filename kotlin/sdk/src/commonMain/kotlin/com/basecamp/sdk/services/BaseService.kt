@@ -371,19 +371,9 @@ abstract class BaseService(
             // Follow pagination
             val allItems = firstPageItems.toMutableList()
             var currentResponse = response
-            val initialUrl = response.request.url.toString()
 
             for (page in 1 until maxPages) {
-                val rawNextUrl = parseNextLink(currentResponse.headers["Link"]) ?: break
-                val nextUrl = resolveUrl(currentResponse.request.url.toString(), rawNextUrl)
-
-                // Validate same-origin to prevent SSRF / token leakage
-                if (!isSameOrigin(nextUrl, initialUrl)) {
-                    throw BasecampException.Api(
-                        "Pagination Link header points to different origin: $nextUrl",
-                        httpStatus = 0,
-                    )
-                }
+                val nextUrl = nextPageUrl(currentResponse) ?: break
 
                 currentResponse = http.requestWithRetry(
                     HttpMethod.Get, nextUrl, operationName = info.operation, requestOptions = requestOptions, operation = info,
@@ -517,18 +507,9 @@ abstract class BaseService(
             // Follow pagination
             val allItems = firstPageItems.toMutableList()
             var currentResponse = response
-            val initialUrl = response.request.url.toString()
 
             for (page in 1 until maxPages) {
-                val rawNextUrl = parseNextLink(currentResponse.headers["Link"]) ?: break
-                val nextUrl = resolveUrl(currentResponse.request.url.toString(), rawNextUrl)
-
-                if (!isSameOrigin(nextUrl, initialUrl)) {
-                    throw BasecampException.Api(
-                        "Pagination Link header points to different origin: $nextUrl",
-                        httpStatus = 0,
-                    )
-                }
+                val nextUrl = nextPageUrl(currentResponse) ?: break
 
                 currentResponse = http.requestWithRetry(
                     HttpMethod.Get, nextUrl, operationName = info.operation, requestOptions = requestOptions, operation = info,
@@ -652,18 +633,8 @@ abstract class BaseService(
             val firstPageItems = decodeOrApiError(info.operation) { parseItems(bodyText) }
             for (item in firstPageItems) emit(item)
 
-            val initialUrl = currentResponse.request.url.toString()
-
             for (page in 1 until maxPages) {
-                val rawNextUrl = parseNextLink(currentResponse.headers["Link"]) ?: break
-                val nextUrl = resolveUrl(currentResponse.request.url.toString(), rawNextUrl)
-
-                if (!isSameOrigin(nextUrl, initialUrl)) {
-                    throw BasecampException.Api(
-                        "Pagination Link header points to different origin: $nextUrl",
-                        httpStatus = 0,
-                    )
-                }
+                val nextUrl = nextPageUrl(currentResponse) ?: break
 
                 currentResponse = http.requestWithRetry(
                     HttpMethod.Get, nextUrl, operationName = info.operation, requestOptions = requestOptions, operation = info,
@@ -770,6 +741,28 @@ abstract class BaseService(
      * Converts an HTTP error response to a [BasecampException] via the shared
      * SPEC §6 parser ([exceptionFromErrorBody]) used by every SDK surface.
      */
+    /**
+     * The next page of a walk (SPEC §8, §13 "What still happens"): the Link
+     * header's next, resolved against the page's own URL (an executor's url
+     * when it followed a redirect), and on the API origin. A next link off
+     * the API origin is refused as §8 refuses a cross-origin Link, even when
+     * it sits on the origin a redirect took the page to.
+     */
+    private fun nextPageUrl(page: HttpResponse): String? {
+        val raw = parseNextLink(page.headers["Link"]) ?: return null
+        val apiBase = accountClient.parent.config.baseUrl
+        val onApiOrigin = { url: String -> isSameOrigin(url, apiBase) || (isLocalhost(url) && isLocalhost(apiBase)) }
+        val next = resolveUrl(page.request.url.toString(), raw)
+        if (!onApiOrigin(next)) {
+            throw BasecampException.Api(
+                "Pagination Link header points to a different origin: " +
+                    (BasecampHttpClient.locationOrigin(page.request.url, next) ?: "an unparsable URL"),
+                httpStatus = 0,
+            )
+        }
+        return next
+    }
+
     private suspend fun errorFromResponse(response: HttpResponse): BasecampException {
         // A 3xx that reached here was not followed (no Location, a scheme
         // change, or an executor that returned it): never success, and its
