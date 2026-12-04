@@ -860,11 +860,14 @@ module Basecamp
       if !(reply.respond_to?(:status) && reply.respond_to?(:headers) && reply.respond_to?(:body)) || \
           !reply.status.is_a?(Integer)
         [ nil, Basecamp::UsageError.new("executor must return a Basecamp::ExecutorResponse, got #{reply.class}") ]
-      elsif reply.status >= 400 || \
-          (reply.status.between?(300, 399) && !download)
+      elsif reply.status >= 400
         headers = Faraday::Utils::Headers.new.update(reply.headers || {})
         cache_only = Http.only_if_cached?(request.header("Cache-Control"))
         [ nil, map_status(reply.status, reply.body.to_s, headers, refresh_on_401: false, cache_only: cache_only) ]
+      elsif reply.status.between?(300, 399) && !download
+        headers = Faraday::Utils::Headers.new.update(reply.headers || {})
+        from = (reply.respond_to?(:url) && reply.url) || request.url
+        [ nil, status_3xx_error(reply.status, reply.body.to_s, headers, from) ]
       else
         headers = Faraday::Utils::Headers.new.update(reply.headers || {})
         final_url = reply.respond_to?(:url) ? reply.url&.to_s : nil
@@ -1030,7 +1033,7 @@ module Basecamp
         end
 
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
-        redirect = api_redirect(response, download: download)
+        redirect = api_redirect(response, url, download: download)
         result = RequestResult.new(status_code: response.status, duration: duration, error: redirect)
         @hooks.on_request_end(info, result)
         raise redirect if redirect
@@ -1186,7 +1189,7 @@ module Basecamp
         end
 
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
-        redirect = api_redirect(response, download: false)
+        redirect = api_redirect(response, url, download: false)
         result = RequestResult.new(status_code: response.status, duration: duration, error: redirect)
         @hooks.on_request_end(info, result)
         raise redirect if redirect
@@ -1281,14 +1284,47 @@ module Basecamp
     # statuses-pass-through: api_error). Only download hop 1 returns its 3xx,
     # to the download flow that follows it (§14). Carries the response for
     # DefaultExecutor, which hands every status back.
-    def api_redirect(response, download:)
+    def api_redirect(response, url, download:)
       status = response.status
       if !download && status.between?(300, 399)
-        err = map_status(status, response.body.to_s, response.headers, refresh_on_401: false)
+        err = status_3xx_error(status, response.body.to_s, response.headers, url)
         err.instance_variable_set(:@executor_response, ExecutorResponse.new(status: status, \
           headers: response.headers, body: response.body.to_s))
         err
       end
+    end
+
+    # A 3xx answering an API request as its SPEC §6 error. A redirect's message
+    # names the Location's origin only, never the whole Location, whose path
+    # or query may be signed (§13 "Redirect Handling"); a 304 maps as any
+    # other status.
+    def status_3xx_error(status, body, headers, url)
+      if status == 304
+        map_status(status, body, headers, refresh_on_401: false)
+      else
+        origin = Http.location_origin(headers["Location"], url)
+        target = origin ? " to #{origin}" : ""
+        retry_after = parse_retry_after(headers["Retry-After"])
+        err = Basecamp::ApiError.from_status(status, "Redirect (HTTP #{status})#{target} not followed",
+          retry_after: retry_after)
+        request_id = headers["X-Request-Id"]
+        err.instance_variable_set(:@request_id, request_id) if request_id
+        err
+      end
+    end
+
+    # A Location's origin (scheme://host, and the port when not the scheme's
+    # default), resolved against the request URL when relative; nil when
+    # absent or unparsable. Nothing of its path, query or userinfo.
+    # @api private
+    def self.location_origin(location, url)
+      if location.is_a?(String) && !location.strip.empty?
+        uri = url ? URI.join(url.to_s, location.strip) : URI.parse(location.strip)
+        port = uri.port == uri.default_port ? "" : ":#{uri.port}"
+        uri.scheme && uri.host && !uri.host.empty? ? "#{uri.scheme.downcase}://#{uri.host.downcase}#{port}" : nil
+      end
+    rescue URI::Error, ArgumentError
+      nil
     end
 
     # Whether a Cache-Control value carries the only-if-cached directive.
