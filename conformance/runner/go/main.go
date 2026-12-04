@@ -62,6 +62,9 @@ type TestCase struct {
 	// first, each with the previous page's continuation, stopping early on
 	// the last page. Assertions read the last page.
 	FollowNext int `json:"followNext"`
+	// Link is the server-provided link a ByLink case executes (SPEC §24). A
+	// "{origin}", wherever it appears, is replaced by the mock server's origin.
+	Link string `json:"link"`
 }
 
 // RequestOptionsCase is a fixture's per-call request options (SPEC §13
@@ -433,7 +436,9 @@ func runTest(tc TestCase) TestResult {
 		mu.Lock()
 		requestCount++
 		requestTimes = append(requestTimes, time.Now())
-		requestPaths = append(requestPaths, r.URL.Path)
+		// As sent: an encoded slash in a link's sgid must arrive as %2F, so
+		// compare the escaped path, not the decoded one.
+		requestPaths = append(requestPaths, r.URL.EscapedPath())
 		requestQueries = append(requestQueries, r.URL.Query())
 		requestMethods = append(requestMethods, r.Method)
 		requestBodies = append(requestBodies, body)
@@ -564,6 +569,7 @@ func runTest(tc TestCase) TestResult {
 		client := basecamp.NewClient(cfg, tp, opts...)
 		account := client.ForAccount(testAccountID)
 
+		tc.Link = strings.ReplaceAll(tc.Link, "{origin}", server.URL)
 		opResult = executeOperation(requestOptionsContext(context.Background(), tc.RequestOptions), account, tc, server.URL)
 	}()
 
@@ -2445,6 +2451,37 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		position := getInt64Param(tc.RequestBody, "position")
 		err := account.TodolistGroups().Reposition(ctx, groupID, int(position))
 		return operationResult{err: err}
+
+	// Link siblings (SPEC §24): each case's link becomes the typed link value
+	// its operation's kind takes.
+	case "GetBookmarkByLink":
+		bookmarked, err := account.Bookmarks().GetByLink(ctx, basecamp.BookmarkLink(tc.Link))
+		if err != nil {
+			return operationResult{err: err}
+		}
+		return operationResult{result: map[string]any{"bookmarked": bookmarked}}
+
+	case "BookmarkReadableByLink":
+		return operationResult{err: account.Bookmarks().BookmarkReadableByLink(ctx, basecamp.BookmarkLink(tc.Link))}
+
+	case "DeleteBookmarkByLink":
+		return operationResult{err: account.Bookmarks().DeleteByLink(ctx, basecamp.BookmarkLink(tc.Link))}
+
+	case "CreateBubbleUpByLink":
+		var at *string
+		if v, ok := tc.RequestBody["at"].(string); ok {
+			at = &v
+		}
+		return operationResult{err: account.BubbleUps().CreateByLink(ctx, basecamp.BubbleUpLink(tc.Link), at)}
+
+	case "MarkReadableReadByLink":
+		return operationResult{err: account.MyNotifications().MarkReadableReadByLink(ctx, basecamp.UnreadLink(tc.Link))}
+
+	case "UnsubscribeByLink":
+		return operationResult{err: account.Subscriptions().UnsubscribeByLink(ctx, basecamp.SubscriptionLink(tc.Link))}
+
+	case "CompleteTodoByLink":
+		return operationResult{err: account.Todos().CompleteByLink(ctx, basecamp.TodoCompletionLink(tc.Link))}
 
 	default:
 		return operationResult{

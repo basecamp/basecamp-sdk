@@ -85,6 +85,47 @@
       ]
     },
     {
+      "operationId": "BookmarkReadable",
+      "tag": "Bookmarks",
+      "method": "PUT",
+      "path": "/{accountId}/my/bookmarks/{readableSgid}",
+      "doc": "Bookmark a readable (a recording or a project) for the current user, by\nits `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an\nalready-bookmarked readable is set-membership and still returns 204.\n\nThis is the route a `bookmark_url` names; prefer the link method on the\nmodel's typed bookmark link. Unlike CreateBookmark it answers no body and\naccepts any readable visible to the current user, not only a bookmarkable\nrecording.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "readableSgid",
+          "in": "path",
+          "required": true,
+          "description": "The readable's signed global id (`readable_sgid`).",
+          "schema": {
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "CompleteSubtask",
       "tag": "Subtasks",
       "method": "POST",
@@ -11048,6 +11089,88 @@
       "bodyRequired": true
     },
     {
+      "operationId": "MarkReadableRead",
+      "tag": "MyNotifications",
+      "method": "DELETE",
+      "path": "/{accountId}/my/unreads/{readableSgid}",
+      "doc": "Mark one readable read for the current user, by its `readable_sgid`.\nAnswers 200 with an empty body. A readable already read is left as is.\n\nThis is the route an `unread_url` names; prefer the link method on the\nnotification's typed unread link. MarkAsRead marks a batch.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "readableSgid",
+          "in": "path",
+          "required": true,
+          "description": "The readable's signed global id (`readable_sgid`).",
+          "schema": {
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "MarkReadableUnread",
+      "tag": "MyNotifications",
+      "method": "POST",
+      "path": "/{accountId}/my/unreads/{readableSgid}",
+      "doc": "Mark one readable unread for the current user, by its `readable_sgid`.\nAnswers 200 with an empty body. A readable already unread is left as is.\n\nThis is the route an `unread_url` names; prefer the link method on the\nnotification's typed unread link.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "readableSgid",
+          "in": "path",
+          "required": true,
+          "description": "The readable's signed global id (`readable_sgid`).",
+          "schema": {
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "MoveCard",
       "tag": "Card Tables",
       "method": "POST",
@@ -12774,6 +12897,46 @@
       ]
     },
     {
+      "operationId": "StarBucket",
+      "tag": "Projects",
+      "method": "POST",
+      "path": "/{accountId}/buckets/{bucketId}/stars.json",
+      "doc": "Star a bucket (a project or a folder) on the current user's home page.\nReturns 204 No Content. 403 when the account cannot pin projects.\n\nThis is the route a `star_url` names; prefer the link method on the\nmodel's typed star link.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "bucketId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "Subscribe",
       "tag": "People",
       "method": "POST",
@@ -13224,6 +13387,46 @@
         },
         {
           "name": "recordingId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "UnstarBucket",
+      "tag": "Projects",
+      "method": "DELETE",
+      "path": "/{accountId}/buckets/{bucketId}/stars.json",
+      "doc": "Remove the current user's star from a bucket (a project or a folder).\nReturns 204 No Content. 403 when the account cannot pin projects.\n\nThis is the route a `star_url` names; prefer the link method on the\nmodel's typed star link.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "bucketId",
           "in": "path",
           "required": true,
           "schema": {
