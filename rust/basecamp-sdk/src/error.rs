@@ -203,6 +203,23 @@ impl Error {
         only_if_cached: bool,
     ) -> Error {
         let mut error = Error::from_response(status, headers, body);
+        if status.is_redirection() && status != StatusCode::NOT_MODIFIED {
+            // SPEC §13 "Redirect Handling": a 3xx answering an API request is never
+            // success, and the SDK follows none. The message names the Location's origin
+            // only: its path or query may be signed.
+            let to = headers
+                .get(http::header::LOCATION)
+                .and_then(|value| value.to_str().ok())
+                .map(|location| match url::Url::parse(location) {
+                    Ok(url) => format!(" to {}", url.origin().ascii_serialization()),
+                    Err(_) => " to a relative location".to_string(),
+                })
+                .unwrap_or_default();
+            error.inner.message = format!(
+                "Request redirected (HTTP {}){to}; redirects of API requests are not followed",
+                status.as_u16()
+            );
+        }
         if only_if_cached && status == StatusCode::GATEWAY_TIMEOUT {
             error.inner.code = ErrorCode::CacheMiss;
             error.inner.message =
