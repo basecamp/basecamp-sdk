@@ -106,4 +106,20 @@ class BookmarksServiceTest < Minitest::Test
       @account.bookmarks.delete_bookmark(recording_id: 900)
     end
   end
+
+  def test_bookmark_readable_puts_to_the_sgid_route
+    stub = stub_request(:put, "https://3.basecampapi.com/12345/my/bookmarks/BAh7--a%2Fb").to_return(status: 204)
+
+    assert_nil @account.bookmarks.bookmark_readable(readable_sgid: "BAh7--a/b")
+    assert_requested stub, times: 1
+  end
+
+  def test_bookmark_readable_raises_on_404
+    stub_request(:put, "https://3.basecampapi.com/12345/my/bookmarks/gone")
+      .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::NotFoundError) do
+      @account.bookmarks.bookmark_readable(readable_sgid: "gone")
+    end
+  end
 end

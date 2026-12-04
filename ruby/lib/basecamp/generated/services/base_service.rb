@@ -181,6 +181,18 @@ module Basecamp
         @client.http
       end
 
+      # The URL a generated link sibling sends to: +link+ validated for
+      # +link_class+'s kind against this client's base URL and account
+      # (SPEC.md section 24, {Basecamp::LinkValidation}).
+      # @param link [Basecamp::LinkValue, String]
+      # @param link_class [Class] the kind's {Basecamp::LinkValue} subclass
+      # @return [String] the absolute URL to send
+      # @raise [Basecamp::UsageError] when the link is refused
+      def link_url(link, link_class)
+        LinkValidation.validate!(link, link_class: link_class, base_url: @client.config.base_url, \
+          account_id: @account_id)
+      end
+
       # Helper to remove nil values from a hash.
       # @param hash [Hash] the input hash
       # @return [Hash] hash with nil values removed

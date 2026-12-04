@@ -491,6 +491,40 @@ have in hand), use `AccountClient#download_url`:
 result = account.download_url(url)
 ```
 
+## Server-provided links
+
+Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
+a notification's `unread_url`, a to-do's `completion_url`. Each kind of link has
+a value class under `Basecamp::Links` (`BookmarkLink`, `UnreadLink`,
+`BubbleUpLink`, `StarLink`, `SubscriptionLink`, `TodoCompletionLink`,
+`SubtaskCompletionLink`), and each operation that acts on a kind has a
+`_by_link` sibling of its id-addressed method:
+
+```ruby
+recording = account.recordings.get(recording_id: 42)
+account.bookmarks.bookmark_readable_by_link(link: Basecamp::Links::BookmarkLink.new(recording["bookmark_url"]))
+
+notification = account.my_notifications.get_my_notifications["unreads"].first
+account.my_notifications.mark_readable_read_by_link(link: Basecamp::Links::UnreadLink.new(notification["unread_url"]))
+```
+
+Response hashes are unchanged: wrap the string yourself, or pass it as a plain
+String. A link value is frozen and holds the URL exactly as received, so you
+can store `link.to_s` and act on it later. A link value of another kind is
+refused: convert explicitly with `UnreadLink.new(link.to_s)`.
+
+Before anything is sent, and before the operation's hooks fire, the link must be
+an absolute URL on the configured base URL's origin (a link Basecamp wrote on
+the app host, `https://3.basecamp.com` for `https://3.basecampapi.com`, is
+moved to the API host), with no userinfo, query, fragment, empty or dot segment,
+for this client's account, and its path must end the way that kind's links do. Anything else raises `Basecamp::UsageError`. The
+sibling then sends the operation's method and body to the link through the same
+call as the id-addressed method: authentication, retry, hooks under the same
+operation name, error mapping and response decoding. It takes `request_options:`
+as every generated operation does, and under an app executor it hands the
+executor the same request the id-addressed method would, with the link's URL as
+written; a refused link never reaches the executor.
+
 ## Retry Behavior
 
 Only plain GET requests retry — automatically, with exponential backoff. Mutation operations (POST, PUT, DELETE) do **not** retry to prevent data duplication, and the raw upload path skips the retry loop entirely — it is strictly one request. The download flow's authenticated first hop does retry, but under its own declared status set (`429`, `502`, `503`, `504` — never `500`); its second hop, the fetch from the signed URL, is a single unauthenticated request.
