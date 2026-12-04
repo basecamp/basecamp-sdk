@@ -993,6 +993,30 @@ async fn a_streamed_upload_reaches_the_executor_as_its_stream() {
     assert_eq!(joined, b"pixels");
 }
 
+/// How many operation starts and ends the hooks saw.
+fn operation_events(log: &HookLog) -> (usize, usize) {
+    let lines = log.lines();
+    let count = |prefix: &str| lines.iter().filter(|l| l.starts_with(prefix)).count();
+    (count("op start"), count("op end"))
+}
+
+#[tokio::test]
+async fn an_app_executor_call_starts_and_ends_its_operation_once_however_it_ends() {
+    for (case, outcome) in [
+        ("success", Outcome::Status(200, vec![], PROJECT)),
+        ("http error", Outcome::Status(404, vec![], "")),
+        ("transport error", Outcome::NetworkError),
+        ("cancellation", Outcome::Hang),
+    ] {
+        let log = Arc::new(HookLog::default());
+        let account = account_with_hooks(AppExecutor::new(vec![outcome]), log.clone());
+        let call =
+            tokio::time::timeout(Duration::from_millis(100), account.projects().get(1)).await;
+        assert_eq!(call.is_err(), case == "cancellation", "{case}");
+        assert_eq!(operation_events(&log), (1, 1), "{case}: {:?}", log.lines());
+    }
+}
+
 #[tokio::test]
 async fn cancellation_is_the_dropped_future() {
     let executor = AppExecutor::new(vec![Outcome::Hang]);
@@ -1025,6 +1049,64 @@ mod over_the_wire {
         assert_eq!(error.code(), ErrorCode::CacheMiss);
         assert_eq!(error.http_status(), Some(504));
         assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_default_stack_call_starts_and_ends_its_operation_once_however_it_ends() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/999/projects/1"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(PROJECT))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/999/projects/2"))
+            .respond_with(ResponseTemplate::new(404))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/999/projects/4"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_string(PROJECT)
+                    .set_delay(Duration::from_secs(30)),
+            )
+            .mount(&server)
+            .await;
+        let on = |base: String, log: Arc<HookLog>| {
+            Client::builder(
+                Config::default()
+                    .with_base_url(base)
+                    .with_max_retries(1)
+                    .with_timeout(Duration::from_secs(60)),
+            )
+            .access_token("test-token")
+            .hooks(log)
+            .build()
+            .unwrap()
+            .for_account("999")
+        };
+        // A port nothing listens on: the connection is refused, a transport error.
+        let closed = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!("http://{}", listener.local_addr().unwrap())
+        };
+        for (case, base, id) in [
+            ("success", server.uri(), 1),
+            ("http error", server.uri(), 2),
+            ("transport error", closed, 3),
+            ("cancellation", server.uri(), 4),
+        ] {
+            let log = Arc::new(HookLog::default());
+            let account = on(base, log.clone());
+            let call =
+                tokio::time::timeout(Duration::from_millis(500), account.projects().get(id)).await;
+            assert_eq!(call.is_err(), case == "cancellation", "{case}");
+            if case != "cancellation" {
+                assert_eq!(call.unwrap().is_ok(), case == "success", "{case}");
+            }
+            assert_eq!(operation_events(&log), (1, 1), "{case}: {:?}", log.lines());
+        }
     }
 
     #[tokio::test]
