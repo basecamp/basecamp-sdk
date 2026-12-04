@@ -319,7 +319,7 @@ async fn statuses_pass_through(
                         code
                     ));
                 }
-                if *status != 304 && error.http_status() != Some(*status) {
+                if error.http_status() != Some(*status) {
                     failures.push(format!(
                         "{status}: the client's error carries status {:?}",
                         error.http_status()
@@ -443,6 +443,21 @@ async fn cache_miss(
                     error.code(),
                     error.is_retryable()
                 )),
+            }
+        }
+    }
+    // An executor may answer a cache-only request from its own store without reaching the
+    // origin; one that does reach it must carry the directive, or the 504 above is the
+    // origin's answer to some other request.
+    for path in ["/999/projects/3000", "/999/projects/3001"] {
+        for seen in server.received(path) {
+            let carried = seen.header("cache-control").is_some_and(|value| {
+                value
+                    .split(',')
+                    .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"))
+            });
+            if !carried {
+                failures.push(format!("{path} reached the origin without only-if-cached"));
             }
         }
     }

@@ -186,7 +186,7 @@ impl AccountClient {
                     status,
                     duration,
                     error: outcome.as_ref().err(),
-                    retry_after: None,
+                    retry_after: outcome.as_ref().err().and_then(Error::retry_after),
                 },
             );
         });

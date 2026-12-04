@@ -187,10 +187,10 @@ impl ClientBuilder {
     /// "Request Executor"): each call, and each page of a walk, is exactly one
     /// [`RequestExecutor::execute`], whatever comes back. The SDK then sets no
     /// `Authorization`, never retries, follows no redirect and caches nothing — the
-    /// executor owns all of that — so the client needs no credentials, and refuses them,
-    /// or an [`HttpClient`], with a `usage` error at [`ClientBuilder::build`]: those belong
-    /// to the default stack, and ignoring one silently would leave a caller believing it
-    /// applied. Hooks still fire, once around each `execute`; a call whose request
+    /// executor owns all of that — so the client needs no credentials. Credentials given
+    /// beside it are accepted and never used (the executor authenticates); an
+    /// [`HttpClient`] beside it is refused with a `usage` error at [`ClientBuilder::build`],
+    /// since the executor replaces the transport it would configure. Hooks still fire, once around each `execute`; a call whose request
     /// options carry a `configure` hook is refused with `usage` before `execute`. A
     /// download's signed second hop still goes out bare on the shipped HTTP client.
     pub fn executor(mut self, executor: impl RequestExecutor + 'static) -> ClientBuilder {
@@ -937,7 +937,23 @@ impl Shared {
                 Ok(sent) => sent,
                 // The deadline is the transport-level failure it always was.
                 Err(error) if error.is_deadline_exceeded() => Err(error),
-                Err(error) => return Err(error),
+                // A body that could not be sent fails the call, and ends the request it
+                // started: every on_request_start has its on_request_end.
+                Err(error) => {
+                    let duration = sent_at.elapsed();
+                    crate::hooks::guarded(|| {
+                        hooks.on_request_end(
+                            &info,
+                            &RequestResult {
+                                status: None,
+                                duration,
+                                error: Some(&error),
+                                retry_after: None,
+                            },
+                        );
+                    });
+                    return Err(error);
+                }
             };
             let duration = sent_at.elapsed();
 
