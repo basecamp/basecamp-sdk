@@ -2,6 +2,7 @@
 package types
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -141,9 +142,14 @@ func (d Date) MarshalJSON() ([]byte, error) {
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
-// Accepts "YYYY-MM-DD" strings and null.
+// Accepts "YYYY-MM-DD" strings (JSON escapes decoded, as for any string) and null.
 func (d *Date) UnmarshalJSON(data []byte) error {
 	s := strings.Trim(string(data), `"`)
+	if len(data) > 0 && data[0] == '"' {
+		if err := json.Unmarshal(data, &s); err != nil {
+			return err
+		}
+	}
 	if s == "null" || s == "" {
 		*d = Date{}
 		return nil
