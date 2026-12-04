@@ -188,6 +188,13 @@ internal class BasecampHttpClient(
         operationName: String?,
         /** The caller's word on idempotency ([ExecutorRequest.idempotent]), over the method-and-metadata rule. */
         idempotentOverride: Boolean? = null,
+        /**
+         * The request's own §7 policy ([ExecutorRequest.retryPolicy]), when
+         * DefaultExecutor sends it: its set, attempt cap and base delay replace
+         * the ones looked up by [operationName], so a download's hop 1 retries
+         * §14's set behind a wrapper too. Null: look them up as before.
+         */
+        policy: RetryPolicy? = null,
         send: suspend () -> HttpResponse,
     ): HttpResponse {
         val info = RequestInfo(method = method.value, url = url, attempt = attempt)
@@ -204,8 +211,9 @@ internal class BasecampHttpClient(
         // attempt count, never a replacement for it (SPEC.md §2): a caller who
         // lowered maxRetries is honored, and a raised cap is still clamped to
         // the operation's declared max.
-        val maxAttempts = computeMaxAttempts(config.maxRetries, opRetry?.maxRetries)
-        val baseDelayMs = opRetry?.baseDelayMs ?: config.baseRetryDelay.inWholeMilliseconds
+        val maxAttempts = policy?.maxAttempts ?: computeMaxAttempts(config.maxRetries, opRetry?.maxRetries)
+        val baseDelayMs = policy?.baseDelayMs ?: opRetry?.baseDelayMs ?: config.baseRetryDelay.inWholeMilliseconds
+        val retryOn = policy?.retryOn ?: opRetry?.retryOn ?: RETRYABLE_STATUS_CODES
 
         val startTime = currentTimeMillis()
         // Mirror of the Swift directive loop (#517): the catch clauses only
@@ -278,7 +286,7 @@ internal class BasecampHttpClient(
                     val delayMs = calculateBackoffDelay(baseDelayMs, attempt)
                     hooks.safeOnRetry(info, attempt + 1, wrapped, delayMs)
                     kotlinx.coroutines.delay(delayMs)
-                    return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, send)
+                    return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, send)
                 }
                 throw wrapped
             }
@@ -295,11 +303,7 @@ internal class BasecampHttpClient(
         // request asked not to reach the origin, so a resend cannot change the
         // answer (SPEC §6 step 10). Never retried, whatever the declared set.
         val cacheMiss = status == 504 && carriesOnlyIfCached(response.request.headers)
-        val shouldRetry = config.enableRetry && isRetryable && !cacheMiss && if (opRetry != null) {
-            status in opRetry.retryOn
-        } else {
-            status in RETRYABLE_STATUS_CODES
-        }
+        val shouldRetry = config.enableRetry && isRetryable && !cacheMiss && status in retryOn
 
         if (shouldRetry && attempt < maxAttempts) {
             // A Retry-After replaces the backoff at EVERY status this branch
@@ -321,7 +325,7 @@ internal class BasecampHttpClient(
             ), delayMs)
 
             kotlinx.coroutines.delay(delayMs)
-            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, send)
+            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, send)
         }
 
         return response
@@ -624,6 +628,9 @@ internal class BasecampHttpClient(
     private suspend fun sendRetrying(request: ExecutorRequest, client: HttpClient): HttpResponse =
         requestRetrying(
             request.method, request.url, 1, request.operation.operation, request.idempotent,
+            // The request's own policy, as the SDK built it: for a download's
+            // hop 1 that is §14's set, which no operation lookup finds.
+            request.retryPolicy,
         ) { sendOnStack(request, client) }
 
     private suspend fun answerOf(request: ExecutorRequest, response: HttpResponse): ExecutorResponse {
