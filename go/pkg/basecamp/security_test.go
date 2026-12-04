@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -704,5 +705,79 @@ func TestIsLocalhost(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("isLocalhost(%q) = %v, want %v", tt.url, got, tt.want)
 		}
+	}
+}
+
+// cookieAndKeyAuth is a caller AuthStrategy that sets a bearer token, a
+// session Cookie and a signed header of its own.
+type cookieAndKeyAuth struct{}
+
+func (cookieAndKeyAuth) Authenticate(_ context.Context, req *http.Request) error {
+	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Header.Set("Cookie", "session=secret-cookie")
+	req.Header.Set("X-Signed-Key", "secret-signature")
+	return nil
+}
+
+// SPEC §13 "Redirect Handling": a redirect off the API origin carries nothing
+// the auth strategy or the caller set. Two loopback origins differ only by
+// port, where net/http's own redirect policy keeps Cookie.
+func TestRedirect_CrossOriginCarriesNoStrategyCredential(t *testing.T) {
+	var mu sync.Mutex
+	var foreign http.Header
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		foreign = r.Header.Clone()
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":1,"name":"elsewhere"}`)
+	}))
+	defer other.Close()
+	var sameOrigin http.Header
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/1/projects/1.json", "/1/projects/1":
+			http.Redirect(w, r, other.URL+"/elsewhere", http.StatusFound)
+		case "/1/projects/2.json", "/1/projects/2":
+			http.Redirect(w, r, "/1/projects/3.json", http.StatusFound)
+		default:
+			sameOrigin = r.Header.Clone()
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"id":3,"name":"here"}`)
+		}
+	}))
+	defer api.Close()
+
+	client := NewClient(&Config{BaseURL: api.URL}, nil, WithAuthStrategy(cookieAndKeyAuth{}))
+	account := client.ForAccount("1")
+	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"X-Request-Tag": {"caller"}}})
+
+	if _, err := account.Projects().Get(ctx, 1); err != nil {
+		t.Fatalf("typed GET: %v", err)
+	}
+	if _, err := client.Get(ctx, "/1/projects/1.json"); err != nil {
+		t.Fatalf("raw GET: %v", err)
+	}
+	mu.Lock()
+	got := foreign
+	mu.Unlock()
+	if got == nil {
+		t.Fatal("the redirect was not followed")
+	}
+	for _, name := range []string{"Authorization", "Cookie", "X-Signed-Key", "X-Request-Tag"} {
+		if v := got.Get(name); v != "" {
+			t.Errorf("the foreign origin received %s %q", name, v)
+		}
+	}
+	if got.Get("User-Agent") == "" {
+		t.Errorf("the descriptive User-Agent was dropped too")
+	}
+
+	// A same-origin redirect keeps every header.
+	if _, err := account.Projects().Get(ctx, 2); err != nil {
+		t.Fatalf("same-origin GET: %v", err)
+	}
+	if sameOrigin.Get("Cookie") == "" || sameOrigin.Get("Authorization") == "" || sameOrigin.Get("X-Signed-Key") == "" || sameOrigin.Get("X-Request-Tag") != "caller" {
+		t.Errorf("same-origin redirect lost headers: %v", sameOrigin)
 	}
 }

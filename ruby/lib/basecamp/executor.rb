@@ -33,7 +33,21 @@ module Basecamp
   #     Basecamp::ExecutorResponse.new(status: reply.code, headers: reply.headers, body: reply.body)
   #   end
   #   client = Basecamp::Client.new(config: config, executor: executor)
+  #
+  # Upload progress is a declared capability. An executor that calls a
+  # {RequestBody#on_progress} as bytes go out says so by answering
+  # +supports_upload_progress?+ with true; one that does not define it is
+  # taken not to report. The SDK never depends on progress firing: a caller
+  # showing progress checks {Client#supports_upload_progress?} and shows an
+  # indeterminate state otherwise.
   module Executor
+    # Whether an executor declares that it reports upload progress.
+    # @param executor [#call]
+    # @return [Boolean]
+    def self.supports_upload_progress?(executor)
+      executor.respond_to?(:supports_upload_progress?) && executor.supports_upload_progress? == true
+    end
+
     # Raise from an executor when a cache-only request (Cache-Control:
     # only-if-cached) finds nothing stored.
     class CacheMiss < StandardError

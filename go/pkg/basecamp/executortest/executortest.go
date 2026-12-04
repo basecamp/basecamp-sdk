@@ -286,16 +286,24 @@ func (s *suite) sendsAsGiven() {
 		s.failf("server saw %q, want %q", got.requestURI, want)
 	}
 	for name, values := range want {
+		if name == "User-Agent" {
+			continue // the executor may send the app's own; checked below
+		}
 		if have := got.header.Values(name); strings.Join(have, "\x00") != strings.Join(values, "\x00") {
 			s.failf("server saw header %s = %q, want %q", name, have, values)
 		}
 	}
 	// The headers are the complete set: the executor sets them, never
-	// appends (SPEC §13 "Headers are the complete set").
-	for _, name := range []string{"User-Agent", "Accept", "Content-Type"} {
+	// appends (SPEC §13 "Headers are the complete set"). Accept and
+	// Content-Type arrive exactly once and unchanged; User-Agent exactly
+	// once, and may be the app's own (ideally with the SDK's token appended).
+	for _, name := range []string{"Accept", "Content-Type"} {
 		if have := got.header.Values(name); len(have) != 1 || have[0] != want.Get(name) {
 			s.failf("server saw %s %q, want exactly once %q", name, have, want.Get(name))
 		}
+	}
+	if have := got.header.Values("User-Agent"); len(have) != 1 || have[0] == "" {
+		s.failf("server saw User-Agent %q, want exactly one", have)
 	}
 	if !bytes.Equal(got.body, payload) {
 		s.failf("server saw body %q, want %q", got.body, payload)
@@ -514,8 +522,13 @@ func (s *suite) streamingBody() {
 	} else if gotSum != want {
 		s.failf("server received the body's length but not its bytes in order")
 	}
+	// Progress is a declared capability (SPEC §13 "Bodies"): checked only
+	// when the executor says it reports.
+	if !basecamp.ExecutorSupportsUploadProgress(s.e) {
+		return
+	}
 	if reports.Load() == 0 {
-		s.failf("OnProgress was set and never called")
+		s.failf("the executor declares upload progress and never called OnProgress")
 	} else if lastSent.Load() != streamSize {
 		s.failf("last progress report sent=%d, want %d", lastSent.Load(), streamSize)
 	}

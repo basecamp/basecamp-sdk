@@ -439,6 +439,8 @@ struct AppExecutor: RequestExecutor {
         var urlRequest = URLRequest(url: request.url)
         urlRequest.httpMethod = request.method
         for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+        // Your app's own User-Agent, with the SDK's token kept after it.
+        urlRequest.setValue("MyApp/1.0 \(request.header("User-Agent") ?? "")", forHTTPHeaderField: "User-Agent")
         urlRequest.setValue("Bearer \(try await auth.token())", forHTTPHeaderField: "Authorization")
 
         var (data, response) = try await send(urlRequest, body: request.body)
@@ -481,8 +483,16 @@ What the SDK does and doesn't do on this path:
   outgoing request, replacing what your own stack would add under the same
   name; don't append. An interceptor that appends its own `User-Agent` or
   `Accept` sends the header twice. Add only headers the request doesn't
-  carry, such as `Authorization`. The conformance suite checks that
-  `User-Agent`, `Accept` and `Content-Type` each arrive exactly once.
+  carry, such as `Authorization`. `User-Agent` is the one you may replace:
+  your app's own identifies it better, and appending the SDK's value to it
+  (`MyApp/1.0 basecamp-sdk-swift/x.y`, as the sketch does) lets the API still
+  tell which SDK version sent the request. The conformance suite checks that
+  `User-Agent`, `Accept` and `Content-Type` each arrive exactly once, and
+  `Accept` and `Content-Type` unchanged.
+- **The cache policy is a GET's.** On any other method the SDK hands you
+  `requestOptions` with `CachePolicy.Key` set back to `.default` (and sends no
+  policy `Cache-Control`), so a write called with `.cacheOnly`, a composite's
+  PUT included, is sent rather than answered as a miss.
 - **Merge reads revalidate.** The read a merge-safe update makes before its
   write (`todos.update`/`edit`, `todolists.update`/`edit`,
   `documents.update`/`edit`, `schedules.updateEntry`/`editEntry`) carries
@@ -502,7 +512,12 @@ What the SDK does and doesn't do on this path:
 - **Bodies:** `request.body` is a `RequestBody` (`.data`, `.file` or
   `.stream`). Upload operations also take one (`attachments.create(body:name:)`,
   `campfires.createUpload(campfireId:body:name:)`), so a large file is streamed,
-  never buffered, with `onProgress` reporting bytes sent.
+  never buffered. Upload progress is declared, not assumed: implement
+  `supportsUploadProgress` to return true only if your executor calls
+  `onProgress` as bytes go out (the protocol's default is false). A caller
+  showing progress reads `client.supportsUploadProgress` and shows an
+  indeterminate state when it is false. The default stack declares it on
+  `URLSessionTransport`, not on a custom `Transport`.
 - **Refused:** `requestOptions.configure` (it edits a `URLRequest` the SDK
   no longer builds) throws `BasecampError.usage` before `execute`, and so does
   `BasecampConfig(enableCache: true)` at construction. There is no `transport`
@@ -530,7 +545,8 @@ XCTAssertTrue(report.passed, report.description)
 
 It checks six cases: requests sent as given, every status passed through
 (and mapped by a client), a non-idempotent request sent once, a cache miss,
-a streamed body sent whole with progress, and cancellation. Point your
+a streamed body sent whole (progress checked only when the executor
+declares `supportsUploadProgress`), and cancellation. Point your
 executor's auth at anything; the loopback server ignores it.
 
 ## Error Handling

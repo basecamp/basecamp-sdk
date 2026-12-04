@@ -429,7 +429,8 @@ link-following. See SPEC section 8.
 
 `attachments.create` and `campfires.create_upload` take `data:` as a String, an
 IO, or a `Basecamp::RequestBody`, which streams a file or IO instead of reading
-it into memory and can report progress:
+it into memory and can report progress (on the default stack, or an executor
+whose `supports_upload_progress?` is true; check `client.supports_upload_progress?`):
 
 ```ruby
 body = Basecamp::RequestBody.file("report.pdf", on_progress: ->(sent, total) { puts "#{sent}/#{total}" })
@@ -630,7 +631,7 @@ An executor is anything with `#call(request)`. `request` is a
 |--------|-|
 | `method` | `"GET"`, `"POST"`, … |
 | `url` | the absolute URL, query included — send it verbatim |
-| `headers` | `User-Agent`, `Accept`, `Content-Type` and the call's `request_options` headers: the complete set. **Set** each one, replacing whatever your stack would add under that name; never append (a stack that adds its own `User-Agent` would send two). No `Authorization`: add your own |
+| `headers` | `User-Agent`, `Accept`, `Content-Type` and the call's `request_options` headers: the complete set. **Set** each one, replacing whatever your stack would add under that name; never append (a stack that adds its own `User-Agent` would send two). `Accept` and `Content-Type` go as given. `User-Agent` you may replace with your app's own, best with the SDK's appended (`"MyApp/2.1 #{request.header("User-Agent")}"`) so the API can still tell which SDK sent it. No `Authorization`: add your own |
 | `body` | `nil` or a `Basecamp::RequestBody`: JSON as bytes (`body.data`), an upload as a file or stream (`body.open` gives a fresh IO each time, `body.length` may be `nil`, `body.on_progress` may be set) |
 | `idempotent?` | whether the operation is safe to resend — your retry policy's input |
 | `retry_policy` | the operation's own retry policy, read-only: `max_attempts` (1 for anything but a GET, since the default stack retries only GETs), `retry_on` statuses, `base_delay_ms`, `backoff`, and `retries?(status)`. What the default stack would do; honour it to match. A `Retry-After` on a retried status replaces the computed delay |
@@ -664,7 +665,10 @@ class AppExecutor
   def call(request)
     # The request's headers are the complete set: send exactly these (plus
     # your own Authorization), replacing any your client adds by default.
-    headers = request.headers.merge("Authorization" => "Bearer #{@tokens.current}")
+    headers = request.headers.merge(
+      "Authorization" => "Bearer #{@tokens.current}",
+      "User-Agent" => "MyApp/2.1 #{request.header("User-Agent")}"  # optional: your app's, SDK token appended
+    )
     body = request.body&.read_all
     policy = request.retry_policy
     response = nil
@@ -691,6 +695,14 @@ because a cached body written back would overwrite a concurrent change. The
 write, and read-only composites such as `recordings.summarize`, keep the
 caller's options as given.
 
+**Upload progress is declared, not assumed.** An executor that calls a body's
+`on_progress` as bytes go out says so with `supports_upload_progress?`
+returning true; one that doesn't define it is taken not to report. The
+default stack declares it: it reports each chunk as Net::HTTP takes it for
+the socket. Nothing in the SDK depends on progress firing; a UI that shows
+progress checks `client.supports_upload_progress?` (on a `Client` or an
+account) and shows an indeterminate state when it is false.
+
 `Basecamp::DefaultExecutor.new(config:, token_provider:)` is the SDK's own
 stack as an executor, for one that delegates to it after doing its own work.
 
@@ -702,11 +714,13 @@ report = Basecamp::ExecutorConformance.run(AppExecutor.new(http, tokens))
 raise report.to_s unless report.passed?
 ```
 
-It checks that a request is sent as given (`User-Agent`, `Accept` and
-`Content-Type` each exactly once) and its reply returned as received,
-every status passes through, a non-idempotent request is sent once, a
-cache-only read misses as `CacheMiss` (or a 504), a streamed body arrives
-whole with progress reported, and cancellation propagates.
+It checks that a request is sent as given (`Accept` and `Content-Type`
+exactly once and unchanged, `User-Agent` exactly once, the request's or your
+app's own) and its reply returned as received, every status passes through,
+a non-idempotent request is sent once, a cache-only read misses as
+`CacheMiss` (or a 504), a streamed body arrives whole (with progress
+reported, if your executor declares `supports_upload_progress?`), and
+cancellation propagates.
 
 ## Environment Variables
 

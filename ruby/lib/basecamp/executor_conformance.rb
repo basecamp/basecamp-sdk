@@ -16,7 +16,11 @@ module Basecamp
   # The executor must send to the URL it is given (an http://127.0.0.1 URL
   # here). The request's headers are the complete set: it sets each one,
   # never appending to a value its own stack adds, and may add headers the
-  # request does not carry, Authorization included.
+  # request does not carry, Authorization included. Accept and Content-Type
+  # must arrive unchanged; User-Agent may be replaced by the app's own,
+  # ideally with the SDK's token appended, but must arrive once. Upload
+  # progress is checked only for an executor that declares it
+  # ({Executor.supports_upload_progress?}).
   #
   # @example In an app's test
   #   report = Basecamp::ExecutorConformance.run(MyExecutor.new)
@@ -134,13 +138,19 @@ module Basecamp
         # never appends to one its own stack also adds. Appending shows up as a
         # second header line or, where the stack folds them, a second value on
         # one line.
-        %w[User-Agent Accept Content-Type].each do |name|
-          seen_values = sent[:header_lines].select { |key, _| key == name.downcase }.map(&:last)
+        # Accept and Content-Type arrive unchanged. User-Agent may be the
+        # app's own (better still with the SDK's token appended), but once.
+        %w[Accept Content-Type].each do |name|
+          seen_values = values_of(sent, name)
           check(seen_values == [ headers.fetch(name) ],
             "the server saw #{name} as #{seen_values.inspect}, expected exactly once, as " \
             "#{headers.fetch(name).inspect} (set the request's headers; do not append to your stack's own)")
         end
-        headers.each do |name, value|
+        agents = values_of(sent, "User-Agent")
+        check(agents.size == 1 && !agents.first.empty? && !folded?(agents.first),
+          "the server saw User-Agent as #{agents.inspect}, expected exactly once (set it, to the request's " \
+          "or your app's own with the SDK's token appended; never add a second)")
+        headers.except("User-Agent").each do |name, value|
           check(sent[:headers][name.downcase] == value,
             "the server saw #{name}: #{sent[:headers][name.downcase].inspect}, expected #{value.inspect}")
         end
@@ -225,9 +235,13 @@ module Basecamp
         received = seen.first[:body]
         check(received.bytesize == STREAM_LENGTH, "the server received #{received.bytesize} bytes, expected #{STREAM_LENGTH}")
         check(Digest::SHA256.digest(received) == Digest::SHA256.digest(data), "the bytes arrived changed or out of order")
-        check(reports.any?, "on_progress was set and never called")
-        check(reports.last.first == STREAM_LENGTH,
-          "the last progress report said #{reports.last.first} bytes sent, expected #{STREAM_LENGTH}")
+        # Progress is a declared capability (Executor.supports_upload_progress?):
+        # checked only when the executor says it reports.
+        if Executor.supports_upload_progress?(@executor)
+          check(reports.any?, "the executor declares supports_upload_progress? and never called on_progress")
+          check(reports.last.first == STREAM_LENGTH,
+            "the last progress report said #{reports.last.first} bytes sent, expected #{STREAM_LENGTH}")
+        end
       end
 
       def cancellation
@@ -268,6 +282,16 @@ module Basecamp
         end
         config = Config.new(base_url: @server.base_url)
         [ Client.new(config: config, executor: counting).for_account("1"), calls ]
+      end
+
+      def values_of(sent, name)
+        sent[:header_lines].select { |key, _| key == name.downcase }.map(&:last)
+      end
+
+      # Two values folded onto one line, "a, b": a comma outside a
+      # parenthesised comment, which a single product list never has.
+      def folded?(value)
+        value.gsub(/\([^)]*\)/, "").include?(",")
       end
 
       def capture
