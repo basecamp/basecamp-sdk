@@ -14,7 +14,9 @@ module Basecamp
   # returns a {Report}.
   #
   # The executor must send to the URL it is given (an http://127.0.0.1 URL
-  # here) and may add headers of its own, Authorization included.
+  # here). The request's headers are the complete set: it sets each one,
+  # never appending to a value its own stack adds, and may add headers the
+  # request does not carry, Authorization included.
   #
   # @example In an app's test
   #   report = Basecamp::ExecutorConformance.run(MyExecutor.new)
@@ -128,6 +130,16 @@ module Basecamp
         sent = seen.first
         check(sent[:method] == "POST", "the server saw method #{sent[:method]}, expected POST")
         check(sent[:target] == path, "the server saw #{sent[:target].inspect}, expected #{path.inspect}")
+        # The request's headers are the complete set: the executor sets each,
+        # never appends to one its own stack also adds. Appending shows up as a
+        # second header line or, where the stack folds them, a second value on
+        # one line.
+        %w[User-Agent Accept Content-Type].each do |name|
+          seen_values = sent[:header_lines].select { |key, _| key == name.downcase }.map(&:last)
+          check(seen_values == [ headers.fetch(name) ],
+            "the server saw #{name} as #{seen_values.inspect}, expected exactly once, as " \
+            "#{headers.fetch(name).inspect} (set the request's headers; do not append to your stack's own)")
+        end
         headers.each do |name, value|
           check(sent[:headers][name.downcase] == value,
             "the server saw #{name}: #{sent[:headers][name.downcase].inspect}, expected #{value.inspect}")
@@ -366,12 +378,15 @@ module Basecamp
       def read_request_after(socket, line)
         method, target, = line.split(" ", 3)
         headers = {}
+        lines = []
         while (header = socket.gets("\r\n")) && header != "\r\n"
           name, value = header.chomp("\r\n").split(":", 2)
-          headers[name.strip.downcase] = value.to_s.strip
+          name = name.strip.downcase
+          lines << [ name, value.to_s.strip ]
+          headers[name] = value.to_s.strip
         end
         socket.write("HTTP/1.1 100 Continue\r\n\r\n") if headers["expect"]&.casecmp?("100-continue")
-        { method: method, target: target, headers: headers, body: read_body(socket, headers) }
+        { method: method, target: target, headers: headers, header_lines: lines, body: read_body(socket, headers) }
       end
 
       def read_body(socket, headers)

@@ -234,7 +234,7 @@ module Basecamp
       def edit_entry(entry_id:, request_options: nil)
         raise ArgumentError, "edit_entry requires a block" unless block_given?
 
-        fields = fields_from_entry(get_entry(entry_id: entry_id, request_options: request_options))
+        fields = fields_from_entry(get_entry(entry_id: entry_id, request_options: MergeSafe.merge_read_options(request_options)))
         yield fields
         put_entry_fields(entry_id, fields, request_options)
       end
