@@ -14,7 +14,12 @@ data class BasecampConfig(
     val baseUrl: String = DEFAULT_BASE_URL,
     /** User-Agent header value. */
     val userAgent: String = DEFAULT_USER_AGENT,
-    /** Enable ETag-based HTTP caching. */
+    /**
+     * Has no effect: nothing in the SDK reads it, and the Kotlin SDK has no
+     * ETag store yet. It takes effect when the SDK store lands (#1142).
+     * Setting it to true through the builder logs one warning per client.
+     */
+    @Deprecated(ENABLE_CACHE_NO_EFFECT, level = DeprecationLevel.WARNING)
     val enableCache: Boolean = false,
     /** Enable automatic retry on 429/503 with exponential backoff. */
     val enableRetry: Boolean = true,
@@ -47,6 +52,8 @@ data class BasecampConfig(
         const val DEFAULT_USER_AGENT = "basecamp-sdk-kotlin/$VERSION (api:$API_VERSION)"
         const val DEFAULT_MAX_RETRIES = 3
         const val DEFAULT_MAX_PAGES = 10_000
+        internal const val ENABLE_CACHE_NO_EFFECT =
+            "enableCache has no effect: the Kotlin SDK has no ETag store yet. It takes effect when the SDK store lands (#1142); until then, cache in your own HttpClient or request executor."
         val DEFAULT_TIMEOUT: Duration = 30.seconds
     }
 }
