@@ -720,6 +720,34 @@ class TestExecutorConformance:
         assert report.case("non-idempotent-once").status == FAILED
         assert report.case("sends-as-given").status == PASSED
 
+    def test_an_executor_that_raises_on_a_post_503_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RaisesOnPost503:
+            def execute(self, request):
+                response = inner.execute(request)
+                if request.method == "POST" and response.status == 503:
+                    raise ExecutorTimeout()
+                return response
+
+        report = run_executor_conformance(RaisesOnPost503())
+        assert report.case("non-idempotent-once").status == FAILED
+        assert report.case("statuses-pass-through").status == PASSED
+
+    @pytest.mark.asyncio
+    async def test_async_an_executor_that_raises_on_a_post_503_fails(self):
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RaisesOnPost503:
+            async def execute(self, request):
+                response = await inner.execute(request)
+                if request.method == "POST" and response.status == 503:
+                    raise ExecutorTimeout()
+                return response
+
+        report = await run_executor_conformance_async(RaisesOnPost503())
+        assert report.case("non-idempotent-once").status == FAILED
+
     def _raw(self, double_user_agent=False, replace_user_agent=False):
         class Raw:
             """An executor on its own httpx client, as an app would write one."""
