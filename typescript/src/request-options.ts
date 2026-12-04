@@ -15,6 +15,8 @@
 
 import type { Middleware } from "openapi-fetch";
 import { BasecampError } from "./errors.js";
+import { applyCachePolicyHeader } from "./cache.js";
+import type { OperationInfo } from "./hooks.js";
 
 /**
  * Options attached to one SDK call and carried to the transport on every
@@ -181,15 +183,36 @@ export function callerSetsHeader(options: RequestOptions | undefined, name: stri
  * per-request middleware that runs after the client's own (auth, User-Agent,
  * cache) and binds the final Request to the call's options, plus the signal.
  */
-export function requestCallInit(options: RequestOptions | undefined): RequestCallInit | undefined {
-  if (!options) return undefined;
+export function requestCallInit(
+  options: RequestOptions | undefined,
+  operation?: OperationInfo,
+): RequestCallInit | undefined {
+  if (!options && !operation) return undefined;
   const binder: Middleware = {
     onRequest({ request }) {
-      bound.set(request, options);
+      if (options) bound.set(request, options);
+      if (operation) operations.set(request, operation);
       return undefined;
     },
   };
-  return options.signal ? { middleware: [binder], signal: options.signal } : { middleware: [binder] };
+  return options?.signal ? { middleware: [binder], signal: options.signal } : { middleware: [binder] };
+}
+
+/**
+ * The operation each executor-bound Request belongs to. Bound only on a
+ * client built with an executor (whose ExecutorRequest carries it); a client
+ * on the default stack binds nothing.
+ */
+const operations = new WeakMap<Request, OperationInfo>();
+
+/** Binds `request` to the operation it belongs to. */
+export function bindOperation(request: Request, operation: OperationInfo): void {
+  operations.set(request, operation);
+}
+
+/** The operation `request` was bound to, if any. */
+export function operationFor(request: Request): OperationInfo | undefined {
+  return operations.get(request);
 }
 
 /** Binds `request` to `options` without applying anything. */
@@ -210,6 +233,9 @@ export function bindRequestOptions(request: Request, options: RequestOptions): v
  */
 export function applyRequestOptions(request: Request, options: RequestOptions | undefined): Request {
   if (!options) return request;
+  // The cache policy's Cache-Control, before the caller's headers so that a
+  // caller Cache-Control replaces it (SPEC §13 "No SDK store").
+  applyCachePolicyHeader(request, options);
   const headers = callerHeaders(options);
   if (headers) {
     for (const [name, value] of Object.entries(headers)) {

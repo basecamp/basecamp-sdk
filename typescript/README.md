@@ -155,6 +155,58 @@ const projects = await client.projects.list(undefined, {
 });
 ```
 
+### Bring your own executor
+
+An app that already has a network runtime of its own (a disk cache, an auth layer that refreshes and replays, a retry policy per method) can hand the SDK an **executor** instead of a `fetch`. The SDK builds each request, then calls the executor exactly once for it, and steps aside: it adds no `Authorization`, retries nothing, keeps no ETag cache and applies no redirect policy. Responses are still mapped, decoded and paginated by the SDK, and hooks fire once per request with attempt 1.
+
+```ts
+import {
+  createBasecampClient,
+  CacheMissError,
+  type RequestExecutor,
+} from "@37signals/basecamp";
+
+const executor: RequestExecutor = async (request) => {
+  // request.operation, method, url, headers (never Authorization), body,
+  // idempotent, retryPolicy, requestOptions and signal describe the call.
+  // request.headers is the complete set: set each one, never append, or an
+  // interceptor that adds its own User-Agent or Accept doubles the header.
+  const headers = new Headers(request.headers);
+  // You may replace User-Agent with your app's own; keep the SDK's token after it.
+  headers.set("User-Agent", `my-app/2.1 ${request.headers.get("User-Agent")}`);
+  headers.set("Authorization", `Bearer ${await myTokens.current()}`);
+  return myRuntime.send(request.url, {
+    method: request.method,
+    headers,
+    body: request.body?.source,
+    signal: request.signal,
+    retry: request.retryPolicy, // the operation's own policy; maxAttempts is 1 when not idempotent
+  });
+};
+
+const client = createBasecampClient({ accountId: "12345", executor });
+```
+
+- **Errors.** Throw `CacheMissError` for a cache-only read you cannot answer (or return a 504): it becomes `cache_miss`. Throw `TimeoutError` when you gave up waiting: it becomes a retryable `network` error. Let an abort of `request.signal` reject as the platform does; it reaches the caller unwrapped. Anything else you throw becomes `network`, with your error as its `cause`. Return every status as a `Response`; the SDK maps it.
+- **Refused combinations.** `executor` together with `fetch` or `enableCache` is a `usage` error at construction, and a `configure` request option is a `usage` error before the executor runs; carry what your executor needs in `values` or headers. A token is optional with an executor.
+- **Headers are the complete set.** `request.headers` carries `User-Agent`, `Accept`, `Content-Type` (with a body) and the caller's headers. Set them on your native request, replacing whatever your stack would add under the same name; add only what the request does not carry, such as `Authorization`. `Accept` and `Content-Type` must arrive unchanged; `User-Agent` you may replace with your app's own, ideally followed by the SDK's token so the API can still tell which SDK version sent the request. The conformance runner checks each of the three arrives exactly once.
+- **Retry policy.** `request.retryPolicy` is the operation's own retry policy (`maxAttempts`, `retryOn`, `baseDelayMs`, `backoff`), read-only, so an executor that wants the SDK's retry behaviour can honour it exactly. The SDK itself never resends under an executor.
+- **Merge-safe reads revalidate.** The read a merge-safe `update`/`edit` makes before its write (to-dos, to-do lists, documents, schedule entries) always sends `Cache-Control: no-cache` with the policy set to network-only, replacing any caller `Cache-Control`, so your cache revalidates instead of handing back a stale body the write would put back over a concurrent change. Read-only composites keep the caller's policy.
+- **Cache policy.** It applies to GETs only: on any other request your executor sees the policy as `"default"` and no `Cache-Control` directive is sent, so a mutation (or a composite's write) called with cache-only is sent rather than refused as a miss. `"network-only"` means RFC 9111 `no-cache`: go to the origin, validators allowed, a 304 confirms, store the answer. `{ values: { [CACHE_POLICY]: "cache-only" } }` sends `Cache-Control: only-if-cached` and reaches your executor in `request.requestOptions`. `client.observe(read)` runs a cache-only pass through your executor, then a network-only pass (`Cache-Control: no-cache`: revalidate with the origin and store the answer): cached-then-fresh.
+- **Uploads.** `attachments.create` and `campfires.createUpload` take a `RequestBody` (`{ source, length, onProgress }`, where `source` is bytes, a `Blob` or a function returning a fresh `ReadableStream`), so a large file is never held in memory. Your executor receives it as given; the SDK's own stack streams it and reports progress per chunk. Progress is a declared capability: if your executor calls `onProgress`, say so with `executor.supportsUploadProgress = true` (or `Object.assign(fn, { supportsUploadProgress: true })`). The SDK never depends on progress firing; read `client.supportsUploadProgress` and show an indeterminate state when it is false.
+- **Downloads.** `downloadURL` sends its first hop through your executor; a redirect you return is followed by a bare, unauthenticated `fetch`. OAuth requests never go through the executor.
+- **Wrap rather than replace.** `defaultExecutor({ accessToken })` is the SDK's own stack (auth, retry, redirects) as an executor, so you can route some operations to your runtime and the rest to it.
+
+Check an executor against the contract with the conformance runner (Node only; it listens on a loopback port):
+
+```ts
+import { runExecutorConformance } from "@37signals/basecamp/executor-conformance";
+
+const report = await runExecutorConformance(executor);
+// report.cases: [{ name: "sends-as-given", passed: true }, ...]
+if (report.failed.length > 0) throw new Error(`executor conformance: ${report.failed.join(", ")}`);
+```
+
 ### Token Providers
 
 For simple use cases, pass a static token string:
