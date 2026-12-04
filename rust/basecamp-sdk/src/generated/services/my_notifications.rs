@@ -13,6 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::links::UnreadLink;
 use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `GetBubbleUps`.
@@ -98,6 +99,62 @@ impl<'a> MyNotificationsService<'a> {
     pub async fn mark_as_read(&self, body: &MarkAsReadRequestContent) -> Result<(), Error> {
         let mut operation = self.client.operation(&routes::MARK_AS_READ, &[]);
         operation.json(body)?;
+        self.client.send_unit(operation).await
+    }
+
+    /// Mark one readable read for the current user, by its `readable_sgid`.
+    /// Answers 200 with an empty body. A readable already read is left as is.
+    ///
+    /// This is the route an `unread_url` names; prefer the link method on the
+    /// notification's typed unread link. MarkAsRead marks a batch.
+    ///
+    /// `DELETE /my/unreads/{readableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn mark_readable_read(&self, readable_sgid: &str) -> Result<(), Error> {
+        let operation = self
+            .client
+            .operation(&routes::MARK_READABLE_READ, &[&readable_sgid]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::mark_readable_read`] sent to a server-provided [`UnreadLink`] (SPEC §24): `DELETE` to the link
+    /// verbatim, nothing added, under `MarkReadableRead`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `my/unreads/*` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn mark_readable_read_by_link(&self, link: &UnreadLink) -> Result<(), Error> {
+        let operation = self
+            .client
+            .link_operation(&routes::MARK_READABLE_READ, link)?;
+        self.client.send_unit(operation).await
+    }
+
+    /// Mark one readable unread for the current user, by its `readable_sgid`.
+    /// Answers 200 with an empty body. A readable already unread is left as is.
+    ///
+    /// This is the route an `unread_url` names; prefer the link method on the
+    /// notification's typed unread link.
+    ///
+    /// `POST /my/unreads/{readableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn mark_readable_unread(&self, readable_sgid: &str) -> Result<(), Error> {
+        let operation = self
+            .client
+            .operation(&routes::MARK_READABLE_UNREAD, &[&readable_sgid]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::mark_readable_unread`] sent to a server-provided [`UnreadLink`] (SPEC §24): `POST` to the link
+    /// verbatim, nothing added, under `MarkReadableUnread`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `my/unreads/*` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn mark_readable_unread_by_link(&self, link: &UnreadLink) -> Result<(), Error> {
+        let operation = self
+            .client
+            .link_operation(&routes::MARK_READABLE_UNREAD, link)?;
         self.client.send_unit(operation).await
     }
 

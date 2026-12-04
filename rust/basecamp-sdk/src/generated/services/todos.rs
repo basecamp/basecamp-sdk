@@ -13,6 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::links::TodoCompletionLink;
 use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListTodos`.
@@ -47,6 +48,18 @@ impl<'a> TodosService<'a> {
     /// `POST /todos/{todoId}/completion.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn complete(&self, todo_id: i64) -> Result<(), Error> {
         let operation = self.client.operation(&routes::COMPLETE_TODO, &[&todo_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::complete`] sent to a server-provided [`TodoCompletionLink`] (SPEC §24): `POST` to the link
+    /// verbatim, nothing added, under `CompleteTodo`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `todos/*/completion` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn complete_by_link(&self, link: &TodoCompletionLink) -> Result<(), Error> {
+        let operation = self.client.link_operation(&routes::COMPLETE_TODO, link)?;
         self.client.send_unit(operation).await
     }
 
@@ -178,6 +191,18 @@ impl<'a> TodosService<'a> {
     /// `DELETE /todos/{todoId}/completion.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn uncomplete(&self, todo_id: i64) -> Result<(), Error> {
         let operation = self.client.operation(&routes::UNCOMPLETE_TODO, &[&todo_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::uncomplete`] sent to a server-provided [`TodoCompletionLink`] (SPEC §24): `DELETE` to the link
+    /// verbatim, nothing added, under `UncompleteTodo`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `todos/*/completion` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn uncomplete_by_link(&self, link: &TodoCompletionLink) -> Result<(), Error> {
+        let operation = self.client.link_operation(&routes::UNCOMPLETE_TODO, link)?;
         self.client.send_unit(operation).await
     }
 }

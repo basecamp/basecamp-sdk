@@ -17,6 +17,8 @@ apply UpdateProjectWallpaper @tags(["Projects"])
 apply RemoveProjectWallpaper @tags(["Projects"])
 apply UpdateProjectLogo @tags(["Projects"])
 apply RemoveProjectLogo @tags(["Projects"])
+apply StarBucket @tags(["Projects"])
+apply UnstarBucket @tags(["Projects"])
 
 // Todos (includes Todolists, TodolistGroups, Todosets)
 apply ListTodos @tags(["Todos"])
@@ -359,6 +361,9 @@ apply CreateBookmark @tags(["Bookmarks"])
 apply DeleteBookmark @tags(["Bookmarks"])
 apply CreateBubbleUp @tags(["BubbleUps"])
 apply DeleteBubbleUp @tags(["BubbleUps"])
+apply BookmarkReadable @tags(["Bookmarks"])
+apply MarkReadableUnread @tags(["MyNotifications"])
+apply MarkReadableRead @tags(["MyNotifications"])
 apply MarkAsRead @tags(["MyNotifications"])
 
 // Out of Office

@@ -42,3 +42,8 @@ public struct Subscription: Codable, Sendable {
         try container.encodeIfPresent(self.subscribers, forKey: .subscribers)
     }
 }
+
+extension Subscription {
+    /// `url` as a typed `SubscriptionLink` (SPEC §24).
+    public var subscriptionLink: SubscriptionLink { SubscriptionLink(url) }
+}

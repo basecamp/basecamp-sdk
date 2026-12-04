@@ -11,6 +11,7 @@ import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import type { TodoCompletionLink } from "../links.js";
 
 // =============================================================================
 // Types
@@ -142,7 +143,7 @@ export class TodosService extends BaseService {
     if (req.startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.startsOn)) {
       throw Errors.validation("Starts on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Todo>(
       {
         service: "Todos",
         operation: "CreateTodosetTodo",
@@ -188,7 +189,7 @@ export class TodosService extends BaseService {
    * ```
    */
   async list(todolistId: number, options?: ListTodoOptions, requestOptions?: RequestOptions): Promise<ListResult<Todo>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Todo>(
       {
         service: "Todos",
         operation: "ListTodos",
@@ -233,7 +234,7 @@ export class TodosService extends BaseService {
    * ```
    */
   async listPage(todolistId: number, options?: ListPageTodoOptions): Promise<Page<Todo>> {
-    return this.requestPage(
+    return this.requestPage<Todo>(
       {
         service: "Todos",
         operation: "ListTodos",
@@ -276,7 +277,7 @@ export class TodosService extends BaseService {
     if (req.startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.startsOn)) {
       throw Errors.validation("Starts on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Todo>(
       {
         service: "Todos",
         operation: "CreateTodo",
@@ -318,7 +319,7 @@ export class TodosService extends BaseService {
    * ```
    */
   async get(todoId: number, requestOptions?: RequestOptions): Promise<Todo> {
-    const response = await this.request(
+    const response = await this.request<Todo>(
       {
         service: "Todos",
         operation: "GetTodo",
@@ -361,7 +362,7 @@ export class TodosService extends BaseService {
     if (req.startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.startsOn)) {
       throw Errors.validation("Starts on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Todo>(
       {
         service: "Todos",
         operation: "ReplaceTodo",
@@ -423,6 +424,32 @@ export class TodosService extends BaseService {
   }
 
   /**
+   * Mark a todo as complete
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a TodoCompletion link.
+   * @param link - A TodoCompletionLink read from a model, or rebuilt with `todoCompletionLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a TodoCompletion link of this client's origin and account
+   */
+  async completeByLink(link: TodoCompletionLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "TodoCompletion", "todos/*/completion");
+    const info = {
+      service: "Todos",
+      operation: "CompleteTodo",
+      resourceType: "todo",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("POST", info, url, init),
+      requestOptions,
+    );
+  }
+
+  /**
    * Mark a todo as incomplete
    * @param todoId - The todo ID
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -451,6 +478,32 @@ export class TodosService extends BaseService {
           },
         })
       , requestOptions
+    );
+  }
+
+  /**
+   * Mark a todo as incomplete
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a TodoCompletion link.
+   * @param link - A TodoCompletionLink read from a model, or rebuilt with `todoCompletionLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a TodoCompletion link of this client's origin and account
+   */
+  async uncompleteByLink(link: TodoCompletionLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "TodoCompletion", "todos/*/completion");
+    const info = {
+      service: "Todos",
+      operation: "UncompleteTodo",
+      resourceType: "todo",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("DELETE", info, url, init),
+      requestOptions,
     );
   }
 

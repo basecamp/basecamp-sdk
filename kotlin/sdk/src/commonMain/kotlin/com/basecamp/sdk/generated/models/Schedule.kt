@@ -29,4 +29,7 @@ data class Schedule(
     @SerialName("include_due_assignments") val includeDueAssignments: Boolean? = null,
     @SerialName("entries_count") val entriesCount: Int? = null,
     @SerialName("entries_url") val entriesUrl: String? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+}

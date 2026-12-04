@@ -40,10 +40,12 @@
         "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateWidgetResponseContent"}}}}},
         "x-basecamp-idempotent": {"natural": true},
         "x-basecamp-write-semantics": {"mode": "replace", "clearsOmitted": true, "preservedOnOmission": ["color"]},
+        "x-basecamp-link-action": {"kind": "Widget", "pathSuffix": "widgets/*"},
         "x-basecamp-retry": {"maxAttempts": 3, "baseDelayMs": 1000, "backoff": "exponential", "retryOn": [503]}
       },
       "delete": {
         "operationId": "TrashWidget",
+        "x-basecamp-link-action": {"kind": "Widget", "pathSuffix": "widgets/*"},
         "tags": ["Widgets"],
         "parameters": [
           {"name": "accountId", "in": "path", "required": true, "schema": {"type": "string"}},
@@ -113,11 +115,12 @@
           "labels": {"type": "object", "additionalProperties": {"type": "string"}},
           "kind": {"$ref": "#/components/schemas/Kind"},
           "extra": {"type": "object"},
-          "legacy": {"$ref": "#/components/schemas/Legacy", "deprecated": true, "x-deprecated-reason": "gone"}
+          "legacy": {"$ref": "#/components/schemas/Legacy", "deprecated": true, "x-deprecated-reason": "gone"},
+          "self_url": {"type": "string", "x-basecamp-link": {"kind": "Widget"}}
         },
         "required": ["id", "name", "color", "created_at", "starts_at", "parent"]
       },
-      "Owner": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}}, "required": ["id"]},
+      "Owner": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "widget_url": {"type": "string", "x-basecamp-link": {"kind": "Widget"}}}, "required": ["id", "widget_url"]},
       "Kind": {"type": "string", "enum": ["basic", "fancy"]},
       "Legacy": {"type": "object", "deprecated": true, "x-deprecated-reason": "gone", "properties": {"url": {"type": "string"}}},
       "LabelMap": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},

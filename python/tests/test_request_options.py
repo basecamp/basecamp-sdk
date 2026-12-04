@@ -7,6 +7,7 @@ caller transport, the seam an app uses, and records what that transport saw.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -256,8 +257,15 @@ def test_every_generated_operation_takes_request_options_last_and_keyword_only()
         # take no request_options yet: threading them is a follow-up.
         and "continuation" not in _inspect.signature(fn).parameters
     ]
-    # 303 operations, each once on a sync and once on an async class.
-    assert len(methods) == 2 * 303
+    # Every operation, plus each operation's SPEC section 24 link sibling, once on
+    # a sync and once on an async class. Counted from the spec, not restated here.
+    spec = json.loads((Path(__file__).parents[2] / "openapi.json").read_text(encoding="utf-8"))
+    operations = [
+        op for item in spec["paths"].values() for op in item.values() if isinstance(op, dict) and "operationId" in op
+    ]
+    siblings = [op for op in operations if "x-basecamp-link-action" in op]
+    assert siblings, "the spec declares link actions; a count of zero means this test stopped seeing them"
+    assert len(methods) == 2 * (len(operations) + len(siblings))
     for cls_name, name, fn in methods:
         last = list(_inspect.signature(fn).parameters.values())[-1]
         assert last.name == "request_options", f"{cls_name}.{name}"

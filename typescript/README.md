@@ -699,6 +699,39 @@ in hand), use `client.downloadURL`:
 const result = await client.downloadURL(url);
 ```
 
+## Server-provided links
+
+Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
+a notification's `unread_url`, a to-do's `completion_url`. Those members are
+typed per kind (`BookmarkLink`, `UnreadLink`, `TodoCompletionLink`, ...) and
+still read as strings; each operation that acts on a kind has a `ByLink`
+sibling that sends the link as given:
+
+```ts
+import { bookmarkLink } from "@37signals/basecamp";
+
+const recording = await client.recordings.get(recordingId);
+await client.bookmarks.bookmarkReadableByLink(recording.bookmark_url!);
+
+for (const notification of notifications) {
+  if (notification.unread_url) {
+    await client.myNotifications.markReadableReadByLink(notification.unread_url);
+  }
+}
+
+// A link persisted as a string comes back through its kind's constructor.
+await client.bookmarks.deleteBookmarkByLink(bookmarkLink(savedUrl));
+```
+
+A link of one kind does not compile where another is expected. Before
+anything is sent, the link must be an absolute URL on the client's API origin
+(`https://3.basecamp.com` links are moved to `https://3.basecampapi.com`),
+for the client's account, ending in the path of its kind; otherwise the call
+throws a `BasecampError` with code `usage`, and nothing reaches the transport
+or request executor. A `ByLink` method takes per-call request options like
+every generated method; hooks, retries, the executor and error mapping are
+those of the id-addressed method.
+
 ## Pagination
 
 Service `list()` methods auto-paginate: they follow the API's `Link: rel="next"` headers and return every item across all pages (up to a 10,000-page safety cap).

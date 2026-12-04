@@ -20,6 +20,7 @@ from basecamp._pagination import (
     selects_single_page,
     validate_continuation,
 )
+from basecamp._links import validate_link as _validate_link
 from basecamp.errors import ApiError, UsageError
 
 # Normalizes Person-shaped objects in API responses: the BC3 API conflates real
@@ -752,6 +753,24 @@ class BaseService:
 
         wrapper[key] = ListResult(all_items, ListMeta(total_count=total_count, truncated=truncated))
         return wrapper
+
+    def _link_url(self, link: object, *, kind: str, path_suffix: str) -> str:
+        """Validate a server-provided link for a link sibling (SPEC section 24).
+
+        Returns the URL to send, the link itself (moved onto the configured
+        origin when Basecamp wrote it on the app host); raises ``UsageError``
+        before any request and before the operation's hooks otherwise. The
+        sibling then sends it through the same ``_request``/``_request_void``
+        path its id-addressed method uses: an absolute URL passes
+        ``account_path`` untouched.
+        """
+        return _validate_link(
+            link,
+            kind=kind,
+            path_suffix=path_suffix,
+            base_url=self._client.config.base_url,
+            account_id=self._client.account_id,
+        )
 
     def _compact(self, **kwargs: Any) -> dict:
         return {k: v for k, v in kwargs.items() if v is not None}

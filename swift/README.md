@@ -272,6 +272,36 @@ in hand), use `AccountClient.downloadURL(_:)`:
 let result = try await account.downloadURL(url)
 ```
 
+## Server-provided links
+
+Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
+a notification's `unread_url`, a to-do's `completion_url`. Models keep the
+`String` and add a typed accessor (`bookmarkLink`, `unreadLink`, ...), and each
+action has a `...ByLink` method that sends it to the link (SPEC §24):
+
+```swift
+// Bookmark a recording, and mark a notification read, through the links the API returned.
+if let link = recording.bookmarkLink {
+    try await account.bookmarks.bookmarkReadableByLink(link)
+}
+if let link = notification.unreadLink {
+    try await account.myNotifications.markReadableReadByLink(link)
+}
+
+// A link you persisted as a string is wrapped with its kind's initializer.
+try await account.todos.completeByLink(TodoCompletionLink(savedCompletionURL))
+```
+
+Each kind is its own type, so an `UnreadLink` cannot be passed where a
+`BookmarkLink` is expected. Before anything is sent, the link must be absolute
+with no userinfo, query or fragment, have no empty, dot or encoded-separator path
+segment, be on the configured base URL's origin (a link on the paired app host, e.g.
+`3.basecamp.com`, is moved to the API host), for this client's account, and end in
+its kind's path; otherwise the call throws `BasecampError.usage` and nothing is
+sent. A `...ByLink` method takes `requestOptions:` like every other operation and
+reaches the request executor the same way, so cache and retry policy apply
+unchanged.
+
 ## Pagination
 
 List methods automatically follow Link headers and return all pages:

@@ -58,3 +58,11 @@ public struct Door: Codable, Sendable {
         self.subscriptionUrl = subscriptionUrl
     }
 }
+
+extension Door {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+
+    /// `subscription_url` as a typed `SubscriptionLink` (SPEC §24).
+    public var subscriptionLink: SubscriptionLink? { subscriptionUrl.map(SubscriptionLink.init) }
+}

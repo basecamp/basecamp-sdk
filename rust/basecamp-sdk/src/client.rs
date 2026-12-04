@@ -486,6 +486,31 @@ impl AccountClient {
         operation
     }
 
+    /// Starts a request for a route at a server-provided link (SPEC §24): the link checked
+    /// first — absolute, on the API origin (an app-host link rewritten to it), in this account,
+    /// ending in its kind's path suffix — so a refusal is a `usage` error before anything is
+    /// sent and before any hook fires. Generated link siblings call this with their own route;
+    /// it is not a way to send any method to any URL. Past validation the operation is an
+    /// ordinary one: it carries this client's request options and goes out through the same
+    /// [`AccountClient::send`] — the default stack or the app executor — as the id-addressed
+    /// method (SPEC §13).
+    pub(crate) fn link_operation<L: crate::links::Link>(
+        &self,
+        route: &'static Route,
+        link: &L,
+    ) -> Result<Operation, Error> {
+        let url = crate::links::validate_link(
+            link.as_str(),
+            &self.shared.base_url,
+            &self.account_id,
+            L::KIND.path_suffix(),
+        )?;
+        let mut operation =
+            Operation::at(route, Operation::info_for(route), url, self.options.clone());
+        operation.method = route.method.clone();
+        Ok(operation)
+    }
+
     /// Sends an operation and decodes its JSON body.
     pub async fn send<T: DeserializeOwned>(&self, operation: Operation) -> Result<T, Error> {
         self.run(operation, |response| response.json()).await
@@ -1272,7 +1297,7 @@ fn shipped_http_client(_timeout: Duration) -> Result<Arc<dyn HttpClient>, Error>
 /// The account id as one path segment: percent-encoded, and never a segment that the URL
 /// parser would fold away (`.`, `..`, nothing at all), which would put the request outside
 /// the account's scope.
-fn account_segment(account_id: &str) -> Result<String, Error> {
+pub(crate) fn account_segment(account_id: &str) -> Result<String, Error> {
     let trimmed = account_id.trim_matches('.');
     if account_id.is_empty() || trimmed.is_empty() {
         return Err(Error::usage(format!(

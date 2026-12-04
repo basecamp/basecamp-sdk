@@ -47,7 +47,7 @@ export class CalendarsService extends BaseService {
    * ```
    */
   async getCalendar(calendarId: number, requestOptions?: RequestOptions): Promise<Calendar> {
-    const response = await this.request(
+    const response = await this.request<Calendar>(
       {
         service: "Calendars",
         operation: "GetCalendar",
@@ -84,7 +84,7 @@ export class CalendarsService extends BaseService {
     if (!req.calendar) {
       throw Errors.validation("Calendar is required");
     }
-    const response = await this.request(
+    const response = await this.request<Calendar>(
       {
         service: "Calendars",
         operation: "UpdateCalendar",

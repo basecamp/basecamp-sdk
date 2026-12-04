@@ -290,6 +290,22 @@ pub struct Campfire {
     pub files_url: Option<String>,
 }
 
+impl Campfire {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `CampfireLine` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -335,6 +351,15 @@ pub struct CampfireLine {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+}
+
+impl CampfireLine {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `CampfireLineAttachment` shape of the Basecamp API.
@@ -475,6 +500,22 @@ pub struct Card {
     pub subtasks_url: Option<String>,
 }
 
+impl Card {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `CardColumn` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -536,6 +577,15 @@ pub struct CardColumn {
     /// `on_hold`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_hold: Option<CardColumnOnHold>,
+}
+
+impl CardColumn {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `CardColumnOnHold` shape of the Basecamp API.
@@ -622,6 +672,22 @@ pub struct CardTable {
     /// there directly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wormholes: Option<Vec<Wormhole>>,
+}
+
+impl CardTable {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// The `Chatbot` shape of the Basecamp API.
@@ -714,6 +780,22 @@ pub struct ClientApproval {
     pub responses: Option<Vec<ClientApprovalResponse>>,
 }
 
+impl ClientApproval {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `ClientApprovalResponse` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -763,6 +845,15 @@ pub struct ClientApprovalResponse {
     /// `approved`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved: Option<bool>,
+}
+
+impl ClientApprovalResponse {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `ClientCompany` shape of the Basecamp API.
@@ -824,6 +915,22 @@ pub struct ClientCorrespondence {
     /// `replies_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replies_url: Option<String>,
+}
+
+impl ClientCorrespondence {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// One rejected `create` row: the address as submitted and the validation
@@ -890,6 +997,15 @@ pub struct ClientReply {
     pub content: String,
     /// `content_attachments`.
     pub content_attachments: Vec<RichTextAttachment>,
+}
+
+impl ClientReply {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// This shape is deprecated since 2024-01: Use Client Visibility feature instead
@@ -971,6 +1087,22 @@ pub struct CloudFile {
     pub boosts_url: Option<String>,
 }
 
+impl CloudFile {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The external service a cloud file points at, embedded in every cloud file
 /// response so clients can render the service's name, supporting text, and
 /// example URL without shipping a hard-coded catalogue. Serialized by
@@ -1038,6 +1170,15 @@ pub struct Comment {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+}
+
+impl Comment {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `CopyRecordingRequestContent` shape of the Basecamp API.
@@ -2028,6 +2169,22 @@ pub struct Document {
     pub boosts_url: Option<String>,
 }
 
+impl Document {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// An external link (`Door` recording), as ListDoors, GetDoor, CreateDoor and
 /// UpdateDoor render it: the shared recording envelope plus the outside `url`,
 /// the `service` struct and `description`. Docked, so it carries no `parent`.
@@ -2076,6 +2233,22 @@ pub struct Door {
     /// Rich-text (HTML) description shown beneath the link.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+}
+
+impl Door {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// Metadata describing the recognized external service backing an external link
@@ -2367,6 +2540,22 @@ pub struct EverythingFile {
     pub content_attachments: Option<Vec<RichTextAttachment>>,
 }
 
+impl EverythingFile {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// One feed row: a thin pointer, not resource state. Refetch the referenced
 /// recording through the canonical resource APIs before acting on it. The same
 /// shape rides the inbox (`InboxItem.event`) and, with two transport-only
@@ -2637,6 +2826,13 @@ pub struct Folder {
     pub url: String,
 }
 
+impl Folder {
+    /// `star_url` as a [`StarLink`](crate::links::StarLink) (SPEC §24).
+    pub fn star_link(&self) -> crate::links::StarLink {
+        crate::links::StarLink::new(self.star_url.clone())
+    }
+}
+
 /// One folder plus the projects grouped inside it, as get/create/update return it.
 ///
 /// The `projects` entries are the shared project projection, minus the
@@ -2678,6 +2874,13 @@ pub struct FolderWithProjects {
     /// The projects filed into this folder, expanded. Always emitted; empty for
     /// an empty folder.
     pub projects: Vec<Project>,
+}
+
+impl FolderWithProjects {
+    /// `star_url` as a [`StarLink`](crate::links::StarLink) (SPEC §24).
+    pub fn star_link(&self) -> crate::links::StarLink {
+        crate::links::StarLink::new(self.star_url.clone())
+    }
 }
 
 /// The `ForbiddenErrorResponseContent` shape of the Basecamp API.
@@ -2745,6 +2948,22 @@ pub struct Forward {
     pub replies_url: Option<String>,
 }
 
+impl Forward {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `ForwardReply` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -2788,6 +3007,15 @@ pub struct ForwardReply {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+}
+
+impl ForwardReply {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `Gauge` shape of the Basecamp API.
@@ -2855,6 +3083,15 @@ pub struct Gauge {
     /// flattening the first needle's null into a real 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_needle_position: Option<i32>,
+}
+
+impl Gauge {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `GaugeNeedle` shape of the Basecamp API.
@@ -2931,6 +3168,22 @@ pub struct GaugeNeedle {
     /// the envelope's plural `comments_count`, which a needle also carries. The
     /// same pair SearchResult models.
     pub comment_count: i32,
+}
+
+impl GaugeNeedle {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// The `GaugeNeedlePayload` shape of the Basecamp API.
@@ -3408,6 +3661,22 @@ pub struct GoogleDocument {
     pub boosts_url: Option<String>,
 }
 
+impl GoogleDocument {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `HillChart` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -3522,6 +3791,22 @@ pub struct HillChartVersion {
     pub dots: Vec<HillChartVersionDot>,
 }
 
+impl HillChartVersion {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// A todolist's place on the hill in one progress update.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -3584,6 +3869,15 @@ pub struct Inbox {
     /// `forwards_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forwards_url: Option<String>,
+}
+
+impl Inbox {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// One addressed delivery. `addressing_id` is the item's own identity — the
@@ -3852,6 +4146,22 @@ pub struct Message {
     pub boosts_url: Option<String>,
 }
 
+impl Message {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `MessageBoard` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -3895,6 +4205,15 @@ pub struct MessageBoard {
     /// `app_messages_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_messages_url: Option<String>,
+}
+
+impl MessageBoard {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `MessageType` shape of the Basecamp API.
@@ -4199,6 +4518,36 @@ pub struct Notification {
     pub image_url: Option<String>,
 }
 
+impl Notification {
+    /// `unread_url` as a [`UnreadLink`](crate::links::UnreadLink) (SPEC §24).
+    pub fn unread_link(&self) -> Option<crate::links::UnreadLink> {
+        self.unread_url
+            .as_deref()
+            .map(crate::links::UnreadLink::new)
+    }
+
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `bubble_up_url` as a [`BubbleUpLink`](crate::links::BubbleUpLink) (SPEC §24).
+    pub fn bubble_up_link(&self) -> Option<crate::links::BubbleUpLink> {
+        self.bubble_up_url
+            .as_deref()
+            .map(crate::links::BubbleUpLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// When out of office is not enabled, `enabled` is `false` and
 /// `start_date`, `end_date`, and `back_on_date` are omitted.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -4396,6 +4745,13 @@ pub struct Ping {
     pub people: Vec<Person>,
 }
 
+impl Ping {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
+}
+
 /// The Ping's Campfire endpoints, so a client need not derive them from
 /// `room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`
 /// and `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those
@@ -4587,6 +4943,20 @@ pub struct Project {
     pub clientside: Option<ClientSide>,
 }
 
+impl Project {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `star_url` as a [`StarLink`](crate::links::StarLink) (SPEC §24).
+    pub fn star_link(&self) -> Option<crate::links::StarLink> {
+        self.star_url.as_deref().map(crate::links::StarLink::new)
+    }
+}
+
 /// The `ProjectAccessResult` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -4742,6 +5112,22 @@ pub struct Question {
     pub answers_url: Option<String>,
 }
 
+impl Question {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `QuestionAnswer` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -4797,6 +5183,22 @@ pub struct QuestionAnswer {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+}
+
+impl QuestionAnswer {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// The `QuestionAnswerPayload` shape of the Basecamp API.
@@ -4930,6 +5332,15 @@ pub struct Questionnaire {
     pub bucket: RecordingBucket,
     /// `creator`.
     pub creator: Person,
+}
+
+impl Questionnaire {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `RateLimitErrorResponseContent` shape of the Basecamp API.
@@ -5073,6 +5484,29 @@ pub struct Recording {
     pub bucket: RecordingBucket,
     /// `creator`.
     pub creator: Person,
+}
+
+impl Recording {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `bubble_up_url` as a [`BubbleUpLink`](crate::links::BubbleUpLink) (SPEC §24).
+    pub fn bubble_up_link(&self) -> Option<crate::links::BubbleUpLink> {
+        self.bubble_up_url
+            .as_deref()
+            .map(crate::links::BubbleUpLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// The `RecordingBucket` shape of the Basecamp API.
@@ -5401,6 +5835,15 @@ pub struct Schedule {
     pub entries_url: Option<String>,
 }
 
+impl Schedule {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// The `ScheduleAttributes` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ScheduleAttributes {
@@ -5521,6 +5964,22 @@ pub struct ScheduleEntry {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+}
+
+impl ScheduleEntry {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// The `SearchMetadata` shape of the Basecamp API.
@@ -5779,6 +6238,29 @@ pub struct SearchResult {
     pub app_download_url: Option<String>,
 }
 
+impl SearchResult {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+
+    /// `bubble_up_url` as a [`BubbleUpLink`](crate::links::BubbleUpLink) (SPEC §24).
+    pub fn bubble_up_link(&self) -> Option<crate::links::BubbleUpLink> {
+        self.bubble_up_url
+            .as_deref()
+            .map(crate::links::BubbleUpLink::new)
+    }
+}
+
 /// A file attached to a search result, in either of two wire shapes.
 ///
 /// This is an optional-field superset over the two variants the search
@@ -5912,7 +6394,8 @@ pub struct Subscription {
     pub subscribed: bool,
     /// `count`.
     pub count: i32,
-    /// `url`.
+    /// This subscription resource's own URL, the same link a recording's
+    /// `subscription_url` carries.
     pub url: String,
     /// `subscribers`.
     #[serde(
@@ -5921,6 +6404,13 @@ pub struct Subscription {
         skip_serializing_if = "Option::is_none"
     )]
     pub subscribers: Option<Vec<Person>>,
+}
+
+impl Subscription {
+    /// `url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> crate::links::SubscriptionLink {
+        crate::links::SubscriptionLink::new(self.url.clone())
+    }
 }
 
 /// The `Subtask` shape of the Basecamp API.
@@ -5990,6 +6480,22 @@ pub struct Subtask {
     /// `completion_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion_url: Option<String>,
+}
+
+impl Subtask {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `completion_url` as a [`SubtaskCompletionLink`](crate::links::SubtaskCompletionLink) (SPEC §24).
+    pub fn subtask_completion_link(&self) -> Option<crate::links::SubtaskCompletionLink> {
+        self.completion_url
+            .as_deref()
+            .map(crate::links::SubtaskCompletionLink::new)
+    }
 }
 
 /// The `Template` shape of the Basecamp API.
@@ -6234,6 +6740,22 @@ pub struct TimelineAttachment {
     pub thumbnail_url: Option<String>,
 }
 
+impl TimelineAttachment {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `TimelineEvent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -6366,6 +6888,15 @@ pub struct TimesheetEntry {
     pub person: Option<Person>,
 }
 
+impl TimesheetEntry {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// The `Todo` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -6470,6 +7001,29 @@ pub struct Todo {
     /// `subtasks_count`; fetch the rest from `subtasks_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<Vec<Subtask>>,
+}
+
+impl Todo {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+
+    /// `completion_url` as a [`TodoCompletionLink`](crate::links::TodoCompletionLink) (SPEC §24).
+    pub fn todo_completion_link(&self) -> Option<crate::links::TodoCompletionLink> {
+        self.completion_url
+            .as_deref()
+            .map(crate::links::TodoCompletionLink::new)
+    }
 }
 
 /// The `TodoBucket` shape of the Basecamp API.
@@ -6650,6 +7204,27 @@ pub struct Todolist {
     pub boosts_url: Option<String>,
 }
 
+impl Todolist {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+
+    /// `bubble_up_url` as a [`BubbleUpLink`](crate::links::BubbleUpLink) (SPEC §24).
+    pub fn bubble_up_link(&self) -> crate::links::BubbleUpLink {
+        crate::links::BubbleUpLink::new(self.bubble_up_url.clone())
+    }
+}
+
 /// The `Todoset` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -6713,6 +7288,15 @@ pub struct Todoset {
     /// In-app URL for viewing the todoset's todos (BC5 addition).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_todos_url: Option<String>,
+}
+
+impl Todoset {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `ToggleGaugeRequestContent` shape of the Basecamp API.
@@ -6779,6 +7363,22 @@ pub struct Tool {
     /// own response, an absent `position` is the equivalent signal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
+}
+
+impl Tool {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// The `UnauthorizedErrorResponseContent` shape of the Basecamp API.
@@ -7686,6 +8286,22 @@ pub struct Upload {
     pub boosts_url: Option<String>,
 }
 
+impl Upload {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// A version event for an upload, from GET /uploads/{id}/versions.json.
 ///
 /// `action` is one of `created`, `active` (the upload's publication) or `blob_changed`
@@ -7820,6 +8436,15 @@ pub struct Vault {
     /// `vaults_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vaults_url: Option<String>,
+}
+
+impl Vault {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `Webhook` shape of the Basecamp API.
@@ -8024,6 +8649,15 @@ pub struct Wormhole {
     /// as required-but-nullable (`string | null`, not `string | null | undefined`).
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     pub destination_url: Option<String>,
+}
+
+impl Wormhole {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// Deprecated: renamed to Subtask, the same Kanban::Step record.

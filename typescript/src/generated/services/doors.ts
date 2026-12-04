@@ -61,7 +61,7 @@ export class DoorsService extends BaseService {
    * ```
    */
   async list(bucketId: number, requestOptions?: RequestOptions): Promise<Door[]> {
-    const response = await this.request(
+    const response = await this.request<Door[]>(
       {
         service: "Doors",
         operation: "ListDoors",
@@ -98,7 +98,7 @@ export class DoorsService extends BaseService {
     if (!req.door) {
       throw Errors.validation("Door is required");
     }
-    const response = await this.request(
+    const response = await this.request<Door>(
       {
         service: "Doors",
         operation: "CreateDoor",
@@ -135,7 +135,7 @@ export class DoorsService extends BaseService {
    * ```
    */
   async get(doorId: number, requestOptions?: RequestOptions): Promise<Door> {
-    const response = await this.request(
+    const response = await this.request<Door>(
       {
         service: "Doors",
         operation: "GetDoor",
@@ -169,7 +169,7 @@ export class DoorsService extends BaseService {
    * ```
    */
   async update(doorId: number, req: UpdateDoorRequest, requestOptions?: RequestOptions): Promise<Door> {
-    const response = await this.request(
+    const response = await this.request<Door>(
       {
         service: "Doors",
         operation: "UpdateDoor",

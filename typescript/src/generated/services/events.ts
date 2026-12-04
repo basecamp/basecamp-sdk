@@ -58,7 +58,7 @@ export class EventsService extends BaseService {
    * ```
    */
   async list(recordingId: number, options?: ListEventOptions, requestOptions?: RequestOptions): Promise<ListResult<Event>> {
-    return this.requestPaginated(
+    return this.requestPaginated<Event>(
       {
         service: "Events",
         operation: "ListEvents",
@@ -103,7 +103,7 @@ export class EventsService extends BaseService {
    * ```
    */
   async listPage(recordingId: number, options?: ListPageEventOptions): Promise<Page<Event>> {
-    return this.requestPage(
+    return this.requestPage<Event>(
       {
         service: "Events",
         operation: "ListEvents",

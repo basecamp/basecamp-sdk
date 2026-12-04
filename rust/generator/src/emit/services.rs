@@ -3,7 +3,8 @@ use std::fmt::Write;
 use crate::emit::types::rust_type;
 use crate::emit::{HEADER, doc_comment, string_literal, wrapped_items, wrapped_page_type};
 use crate::model::{
-    Body, FieldType, Model, Operation, ParamKind, Response, Service, Shape, page_sibling_name,
+    Body, FieldType, Model, Operation, ParamKind, Response, Service, Shape, link_sibling_name,
+    link_type, page_sibling_name,
 };
 use crate::naming::{constant_name, field_ident};
 
@@ -57,6 +58,19 @@ pub(crate) fn render_service(service: &Service, model: &Model) -> Result<String,
     {
         out.push_str("use crate::pagination::Page;\n");
     }
+    let mut links: Vec<String> = service
+        .operations
+        .iter()
+        .filter_map(|operation| operation.link_action.as_ref())
+        .map(|action| link_type(&action.kind))
+        .collect();
+    links.sort();
+    links.dedup();
+    match links.as_slice() {
+        [] => {}
+        [only] => writeln!(out, "use crate::links::{only};").unwrap(),
+        many => writeln!(out, "use crate::links::{{{}}};", many.join(", ")).unwrap(),
+    }
     out.push('\n');
 
     for operation in &service.operations {
@@ -86,6 +100,9 @@ pub(crate) fn render_service(service: &Service, model: &Model) -> Result<String,
         }
         if operation.pagination.link().is_some() {
             render_page_sibling(&mut out, operation, model)?;
+        }
+        if operation.link_action.is_some() {
+            render_link_sibling(&mut out, operation);
         }
     }
     out.push_str("}\n");
@@ -448,6 +465,78 @@ fn bare_item(operation: &Operation, model: &Model, response: &str) -> Result<Str
             operation.id
         )),
     }
+}
+
+/// SPEC §24's link sibling: the operation sent to a server-provided link. The link replaces
+/// every path parameter, the account id included; the body is the id method's; the request
+/// goes through the same send as the id method, under the same route, so hooks, retry and
+/// decoding cannot differ.
+fn render_link_sibling(out: &mut String, operation: &Operation) {
+    let Some(action) = &operation.link_action else {
+        return;
+    };
+    let link = link_type(&action.kind);
+    let mut arguments = vec!["&self".to_string(), format!("link: &{link}")];
+    match &operation.body {
+        Body::None => {}
+        Body::Json(body) => arguments.push(format!("body: &{body}")),
+        Body::Octet => {
+            arguments.push("content_type: &str".to_string());
+            arguments.push("body: Bytes".to_string());
+        }
+        Body::Multipart { .. } => {
+            arguments.push("filename: &str".to_string());
+            arguments.push("content_type: &str".to_string());
+            arguments.push("body: Bytes".to_string());
+        }
+    }
+    let method = operation.method_name.trim_start_matches("r#");
+    writeln!(
+        out,
+        "    /// [`Self::{method}`] sent to a server-provided [`{link}`] (SPEC §24): `{}` to the link\n    /// verbatim, nothing added, under `{}`'s hooks, retry policy and error mapping. A\n    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the\n    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,\n    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the\n    /// client's account, or does not end in `{}` is refused with a `usage` error before anything\n    /// is sent.",
+        operation.http_method, operation.id, action.path_suffix
+    )
+    .unwrap();
+    if let Some(note) = &operation.deprecated {
+        writeln!(out, "    #[deprecated(note = {})]", string_literal(note)).unwrap();
+    }
+    writeln!(
+        out,
+        "    pub async fn {}({}) -> Result<{}, Error> {{",
+        link_sibling_name(&operation.method_name),
+        arguments.join(", "),
+        return_type(operation)
+    )
+    .unwrap();
+    let binding = if matches!(operation.body, Body::None) {
+        "let"
+    } else {
+        "let mut"
+    };
+    writeln!(
+        out,
+        "        {binding} operation = self\n            .client\n            .link_operation(&routes::{}, link)?;",
+        constant_name(&operation.id)
+    )
+    .unwrap();
+    match &operation.body {
+        Body::None => {}
+        Body::Json(_) => out.push_str("        operation.json(body)?;\n"),
+        Body::Octet => out.push_str("        operation.bytes(content_type, body);\n"),
+        Body::Multipart { field } => writeln!(
+            out,
+            "        operation.multipart({}, filename, content_type, &body);",
+            string_literal(field)
+        )
+        .unwrap(),
+    }
+    writeln!(
+        out,
+        "        self.client.{}(operation).await",
+        send_method(operation)
+    )
+    .unwrap();
+    out.push_str("    }\n\n");
 }
 
 fn uses_types(operation: &Operation) -> bool {

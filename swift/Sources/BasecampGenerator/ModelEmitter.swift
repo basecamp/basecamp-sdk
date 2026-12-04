@@ -349,6 +349,8 @@ func emitEntityModel(schemaName: String, schemas: [String: Any]) -> String {
         lines.append(contentsOf: emitZeroPerson(typeName: typeName, orderedProps: orderedProps, properties: properties, requiredFields: requiredFields))
     }
 
+    lines.append(contentsOf: linkAccessorLines(schemaName: schemaName, typeName: typeName, schemas: schemas))
+
     lines.append("")
     return lines.joined(separator: "\n")
 }

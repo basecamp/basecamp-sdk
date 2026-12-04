@@ -4100,7 +4100,10 @@ type Subscription struct {
 	Count       int32    `json:"count"`
 	Subscribed  bool     `json:"subscribed"`
 	Subscribers []Person `json:"subscribers,omitempty"`
-	Url         string   `json:"url"`
+
+	// Url This subscription resource's own URL, the same link a recording's
+	// `subscription_url` carries.
+	Url string `json:"url"`
 }
 
 // Subtask defines model for Subtask.
@@ -7348,6 +7351,18 @@ type ClientInterface interface {
 	// GetTemplatification request
 	GetTemplatification(ctx context.Context, accountId string, bucketId int64, recordingId int64, templatificationId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UnstarBucket request
+	UnstarBucket(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnstarBucketAtURL sends the UnstarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UnstarBucketAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StarBucket request
+	StarBucket(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StarBucketAtURL sends the StarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	StarBucketAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateTodosetTodoWithBody request with any body
 	CreateTodosetTodoWithBody(ctx context.Context, accountId string, bucketId int64, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -7687,6 +7702,12 @@ type ClientInterface interface {
 	// ListMyBookmarks request
 	ListMyBookmarks(ctx context.Context, accountId string, params *ListMyBookmarksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// BookmarkReadable request
+	BookmarkReadable(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BookmarkReadableAtURL sends the BookmarkReadable request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	BookmarkReadableAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListMyDrafts request
 	ListMyDrafts(ctx context.Context, accountId string, params *ListMyDraftsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -7743,6 +7764,18 @@ type ClientInterface interface {
 	MarkAsReadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	MarkAsRead(ctx context.Context, accountId string, body MarkAsReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkReadableRead request
+	MarkReadableRead(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkReadableReadAtURL sends the MarkReadableRead request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	MarkReadableReadAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkReadableUnread request
+	MarkReadableUnread(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkReadableUnreadAtURL sends the MarkReadableUnread request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	MarkReadableUnreadAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPeople request
 	ListPeople(ctx context.Context, accountId string, params *ListPeopleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7906,8 +7939,14 @@ type ClientInterface interface {
 	// DeleteBookmark request
 	DeleteBookmark(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteBookmarkAtURL sends the DeleteBookmark request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	DeleteBookmarkAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetBookmark request
 	GetBookmark(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetBookmarkAtURL sends the GetBookmark request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	GetBookmarkAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateBookmark request
 	CreateBookmark(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7923,10 +7962,18 @@ type ClientInterface interface {
 	// DeleteBubbleUp request
 	DeleteBubbleUp(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteBubbleUpAtURL sends the DeleteBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	DeleteBubbleUpAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateBubbleUpWithBody request with any body
 	CreateBubbleUpWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	CreateBubbleUp(ctx context.Context, accountId string, recordingId int64, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateBubbleUpAtURLWithBody sends the CreateBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CreateBubbleUpAtURLWithBody(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateBubbleUpAtURL(ctx context.Context, target string, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetClientVisibilityWithBody request with any body
 	SetClientVisibilityWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7985,16 +8032,30 @@ type ClientInterface interface {
 	// Unsubscribe request
 	Unsubscribe(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UnsubscribeAtURL sends the Unsubscribe request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UnsubscribeAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetSubscription request
 	GetSubscription(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetSubscriptionAtURL sends the GetSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	GetSubscriptionAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// Subscribe request
 	Subscribe(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubscribeAtURL sends the Subscribe request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	SubscribeAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateSubscriptionWithBody request with any body
 	UpdateSubscriptionWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateSubscription(ctx context.Context, accountId string, recordingId int64, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSubscriptionAtURLWithBody sends the UpdateSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UpdateSubscriptionAtURLWithBody(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateSubscriptionAtURL(ctx context.Context, target string, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListSubtasks request
 	ListSubtasks(ctx context.Context, accountId string, recordingId int64, params *ListSubtasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8113,8 +8174,14 @@ type ClientInterface interface {
 	// UncompleteSubtask request
 	UncompleteSubtask(ctx context.Context, accountId string, subtaskId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UncompleteSubtaskAtURL sends the UncompleteSubtask request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UncompleteSubtaskAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CompleteSubtask request
 	CompleteSubtask(ctx context.Context, accountId string, subtaskId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteSubtaskAtURL sends the CompleteSubtask request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CompleteSubtaskAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RepositionSubtaskWithBody request with any body
 	RepositionSubtaskWithBody(ctx context.Context, accountId string, subtaskId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8238,8 +8305,14 @@ type ClientInterface interface {
 	// UncompleteTodo request
 	UncompleteTodo(ctx context.Context, accountId string, todoId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UncompleteTodoAtURL sends the UncompleteTodo request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UncompleteTodoAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CompleteTodo request
 	CompleteTodo(ctx context.Context, accountId string, todoId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteTodoAtURL sends the CompleteTodo request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CompleteTodoAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RepositionTodoWithBody request with any body
 	RepositionTodoWithBody(ctx context.Context, accountId string, todoId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8855,6 +8928,26 @@ func (c *Client) GetTemplatification(ctx context.Context, accountId string, buck
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewGetTemplatificationRequest(c.Server, accountId, bucketId, recordingId, templatificationId)
 	}, true, "GetTemplatification", reqEditors...)
+
+}
+
+// UnstarBucket is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) UnstarBucket(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUnstarBucketRequest(c.Server, accountId, bucketId)
+	}, true, "UnstarBucket", reqEditors...)
+
+}
+
+// StarBucket is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) StarBucket(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewStarBucketRequest(c.Server, accountId, bucketId)
+	}, true, "StarBucket", reqEditors...)
 
 }
 
@@ -10231,6 +10324,16 @@ func (c *Client) ListMyBookmarks(ctx context.Context, accountId string, params *
 
 }
 
+// BookmarkReadable is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) BookmarkReadable(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewBookmarkReadableRequest(c.Server, accountId, readableSgid)
+	}, true, "BookmarkReadable", reqEditors...)
+
+}
+
 // ListMyDrafts is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) ListMyDrafts(ctx context.Context, accountId string, params *ListMyDraftsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10440,6 +10543,26 @@ func (c *Client) MarkAsRead(ctx context.Context, accountId string, body MarkAsRe
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewMarkAsReadRequest(c.Server, accountId, body)
 	}, true, "MarkAsRead", reqEditors...)
+
+}
+
+// MarkReadableRead is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) MarkReadableRead(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewMarkReadableReadRequest(c.Server, accountId, readableSgid)
+	}, true, "MarkReadableRead", reqEditors...)
+
+}
+
+// MarkReadableUnread is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) MarkReadableUnread(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewMarkReadableUnreadRequest(c.Server, accountId, readableSgid)
+	}, true, "MarkReadableUnread", reqEditors...)
 
 }
 
@@ -14689,6 +14812,88 @@ func NewGetTemplatificationRequest(server string, accountId string, bucketId int
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnstarBucketRequest generates requests for UnstarBucket
+func NewUnstarBucketRequest(server string, accountId string, bucketId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "bucketId", runtime.ParamLocationPath, bucketId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/buckets/%s/stars.json", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStarBucketRequest generates requests for StarBucket
+func NewStarBucketRequest(server string, accountId string, bucketId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "bucketId", runtime.ParamLocationPath, bucketId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/buckets/%s/stars.json", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -19777,6 +19982,47 @@ func NewListMyBookmarksRequest(server string, accountId string, params *ListMyBo
 	return req, nil
 }
 
+// NewBookmarkReadableRequest generates requests for BookmarkReadable
+func NewBookmarkReadableRequest(server string, accountId string, readableSgid string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "readableSgid", runtime.ParamLocationPath, readableSgid)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/bookmarks/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListMyDraftsRequest generates requests for ListMyDrafts
 func NewListMyDraftsRequest(server string, accountId string, params *ListMyDraftsParams) (*http.Request, error) {
 	var err error
@@ -20472,6 +20718,88 @@ func NewMarkAsReadRequestWithBody(server string, accountId string, contentType s
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewMarkReadableReadRequest generates requests for MarkReadableRead
+func NewMarkReadableReadRequest(server string, accountId string, readableSgid string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "readableSgid", runtime.ParamLocationPath, readableSgid)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/unreads/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMarkReadableUnreadRequest generates requests for MarkReadableUnread
+func NewMarkReadableUnreadRequest(server string, accountId string, readableSgid string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "readableSgid", runtime.ParamLocationPath, readableSgid)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/unreads/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -29195,6 +29523,579 @@ func NewUpdateWebhookRequestWithBody(server string, accountId string, webhookId 
 	return req, nil
 }
 
+// NewUnstarBucketRequestAtURL builds the UnstarBucket request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewUnstarBucketRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("UnstarBucket: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// UnstarBucketAtURL sends the UnstarBucket operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as UnstarBucket.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) UnstarBucketAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("UnstarBucket", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUnstarBucketRequestAtURL(target)
+	}, true, "UnstarBucket", reqEditors...)
+
+}
+
+// NewStarBucketRequestAtURL builds the StarBucket request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewStarBucketRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("StarBucket: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// StarBucketAtURL sends the StarBucket operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as StarBucket.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) StarBucketAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("StarBucket", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewStarBucketRequestAtURL(target)
+	}, true, "StarBucket", reqEditors...)
+
+}
+
+// NewBookmarkReadableRequestAtURL builds the BookmarkReadable request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewBookmarkReadableRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("BookmarkReadable: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("PUT", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// BookmarkReadableAtURL sends the BookmarkReadable operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as BookmarkReadable.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) BookmarkReadableAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("BookmarkReadable", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewBookmarkReadableRequestAtURL(target)
+	}, true, "BookmarkReadable", reqEditors...)
+
+}
+
+// NewMarkReadableReadRequestAtURL builds the MarkReadableRead request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewMarkReadableReadRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("MarkReadableRead: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// MarkReadableReadAtURL sends the MarkReadableRead operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as MarkReadableRead.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) MarkReadableReadAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("MarkReadableRead", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewMarkReadableReadRequestAtURL(target)
+	}, true, "MarkReadableRead", reqEditors...)
+
+}
+
+// NewMarkReadableUnreadRequestAtURL builds the MarkReadableUnread request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewMarkReadableUnreadRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("MarkReadableUnread: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// MarkReadableUnreadAtURL sends the MarkReadableUnread operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as MarkReadableUnread.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) MarkReadableUnreadAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("MarkReadableUnread", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewMarkReadableUnreadRequestAtURL(target)
+	}, true, "MarkReadableUnread", reqEditors...)
+
+}
+
+// NewDeleteBookmarkRequestAtURL builds the DeleteBookmark request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewDeleteBookmarkRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("DeleteBookmark: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// DeleteBookmarkAtURL sends the DeleteBookmark operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as DeleteBookmark.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) DeleteBookmarkAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("DeleteBookmark", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewDeleteBookmarkRequestAtURL(target)
+	}, true, "DeleteBookmark", reqEditors...)
+
+}
+
+// NewGetBookmarkRequestAtURL builds the GetBookmark request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewGetBookmarkRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("GetBookmark: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("GET", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// GetBookmarkAtURL sends the GetBookmark operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as GetBookmark.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) GetBookmarkAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("GetBookmark", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetBookmarkRequestAtURL(target)
+	}, true, "GetBookmark", reqEditors...)
+
+}
+
+// NewDeleteBubbleUpRequestAtURL builds the DeleteBubbleUp request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewDeleteBubbleUpRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("DeleteBubbleUp: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// DeleteBubbleUpAtURL sends the DeleteBubbleUp operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as DeleteBubbleUp.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) DeleteBubbleUpAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("DeleteBubbleUp", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewDeleteBubbleUpRequestAtURL(target)
+	}, true, "DeleteBubbleUp", reqEditors...)
+
+}
+
+// NewCreateBubbleUpRequestAtURLWithBody builds the CreateBubbleUp request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewCreateBubbleUpRequestAtURLWithBody(target string, contentType string, body io.Reader) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("CreateBubbleUp: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Add("Content-Type", contentType)
+	return req, nil
+}
+
+// NewCreateBubbleUpRequestAtURL builds the CreateBubbleUp request with a application/json body against target.
+func NewCreateBubbleUpRequestAtURL(target string, body CreateBubbleUpJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateBubbleUpRequestAtURLWithBody(target, "application/json", bodyReader)
+}
+
+// CreateBubbleUpAtURLWithBody sends the CreateBubbleUp operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as CreateBubbleUpWithBody.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) CreateBubbleUpAtURLWithBody(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("CreateBubbleUp", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewCreateBubbleUpRequestAtURLWithBody(target, contentType, body)
+	}, true, "CreateBubbleUp", reqEditors...)
+
+}
+
+// CreateBubbleUpAtURL sends the CreateBubbleUp operation with a typed body to target.
+func (c *Client) CreateBubbleUpAtURL(ctx context.Context, target string, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("CreateBubbleUp", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewCreateBubbleUpRequestAtURL(target, body)
+	}, true, "CreateBubbleUp", reqEditors...)
+
+}
+
+// NewUnsubscribeRequestAtURL builds the Unsubscribe request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewUnsubscribeRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("Unsubscribe: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// UnsubscribeAtURL sends the Unsubscribe operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as Unsubscribe.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) UnsubscribeAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("Unsubscribe", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUnsubscribeRequestAtURL(target)
+	}, true, "Unsubscribe", reqEditors...)
+
+}
+
+// NewGetSubscriptionRequestAtURL builds the GetSubscription request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewGetSubscriptionRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("GetSubscription: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("GET", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// GetSubscriptionAtURL sends the GetSubscription operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as GetSubscription.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) GetSubscriptionAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("GetSubscription", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetSubscriptionRequestAtURL(target)
+	}, true, "GetSubscription", reqEditors...)
+
+}
+
+// NewSubscribeRequestAtURL builds the Subscribe request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewSubscribeRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("Subscribe: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// SubscribeAtURL sends the Subscribe operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as Subscribe.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) SubscribeAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("Subscribe", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewSubscribeRequestAtURL(target)
+	}, true, "Subscribe", reqEditors...)
+
+}
+
+// NewUpdateSubscriptionRequestAtURLWithBody builds the UpdateSubscription request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewUpdateSubscriptionRequestAtURLWithBody(target string, contentType string, body io.Reader) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("UpdateSubscription: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("PUT", target, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Add("Content-Type", contentType)
+	return req, nil
+}
+
+// NewUpdateSubscriptionRequestAtURL builds the UpdateSubscription request with a application/json body against target.
+func NewUpdateSubscriptionRequestAtURL(target string, body UpdateSubscriptionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSubscriptionRequestAtURLWithBody(target, "application/json", bodyReader)
+}
+
+// UpdateSubscriptionAtURLWithBody sends the UpdateSubscription operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as UpdateSubscriptionWithBody.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) UpdateSubscriptionAtURLWithBody(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("UpdateSubscription", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUpdateSubscriptionRequestAtURLWithBody(target, contentType, body)
+	}, true, "UpdateSubscription", reqEditors...)
+
+}
+
+// UpdateSubscriptionAtURL sends the UpdateSubscription operation with a typed body to target.
+func (c *Client) UpdateSubscriptionAtURL(ctx context.Context, target string, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("UpdateSubscription", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUpdateSubscriptionRequestAtURL(target, body)
+	}, true, "UpdateSubscription", reqEditors...)
+
+}
+
+// NewUncompleteSubtaskRequestAtURL builds the UncompleteSubtask request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewUncompleteSubtaskRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("UncompleteSubtask: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// UncompleteSubtaskAtURL sends the UncompleteSubtask operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as UncompleteSubtask.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) UncompleteSubtaskAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("UncompleteSubtask", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUncompleteSubtaskRequestAtURL(target)
+	}, true, "UncompleteSubtask", reqEditors...)
+
+}
+
+// NewCompleteSubtaskRequestAtURL builds the CompleteSubtask request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewCompleteSubtaskRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("CompleteSubtask: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// CompleteSubtaskAtURL sends the CompleteSubtask operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as CompleteSubtask.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) CompleteSubtaskAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("CompleteSubtask", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewCompleteSubtaskRequestAtURL(target)
+	}, true, "CompleteSubtask", reqEditors...)
+
+}
+
+// NewUncompleteTodoRequestAtURL builds the UncompleteTodo request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewUncompleteTodoRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("UncompleteTodo: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// UncompleteTodoAtURL sends the UncompleteTodo operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as UncompleteTodo.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) UncompleteTodoAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("UncompleteTodo", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUncompleteTodoRequestAtURL(target)
+	}, true, "UncompleteTodo", reqEditors...)
+
+}
+
+// NewCompleteTodoRequestAtURL builds the CompleteTodo request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewCompleteTodoRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("CompleteTodo: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// CompleteTodoAtURL sends the CompleteTodo operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as CompleteTodo.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) CompleteTodoAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("CompleteTodo", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewCompleteTodoRequestAtURL(target)
+	}, true, "CompleteTodo", reqEditors...)
+
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -29300,6 +30201,8 @@ var operationMetadata = map[string]OperationMetadata{
 	"CreateTool":                         {Idempotent: false, HasSensitiveParams: false},
 	"CreateTemplatification":             {Idempotent: false, HasSensitiveParams: false},
 	"GetTemplatification":                {Idempotent: true, HasSensitiveParams: false},
+	"UnstarBucket":                       {Idempotent: true, HasSensitiveParams: false},
+	"StarBucket":                         {Idempotent: true, HasSensitiveParams: false},
 	"CreateTodosetTodo":                  {Idempotent: false, HasSensitiveParams: false},
 	"CreateCloudFile":                    {Idempotent: false, HasSensitiveParams: false},
 	"CreateGoogleDocument":               {Idempotent: false, HasSensitiveParams: false},
@@ -29393,6 +30296,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"DeleteMyAvatar":                     {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyAvatar":                     {Idempotent: true, HasSensitiveParams: false},
 	"ListMyBookmarks":                    {Idempotent: true, HasSensitiveParams: false},
+	"BookmarkReadable":                   {Idempotent: true, HasSensitiveParams: false},
 	"ListMyDrafts":                       {Idempotent: true, HasSensitiveParams: false},
 	"GetMyNote":                          {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyNote":                       {Idempotent: true, HasSensitiveParams: false},
@@ -29408,6 +30312,8 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetBubbleUps":                       {Idempotent: true, HasSensitiveParams: false},
 	"ListRecentProjects":                 {Idempotent: true, HasSensitiveParams: false},
 	"MarkAsRead":                         {Idempotent: true, HasSensitiveParams: false},
+	"MarkReadableRead":                   {Idempotent: true, HasSensitiveParams: false},
+	"MarkReadableUnread":                 {Idempotent: true, HasSensitiveParams: false},
 	"ListPeople":                         {Idempotent: true, HasSensitiveParams: false},
 	"GetPerson":                          {Idempotent: true, HasSensitiveParams: false},
 	"DisableOutOfOffice":                 {Idempotent: true, HasSensitiveParams: false},
@@ -29612,6 +30518,8 @@ var operationRetryMax = map[string]int{
 	"CreateTool":                         2,
 	"CreateTemplatification":             2,
 	"GetTemplatification":                3,
+	"UnstarBucket":                       3,
+	"StarBucket":                         3,
 	"CreateTodosetTodo":                  3,
 	"CreateCloudFile":                    2,
 	"CreateGoogleDocument":               2,
@@ -29705,6 +30613,7 @@ var operationRetryMax = map[string]int{
 	"DeleteMyAvatar":                     2,
 	"UpdateMyAvatar":                     2,
 	"ListMyBookmarks":                    3,
+	"BookmarkReadable":                   3,
 	"ListMyDrafts":                       3,
 	"GetMyNote":                          3,
 	"UpdateMyNote":                       3,
@@ -29720,6 +30629,8 @@ var operationRetryMax = map[string]int{
 	"GetBubbleUps":                       3,
 	"ListRecentProjects":                 3,
 	"MarkAsRead":                         2,
+	"MarkReadableRead":                   3,
+	"MarkReadableUnread":                 3,
 	"ListPeople":                         3,
 	"GetPerson":                          3,
 	"DisableOutOfOffice":                 2,
@@ -29922,6 +30833,8 @@ var operationRetryOn = map[string][]int{
 	"CreateTool":                         {429, 503},
 	"CreateTemplatification":             {429, 503},
 	"GetTemplatification":                {429, 503},
+	"UnstarBucket":                       {429, 503},
+	"StarBucket":                         {429, 503},
 	"CreateTodosetTodo":                  {429, 503},
 	"CreateCloudFile":                    {429, 503},
 	"CreateGoogleDocument":               {429, 503},
@@ -30015,6 +30928,7 @@ var operationRetryOn = map[string][]int{
 	"DeleteMyAvatar":                     {429, 503},
 	"UpdateMyAvatar":                     {429, 503},
 	"ListMyBookmarks":                    {429, 503},
+	"BookmarkReadable":                   {429, 503},
 	"ListMyDrafts":                       {429, 503},
 	"GetMyNote":                          {429, 503},
 	"UpdateMyNote":                       {429, 503},
@@ -30030,6 +30944,8 @@ var operationRetryOn = map[string][]int{
 	"GetBubbleUps":                       {429, 503},
 	"ListRecentProjects":                 {429, 503},
 	"MarkAsRead":                         {429, 503},
+	"MarkReadableRead":                   {429, 503},
+	"MarkReadableUnread":                 {429, 503},
 	"ListPeople":                         {429, 503},
 	"GetPerson":                          {429, 503},
 	"DisableOutOfOffice":                 {429, 503},
@@ -30234,6 +31150,8 @@ var operationRetryDelay = map[string]struct {
 	"CreateTool":                         {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateTemplatification":             {baseDelayMs: 1000, backoff: "exponential"},
 	"GetTemplatification":                {baseDelayMs: 1000, backoff: "exponential"},
+	"UnstarBucket":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"StarBucket":                         {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateTodosetTodo":                  {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateCloudFile":                    {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateGoogleDocument":               {baseDelayMs: 1000, backoff: "exponential"},
@@ -30327,6 +31245,7 @@ var operationRetryDelay = map[string]struct {
 	"DeleteMyAvatar":                     {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateMyAvatar":                     {baseDelayMs: 1000, backoff: "exponential"},
 	"ListMyBookmarks":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"BookmarkReadable":                   {baseDelayMs: 1000, backoff: "exponential"},
 	"ListMyDrafts":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyNote":                          {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateMyNote":                       {baseDelayMs: 1000, backoff: "exponential"},
@@ -30342,6 +31261,8 @@ var operationRetryDelay = map[string]struct {
 	"GetBubbleUps":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"ListRecentProjects":                 {baseDelayMs: 1000, backoff: "exponential"},
 	"MarkAsRead":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"MarkReadableRead":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"MarkReadableUnread":                 {baseDelayMs: 1000, backoff: "exponential"},
 	"ListPeople":                         {baseDelayMs: 1000, backoff: "exponential"},
 	"GetPerson":                          {baseDelayMs: 1000, backoff: "exponential"},
 	"DisableOutOfOffice":                 {baseDelayMs: 1000, backoff: "exponential"},
@@ -30529,6 +31450,85 @@ func GetOperationRetryOn(operationId string) ([]int, bool) {
 		return nil, false
 	}
 	return append([]int(nil), r...), true
+}
+
+// LinkAction is an operation's x-basecamp-link-action metadata (SPEC §24): the
+// kind of server-provided link the operation can be executed against, and the
+// path suffix such a link must end with ("*" matches one segment).
+// checkLinkTarget refuses a link target whose origin (scheme, host and
+// effective port, compared as URLs compare them) is not c.Server's, so an
+// AtURL method never runs its request editors, which carry the credential,
+// against a foreign URL. The error never repeats the target.
+func (c *Client) checkLinkTarget(operationId, target string) error {
+	t, err := url.Parse(target)
+	if err != nil || !t.IsAbs() || t.Host == "" || t.Opaque != "" || t.User != nil {
+		return fmt.Errorf("%s: link target must be an absolute URL", operationId)
+	}
+	s, err := url.Parse(c.Server)
+	if err != nil || linkTargetOrigin(t) != linkTargetOrigin(s) {
+		return fmt.Errorf("%s: link target is not on the client's server origin", operationId)
+	}
+	return nil
+}
+
+// linkTargetOrigin is u's origin with scheme and host lower-cased and the
+// scheme's default port made explicit.
+func linkTargetOrigin(u *url.URL) string {
+	scheme := strings.ToLower(u.Scheme)
+	port := u.Port()
+	if port == "" {
+		switch scheme {
+		case "https":
+			port = "443"
+		case "http":
+			port = "80"
+		}
+	}
+	return scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port
+}
+
+type LinkAction struct {
+	Kind       string
+	PathSuffix string
+}
+
+// operationLinkActions maps the operation IDs that carry x-basecamp-link-action
+// to that metadata. Only those operations have an AtURL variant.
+var operationLinkActions = map[string]LinkAction{
+	"UnstarBucket":       {Kind: "Star", PathSuffix: "stars"},
+	"StarBucket":         {Kind: "Star", PathSuffix: "stars"},
+	"BookmarkReadable":   {Kind: "Bookmark", PathSuffix: "my/bookmarks/*"},
+	"MarkReadableRead":   {Kind: "Unread", PathSuffix: "my/unreads/*"},
+	"MarkReadableUnread": {Kind: "Unread", PathSuffix: "my/unreads/*"},
+	"DeleteBookmark":     {Kind: "Bookmark", PathSuffix: "my/bookmarks/*"},
+	"GetBookmark":        {Kind: "Bookmark", PathSuffix: "my/bookmarks/*"},
+	"DeleteBubbleUp":     {Kind: "BubbleUp", PathSuffix: "bubble_up"},
+	"CreateBubbleUp":     {Kind: "BubbleUp", PathSuffix: "bubble_up"},
+	"Unsubscribe":        {Kind: "Subscription", PathSuffix: "subscription"},
+	"GetSubscription":    {Kind: "Subscription", PathSuffix: "subscription"},
+	"Subscribe":          {Kind: "Subscription", PathSuffix: "subscription"},
+	"UpdateSubscription": {Kind: "Subscription", PathSuffix: "subscription"},
+	"UncompleteSubtask":  {Kind: "SubtaskCompletion", PathSuffix: "subtasks/*/completion"},
+	"CompleteSubtask":    {Kind: "SubtaskCompletion", PathSuffix: "subtasks/*/completion"},
+	"UncompleteTodo":     {Kind: "TodoCompletion", PathSuffix: "todos/*/completion"},
+	"CompleteTodo":       {Kind: "TodoCompletion", PathSuffix: "todos/*/completion"},
+}
+
+// GetOperationLinkAction returns the link action metadata for an operation ID.
+// ok is false for an operation that cannot be executed against a link.
+func GetOperationLinkAction(operationId string) (LinkAction, bool) {
+	a, ok := operationLinkActions[operationId]
+	return a, ok
+}
+
+// LinkActions returns a copy of every operation's link action metadata, keyed
+// by operation ID.
+func LinkActions() map[string]LinkAction {
+	out := make(map[string]LinkAction, len(operationLinkActions))
+	for k, v := range operationLinkActions {
+		out[k] = v
+	}
+	return out
 }
 
 // GetOperationRetryMax returns the per-operation retry ceiling (maximum total
@@ -31189,6 +32189,14 @@ func (s *TemplatesService) GetTemplatification(ctx context.Context, accountId st
 	return s.client.GetTemplatification(ctx, accountId, bucketId, recordingId, templatificationId, reqEditors...)
 }
 
+func (s *ProjectsService) Unstar(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	return s.client.UnstarBucket(ctx, accountId, bucketId, reqEditors...)
+}
+
+func (s *ProjectsService) Star(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	return s.client.StarBucket(ctx, accountId, bucketId, reqEditors...)
+}
+
 func (s *WebhooksService) List(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	return s.client.ListWebhooks(ctx, accountId, bucketId, reqEditors...)
 }
@@ -31785,6 +32793,18 @@ type ClientWithResponsesInterface interface {
 	// GetTemplatificationWithResponse request
 	GetTemplatificationWithResponse(ctx context.Context, accountId string, bucketId int64, recordingId int64, templatificationId int64, reqEditors ...RequestEditorFn) (*GetTemplatificationResponse, error)
 
+	// UnstarBucketWithResponse request
+	UnstarBucketWithResponse(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*UnstarBucketResponse, error)
+
+	// UnstarBucketAtURLWithResponse sends the UnstarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UnstarBucketAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UnstarBucketResponse, error)
+
+	// StarBucketWithResponse request
+	StarBucketWithResponse(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*StarBucketResponse, error)
+
+	// StarBucketAtURLWithResponse sends the StarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	StarBucketAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*StarBucketResponse, error)
+
 	// CreateTodosetTodoWithBodyWithResponse request with any body
 	CreateTodosetTodoWithBodyWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTodosetTodoResponse, error)
 
@@ -32124,6 +33144,12 @@ type ClientWithResponsesInterface interface {
 	// ListMyBookmarksWithResponse request
 	ListMyBookmarksWithResponse(ctx context.Context, accountId string, params *ListMyBookmarksParams, reqEditors ...RequestEditorFn) (*ListMyBookmarksResponse, error)
 
+	// BookmarkReadableWithResponse request
+	BookmarkReadableWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*BookmarkReadableResponse, error)
+
+	// BookmarkReadableAtURLWithResponse sends the BookmarkReadable request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	BookmarkReadableAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*BookmarkReadableResponse, error)
+
 	// ListMyDraftsWithResponse request
 	ListMyDraftsWithResponse(ctx context.Context, accountId string, params *ListMyDraftsParams, reqEditors ...RequestEditorFn) (*ListMyDraftsResponse, error)
 
@@ -32180,6 +33206,18 @@ type ClientWithResponsesInterface interface {
 	MarkAsReadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error)
 
 	MarkAsReadWithResponse(ctx context.Context, accountId string, body MarkAsReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error)
+
+	// MarkReadableReadWithResponse request
+	MarkReadableReadWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*MarkReadableReadResponse, error)
+
+	// MarkReadableReadAtURLWithResponse sends the MarkReadableRead request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	MarkReadableReadAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*MarkReadableReadResponse, error)
+
+	// MarkReadableUnreadWithResponse request
+	MarkReadableUnreadWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*MarkReadableUnreadResponse, error)
+
+	// MarkReadableUnreadAtURLWithResponse sends the MarkReadableUnread request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	MarkReadableUnreadAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*MarkReadableUnreadResponse, error)
 
 	// ListPeopleWithResponse request
 	ListPeopleWithResponse(ctx context.Context, accountId string, params *ListPeopleParams, reqEditors ...RequestEditorFn) (*ListPeopleResponse, error)
@@ -32343,8 +33381,14 @@ type ClientWithResponsesInterface interface {
 	// DeleteBookmarkWithResponse request
 	DeleteBookmarkWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*DeleteBookmarkResponse, error)
 
+	// DeleteBookmarkAtURLWithResponse sends the DeleteBookmark request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	DeleteBookmarkAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*DeleteBookmarkResponse, error)
+
 	// GetBookmarkWithResponse request
 	GetBookmarkWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetBookmarkResponse, error)
+
+	// GetBookmarkAtURLWithResponse sends the GetBookmark request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	GetBookmarkAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetBookmarkResponse, error)
 
 	// CreateBookmarkWithResponse request
 	CreateBookmarkWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*CreateBookmarkResponse, error)
@@ -32360,10 +33404,18 @@ type ClientWithResponsesInterface interface {
 	// DeleteBubbleUpWithResponse request
 	DeleteBubbleUpWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*DeleteBubbleUpResponse, error)
 
+	// DeleteBubbleUpAtURLWithResponse sends the DeleteBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	DeleteBubbleUpAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*DeleteBubbleUpResponse, error)
+
 	// CreateBubbleUpWithBodyWithResponse request with any body
 	CreateBubbleUpWithBodyWithResponse(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error)
 
 	CreateBubbleUpWithResponse(ctx context.Context, accountId string, recordingId int64, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error)
+
+	// CreateBubbleUpAtURLWithBodyWithResponse sends the CreateBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CreateBubbleUpAtURLWithBodyWithResponse(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error)
+
+	CreateBubbleUpAtURLWithResponse(ctx context.Context, target string, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error)
 
 	// SetClientVisibilityWithBodyWithResponse request with any body
 	SetClientVisibilityWithBodyWithResponse(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetClientVisibilityResponse, error)
@@ -32422,16 +33474,30 @@ type ClientWithResponsesInterface interface {
 	// UnsubscribeWithResponse request
 	UnsubscribeWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*UnsubscribeResponse, error)
 
+	// UnsubscribeAtURLWithResponse sends the Unsubscribe request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UnsubscribeAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UnsubscribeResponse, error)
+
 	// GetSubscriptionWithResponse request
 	GetSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error)
 
+	// GetSubscriptionAtURLWithResponse sends the GetSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	GetSubscriptionAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error)
+
 	// SubscribeWithResponse request
 	SubscribeWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*SubscribeResponse, error)
+
+	// SubscribeAtURLWithResponse sends the Subscribe request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	SubscribeAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*SubscribeResponse, error)
 
 	// UpdateSubscriptionWithBodyWithResponse request with any body
 	UpdateSubscriptionWithBodyWithResponse(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error)
 
 	UpdateSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error)
+
+	// UpdateSubscriptionAtURLWithBodyWithResponse sends the UpdateSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UpdateSubscriptionAtURLWithBodyWithResponse(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error)
+
+	UpdateSubscriptionAtURLWithResponse(ctx context.Context, target string, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error)
 
 	// ListSubtasksWithResponse request
 	ListSubtasksWithResponse(ctx context.Context, accountId string, recordingId int64, params *ListSubtasksParams, reqEditors ...RequestEditorFn) (*ListSubtasksResponse, error)
@@ -32550,8 +33616,14 @@ type ClientWithResponsesInterface interface {
 	// UncompleteSubtaskWithResponse request
 	UncompleteSubtaskWithResponse(ctx context.Context, accountId string, subtaskId int64, reqEditors ...RequestEditorFn) (*UncompleteSubtaskResponse, error)
 
+	// UncompleteSubtaskAtURLWithResponse sends the UncompleteSubtask request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UncompleteSubtaskAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UncompleteSubtaskResponse, error)
+
 	// CompleteSubtaskWithResponse request
 	CompleteSubtaskWithResponse(ctx context.Context, accountId string, subtaskId int64, reqEditors ...RequestEditorFn) (*CompleteSubtaskResponse, error)
+
+	// CompleteSubtaskAtURLWithResponse sends the CompleteSubtask request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CompleteSubtaskAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*CompleteSubtaskResponse, error)
 
 	// RepositionSubtaskWithBodyWithResponse request with any body
 	RepositionSubtaskWithBodyWithResponse(ctx context.Context, accountId string, subtaskId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RepositionSubtaskResponse, error)
@@ -32675,8 +33747,14 @@ type ClientWithResponsesInterface interface {
 	// UncompleteTodoWithResponse request
 	UncompleteTodoWithResponse(ctx context.Context, accountId string, todoId int64, reqEditors ...RequestEditorFn) (*UncompleteTodoResponse, error)
 
+	// UncompleteTodoAtURLWithResponse sends the UncompleteTodo request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UncompleteTodoAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UncompleteTodoResponse, error)
+
 	// CompleteTodoWithResponse request
 	CompleteTodoWithResponse(ctx context.Context, accountId string, todoId int64, reqEditors ...RequestEditorFn) (*CompleteTodoResponse, error)
+
+	// CompleteTodoAtURLWithResponse sends the CompleteTodo request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CompleteTodoAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*CompleteTodoResponse, error)
 
 	// RepositionTodoWithBodyWithResponse request with any body
 	RepositionTodoWithBodyWithResponse(ctx context.Context, accountId string, todoId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RepositionTodoResponse, error)
@@ -33909,6 +34987,74 @@ func (r GetTemplatificationResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetTemplatificationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnstarBucketResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r UnstarBucketResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnstarBucketResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnstarBucketResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StarBucketResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r StarBucketResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StarBucketResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StarBucketResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -37112,6 +38258,40 @@ func (r ListMyBookmarksResponse) ContentType() string {
 	return ""
 }
 
+type BookmarkReadableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r BookmarkReadableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BookmarkReadableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BookmarkReadableResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListMyDraftsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -37616,6 +38796,74 @@ func (r MarkAsReadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r MarkAsReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MarkReadableReadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkReadableReadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkReadableReadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkReadableReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MarkReadableUnreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkReadableUnreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkReadableUnreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkReadableUnreadResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -43592,6 +44840,24 @@ func (c *ClientWithResponses) GetTemplatificationWithResponse(ctx context.Contex
 	return ParseGetTemplatificationResponse(rsp)
 }
 
+// UnstarBucketWithResponse request returning *UnstarBucketResponse
+func (c *ClientWithResponses) UnstarBucketWithResponse(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*UnstarBucketResponse, error) {
+	rsp, err := c.UnstarBucket(ctx, accountId, bucketId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnstarBucketResponse(rsp)
+}
+
+// StarBucketWithResponse request returning *StarBucketResponse
+func (c *ClientWithResponses) StarBucketWithResponse(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*StarBucketResponse, error) {
+	rsp, err := c.StarBucket(ctx, accountId, bucketId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStarBucketResponse(rsp)
+}
+
 // CreateTodosetTodoWithBodyWithResponse request with arbitrary body returning *CreateTodosetTodoResponse
 func (c *ClientWithResponses) CreateTodosetTodoWithBodyWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTodosetTodoResponse, error) {
 	rsp, err := c.CreateTodosetTodoWithBody(ctx, accountId, bucketId, todosetId, contentType, body, reqEditors...)
@@ -44669,6 +45935,15 @@ func (c *ClientWithResponses) ListMyBookmarksWithResponse(ctx context.Context, a
 	return ParseListMyBookmarksResponse(rsp)
 }
 
+// BookmarkReadableWithResponse request returning *BookmarkReadableResponse
+func (c *ClientWithResponses) BookmarkReadableWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*BookmarkReadableResponse, error) {
+	rsp, err := c.BookmarkReadable(ctx, accountId, readableSgid, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBookmarkReadableResponse(rsp)
+}
+
 // ListMyDraftsWithResponse request returning *ListMyDraftsResponse
 func (c *ClientWithResponses) ListMyDraftsWithResponse(ctx context.Context, accountId string, params *ListMyDraftsParams, reqEditors ...RequestEditorFn) (*ListMyDraftsResponse, error) {
 	rsp, err := c.ListMyDrafts(ctx, accountId, params, reqEditors...)
@@ -44850,6 +46125,24 @@ func (c *ClientWithResponses) MarkAsReadWithResponse(ctx context.Context, accoun
 		return nil, err
 	}
 	return ParseMarkAsReadResponse(rsp)
+}
+
+// MarkReadableReadWithResponse request returning *MarkReadableReadResponse
+func (c *ClientWithResponses) MarkReadableReadWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*MarkReadableReadResponse, error) {
+	rsp, err := c.MarkReadableRead(ctx, accountId, readableSgid, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkReadableReadResponse(rsp)
+}
+
+// MarkReadableUnreadWithResponse request returning *MarkReadableUnreadResponse
+func (c *ClientWithResponses) MarkReadableUnreadWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*MarkReadableUnreadResponse, error) {
+	rsp, err := c.MarkReadableUnread(ctx, accountId, readableSgid, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkReadableUnreadResponse(rsp)
 }
 
 // ListPeopleWithResponse request returning *ListPeopleResponse
@@ -46750,6 +48043,175 @@ func (c *ClientWithResponses) UpdateWebhookWithResponse(ctx context.Context, acc
 	return ParseUpdateWebhookResponse(rsp)
 }
 
+// UnstarBucketAtURLWithResponse sends the UnstarBucket request to target and returns *UnstarBucketResponse
+func (c *ClientWithResponses) UnstarBucketAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UnstarBucketResponse, error) {
+	rsp, err := c.UnstarBucketAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnstarBucketResponse(rsp)
+}
+
+// StarBucketAtURLWithResponse sends the StarBucket request to target and returns *StarBucketResponse
+func (c *ClientWithResponses) StarBucketAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*StarBucketResponse, error) {
+	rsp, err := c.StarBucketAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStarBucketResponse(rsp)
+}
+
+// BookmarkReadableAtURLWithResponse sends the BookmarkReadable request to target and returns *BookmarkReadableResponse
+func (c *ClientWithResponses) BookmarkReadableAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*BookmarkReadableResponse, error) {
+	rsp, err := c.BookmarkReadableAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBookmarkReadableResponse(rsp)
+}
+
+// MarkReadableReadAtURLWithResponse sends the MarkReadableRead request to target and returns *MarkReadableReadResponse
+func (c *ClientWithResponses) MarkReadableReadAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*MarkReadableReadResponse, error) {
+	rsp, err := c.MarkReadableReadAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkReadableReadResponse(rsp)
+}
+
+// MarkReadableUnreadAtURLWithResponse sends the MarkReadableUnread request to target and returns *MarkReadableUnreadResponse
+func (c *ClientWithResponses) MarkReadableUnreadAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*MarkReadableUnreadResponse, error) {
+	rsp, err := c.MarkReadableUnreadAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkReadableUnreadResponse(rsp)
+}
+
+// DeleteBookmarkAtURLWithResponse sends the DeleteBookmark request to target and returns *DeleteBookmarkResponse
+func (c *ClientWithResponses) DeleteBookmarkAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*DeleteBookmarkResponse, error) {
+	rsp, err := c.DeleteBookmarkAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteBookmarkResponse(rsp)
+}
+
+// GetBookmarkAtURLWithResponse sends the GetBookmark request to target and returns *GetBookmarkResponse
+func (c *ClientWithResponses) GetBookmarkAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetBookmarkResponse, error) {
+	rsp, err := c.GetBookmarkAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBookmarkResponse(rsp)
+}
+
+// DeleteBubbleUpAtURLWithResponse sends the DeleteBubbleUp request to target and returns *DeleteBubbleUpResponse
+func (c *ClientWithResponses) DeleteBubbleUpAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*DeleteBubbleUpResponse, error) {
+	rsp, err := c.DeleteBubbleUpAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteBubbleUpResponse(rsp)
+}
+
+// CreateBubbleUpAtURLWithBodyWithResponse sends the CreateBubbleUp request to target and returns *CreateBubbleUpResponse
+func (c *ClientWithResponses) CreateBubbleUpAtURLWithBodyWithResponse(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error) {
+	rsp, err := c.CreateBubbleUpAtURLWithBody(ctx, target, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBubbleUpResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateBubbleUpAtURLWithResponse(ctx context.Context, target string, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error) {
+	rsp, err := c.CreateBubbleUpAtURL(ctx, target, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBubbleUpResponse(rsp)
+}
+
+// UnsubscribeAtURLWithResponse sends the Unsubscribe request to target and returns *UnsubscribeResponse
+func (c *ClientWithResponses) UnsubscribeAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UnsubscribeResponse, error) {
+	rsp, err := c.UnsubscribeAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnsubscribeResponse(rsp)
+}
+
+// GetSubscriptionAtURLWithResponse sends the GetSubscription request to target and returns *GetSubscriptionResponse
+func (c *ClientWithResponses) GetSubscriptionAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error) {
+	rsp, err := c.GetSubscriptionAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSubscriptionResponse(rsp)
+}
+
+// SubscribeAtURLWithResponse sends the Subscribe request to target and returns *SubscribeResponse
+func (c *ClientWithResponses) SubscribeAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*SubscribeResponse, error) {
+	rsp, err := c.SubscribeAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubscribeResponse(rsp)
+}
+
+// UpdateSubscriptionAtURLWithBodyWithResponse sends the UpdateSubscription request to target and returns *UpdateSubscriptionResponse
+func (c *ClientWithResponses) UpdateSubscriptionAtURLWithBodyWithResponse(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error) {
+	rsp, err := c.UpdateSubscriptionAtURLWithBody(ctx, target, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSubscriptionResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateSubscriptionAtURLWithResponse(ctx context.Context, target string, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error) {
+	rsp, err := c.UpdateSubscriptionAtURL(ctx, target, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSubscriptionResponse(rsp)
+}
+
+// UncompleteSubtaskAtURLWithResponse sends the UncompleteSubtask request to target and returns *UncompleteSubtaskResponse
+func (c *ClientWithResponses) UncompleteSubtaskAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UncompleteSubtaskResponse, error) {
+	rsp, err := c.UncompleteSubtaskAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUncompleteSubtaskResponse(rsp)
+}
+
+// CompleteSubtaskAtURLWithResponse sends the CompleteSubtask request to target and returns *CompleteSubtaskResponse
+func (c *ClientWithResponses) CompleteSubtaskAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*CompleteSubtaskResponse, error) {
+	rsp, err := c.CompleteSubtaskAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteSubtaskResponse(rsp)
+}
+
+// UncompleteTodoAtURLWithResponse sends the UncompleteTodo request to target and returns *UncompleteTodoResponse
+func (c *ClientWithResponses) UncompleteTodoAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UncompleteTodoResponse, error) {
+	rsp, err := c.UncompleteTodoAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUncompleteTodoResponse(rsp)
+}
+
+// CompleteTodoAtURLWithResponse sends the CompleteTodo request to target and returns *CompleteTodoResponse
+func (c *ClientWithResponses) CompleteTodoAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*CompleteTodoResponse, error) {
+	rsp, err := c.CompleteTodoAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteTodoResponse(rsp)
+}
+
 // ParseGetAccountResponse parses an HTTP response from a GetAccountWithResponse call
 func ParseGetAccountResponse(rsp *http.Response) (*GetAccountResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -48469,6 +49931,110 @@ func ParseGetTemplatificationResponse(rsp *http.Response) (*GetTemplatificationR
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseUnstarBucketResponse parses an HTTP response from a UnstarBucketWithResponse call
+func ParseUnstarBucketResponse(rsp *http.Response) (*UnstarBucketResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnstarBucketResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseStarBucketResponse parses an HTTP response from a StarBucketWithResponse call
+func ParseStarBucketResponse(rsp *http.Response) (*StarBucketResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StarBucketResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
@@ -53397,6 +54963,58 @@ func ParseListMyBookmarksResponse(rsp *http.Response) (*ListMyBookmarksResponse,
 	return response, nil
 }
 
+// ParseBookmarkReadableResponse parses an HTTP response from a BookmarkReadableWithResponse call
+func ParseBookmarkReadableResponse(rsp *http.Response) (*BookmarkReadableResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BookmarkReadableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseListMyDraftsResponse parses an HTTP response from a ListMyDraftsWithResponse call
 func ParseListMyDraftsResponse(rsp *http.Response) (*ListMyDraftsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -54141,6 +55759,110 @@ func ParseMarkAsReadResponse(rsp *http.Response) (*MarkAsReadResponse, error) {
 		var dest ValidationErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkReadableReadResponse parses an HTTP response from a MarkReadableReadWithResponse call
+func ParseMarkReadableReadResponse(rsp *http.Response) (*MarkReadableReadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkReadableReadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkReadableUnreadResponse parses an HTTP response from a MarkReadableUnreadWithResponse call
+func ParseMarkReadableUnreadResponse(rsp *http.Response) (*MarkReadableUnreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkReadableUnreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:

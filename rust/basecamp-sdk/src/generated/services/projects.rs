@@ -15,6 +15,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::links::StarLink;
 use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListProjects`.
@@ -169,6 +170,30 @@ impl<'a> ProjectsService<'a> {
         self.client.send_unit(operation).await
     }
 
+    /// Star a bucket (a project or a folder) on the current user's home page.
+    /// Returns 204 No Content. 403 when the account cannot pin projects.
+    ///
+    /// This is the route a `star_url` names; prefer the link method on the
+    /// model's typed star link.
+    ///
+    /// `POST /buckets/{bucketId}/stars.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn star_bucket(&self, bucket_id: i64) -> Result<(), Error> {
+        let operation = self.client.operation(&routes::STAR_BUCKET, &[&bucket_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::star_bucket`] sent to a server-provided [`StarLink`] (SPEC §24): `POST` to the link
+    /// verbatim, nothing added, under `StarBucket`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `stars` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn star_bucket_by_link(&self, link: &StarLink) -> Result<(), Error> {
+        let operation = self.client.link_operation(&routes::STAR_BUCKET, link)?;
+        self.client.send_unit(operation).await
+    }
+
     /// Trash a project (returns 204 No Content)
     ///
     /// `DELETE /projects/{projectId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -188,6 +213,30 @@ impl<'a> ProjectsService<'a> {
         let operation = self
             .client
             .operation(&routes::UNARCHIVE_PROJECT, &[&project_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// Remove the current user's star from a bucket (a project or a folder).
+    /// Returns 204 No Content. 403 when the account cannot pin projects.
+    ///
+    /// This is the route a `star_url` names; prefer the link method on the
+    /// model's typed star link.
+    ///
+    /// `DELETE /buckets/{bucketId}/stars.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn unstar_bucket(&self, bucket_id: i64) -> Result<(), Error> {
+        let operation = self.client.operation(&routes::UNSTAR_BUCKET, &[&bucket_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::unstar_bucket`] sent to a server-provided [`StarLink`] (SPEC §24): `DELETE` to the link
+    /// verbatim, nothing added, under `UnstarBucket`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `stars` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn unstar_bucket_by_link(&self, link: &StarLink) -> Result<(), Error> {
+        let operation = self.client.link_operation(&routes::UNSTAR_BUCKET, link)?;
         self.client.send_unit(operation).await
     }
 

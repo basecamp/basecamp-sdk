@@ -152,3 +152,11 @@ public struct Subtask: Codable, Sendable {
         try container.encodeIfPresent(self.position, forKey: .position)
     }
 }
+
+extension Subtask {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+
+    /// `completion_url` as a typed `SubtaskCompletionLink` (SPEC §24).
+    public var subtaskCompletionLink: SubtaskCompletionLink? { completionUrl.map(SubtaskCompletionLink.init) }
+}

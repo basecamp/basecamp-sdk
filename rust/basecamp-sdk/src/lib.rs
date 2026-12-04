@@ -44,6 +44,7 @@ pub mod executor_conformance;
 pub mod generated;
 pub mod hooks;
 pub mod http;
+pub mod links;
 pub mod mentions;
 #[cfg(feature = "oauth")]
 #[cfg_attr(docsrs, doc(cfg(feature = "oauth")))]

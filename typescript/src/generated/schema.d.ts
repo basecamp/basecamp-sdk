@@ -437,6 +437,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/buckets/{bucketId}/stars.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Star a bucket (a project or a folder) on the current user's home page.
+         *     Returns 204 No Content. 403 when the account cannot pin projects.
+         *
+         *     This is the route a `star_url` names; prefer the link method on the
+         *     model's typed star link.
+         */
+        post: operations["StarBucket"];
+        /**
+         * @description Remove the current user's star from a bucket (a project or a folder).
+         *     Returns 204 No Content. 403 when the account cannot pin projects.
+         *
+         *     This is the route a `star_url` names; prefer the link method on the
+         *     model's typed star link.
+         */
+        delete: operations["UnstarBucket"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/buckets/{bucketId}/todosets/{todosetId}/todos.json": {
         parameters: {
             query?: never;
@@ -1927,6 +1957,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/my/bookmarks/{readableSgid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Bookmark a readable (a recording or a project) for the current user, by
+         *     its `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an
+         *     already-bookmarked readable is set-membership and still returns 204.
+         *
+         *     This is the route a `bookmark_url` names; prefer the link method on the
+         *     model's typed bookmark link. Unlike CreateBookmark it answers no body and
+         *     accepts any readable visible to the current user, not only a bookmarkable
+         *     recording.
+         */
+        put: operations["BookmarkReadable"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/my/drafts.json": {
         parameters: {
             query?: never;
@@ -2202,6 +2258,36 @@ export interface paths {
         put: operations["MarkAsRead"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my/unreads/{readableSgid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Mark one readable unread for the current user, by its `readable_sgid`.
+         *     Answers 200 with an empty body. A readable already unread is left as is.
+         *
+         *     This is the route an `unread_url` names; prefer the link method on the
+         *     notification's typed unread link.
+         */
+        post: operations["MarkReadableUnread"];
+        /**
+         * @description Mark one readable read for the current user, by its `readable_sgid`.
+         *     Answers 200 with an empty body. A readable already read is left as is.
+         *
+         *     This is the route an `unread_url` names; prefer the link method on the
+         *     notification's typed unread link. MarkAsRead marks a batch.
+         */
+        delete: operations["MarkReadableRead"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4641,8 +4727,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             position?: number;
             bucket: components["schemas"]["TodoBucket"];
@@ -4663,7 +4749,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             content?: string;
             attachments?: components["schemas"]["CampfireLineAttachment"][];
             parent: components["schemas"]["RecordingParent"];
@@ -4694,8 +4780,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             position?: number;
             content?: string;
@@ -4754,7 +4840,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             color?: string;
@@ -4794,8 +4880,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * Format: int32
              * @description Position on the project dock. Absent on a card table template, which the
@@ -4846,8 +4932,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
             creator: components["schemas"]["Person"];
@@ -4873,7 +4959,7 @@ export interface components {
             inherits_status?: boolean;
             type?: string;
             app_url?: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent?: components["schemas"]["RecordingParent"];
             bucket?: components["schemas"]["RecordingBucket"];
             creator?: components["schemas"]["Person"];
@@ -4897,8 +4983,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
             creator: components["schemas"]["Person"];
@@ -4938,7 +5024,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
             creator: components["schemas"]["Person"];
@@ -4972,8 +5058,8 @@ export interface components {
              */
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -5028,7 +5114,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
@@ -5625,8 +5711,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -5665,8 +5751,8 @@ export interface components {
              */
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * Format: int32
              * @description Ordinal position within the project's External links section.
@@ -5821,8 +5907,8 @@ export interface components {
             type?: string;
             url?: string;
             app_url?: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -6032,7 +6118,7 @@ export interface components {
              */
             bucket_ids: number[];
             is_emoji_only_name: boolean;
-            star_url: string;
+            star_url: import("./links.js").StarLink;
             /**
              * @description Gauges URL covering this folder's projects; always emitted, `null` when
              *     none of them is gauged. `@required` models the presence — the nullability
@@ -6074,7 +6160,7 @@ export interface components {
              */
             bucket_ids: number[];
             is_emoji_only_name: boolean;
-            star_url: string;
+            star_url: import("./links.js").StarLink;
             /**
              * @description Gauges URL covering this folder's projects; always emitted, `null` when
              *     none of them is gauged. Required-and-nullable (see Folder.gauges_url).
@@ -6113,8 +6199,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
@@ -6138,7 +6224,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
@@ -6160,7 +6246,7 @@ export interface components {
             type?: string;
             url?: string;
             app_url?: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             bucket?: components["schemas"]["RecordingBucket"];
             creator?: components["schemas"]["Person"];
             description?: string;
@@ -6197,8 +6283,8 @@ export interface components {
             type?: string;
             url?: string;
             app_url?: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -6421,8 +6507,8 @@ export interface components {
              */
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -6496,8 +6582,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -6547,7 +6633,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             bucket: components["schemas"]["TodoBucket"];
@@ -6664,8 +6750,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -6692,7 +6778,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             bucket: components["schemas"]["TodoBucket"];
@@ -6885,20 +6971,20 @@ export interface components {
             creator?: components["schemas"]["Person"];
             content_excerpt?: string;
             app_url?: string;
-            unread_url?: string;
-            bookmark_url?: string;
+            unread_url?: import("./links.js").UnreadLink;
+            bookmark_url?: import("./links.js").BookmarkLink;
             memory_url?: string;
             /**
              * @description URL for the Bubble Up record covering this notification (BC5 addition).
              *     Eligibility-gated — only present on items the current user can bubble up.
              */
-            bubble_up_url?: string;
+            bubble_up_url?: import("./links.js").BubbleUpLink;
             /**
              * @description Scheduled resurfacing time when this item is queued as a scheduled
              *     Bubble Up (BC5 addition). Absent when there is no scheduled time.
              */
             bubble_up_at?: string;
-            subscription_url?: string;
+            subscription_url?: import("./links.js").SubscriptionLink;
             subscribed?: boolean;
             previewable_attachments?: components["schemas"]["PreviewableAttachment"][];
             /** @description Present on ping notifications */
@@ -7026,7 +7112,7 @@ export interface components {
             avatar_url: string;
             url: string;
             app_url: string;
-            bookmark_url: string;
+            bookmark_url: import("./links.js").BookmarkLink;
             /** @description The Ping's Campfire (`/buckets/{bucketId}/chats/{campfireId}.json`). */
             room_url: string;
             /**
@@ -7149,9 +7235,9 @@ export interface components {
              *     report (GET /projects/{projectId}/timesheet.json) answers 404 until it is.
              */
             timesheet_enabled?: boolean;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** @description Bucket stars collection for this project (`/buckets/{id}/stars.json`). */
-            star_url?: string;
+            star_url?: import("./links.js").StarLink;
             url: string;
             app_url: string;
             dock?: components["schemas"]["DockItem"][];
@@ -7251,8 +7337,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
             creator: components["schemas"]["Person"];
@@ -7274,8 +7360,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -7344,7 +7430,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             questions_url?: string;
             /** Format: int32 */
             questions_count?: number;
@@ -7376,7 +7462,7 @@ export interface components {
              */
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /**
              * @description URL of the Bubble Up record for this recording (BC5 addition). Optional
              *     here because this is a polymorphic projection:
@@ -7385,7 +7471,7 @@ export interface components {
              *     only partial that does. So a Todolist-shaped instance carries it and the
              *     other recording types do not.
              */
-            bubble_up_url?: string;
+            bubble_up_url?: import("./links.js").BubbleUpLink;
             content?: string;
             /**
              * @description Rich-text companion arrays carried through the generic recording
@@ -7402,7 +7488,7 @@ export interface components {
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
-            subscription_url?: string;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * Format: int32
              * @description Boost count/URL. Carried on boostable recordings — notably the account-wide
@@ -7677,7 +7763,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             bucket: components["schemas"]["TodoBucket"];
@@ -7703,8 +7789,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -7830,13 +7916,13 @@ export interface components {
              *     branch.
              */
             app_url?: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /**
              * @description Subscription URL, emitted by the common recording envelope for any
              *     subscribable result — kanban lists and gauge needles among the special
              *     branches, plus subscribable generic-branch types (messages, todos, …).
              */
-            subscription_url?: string;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * @description URL of the Bubble Up record for this recording (BC5 addition). Optional
              *     here because this is a polymorphic projection:
@@ -7845,7 +7931,7 @@ export interface components {
              *     only partial that does. So a Todolist-shaped instance carries it and the
              *     other recording types do not.
              */
-            bubble_up_url?: string;
+            bubble_up_url?: import("./links.js").BubbleUpLink;
             parent?: components["schemas"]["RecordingParent"];
             bucket?: components["schemas"]["RecordingBucket"];
             creator?: components["schemas"]["Person"];
@@ -8100,7 +8186,11 @@ export interface components {
             subscribed: boolean;
             /** Format: int32 */
             count: number;
-            url: string;
+            /**
+             * @description This subscription resource's own URL, the same link a recording's
+             *     `subscription_url` carries.
+             */
+            url: import("./links.js").SubscriptionLink;
             subscribers?: components["schemas"]["Person"][];
         };
         Subtask: {
@@ -8115,7 +8205,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             due_on?: string;
@@ -8135,7 +8225,7 @@ export interface components {
              */
             completer?: components["schemas"]["Person"];
             assignees?: components["schemas"]["Person"][];
-            completion_url?: string;
+            completion_url?: import("./links.js").SubtaskCompletionLink;
         };
         Template: {
             /** Format: int64 */
@@ -8253,9 +8343,9 @@ export interface components {
             /** @description Web URL of the upload recording. */
             app_url?: string;
             /** @description Personal bookmark toggle URL for the current user. */
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** @description Subscription URL; present only when the recording is subscribable. */
-            subscription_url?: string;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * Format: int32
              * @description Number of comments on the recording.
@@ -8374,7 +8464,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
@@ -8396,8 +8486,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -8415,7 +8505,7 @@ export interface components {
             due_on?: string | null;
             assignees?: components["schemas"]["Person"][];
             completion_subscribers?: components["schemas"]["Person"][];
-            completion_url?: string;
+            completion_url?: import("./links.js").TodoCompletionLink;
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
@@ -8486,8 +8576,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * @description URL of the Bubble Up record for this recording (BC5 addition). Required:
              *     `todolists/_todolist.json.jbuilder` renders the shared recording partial
@@ -8495,7 +8585,7 @@ export interface components {
              *     path renders that partial — so the key is present on every projection of
              *     this shape.
              */
-            bubble_up_url: string;
+            bubble_up_url: import("./links.js").BubbleUpLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -8595,7 +8685,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             bucket: components["schemas"]["TodoBucket"];
@@ -8638,9 +8728,9 @@ export interface components {
             type: string;
             url?: string;
             app_url?: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** @description Absent for tool types that are not subscribable. */
-            subscription_url?: string;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * Format: int32
              * @description Emitted only for a positioned recording. For a docked tool that makes an
@@ -9171,8 +9261,8 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -9265,7 +9355,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             parent?: components["schemas"]["RecordingParent"];
@@ -9369,7 +9459,7 @@ export interface components {
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
@@ -11552,6 +11642,136 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GetTemplatificationResponseContent"];
                 };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    StarBucket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bucketId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description StarBucket 204 response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    UnstarBucket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bucketId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UnstarBucket 204 response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description UnauthorizedError 401 response */
             401: {
@@ -17682,6 +17902,72 @@ export interface operations {
             };
         };
     };
+    BookmarkReadable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The readable's signed global id (`readable_sgid`). */
+                readableSgid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description BookmarkReadable 204 response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     ListMyDrafts: {
         parameters: {
             query?: {
@@ -18591,6 +18877,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    MarkReadableUnread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The readable's signed global id (`readable_sgid`). */
+                readableSgid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description MarkReadableUnread 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    MarkReadableRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The readable's signed global id (`readable_sgid`). */
+                readableSgid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description MarkReadableRead 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */

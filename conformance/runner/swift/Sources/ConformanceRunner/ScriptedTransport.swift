@@ -25,7 +25,12 @@ struct CapturedRequest: @unchecked Sendable {
     let monotonicMs: UInt64
 
     var method: String { request.httpMethod?.uppercased() ?? "" }
-    var path: String { request.url?.path ?? "" }
+    /// The path as sent, percent-encoding intact. `URL.path` decodes, which
+    /// would read a link's `%2F` (one segment) as a `/` (two).
+    var path: String {
+        guard let url = request.url else { return "" }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? url.path
+    }
     /// Path WITH the query string. `path` alone cannot tell `/projects.json`
     /// from `/projects.json?page=2`, so pagination that refetched page 1 was
     /// answered from the queue with page 2's body and passed — three requests,

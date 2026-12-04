@@ -24,6 +24,12 @@
       "$comment": "continuation and followNext drive page siblings only (SPEC section 8 Single-Page Reads). On any other operation every runner would ignore them, so a case carrying one on the wrong operation fails here instead of passing while testing nothing.",
       "if": { "anyOf": [ { "required": ["continuation"] }, { "required": ["followNext"] } ] },
       "then": { "properties": { "operation": { "pattern": "Page$" } } }
+    },
+    {
+      "$comment": "link drives link siblings only, and a link sibling needs a link (SPEC section 24). A case carrying one on the wrong operation would otherwise pass while testing nothing.",
+      "if": { "properties": { "operation": { "pattern": "ByLink$" } }, "required": ["operation"] },
+      "then": { "required": ["link"] },
+      "else": { "not": { "required": ["link"] } }
     }
   ],
   "properties": {
@@ -74,6 +80,10 @@
       "type": "integer",
       "minimum": 0,
       "description": "Page reads only: after the first call, call the same page sibling this many more times, each with the previous page's next continuation passed through its string form. Assertions read the last page. A page with no next ends the chain early."
+    },
+    "link": {
+      "type": "string",
+      "description": "Link siblings only (operation ids ending in ByLink, SPEC section 24 Server-Provided Links): the link passed to the sibling, verbatim but for a leading {origin}, which the runner replaces with the mock server's origin. The runner passes it as the operation's typed link value, constructed from the string."
     },
     "requestBody": {
       "type": "object",

@@ -642,6 +642,34 @@ before any request is sent. A wrapped operation's sibling returns its wrapper
 with the paginated member as a `Page` (`personProgressPage` returns
 `PersonProgressPageResult(events: Page<TimelineEvent>, person: Person)`).
 
+## Server-provided links
+
+Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
+a notification's `unread_url`, a to-do's `completion_url`. Each model keeps the
+`String` and adds a typed link beside it (`bookmarkLink`, `unreadLink`,
+`todoCompletionLink`, …), and each operation that acts on a link has a
+`…ByLink` sibling taking that type:
+
+```kotlin
+val notification = account.myNotifications.bubbleUps().first()
+
+// Mark it read through its unread_url, and bookmark it through its bookmark_url.
+notification.unreadLink?.let { account.myNotifications.markReadableReadByLink(it) }
+notification.bookmarkLink?.let { account.bookmarks.bookmarkReadableByLink(it) }
+
+// A link you stored as a string works the same way.
+account.todos.completeByLink(TodoCompletionLink(savedCompletionUrl))
+```
+
+A link of one kind does not compile where another is expected. Before sending,
+the SDK refuses a link that is not absolute, is off the configured base URL's
+origin, belongs to another account, or does not have its kind's path, with a
+`BasecampException.Usage`; links Basecamp writes on its app host
+(`3.basecamp.com`) are sent to the API host. The request otherwise goes exactly
+like the id-addressed method's: same auth, hooks, retry, error mapping and
+per-call `requestOptions`, through the same request executor when one is
+configured. See SPEC section 24.
+
 ## Retry Behavior
 
 The SDK automatically retries requests on transient failures:

@@ -46,7 +46,7 @@ export class MyNotesService extends BaseService {
    * ```
    */
   async getMyNote(requestOptions?: RequestOptions): Promise<MyNote> {
-    const response = await this.request(
+    const response = await this.request<MyNote>(
       {
         service: "MyNotes",
         operation: "GetMyNote",
@@ -78,7 +78,7 @@ export class MyNotesService extends BaseService {
     if (!req.note) {
       throw Errors.validation("Note is required");
     }
-    const response = await this.request(
+    const response = await this.request<MyNote>(
       {
         service: "MyNotes",
         operation: "UpdateMyNote",

@@ -43,6 +43,8 @@ import {
   requestOptionsFor,
   type RequestOptions,
 } from "./request-options.js";
+import { registerLinkContext } from "./links.js";
+import type { Link, LinkKind } from "./generated/links.js";
 import {
   DEFAULT_RETRY_CONFIG,
   NO_RETRY_CONFIG,
@@ -123,10 +125,25 @@ import { AuthorizationService } from "./services/authorization.js";
 export type { paths };
 
 /**
- * Raw client type from openapi-fetch.
- * Use this when you need direct access to GET/POST/PUT/DELETE methods.
+ * The schema with its link members as plain strings. openapi-fetch maps every
+ * response through its `Readable` type, which turns a branded string into an
+ * object of the string's methods, so a raw read of `bookmark_url` would not
+ * be a string. The raw client is typed over this view instead; the service
+ * methods keep the branded models (SPEC section 24 "Link Values").
  */
-export type RawClient = ReturnType<typeof createClient<paths>>;
+export type UnbrandedLinks<T> = T extends Link<LinkKind>
+  ? string
+  : T extends object
+    ? { [K in keyof T]: UnbrandedLinks<T[K]> }
+    : T;
+
+/**
+ * Raw client type from openapi-fetch.
+ * Use this when you need direct access to GET/POST/PUT/DELETE methods. Link
+ * members read as plain strings here; pass one to a `ByLink` method through
+ * its kind's constructor (`bookmarkLink(url)`, ...).
+ */
+export type RawClient = ReturnType<typeof createClient<UnbrandedLinks<paths>>>;
 
 /**
  * Enhanced Basecamp client with hooks support and service accessors.
@@ -505,6 +522,12 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
 
   if (etagStore) {
     client.use(etagStore.middleware);
+  }
+
+  // Link siblings (SPEC section 24) validate a link against this origin and
+  // account before sending it; every service shares this raw client.
+  if (baseUrl) {
+    registerLinkContext(client, { baseUrl, accountId: String(accountId) });
   }
 
   // Create enhanced client with additional properties
@@ -1353,7 +1376,7 @@ export function normalizeUrlPath(url: string): string {
   // Note: Some paths have context-dependent placeholders, but we use consistent
   // placeholders that match our PATH_TO_OPERATION entries
   const idMapping: Record<string, string> = {
-    buckets: "{projectId}",
+    buckets: "{bucketId}",  // every bucket-scoped route names it {bucketId}
     projects: "{projectId}",
     templates: "{templateId}",
     card_tables: "{cardTableId}",
@@ -1395,6 +1418,7 @@ export function normalizeUrlPath(url: string): string {
     uploads: "{uploadId}",
     vaults: "{vaultId}",
     webhooks: "{webhookId}",
+    gauge_needles: "{needleId}",
     timesheet_entries: "{entryId}",
     people: "{personId}",
     markers: "{markerId}",  // lineup/markers/{markerId}
@@ -1404,11 +1428,12 @@ export function normalizeUrlPath(url: string): string {
     users: "{personId}",  // Alternative for users/progress
   };
 
-  // Context-dependent overrides: when the segment following the ID matches a key,
-  // override the placeholder from the default idMapping. This handles cases like
-  // /buckets/{id}/webhooks → {bucketId} vs /buckets/{id}/timeline → {projectId}.
-  const contextOverrides: Record<string, Record<string, string>> = {
-    buckets: { webhooks: "{bucketId}", categories: "{bucketId}", dock: "{bucketId}" },
+  // Non-numeric ids: a signed global id (sgid) is an opaque string segment,
+  // named by the segment before it. Only these collections take one.
+  const sgidMapping: Record<string, string> = {
+    bookmarks: "{readableSgid}",  // my/bookmarks/{readableSgid}
+    unreads: "{readableSgid}",  // my/unreads/{readableSgid}
+    embeds: "{sgid}",  // embeds/{sgid}
   };
 
   // Build normalized path by replacing IDs and dates based on context
@@ -1421,24 +1446,21 @@ export function normalizeUrlPath(url: string): string {
 
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i]!;
-    const nextSegment = i + 1 < segments.length ? segments[i + 1] : undefined;
     // Check if this segment is a numeric ID
     if (/^\d+$/.test(segment)) {
       // First numeric segment is always the accountId
       if (isFirstSegment) {
         normalized.push("{accountId}");
       } else {
-        // Check context-dependent overrides first (look ahead to next segment)
-        const overrides = prevSegment ? contextOverrides[prevSegment] : undefined;
-        const override = overrides && nextSegment ? overrides[nextSegment] : undefined;
-        // Fall back to default idMapping
-        const placeholder = override ?? (prevSegment ? idMapping[prevSegment] : undefined);
+        const placeholder = prevSegment ? idMapping[prevSegment] : undefined;
         normalized.push(placeholder ?? "{id}");
       }
     } else if (datePattern.test(segment)) {
       // ISO-8601 date - map based on preceding segment (e.g., occurrences → {date})
       const placeholder = prevSegment ? idMapping[prevSegment] : undefined;
       normalized.push(placeholder ?? "{date}");
+    } else if (prevSegment && sgidMapping[prevSegment]) {
+      normalized.push(sgidMapping[prevSegment]!);
     } else {
       normalized.push(segment);
     }
@@ -1463,11 +1485,11 @@ export function normalizeUrlPath(url: string): string {
  * creation on transient failures. GET, PUT, DELETE are naturally idempotent
  * and use the operation's retry config or the default.
  */
-function getRetryConfigForRequest(method: string, url: string): RetryConfig {
+function getRetryConfigForRequest(method: string, url: string, operationId?: string): RetryConfig {
   const upperMethod = method.toUpperCase();
-  const normalizedPath = normalizeUrlPath(url);
-  const key = `${upperMethod}:${normalizedPath}`;
-  const operationName = PATH_TO_OPERATION[key];
+  // A link request (SPEC section 24) names its operation: its path is the
+  // server's route, which the path lookup below cannot be relied on to map.
+  const operationName = operationId ?? PATH_TO_OPERATION[`${upperMethod}:${normalizeUrlPath(url)}`];
 
   const opMeta = operationName
     ? metadata.operations[operationName as keyof typeof metadata.operations]
@@ -1527,7 +1549,10 @@ function createRetryingFetch(
     // headers and configure, so a retry rebuilds from the SDK's request and
     // configure never sees its own previous attempt's edits.
     const sdkHeaders = requestOptions ? new Headers(request.headers) : request.headers;
-    const retryConfig = getRetryConfigForRequest(method, url);
+    // A link request (SPEC section 24) is bound to its operation by the link
+    // sibling: its path is the server's route, which the path lookup cannot be
+    // relied on to map. Any other request on this stack binds none.
+    const retryConfig = getRetryConfigForRequest(method, url, operationFor(request)?.operation);
     const effectiveConfig: RetryConfig = {
       ...retryConfig,
       maxAttempts: enableRetry ? retryConfig.maxAttempts : 1,

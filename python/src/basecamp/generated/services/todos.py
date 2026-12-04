@@ -9,6 +9,7 @@ from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
+from basecamp.generated.types import TodoCompletionLink
 
 
 class TodosService(BaseService):
@@ -255,6 +256,28 @@ class TodosService(BaseService):
             request_options=request_options,
         )
 
+    def complete_by_link(self, link: TodoCompletionLink, *, request_options: RequestOptions | None = None) -> None:
+        """Mark a todo as complete.
+
+        Sent to a server-provided TodoCompletion link rather than built from ids: the
+        same request ``complete`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``todos/*/completion``; anything else raises ``UsageError`` before any request
+        or hook.
+
+        Args:
+            link: The TodoCompletion link, as received or rebuilt with ``TodoCompletionLink(url)``.
+        """
+        url = self._link_url(link, kind="TodoCompletion", path_suffix="todos/*/completion")
+        self._request_void(
+            OperationInfo(service="todos", operation="complete", is_mutation=True),
+            "POST",
+            url,
+            operation="CompleteTodo",
+            request_options=request_options,
+        )
+
     def uncomplete(self, *, todo_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a todo as incomplete.
 
@@ -265,6 +288,28 @@ class TodosService(BaseService):
             OperationInfo(service="todos", operation="uncomplete", is_mutation=True, resource_id=todo_id),
             "DELETE",
             f"/todos/{todo_id}/completion.json",
+            operation="UncompleteTodo",
+            request_options=request_options,
+        )
+
+    def uncomplete_by_link(self, link: TodoCompletionLink, *, request_options: RequestOptions | None = None) -> None:
+        """Mark a todo as incomplete.
+
+        Sent to a server-provided TodoCompletion link rather than built from ids: the
+        same request ``uncomplete`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``todos/*/completion``; anything else raises ``UsageError`` before any request
+        or hook.
+
+        Args:
+            link: The TodoCompletion link, as received or rebuilt with ``TodoCompletionLink(url)``.
+        """
+        url = self._link_url(link, kind="TodoCompletion", path_suffix="todos/*/completion")
+        self._request_void(
+            OperationInfo(service="todos", operation="uncomplete", is_mutation=True),
+            "DELETE",
+            url,
             operation="UncompleteTodo",
             request_options=request_options,
         )
@@ -544,6 +589,30 @@ class AsyncTodosService(AsyncBaseService):
             request_options=request_options,
         )
 
+    async def complete_by_link(
+        self, link: TodoCompletionLink, *, request_options: RequestOptions | None = None
+    ) -> None:
+        """Mark a todo as complete.
+
+        Sent to a server-provided TodoCompletion link rather than built from ids: the
+        same request ``complete`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``todos/*/completion``; anything else raises ``UsageError`` before any request
+        or hook.
+
+        Args:
+            link: The TodoCompletion link, as received or rebuilt with ``TodoCompletionLink(url)``.
+        """
+        url = self._link_url(link, kind="TodoCompletion", path_suffix="todos/*/completion")
+        await self._request_void(
+            OperationInfo(service="todos", operation="complete", is_mutation=True),
+            "POST",
+            url,
+            operation="CompleteTodo",
+            request_options=request_options,
+        )
+
     async def uncomplete(self, *, todo_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a todo as incomplete.
 
@@ -554,6 +623,30 @@ class AsyncTodosService(AsyncBaseService):
             OperationInfo(service="todos", operation="uncomplete", is_mutation=True, resource_id=todo_id),
             "DELETE",
             f"/todos/{todo_id}/completion.json",
+            operation="UncompleteTodo",
+            request_options=request_options,
+        )
+
+    async def uncomplete_by_link(
+        self, link: TodoCompletionLink, *, request_options: RequestOptions | None = None
+    ) -> None:
+        """Mark a todo as incomplete.
+
+        Sent to a server-provided TodoCompletion link rather than built from ids: the
+        same request ``uncomplete`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``todos/*/completion``; anything else raises ``UsageError`` before any request
+        or hook.
+
+        Args:
+            link: The TodoCompletion link, as received or rebuilt with ``TodoCompletionLink(url)``.
+        """
+        url = self._link_url(link, kind="TodoCompletion", path_suffix="todos/*/completion")
+        await self._request_void(
+            OperationInfo(service="todos", operation="uncomplete", is_mutation=True),
+            "DELETE",
+            url,
             operation="UncompleteTodo",
             request_options=request_options,
         )

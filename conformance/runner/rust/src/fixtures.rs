@@ -36,6 +36,9 @@ pub struct TestCase {
     /// How many more times a page read is called with the previous page's `next`, stopping
     /// early on the last page.
     pub follow_next: Option<u64>,
+    /// SPEC §24 link siblings only: the link handed to the sibling, a leading `{origin}`
+    /// standing for the client's API origin.
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

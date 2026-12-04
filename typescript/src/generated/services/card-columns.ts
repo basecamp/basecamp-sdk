@@ -87,7 +87,7 @@ export class CardColumnsService extends BaseService {
     if (!req.color) {
       throw Errors.validation("Color is required");
     }
-    const response = await this.request(
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "SetCardColumnColor",
@@ -125,7 +125,7 @@ export class CardColumnsService extends BaseService {
    * ```
    */
   async enableOnHold(bucketId: number, columnId: number, requestOptions?: RequestOptions): Promise<CardColumn> {
-    const response = await this.request(
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "EnableCardColumnOnHold",
@@ -160,7 +160,7 @@ export class CardColumnsService extends BaseService {
    * ```
    */
   async disableOnHold(bucketId: number, columnId: number, requestOptions?: RequestOptions): Promise<CardColumn> {
-    const response = await this.request(
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "DisableCardColumnOnHold",
@@ -194,7 +194,7 @@ export class CardColumnsService extends BaseService {
    * ```
    */
   async get(columnId: number, requestOptions?: RequestOptions): Promise<CardColumn> {
-    const response = await this.request(
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "GetCardColumn",
@@ -228,7 +228,7 @@ export class CardColumnsService extends BaseService {
    * ```
    */
   async update(columnId: number, req: UpdateCardColumnRequest, requestOptions?: RequestOptions): Promise<CardColumn> {
-    const response = await this.request(
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "UpdateCardColumn",
@@ -333,7 +333,7 @@ export class CardColumnsService extends BaseService {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
-    const response = await this.request(
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "CreateCardColumn",

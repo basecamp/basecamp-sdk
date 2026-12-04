@@ -39,6 +39,8 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "POST:/{accountId}/buckets/{bucketId}/dock/tools.json": "CreateTool",
   "POST:/{accountId}/buckets/{bucketId}/recordings/{recordingId}/templatifications.json": "CreateTemplatification",
   "GET:/{accountId}/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}": "GetTemplatification",
+  "DELETE:/{accountId}/buckets/{bucketId}/stars.json": "UnstarBucket",
+  "POST:/{accountId}/buckets/{bucketId}/stars.json": "StarBucket",
   "POST:/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos.json": "CreateTodosetTodo",
   "POST:/{accountId}/buckets/{bucketId}/vaults/{vaultId}/cloud_files.json": "CreateCloudFile",
   "POST:/{accountId}/buckets/{bucketId}/vaults/{vaultId}/google_documents.json": "CreateGoogleDocument",
@@ -265,6 +267,7 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "DELETE:/{accountId}/my/avatar.json": "DeleteMyAvatar",
   "PUT:/{accountId}/my/avatar.json": "UpdateMyAvatar",
   "GET:/{accountId}/my/bookmarks.json": "ListMyBookmarks",
+  "PUT:/{accountId}/my/bookmarks/{readableSgid}": "BookmarkReadable",
   "GET:/{accountId}/my/drafts.json": "ListMyDrafts",
   "GET:/{accountId}/my/notes.json": "GetMyNote",
   "PUT:/{accountId}/my/notes.json": "UpdateMyNote",
@@ -280,6 +283,8 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "GET:/{accountId}/my/readings/bubble_ups.json": "GetBubbleUps",
   "GET:/{accountId}/my/recent_projects.json": "ListRecentProjects",
   "PUT:/{accountId}/my/unreads.json": "MarkAsRead",
+  "DELETE:/{accountId}/my/unreads/{readableSgid}": "MarkReadableRead",
+  "POST:/{accountId}/my/unreads/{readableSgid}": "MarkReadableUnread",
 
   // Projects
   "GET:/{accountId}/projects.json": "ListProjects",

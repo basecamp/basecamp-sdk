@@ -13,6 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::links::BookmarkLink;
 use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListMyBookmarks`.
@@ -36,6 +37,37 @@ impl<'a> BookmarksService<'a> {
     /// The client this service sends through.
     pub fn client(&self) -> &'a AccountClient {
         self.client
+    }
+
+    /// Bookmark a readable (a recording or a project) for the current user, by
+    /// its `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an
+    /// already-bookmarked readable is set-membership and still returns 204.
+    ///
+    /// This is the route a `bookmark_url` names; prefer the link method on the
+    /// model's typed bookmark link. Unlike CreateBookmark it answers no body and
+    /// accepts any readable visible to the current user, not only a bookmarkable
+    /// recording.
+    ///
+    /// `PUT /my/bookmarks/{readableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn bookmark_readable(&self, readable_sgid: &str) -> Result<(), Error> {
+        let operation = self
+            .client
+            .operation(&routes::BOOKMARK_READABLE, &[&readable_sgid]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::bookmark_readable`] sent to a server-provided [`BookmarkLink`] (SPEC §24): `PUT` to the link
+    /// verbatim, nothing added, under `BookmarkReadable`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `my/bookmarks/*` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn bookmark_readable_by_link(&self, link: &BookmarkLink) -> Result<(), Error> {
+        let operation = self
+            .client
+            .link_operation(&routes::BOOKMARK_READABLE, link)?;
+        self.client.send_unit(operation).await
     }
 
     /// Bookmark a recording for the current user.
@@ -63,6 +95,18 @@ impl<'a> BookmarksService<'a> {
         self.client.send_unit(operation).await
     }
 
+    /// [`Self::delete_bookmark`] sent to a server-provided [`BookmarkLink`] (SPEC §24): `DELETE` to the link
+    /// verbatim, nothing added, under `DeleteBookmark`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `my/bookmarks/*` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn delete_bookmark_by_link(&self, link: &BookmarkLink) -> Result<(), Error> {
+        let operation = self.client.link_operation(&routes::DELETE_BOOKMARK, link)?;
+        self.client.send_unit(operation).await
+    }
+
     /// Report whether the current user has bookmarked the recording.
     ///
     /// `GET /recordings/{recordingId}/bookmark.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -73,6 +117,21 @@ impl<'a> BookmarksService<'a> {
         let operation = self
             .client
             .operation(&routes::GET_BOOKMARK, &[&recording_id]);
+        self.client.send(operation).await
+    }
+
+    /// [`Self::get_bookmark`] sent to a server-provided [`BookmarkLink`] (SPEC §24): `GET` to the link
+    /// verbatim, nothing added, under `GetBookmark`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `my/bookmarks/*` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn get_bookmark_by_link(
+        &self,
+        link: &BookmarkLink,
+    ) -> Result<GetBookmarkResponseContent, Error> {
+        let operation = self.client.link_operation(&routes::GET_BOOKMARK, link)?;
         self.client.send(operation).await
     }
 

@@ -61,3 +61,8 @@ public struct CampfireLine: Codable, Sendable {
         self.content = content
     }
 }
+
+extension CampfireLine {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+}

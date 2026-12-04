@@ -27,6 +27,18 @@
         ]
       }
     },
+    "BookmarkReadable": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "CompleteSubtask": {
       "idempotent": true,
       "retry": {
@@ -2832,6 +2844,30 @@
         ]
       }
     },
+    "MarkReadableRead": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "MarkReadableUnread": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "MoveCard": {
       "retry": {
         "max": 2,
@@ -3202,6 +3238,18 @@
         ]
       }
     },
+    "StarBucket": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "Subscribe": {
       "idempotent": true,
       "retry": {
@@ -3323,6 +3371,18 @@
       }
     },
     "UnspotlightRecording": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "UnstarBucket": {
       "idempotent": true,
       "retry": {
         "max": 3,

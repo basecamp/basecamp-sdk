@@ -48,6 +48,16 @@ from basecamp.executor import (
     RetryPolicy,
     supports_upload_progress,
 )
+from basecamp.generated.types import (
+    LINK_TYPES,
+    BookmarkLink,
+    BubbleUpLink,
+    StarLink,
+    SubscriptionLink,
+    SubtaskCompletionLink,
+    TodoCompletionLink,
+    UnreadLink,
+)
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, RequestInfo, RequestResult
 from basecamp.mentions import mention_markup, mentioned_person_ids, person_id_from_sgid, with_mentions
 from basecamp.request_options import REQUEST_OPTIONS_EXTENSION, RequestOptions
@@ -122,6 +132,15 @@ __all__ = [
     "person_id_from_sgid",
     "mention_markup",
     "with_mentions",
+    # Server-provided links (SPEC section 24); tests/test_links.py ties this list to the spec's kinds.
+    "LINK_TYPES",
+    "BookmarkLink",
+    "BubbleUpLink",
+    "StarLink",
+    "SubscriptionLink",
+    "SubtaskCompletionLink",
+    "TodoCompletionLink",
+    "UnreadLink",
     "VERSION",
     "API_VERSION",
 ]

@@ -13,6 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::links::SubscriptionLink;
 
 /// `Subscriptions` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
@@ -40,11 +41,43 @@ impl<'a> SubscriptionsService<'a> {
         self.client.send(operation).await
     }
 
+    /// [`Self::get`] sent to a server-provided [`SubscriptionLink`] (SPEC §24): `GET` to the link
+    /// verbatim, nothing added, under `GetSubscription`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `subscription` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn get_by_link(
+        &self,
+        link: &SubscriptionLink,
+    ) -> Result<GetSubscriptionResponseContent, Error> {
+        let operation = self
+            .client
+            .link_operation(&routes::GET_SUBSCRIPTION, link)?;
+        self.client.send(operation).await
+    }
+
     /// Subscribe the current user to a recording
     ///
     /// `POST /recordings/{recordingId}/subscription.json` — idempotent; retries up to 2 attempt(s) on 429, 503.
     pub async fn subscribe(&self, recording_id: i64) -> Result<SubscribeResponseContent, Error> {
         let operation = self.client.operation(&routes::SUBSCRIBE, &[&recording_id]);
+        self.client.send(operation).await
+    }
+
+    /// [`Self::subscribe`] sent to a server-provided [`SubscriptionLink`] (SPEC §24): `POST` to the link
+    /// verbatim, nothing added, under `Subscribe`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `subscription` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn subscribe_by_link(
+        &self,
+        link: &SubscriptionLink,
+    ) -> Result<SubscribeResponseContent, Error> {
+        let operation = self.client.link_operation(&routes::SUBSCRIBE, link)?;
         self.client.send(operation).await
     }
 
@@ -55,6 +88,18 @@ impl<'a> SubscriptionsService<'a> {
         let operation = self
             .client
             .operation(&routes::UNSUBSCRIBE, &[&recording_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::unsubscribe`] sent to a server-provided [`SubscriptionLink`] (SPEC §24): `DELETE` to the link
+    /// verbatim, nothing added, under `Unsubscribe`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `subscription` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn unsubscribe_by_link(&self, link: &SubscriptionLink) -> Result<(), Error> {
+        let operation = self.client.link_operation(&routes::UNSUBSCRIBE, link)?;
         self.client.send_unit(operation).await
     }
 
@@ -69,6 +114,25 @@ impl<'a> SubscriptionsService<'a> {
         let mut operation = self
             .client
             .operation(&routes::UPDATE_SUBSCRIPTION, &[&recording_id]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
+    /// [`Self::update`] sent to a server-provided [`SubscriptionLink`] (SPEC §24): `PUT` to the link
+    /// verbatim, nothing added, under `UpdateSubscription`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `subscription` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn update_by_link(
+        &self,
+        link: &SubscriptionLink,
+        body: &UpdateSubscriptionRequestContent,
+    ) -> Result<UpdateSubscriptionResponseContent, Error> {
+        let mut operation = self
+            .client
+            .link_operation(&routes::UPDATE_SUBSCRIPTION, link)?;
         operation.json(body)?;
         self.client.send(operation).await
     }

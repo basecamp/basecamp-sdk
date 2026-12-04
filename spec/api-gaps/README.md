@@ -78,6 +78,9 @@ making the absorption journey publicly auditable.
 | [bc5-authorization-document-shape](bc5-authorization-document-shape.md) | covered-outside-spec | master | medium |
 | [subtasks-canonical-rename](subtasks-canonical-rename.md) | absorbed-in-sdk | master | medium |
 | [recent-projects](recent-projects.md) | absorbed-in-sdk | master | medium |
+| [link-addressed-routes](link-addressed-routes.md) | partial-coverage | master | high |
+| [message-links-app-host](message-links-app-host.md) | partial-coverage | master | medium |
+| [card-completion-url](card-completion-url.md) | partial-coverage | master | low |
 | [template-library](template-library.md) | absorbed-in-sdk | master | high |
 | [template-library-card-tables](template-library-card-tables.md) | absorbed-in-sdk | master | high |
 | [delegated-events-performed-by](delegated-events-performed-by.md) | absorbed-in-sdk | master | low |

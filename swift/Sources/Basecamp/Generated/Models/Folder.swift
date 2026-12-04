@@ -90,3 +90,8 @@ public struct Folder: Codable, Sendable {
         try container.encode(self.url, forKey: .url)
     }
 }
+
+extension Folder {
+    /// `star_url` as a typed `StarLink` (SPEC §24).
+    public var starLink: StarLink { StarLink(starUrl) }
+}

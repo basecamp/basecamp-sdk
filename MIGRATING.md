@@ -167,6 +167,38 @@ decode its empty body. In Swift, Go and TypeScript a cross-origin redirect now k
 `User-Agent`, `Accept` and `Content-Type` (TypeScript drops exactly what the strategy set,
 plus `Cookie`).
 
+### Server-provided links
+
+Seven kinds of action URL that Basecamp returns on its models are now typed,
+and every SDK can act on them directly: `bookmark_url`, `subscription_url`,
+`bubble_up_url`, a project's `star_url`, a notification's `unread_url`, and
+`completion_url` on todos and on subtasks. Each operation that acts on one gains
+a `…ByLink` sibling (`by_link` in Ruby, Python and Rust) that takes the link
+instead of ids, refuses a link off the API origin, for another account or of
+another kind before sending anything, and otherwise sends the operation to the
+link through the ordinary request path. See SPEC.md §24. Five operations are new
+for this: `BookmarkReadable`, `MarkReadableUnread`, `MarkReadableRead`,
+`StarBucket` and `UnstarBucket`.
+
+Additive everywhere except in three places:
+
+- **TypeScript:** the link fields on generated model types are branded
+  (`BookmarkLink`, `UnreadLink`, …). Reading them as strings still works.
+  Code that BUILDS a model object with a plain string in one of those fields (a
+  test fixture, a mock) no longer compiles: wrap the string with its
+  constructor, `bookmarkLink("https://…")`. The raw openapi-fetch client
+  (`client.GET`, `client.raw.GET`) still reads them as plain `string`;
+  wrap one the same way before passing it to a `…ByLink` method.
+- **Python (type checking only):** the link fields on the generated `TypedDict`
+  models are `NewType`s (`BookmarkLink`, `UnreadLink`, …) rather than `str`.
+  Nothing changes at runtime, and reading them as strings still type-checks.
+  A typed fixture, mock or assignment that puts a plain string in one of those
+  fields no longer passes mypy or pyright: wrap the string with its type,
+  `BookmarkLink("https://…")`, importable from `basecamp`.
+- **Go:** the generated `ClientInterface` / `ClientWithResponsesInterface` gain
+  the five new operations and an `…AtURL` variant of each link-addressed
+  operation. A mock or fake of your own must add them.
+
 # v0.40.0
 
 ### Recordings: reading any recording by id

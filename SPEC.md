@@ -1244,7 +1244,7 @@ END
 
 ### behavior-model.json Retry Patterns
 
-All `303` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
+All `308` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
 - `(2, 1000)` — most create operations
 - `(3, 1000)` — most read/update/delete operations
 - `(3, 2000)` — `CreateAttachment`, `CreateCampfireUpload` (file uploads)
@@ -2763,7 +2763,7 @@ END
 
 ### Hop-1 Retry `[conformance]`
 
-The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `303` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
+The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `308` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
 
 That last clause changed with §6's "Retry-After Honouring", and the reason it changed is the reason this set is declared here at all: honouring is derived from retry eligibility, so a loop that declares its own eligibility set inherits the honouring rule over that set rather than over §7's. A 502, 503 or 504 on hop 1 carrying `Retry-After` therefore waits what the origin named, exactly as a 429 does — `downloads.json` pins all four statuses. The honoured value is subject to §6's other two clauses on this path as well: nothing is added to it, and it must be awaited through a cancellation handle the caller holds, which not every download path yet gives them (#775).
 
@@ -3803,6 +3803,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | hill-chart-versions | `hill_chart_versions.json` | §3 Client Architecture (account path construction), §6 Error Taxonomy, §7 Retry (Gate 2: posting an update is attempted once), §10 Type Fidelity (a nullable id on an optional member) |
 | idempotency | `idempotency.json` | §7 Retry (Gate 2) |
 | integer-precision | `integer-precision.json` | §10 Type Fidelity |
+| links | `links.json` | §24 Server-Provided Links, §9 Security (a link off the API origin, for another account or of another kind is refused before sending) |
 | live-my-surface | `live-my-surface.json` | External governance (CONTRIBUTING.md, live canary — opt-in via `BASECAMP_LIVE`) |
 | network-retry | `network-retry.json` | §7 Retry (network errors, Gate 2) |
 | pagination | `pagination.json` | §8 Pagination |
@@ -5911,6 +5912,245 @@ consumption) are recorded in Appendix F with their compensating tier-3 tests.
 
 ---
 
+## §24. Server-Provided Links
+
+### What This Is
+
+Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
+a notification's `unread_url`, a to-do's `completion_url`. Native apps drive
+many actions through them rather than through ids — some (`bookmark_url`,
+`unread_url`) carry an opaque signed id (`readable_sgid`) a client has no other
+way to address. An SDK that accepted only ids left those apps hand-writing the
+requests. This section makes them first-class: a link is a typed value on the
+model, and each kind of link has a closed set of generated methods that send
+one operation's method, body and response contract to it.
+
+The URL-to-resource resolver — mapping an arbitrary Basecamp URL (a deep link,
+an `app_url`) to the operation that reads it — is **not** part of this section
+and is not implemented. It answers a different question (what is this URL?)
+than a link does (what can I do with it?), and needs routing knowledge this
+design deliberately keeps out of the SDKs. It is tracked as future work.
+
+### Model `[static]`
+
+Two traits in `spec/basecamp-traits.smithy`, over one closed enum `LinkKind`:
+
+- `@basecampLink(kind)` on a string member marks it as a link of that kind
+  (`x-basecamp-link`).
+- `@basecampLinkAction(kind, pathSuffix)` on an operation says the operation
+  can be executed against a link of that kind (`x-basecamp-link-action`).
+
+`scripts/check-links.rb` (run by `make check`) holds the invariants: every kind
+a member carries has at least one action and every action's kind is carried by
+some member; at most one operation per (kind, HTTP method), so a kind's methods
+are a closed set; every operation of a kind declares the same `pathSuffix`;
+and an action operation takes no `@httpQuery` or `@httpHeader` input, because
+the link is the whole request target.
+
+| Kind | Members | Methods → operation | Path suffix | Opaque |
+|------|---------|---------------------|-------------|--------|
+| `Bookmark` | every `bookmark_url` | GET → `GetBookmark`, PUT → `BookmarkReadable`, DELETE → `DeleteBookmark` | `my/bookmarks/*` | yes (sgid) |
+| `Unread` | `Notification.unread_url` | POST → `MarkReadableUnread`, DELETE → `MarkReadableRead` | `my/unreads/*` | yes (sgid) |
+| `BubbleUp` | `Recording`, `Todolist`, `SearchResult`, `Notification` `bubble_up_url` | POST → `CreateBubbleUp` (`at`), DELETE → `DeleteBubbleUp` | `bubble_up` | no |
+| `Star` | `Project`, `Folder`, `FolderWithProjects` `star_url` | POST → `StarBucket`, DELETE → `UnstarBucket` | `stars` | no |
+| `Subscription` | every `subscription_url`, `Subscription.url` | GET → `GetSubscription`, POST → `Subscribe`, PUT → `UpdateSubscription`, DELETE → `Unsubscribe` | `subscription` | no |
+| `TodoCompletion` | `Todo.completion_url` | POST → `CompleteTodo`, DELETE → `UncompleteTodo` | `todos/*/completion` | no |
+| `SubtaskCompletion` | `Subtask.completion_url` | POST → `CompleteSubtask`, DELETE → `UncompleteSubtask` | `subtasks/*/completion` | no |
+
+Inventory, verified against bc3 `8355de35dab4` (jbuilders under
+`app/views/api/**` and `app/views/my/**`, routes in `config/routes.rb`):
+
+- `bookmark_url` is `my_bookmark_url(readable_sgid)` everywhere; the route is
+  `My::BookmarksController` `show` (`{bookmarked}`), `update` (204) and
+  `destroy` (204), the same contract as the recording-scoped
+  `Recordings::BookmarksController` that `GetBookmark`/`DeleteBookmark` model.
+  There is no POST: `BookmarkReadable` is the PUT.
+- `unread_url` is `my_unread_url(reading)` (`Reading#to_param` is the readable
+  sgid) → `My::Readings::UnreadsController` `create`/`destroy`, both `head :ok`.
+- `bubble_up_url` is `bucket_recording_bubble_up_url` on recordings and
+  `my_reading_bubble_up_url` on readings: two controllers, one contract (POST
+  with `at` → 204, DELETE → 204), so one kind.
+- `star_url` is `bucket_stars_url` → `Buckets::StarsController` (204 both ways;
+  403 when the account cannot pin projects).
+- `subscription_url` is `bucket_recording_subscription_url` →
+  `Recordings::SubscriptionsController`, the controller the id-addressed
+  subscription operations reach.
+- `completion_url` is split by target: a to-do's reaches
+  `Todos::CompletionsController`, a step's `Subtasks::CompletionsController`.
+  Two kinds rather than one, so a step's link never runs under a to-do
+  operation's name in hooks. `Card.completion_url` and
+  `UpcomingAssignable.completion_url` stay untyped: see Known Gaps.
+
+Links not modeled here — collection links (`comments_url`, `todos_url`, …),
+`memory_url`, `app_url`, `download_url` (§14), `status_url` — either name a
+read the id-addressed operations already cover, a web page, or a flow with its
+own section. A new kind is a spec change: a `LinkKind` value, the members, the
+action operations.
+
+### Link Values `[static]`
+
+Each kind has a typed link value, named `<Kind>Link` (`BookmarkLink`,
+`SubscriptionLink`, …), holding the URL string exactly as received. A link of
+one kind is not accepted where another kind is expected, without an explicit
+conversion. Per language:
+
+| SDK | Link value | On the model |
+|-----|------------|--------------|
+| TypeScript | branded `string` (`string & { [linkKind]: "Bookmark" }`) | the member's type is the branded type; it still reads as a string |
+| Go | `type BookmarkLink string` | the struct field keeps its `string`; a method `BookmarkLink()` returns the typed value |
+| Ruby | `Basecamp::Links::BookmarkLink` (frozen, `#to_s`) | hashes are unchanged; link methods take the value or a string, and §24 validation decides |
+| Python | `NewType("BookmarkLink", str)` | the `TypedDict` member is annotated with the new type |
+| Kotlin | `@JvmInline value class BookmarkLink(val url: String)` | the `String` property stays; a `bookmarkLink` property returns the typed value |
+| Swift | `struct BookmarkLink: Hashable, Sendable, Codable { let url: String }`, encoded as the bare string | the `String` property stays; a `bookmarkLink` computed property returns the typed value |
+| Rust | `pub struct BookmarkLink(String)` | the `String` field stays; a `bookmark_link()` method returns the typed value |
+
+Where the accessor sits beside the string member (Go, Kotlin, Swift, Rust) it is
+optional exactly when the member is (`Option` or `?` for an optional member; Go,
+which has no optional value, returns the empty link, which every sibling
+refuses), the plain value for a required one (`Ping.bookmark_url`,
+`Subscription.url`, …). Accessors are named after the kind, not the member, so
+`Subscription.url` reads as `subscriptionLink`.
+
+The string member is kept wherever the language can hold both, so no existing
+read breaks. Every link value can also be constructed from a string a caller
+persisted: storing a link and acting on it later is the point.
+
+### Link Siblings `[conformance]`
+
+Every operation with `x-basecamp-link-action` gets a **link sibling** in all
+seven SDKs, named after its id-addressed method with `ByLink` appended in the
+language's idiom (`getBookmarkByLink` / `get_bookmark_by_link` /
+`GetByLink`), the convention §8's page siblings use with `Page`. A generator
+refuses a sibling whose name collides with another method of the service.
+
+The sibling takes the kind's link value in place of every path parameter, the
+account id included, plus the operation's body members exactly as the
+id-addressed method takes them, and returns what it returns.
+
+```
+FUNCTION executeLink(operation, link, body?) → Response
+  1. url ← validateLink(link, operation.kind, operation.pathSuffix)   -- below; ⊥ before anything is sent
+  2. Send operation.method to url verbatim (its path as written, nothing added),
+     with the operation's body, through the operation's ordinary request path:
+     the same authentication, headers, request hooks, retry policy (§7, keyed
+     by the operation's id), error mapping and response decoding. Operation
+     hooks fire with OperationInfo naming the operation (service, operation,
+     resource type, mutation flag) as its id-addressed method does; its
+     project and resource ids are absent, because a link carries none the SDK
+     reads (see "Why the link is sent, not parsed").
+  3. → the operation's response.
+END
+```
+
+**Why the link is sent, not parsed.** The alternative is to parse ids out of the
+URL and call the id-addressed operation. That re-introduces exactly the URL
+matching the links exist to retire, couples every SDK to bc3's route layout,
+and has nothing to parse for the opaque kinds: a bookmark's sgid addresses a
+route that takes no id. Sending the URL keeps the server the authority on
+where the action lives.
+
+**Why there is no generic follow.** A `follow(url, method, body)` would type
+nothing: any method on any URL, the response undecoded. The kind fixes the
+method set, the operation fixes the body and the response, so a method the
+server does not offer on a link cannot be written.
+
+### Link Validation `[conformance]`
+
+```
+FUNCTION validateLink(link, kind, pathSuffix) → URL
+  1. Judge the string as written, before any parser repairs it. If it holds
+     a character at or below U+0020 (space and every control, leading and
+     trailing ones included), U+007F, a non-ASCII character, a `\` before
+     the path, or a `%` not followed by two hex digits → ⊥ usage. Then parse
+     link as a URL. If it does not parse, is not absolute (no scheme or no
+     host), names a port that is not plain decimal digits, or carries
+     userinfo, a query or a fragment (an empty `@`, `?` or `#` counts)
+     → ⊥ BasecampError(code: "usage"). No link bc3 writes has any of these,
+     and parsers disagree on all of them: one trims a space, encodes a tab,
+     reads `\` as `/` or `:+443` as 443, where another refuses. Refusing
+     them means the request target is exactly the path as written, which
+     every HTTP stack sends as given.
+  2. If isSameOrigin(link, appOrigin(config.base_url)): replace link's origin
+     with config.base_url's origin, path kept (the §14 download rewrite,
+     narrowed to the one other origin Basecamp itself writes).
+  3. If not isSameOrigin(link, config.base_url) → ⊥ BasecampError(code: "usage").
+     Origins compare as URLs do (scheme and host in any letter case, a
+     default port written or not); the request goes to config.base_url's
+     origin as configured, with link's path as written.
+  4. Split the path (as written, before any percent-decoding) on `/`. If any
+     segment after the leading one is empty; is `.` or `..` in any letter case
+     or percent-encoding (`%2e`, `.%2E`, `%2E%2E`, …); or contains a literal
+     `\` or `%5C` in either case → ⊥ usage. A client, proxy or server that
+     normalises or decodes before routing could otherwise carry the request
+     into another account's path after step 5 has passed.
+  5. If the first segment is not the client's account id → ⊥ usage.
+  6. Match pathSuffix's segments against the trailing segments AFTER the account
+     segment (the account segment never takes part). The last segment matches
+     with or without one `.json` extension, judged after removing it; `*`
+     matches exactly one segment, which once that extension is gone is neither
+     empty nor `.json` (so `.json` and `.json.json` alone match nothing).
+     An encoded slash (`%2F`, either case) is allowed only inside a `*`
+     that is pathSuffix's LAST segment — the sgid of `my/bookmarks/*` and
+     `my/unreads/*`: a readable's sgid is standard Base64, Rails' URL helpers
+     write its `/` as `%2F` inside that one segment, and Rails routes on
+     the raw path, so it stays one segment on both ends. Even there, no part
+     between encoded slashes may be empty, `.` or `..` (Base64 has no
+     `.`), so a hop that decodes `%2F` cannot walk out of the account.
+     Anywhere else (the account segment, a segment before the suffix, a
+     literal suffix segment, a mid-suffix `*` such as a to-do id) → ⊥ usage.
+     Fewer segments than the suffix, or any mismatch → ⊥ usage.
+  7. → link (rewritten by step 2 if it applied).
+END
+
+A refusal's message may name the rule a link broke and the link's origin and
+path, never its userinfo, query or fragment: a signed URL handed to the wrong
+link method must not put its signature in a log (§9).
+
+FUNCTION appOrigin(base_url) → String?
+  1. If base_url's host is `<label>.basecampapi.com` → "https://<label>.basecamp.com".
+  2. Otherwise → null (no app origin; step 2 never applies).
+END
+```
+
+All checks run before any request and before the operation's hooks, like a
+generated method's other client-side validation.
+
+Steps 3–6 go further than §8's continuation check, which stops at the origin,
+and the difference is the method. A continuation is only ever a GET; a link
+carries PUT, POST and DELETE. The realistic failure is an accident, not an
+attacker — the server writing the links is trusted. A multi-identity app that
+hands account A's link to identity B's client would otherwise write into
+account A with B's credential wherever B can reach it; step 5 stops exactly
+that. A link decoded from the wrong field, or stored and read back under the
+wrong kind, would otherwise carry its operation's method to an unrelated
+resource on the same origin; step 6 backs up the type-level kind where the
+language cannot (Ruby, and any string a caller converts). The cost is that a
+route change in bc3 makes the SDK refuse a valid link until the spec follows;
+a route change is a spec change anyway, and the refusal is a clear `usage`
+error, not a silent misdirection.
+
+Step 2 exists because bc3 writes some links on the app host:
+`api/messages/show.json.jbuilder` renders `bookmark_url` and
+`subscription_url` with `api_app_url_options`, so `GetMessage` answers them
+on `3.basecamp.com` without `.json` (registered in `spec/api-gaps/`). The same
+path is served on the API host, which is what §14 already relies on for
+downloads. Only the app origin derived from the configured base URL is
+rewritten; any other host is refused.
+
+### Known Gaps (informational)
+
+- `Card.completion_url` is built with `completion_bucket_todo_url`, whose
+  controller looks the id up among to-dos only, so the link cannot complete a
+  card. It stays an untyped string until bc3 emits a working URL.
+- `UpcomingAssignable.completion_url` is a to-do's or a step's completion
+  depending on the item's `type`; one member cannot carry two kinds, so it
+  stays untyped.
+- The five operations added for this section (`BookmarkReadable`,
+  `MarkReadableUnread`, `MarkReadableRead`, `StarBucket`, `UnstarBucket`) are
+  served by bc3 but not documented in `doc/api`.
+
+---
+
 ## Appendix A: Constants Reference
 
 All magic numbers in one place, derived from shipping SDK code (not `rubric-audit.json`).
@@ -6023,6 +6263,8 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 |-----------|----------|----------------|
 | `project_logo.json` | GetProject preserves the optional authenticated project logo URL | §10 |
 | `auth.json` | Bearer token injected | §4, §13 |
+| `links.json` | Link siblings send the operation to the link verbatim: GET, PUT, POST with body, DELETE, a link without `.json`, an sgid carrying `%2F`, error mapping | §24 |
+| `links.json` | A link off the API origin, for another account, of another kind, relative, with a dot segment (literal or percent-encoded), an encoded backslash, an encoded slash outside the wildcard segment, or a query, or whose wildcard segment is only `.json`, is refused before sending | §24, §9 |
 | `auth.json` | User-Agent header present | §13 |
 | `auth.json` | Bearer token value matches | §4 |
 | `auth.json` | Content-Type on POST | §13 |
@@ -6184,8 +6426,8 @@ Every operation has a `retry` block, including non-idempotent POSTs. For non-ide
 
 ### Operation Counts
 
-- Total operations: `303` <!-- @operation-count -->
-- Idempotent: 107 (flagged with `idempotent: true`)
+- Total operations: `308` <!-- @operation-count -->
+- Idempotent: 112 (flagged with `idempotent: true`)
 - Non-idempotent: 196 (no `idempotent` field, or not present)
 - All operations use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]`)
 
