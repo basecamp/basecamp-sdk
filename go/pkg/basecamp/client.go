@@ -288,7 +288,15 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
-				return fmt.Errorf("stopped after 10 redirects")
+				// The hop budget is spent: surface the 3xx, which maps to
+				// api_error (SPEC §13 "Redirect Handling"), not a network error.
+				return http.ErrUseLastResponse
+			}
+			// A hop to a scheme other than http(s), or from https down to
+			// http, is not followed: the 3xx surfaces as api_error.
+			if len(via) > 0 && (req.URL.Scheme != "https" && req.URL.Scheme != "http" ||
+				via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme == "http") {
+				return http.ErrUseLastResponse
 			}
 			// A redirect that leaves the API origin carries no credential and
 			// no caller header (SPEC §13 "Redirect Handling").
@@ -1031,6 +1039,9 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		}).withRequestID(requestID)
 
 	default:
+		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+			return nil, unfollowedRedirectError(resp, requestID, parseRetryAfter(resp.Header.Get("Retry-After")))
+		}
 		// One SPEC §6 parser, shared with checkResponse: members decode
 		// independently and messages are truncated, where the struct decode
 		// this arm used before failed whole on any unexpected member type.
