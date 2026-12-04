@@ -603,6 +603,86 @@ final class ResponseCacheBehaviorTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 2, "cache-only sends nothing")
     }
 
+    func testAConfigureThatMovesTheURLDetachesTheAttemptFromTheStore() async throws {
+        let transport = server { n, request in
+            let isTwo = request.url!.path.hasSuffix("/projects/2")
+            return switch n {
+            case 1: (200, Self.project("one"), ["ETag": "\"v1\""])
+            case 2: (200, Self.project("two", id: 2), ["ETag": "\"v2\""])
+            case 3: (304, Data(), ["ETag": "\"v1\""])
+            default: (isTwo ? 500 : 304, Data(), [:])
+            }
+        }
+        let store = InMemoryCache()
+        let account = client(transport, store: store, identity: "me")
+        let configured = Counter()
+        let toTwo = RequestOptions(configure: { request in
+            configured.next()
+            request.url = URL(string: request.url!.absoluteString.replacingOccurrences(of: "/projects/1", with: "/projects/2"))
+        })
+
+        _ = try await account.projects.get(projectId: 1)
+
+        // Moved: no validators from 1's entry, and the answer is not stored under 1.
+        let moved = try await account.projects.get(projectId: 1, requestOptions: toTwo)
+        XCTAssertEqual(moved.name, "two")
+        XCTAssertEqual(transport.requests[1].request.url?.path, "/999999999/projects/2")
+        XCTAssertNil(header(transport, 1, "If-None-Match"))
+        XCTAssertEqual(store.get(partition: "me", url: Self.projectURL)?.etag, "\"v1\"")
+        XCTAssertEqual(store.count, 1)
+
+        // A 304 to a moved request is the wire's, not answered from 1's entry.
+        do {
+            _ = try await account.projects.get(projectId: 1, requestOptions: toTwo)
+            XCTFail("a 304 to a moved request is not a cached 200")
+        } catch {}
+        XCTAssertEqual(store.get(partition: "me", url: Self.projectURL)?.etag, "\"v1\"", "nor removes the entry")
+
+        // Cache-only answers for the read's URL and runs no configure.
+        let before = configured.next()
+        let cached = try await account.projects.get(
+            projectId: 1, requestOptions: toTwo.with(CachePolicy.Key.self, .cacheOnly))
+        XCTAssertEqual(cached.name, "one")
+        XCTAssertEqual(configured.next(), before + 1, "configure did not run")
+        XCTAssertEqual(transport.requests.count, 3)
+
+        // A configure that leaves the URL alone still revalidates and caches.
+        let tagged = RequestOptions(configure: { $0.setValue("1", forHTTPHeaderField: "X-Trace") })
+        let same = try await account.projects.get(projectId: 1, requestOptions: tagged)
+        XCTAssertEqual(same.name, "one", "the 304 is answered from the store")
+        XCTAssertEqual(header(transport, 3, "If-None-Match"), "\"v1\"")
+    }
+
+    func testAConfigureThatMovesAFollowUpPageDetachesThatPage() async throws {
+        let transport = server { n, request in
+            let isPage2 = request.url!.query?.contains("page=2") == true
+            switch n {
+            case 1: return (200, Self.projects(["a"], from: 1), ["ETag": "\"p1\"", "Link": "<\(Self.page2URL)>; rel=\"next\""])
+            case 2: return (200, Self.projects(["b"], from: 2), ["ETag": "\"p2\""])
+            default:
+                return isPage2
+                    ? (200, Self.projects(["b2"], from: 2), ["ETag": "\"p2b\""])
+                    : (304, Data(), [:])
+            }
+        }
+        let store = InMemoryCache()
+        let account = client(transport, store: store, identity: "me")
+        let movePage2 = RequestOptions(configure: { request in
+            if request.url!.query?.contains("page=2") == true {
+                request.url = URL(string: request.url!.absoluteString + "&trace=1")
+            }
+        })
+
+        _ = try await account.projects.list()
+        let walked = try await account.projects.list(requestOptions: movePage2)
+
+        XCTAssertEqual(walked.map(\.name), ["a", "b2"])
+        XCTAssertEqual(transport.requests.count, 4)
+        XCTAssertEqual(header(transport, 2, "If-None-Match"), "\"p1\"", "page 1 still revalidates")
+        XCTAssertNil(header(transport, 3, "If-None-Match"), "the moved page carries no validators")
+        XCTAssertEqual(store.get(partition: "me", url: Self.page2URL)?.etag, "\"p2\"", "nor is it stored")
+    }
+
     func testCacheOnlyIgnoresCallerIfNoneMatchAndNeverSends() async throws {
         let transport = server { _, _ in (200, Self.project("stored"), ["ETag": "\"v1\""]) }
         let account = client(transport)

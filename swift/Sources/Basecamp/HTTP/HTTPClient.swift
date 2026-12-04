@@ -470,6 +470,27 @@ package final class HTTPClient: Sendable {
         request.setValue(entry?.lastModified, forHTTPHeaderField: "If-Modified-Since")
     }
 
+    /// SPEC §17 step 3: an attempt whose `configure` changed the URL it sends
+    /// (path or query) is not the read the plan was made for. It carries none
+    /// of the store's validators, a 304 to it is returned as the wire gave it,
+    /// and its response is neither stored nor removes an entry. Otherwise the
+    /// plan stands. A validator `configure` set to another value is its own.
+    private static func detached(
+        _ plan: CachePlan, sending outgoing: inout URLRequest, plannedFor request: URLRequest
+    ) -> CachePlan {
+        guard case .send(_, _, let entry) = plan,
+              outgoing.url?.absoluteString != request.url?.absoluteString
+        else { return plan }
+        if let etag = entry?.etag, outgoing.value(forHTTPHeaderField: "If-None-Match") == etag {
+            outgoing.setValue(nil, forHTTPHeaderField: "If-None-Match")
+        }
+        if let lastModified = entry?.lastModified,
+           outgoing.value(forHTTPHeaderField: "If-Modified-Since") == lastModified {
+            outgoing.setValue(nil, forHTTPHeaderField: "If-Modified-Since")
+        }
+        return .bypass
+    }
+
     /// Whether a 304 to this plan is answered from its entry.
     private static func answersNotModified(_ plan: CachePlan) -> Bool {
         if case .send(_, _, let entry) = plan { entry != nil } else { false }
@@ -631,7 +652,10 @@ package final class HTTPClient: Sendable {
             // start hook and outside the do/catch below: a configure that moved
             // the origin is a usage error, not a transport failure to retry,
             // and no attempt was started.
-            let outgoing = try requestOptions.applied(to: request)
+            var outgoing = try requestOptions.applied(to: request)
+            // SPEC §17 step 3: configure runs per attempt, so the cache plan is
+            // judged per attempt too.
+            let attemptPlan = Self.detached(plan, sending: &outgoing, plannedFor: request)
 
             // Notify hooks
             safeInvokeHooks { $0.onRequestStart(info) }
@@ -651,7 +675,7 @@ package final class HTTPClient: Sendable {
 
                 // A 304 the store answers reports as the 200 the caller sees,
                 // from cache; finishCache below builds that 200 from the entry.
-                if httpResponse.statusCode == 304, Self.answersNotModified(plan) {
+                if httpResponse.statusCode == 304, Self.answersNotModified(attemptPlan) {
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
                             statusCode: 200, durationMs: durationMs, fromCache: true))
@@ -742,7 +766,7 @@ package final class HTTPClient: Sendable {
             // events for an attempt that already ended, no wrapping.
             switch directive {
             case .done(let data, let response):
-                return finishCache(plan, data: data, response: response)
+                return finishCache(attemptPlan, data: data, response: response)
             case .fail(let error):
                 throw error
             case .retry(let error, let delaySeconds):
@@ -787,7 +811,8 @@ package final class HTTPClient: Sendable {
 
         // Outside the do/catch: a configure that moved the origin is a usage
         // error, thrown before the page is sent, not a transport failure.
-        let outgoing = try requestOptions.applied(to: request)
+        var outgoing = try requestOptions.applied(to: request)
+        let pagePlan = Self.detached(plan, sending: &outgoing, plannedFor: request)
 
         let data: Data
         let response: URLResponse
@@ -811,7 +836,7 @@ package final class HTTPClient: Sendable {
             throw Self.invalidResponseType
         }
 
-        return finishCache(plan, data: data, response: httpResponse)
+        return finishCache(pagePlan, data: data, response: httpResponse)
     }
 
     /// Authenticated GET without redirect following, under the SPEC §14 hop-1
