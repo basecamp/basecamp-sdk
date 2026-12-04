@@ -320,6 +320,7 @@ not_grouped:
   - GetGoogleDocument
   - GetHillChart
   - GetHillChartVersion
+  - GetHome
   - GetInbox
   - GetMessageBoard
   - GetMessageType
@@ -329,6 +330,9 @@ not_grouped:
   - GetMyNote
   - GetMyNotifications
   - GetMyPreferences
+  - GetMyUpcomingSchedule
+  - GetNavigationAssignments
+  - GetNavigationPings
   - GetOutOfOffice
   - GetOverdueTodos
   - GetPersonProgress
@@ -371,9 +375,11 @@ not_grouped:
   - ListMessageTypes
   - ListMyBookmarks
   - ListMyDrafts
+  - ListPingAutocompletables
   - ListPingablePeople
   - ListPings
   - ListProjectPeople
+  - ListProjectsDirectory
   - ListQuestionAnswerers
   - ListQuestions
   - ListRecordingBoosts
@@ -405,6 +411,7 @@ not_grouped:
   - SubscribeToCardColumn
   - ToggleGauge
   - UncompleteSubtask
+  - UngroupTodolistGroup
   - UnpinMessage
   - Unsubscribe
   - UnsubscribeFromCardColumn
