@@ -58,6 +58,41 @@ final class OperationHookCountTests: XCTestCase {
         }
     }
 
+    /// SPEC §13 "A final status, 200 to 599": anything else from an app
+    /// executor is a usage error naming it, with the hooks still paired.
+    func testAnExecutorStatusOutside200To599IsAUsageErrorNamingIt() async throws {
+        for status in [100, 103, 199, 600, 0, -1] {
+            let hooks = OperationCounter()
+            let executor = TestExecutor { _ in ExecutorResponse(status: status, body: Self.todoBody()) }
+            let todos = try makeExecutorClient(executor, enableRetry: false, hooks: hooks).forAccount("999999999").todos
+            do {
+                _ = try await todos.get(todoId: 42)
+                XCTFail("\(status) was accepted")
+            } catch let error as BasecampError {
+                if case .usage(let message, _) = error {
+                    XCTAssertTrue(message.contains("\(status)"), "\(status): \(message)")
+                } else {
+                    XCTFail("\(status): expected usage, got \(error)")
+                }
+            }
+            XCTAssertEqual(hooks.counts.starts, 1, "\(status): onOperationStart")
+            XCTAssertEqual(hooks.counts.ends, 1, "\(status): onOperationEnd")
+            XCTAssertEqual(hooks.requestCounts.starts, 1, "\(status): onRequestStart")
+            XCTAssertEqual(hooks.requestCounts.ends, 1, "\(status): onRequestEnd")
+        }
+        let ok = try makeExecutorClient(TestExecutor { _ in ExecutorResponse(status: 200, body: Self.todoBody()) })
+        let todo = try await ok.forAccount("999999999").todos.get(todoId: 42)
+        XCTAssertEqual(todo.id, 42, "200 accepted")
+        let edge = try makeExecutorClient(
+            TestExecutor { _ in ExecutorResponse(status: 599, body: Data("{}".utf8)) }, enableRetry: false)
+        do {
+            _ = try await edge.forAccount("999999999").todos.get(todoId: 42)
+            XCTFail("599 is an error status")
+        } catch let error as BasecampError {
+            if case .usage = error { XCTFail("599 is in range, mapped by §6, got \(error)") }
+        }
+    }
+
     /// Runs the call; for cancellation, cancels it once the request is in flight.
     private static func call(
         _ outcome: Outcome, entered: Flag, _ body: @escaping @Sendable () async throws -> Void

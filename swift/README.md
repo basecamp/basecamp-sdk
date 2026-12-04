@@ -503,7 +503,9 @@ What the SDK does and doesn't do on this path:
   keep your options as given.
 - **Return every status.** A 4xx or 5xx comes back as an `ExecutorResponse`;
   the SDK turns it into `BasecampError` (reading `Retry-After` and
-  `X-Request-Id` in any case). Throw only when there is no response:
+  `X-Request-Id` in any case). `status` is the final response's, 200 to 599:
+  a 1xx is an interim response your HTTP stack must consume, and a status
+  outside that range is refused with `BasecampError.usage`. Throw only when there is no response:
   `ExecutorError.cacheMiss` (nothing stored for an `only-if-cached` request),
   `ExecutorError.timedOut`, cancellation (`CancellationError` or
   `URLError(.cancelled)`, surfaced as `CancellationError`), or any other error,

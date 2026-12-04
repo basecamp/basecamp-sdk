@@ -100,6 +100,13 @@ final class Revalidation: @unchecked Sendable {
     }
 }
 
+/// Whose headers a merge read carries: only the SDK's `Cache-Control`, or
+/// the caller's as well. Internal, so no executor or transport can read it.
+enum MergeReadHeaders: RequestOptionKey {
+    typealias Value = Owner
+    enum Owner: Sendable { case sdkOnly, callerSet }
+}
+
 extension RequestOptions {
     /// The options for the read a merge-safe composite makes before its write
     /// (SPEC §18 rule 7): the caller's headers, values and `configure`, but the
@@ -111,7 +118,11 @@ extension RequestOptions {
     /// included, is a usage error before the read, not stripped into passing.
     func forMergeRead() throws -> RequestOptions {
         try validate()
+        // Captured before Cache-Control is replaced: with no caller header,
+        // the read's only header is the SDK's, and the ETag store still
+        // revalidates it, stores its answer and evicts on a refusal.
         var options = with(CachePolicy.Key.self, .networkOnly)
+            .with(MergeReadHeaders.self, headers.isEmpty ? .sdkOnly : .callerSet)
         for name in options.headers.keys where name.caseInsensitiveCompare("Cache-Control") == .orderedSame {
             options.headers.removeValue(forKey: name)
         }
