@@ -6,6 +6,7 @@ import com.basecamp.sdk.ExecutorRequest
 import com.basecamp.sdk.ExecutorResponse
 import com.basecamp.sdk.RequestBody
 import com.basecamp.sdk.RequestExecutor
+import com.basecamp.sdk.RetryPolicy
 import io.ktor.http.Headers
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.NonCancellable
@@ -54,6 +55,30 @@ class ExecutorConformanceTest {
         }
         // The 504 answering only-if-cached is a failure status too, so it is resent.
         assertEquals(setOf("non-idempotent-once", "cache-miss"), failed(report), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatHonoursTheRequestsRetryPolicyAsGivenPasses() {
+        // Sends each request on the default executor once, and retries it
+        // itself as request.retryPolicy says, never consulting the operation.
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                val policy = request.retryPolicy
+                val once = ExecutorRequest(
+                    request.operation, request.method, request.url, request.headers,
+                    request.body, request.idempotent, request.requestOptions, RetryPolicy.NONE,
+                )
+                var response = inner.execute(once)
+                var attempt = 1
+                while (attempt < policy.maxAttempts && response.status in policy.retryOn) {
+                    attempt++
+                    response = inner.execute(once)
+                }
+                response
+            }
+        }
+        assertTrue(report.passed, report.toString())
     }
 
     @Test

@@ -883,6 +883,7 @@ abstract class BaseService(
             return BasecampHttpClient.redirectNotFollowed(
                 status,
                 BasecampHttpClient.locationOrigin(response.request.url, response.headers[HttpHeaders.Location]),
+                headers = response.headers,
             )
         }
         val bodyText = try {
