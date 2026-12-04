@@ -2080,10 +2080,12 @@ redirect on hop 2 is refused outright (§14 "Hop-2 Redirect Policy"). Redirect r
 handled explicitly, never by the HTTP stack's default policy.
 
 A redirect that leaves the API origin carries **no credential**: not `Authorization`, not
-`Cookie`, and not any other header the auth strategy (§4) set on the request. An SDK
-records what its strategy added and strips exactly those, or, simpler where the stack
-allows, does not follow a cross-origin redirect of an API request at all and surfaces the
-3xx (§6 maps it). Under the default stack a 3xx answering an API request (outside the §14
+`Cookie`, and not any other header the auth strategy (§4) set on the request. An SDK that
+follows one sends the cross-origin hop only `User-Agent`, `Accept`, and `Content-Type` when a
+body goes with the hop, less any of those the strategy set: an allowlist, because a header
+an app executor or `configure` added is as unknown to the SDK as a strategy's. Simpler where
+the stack allows, an SDK does not follow a cross-origin redirect of an API request at all
+and surfaces the 3xx (§6 maps it). Under the default stack a 3xx answering an API request (outside the §14
 download hops, and other than a 304 the SDK's own cache revalidated) is never success:
 the stack follows it same-origin, or raises `api_error` carrying the status, with a
 message naming the `Location`'s origin and never the whole `Location`, whose path or
