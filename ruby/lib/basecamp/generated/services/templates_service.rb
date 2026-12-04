@@ -19,7 +19,7 @@ module Basecamp
       # @return [Hash] response data
       def create_templatification(bucket_id:, recording_id:, template_name: nil, copy_comments: nil, copy_assignments: nil, move_cards_to_triage: nil, request_options: nil)
         with_operation(service: "templates", operation: "create_templatification", is_mutation: true, project_id: bucket_id, resource_id: recording_id) do
-          http_post("/buckets/#{bucket_id}/recordings/#{recording_id}/templatifications.json", body: compact_params(template_name: template_name, copy_comments: copy_comments, copy_assignments: copy_assignments, move_cards_to_triage: move_cards_to_triage), request_options: request_options).json(operation: "CreateTemplatification")
+          http_post("/buckets/#{bucket_id}/recordings/#{recording_id}/templatifications.json", body: compact_params(template_name: template_name, copy_comments: copy_comments, copy_assignments: copy_assignments, move_cards_to_triage: move_cards_to_triage), operation: "CreateTemplatification", request_options: request_options).json(operation: "CreateTemplatification")
         end
       end
 
@@ -50,7 +50,7 @@ module Basecamp
       # @return [Hash] response data
       def create_library_card_table(name:, request_options: nil)
         with_operation(service: "templates", operation: "create_library_card_table", is_mutation: true) do
-          http_post("/template_library/card_tables.json", body: compact_params(name: name), request_options: request_options).json(operation: "CreateTemplateLibraryCardTable")
+          http_post("/template_library/card_tables.json", body: compact_params(name: name), operation: "CreateTemplateLibraryCardTable", request_options: request_options).json(operation: "CreateTemplateLibraryCardTable")
         end
       end
 
@@ -68,7 +68,7 @@ module Basecamp
       # @return [Hash] response data
       def create_library_copy(template_recording_id:, destination_project_id: nil, destination_parent_id: nil, adding_people_confirmed: nil, request_options: nil)
         with_operation(service: "templates", operation: "create_library_copy", is_mutation: true) do
-          http_post("/template_library/copies.json", body: compact_params(template_recording_id: template_recording_id, destination_project_id: destination_project_id, destination_parent_id: destination_parent_id, adding_people_confirmed: adding_people_confirmed), request_options: request_options).json(operation: "CreateTemplateLibraryCopy")
+          http_post("/template_library/copies.json", body: compact_params(template_recording_id: template_recording_id, destination_project_id: destination_project_id, destination_parent_id: destination_parent_id, adding_people_confirmed: adding_people_confirmed), operation: "CreateTemplateLibraryCopy", request_options: request_options).json(operation: "CreateTemplateLibraryCopy")
         end
       end
 
@@ -98,7 +98,7 @@ module Basecamp
       # @return [Hash] response data
       def create_library_todolist(name:, description: nil, request_options: nil)
         with_operation(service: "templates", operation: "create_library_todolist", is_mutation: true) do
-          http_post("/template_library/todolists.json", body: compact_params(name: name, description: description), request_options: request_options).json(operation: "CreateTemplateLibraryTodolist")
+          http_post("/template_library/todolists.json", body: compact_params(name: name, description: description), operation: "CreateTemplateLibraryTodolist", request_options: request_options).json(operation: "CreateTemplateLibraryTodolist")
         end
       end
 
@@ -122,7 +122,7 @@ module Basecamp
       # @return [Hash] response data
       def create(name:, description: nil, request_options: nil)
         with_operation(service: "templates", operation: "create", is_mutation: true) do
-          http_post("/templates.json", body: compact_params(name: name, description: description), request_options: request_options).json(operation: "CreateTemplate")
+          http_post("/templates.json", body: compact_params(name: name, description: description), operation: "CreateTemplate", request_options: request_options).json(operation: "CreateTemplate")
         end
       end
 
@@ -144,7 +144,7 @@ module Basecamp
       # @return [Hash] response data
       def update(template_id:, name: nil, description: nil, request_options: nil)
         with_operation(service: "templates", operation: "update", is_mutation: true, resource_id: template_id) do
-          http_put("/templates/#{template_id}", body: compact_params(name: name, description: description), request_options: request_options).json(operation: "UpdateTemplate")
+          http_put("/templates/#{template_id}", body: compact_params(name: name, description: description), operation: "UpdateTemplate", request_options: request_options).json(operation: "UpdateTemplate")
         end
       end
 
@@ -154,7 +154,7 @@ module Basecamp
       # @return [void]
       def delete(template_id:, request_options: nil)
         with_operation(service: "templates", operation: "delete", is_mutation: true, resource_id: template_id) do
-          http_delete("/templates/#{template_id}", request_options: request_options)
+          http_delete("/templates/#{template_id}", request_options: request_options, operation: "DeleteTemplate")
           nil
         end
       end
@@ -166,7 +166,7 @@ module Basecamp
       # @return [Hash] response data
       def create_project(template_id:, project:, request_options: nil)
         with_operation(service: "templates", operation: "create_project", is_mutation: true, resource_id: template_id) do
-          http_post("/templates/#{template_id}/project_constructions.json", body: compact_params(project: project), request_options: request_options).json(operation: "CreateProjectFromTemplate")
+          http_post("/templates/#{template_id}/project_constructions.json", body: compact_params(project: project), operation: "CreateProjectFromTemplate", request_options: request_options).json(operation: "CreateProjectFromTemplate")
         end
       end
 

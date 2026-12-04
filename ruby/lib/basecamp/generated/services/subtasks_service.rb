@@ -29,7 +29,7 @@ module Basecamp
       # @return [Hash] response data
       def create(recording_id:, title:, due_on: nil, assignee_ids: nil, request_options: nil)
         with_operation(service: "subtasks", operation: "create", is_mutation: true, resource_id: recording_id) do
-          http_post("/recordings/#{recording_id}/subtasks.json", body: compact_params(title: title, due_on: due_on, assignee_ids: assignee_ids), request_options: request_options).json(operation: "CreateSubtask")
+          http_post("/recordings/#{recording_id}/subtasks.json", body: compact_params(title: title, due_on: due_on, assignee_ids: assignee_ids), operation: "CreateSubtask", request_options: request_options).json(operation: "CreateSubtask")
         end
       end
 
@@ -52,7 +52,7 @@ module Basecamp
       # @return [Hash] response data
       def update(subtask_id:, title: nil, due_on: nil, assignee_ids: nil, request_options: nil)
         with_operation(service: "subtasks", operation: "update", is_mutation: true, resource_id: subtask_id) do
-          http_put("/subtasks/#{subtask_id}", body: compact_params(title: title, due_on: due_on, assignee_ids: assignee_ids), request_options: request_options).json(operation: "UpdateSubtask")
+          http_put("/subtasks/#{subtask_id}", body: compact_params(title: title, due_on: due_on, assignee_ids: assignee_ids), operation: "UpdateSubtask", request_options: request_options).json(operation: "UpdateSubtask")
         end
       end
 
@@ -62,7 +62,7 @@ module Basecamp
       # @return [void]
       def delete(subtask_id:, request_options: nil)
         with_operation(service: "subtasks", operation: "delete", is_mutation: true, resource_id: subtask_id) do
-          http_delete("/subtasks/#{subtask_id}", request_options: request_options)
+          http_delete("/subtasks/#{subtask_id}", request_options: request_options, operation: "DeleteSubtask")
           nil
         end
       end
@@ -73,7 +73,7 @@ module Basecamp
       # @return [void]
       def complete(subtask_id:, request_options: nil)
         with_operation(service: "subtasks", operation: "complete", is_mutation: true, resource_id: subtask_id) do
-          http_post("/subtasks/#{subtask_id}/completion.json", request_options: request_options)
+          http_post("/subtasks/#{subtask_id}/completion.json", request_options: request_options, operation: "CompleteSubtask")
           nil
         end
       end
@@ -84,7 +84,7 @@ module Basecamp
       # @return [void]
       def uncomplete(subtask_id:, request_options: nil)
         with_operation(service: "subtasks", operation: "uncomplete", is_mutation: true, resource_id: subtask_id) do
-          http_delete("/subtasks/#{subtask_id}/completion.json", request_options: request_options)
+          http_delete("/subtasks/#{subtask_id}/completion.json", request_options: request_options, operation: "UncompleteSubtask")
           nil
         end
       end
@@ -96,7 +96,7 @@ module Basecamp
       # @return [void]
       def reposition(subtask_id:, position:, request_options: nil)
         with_operation(service: "subtasks", operation: "reposition", is_mutation: true, resource_id: subtask_id) do
-          http_put("/subtasks/#{subtask_id}/position.json", body: compact_params(position: position), request_options: request_options)
+          http_put("/subtasks/#{subtask_id}/position.json", body: compact_params(position: position), request_options: request_options, operation: "RepositionSubtask")
           nil
         end
       end

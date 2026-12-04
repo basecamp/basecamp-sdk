@@ -194,10 +194,14 @@ module Basecamp
     # @param hooks [Hooks] observability hooks
     # @param faraday [#call, nil] called with the API Faraday::Connection as it
     #   is built; see {Client#initialize}
-    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil, faraday: nil)
+    # @param executor [#call, nil] the app's request executor (SPEC §13
+    #   "Request Executor"); when given, every API request goes through it and
+    #   this stack's auth, retry and transport step aside
+    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil, faraday: nil, executor: nil)
       raise ArgumentError, "faraday must respond to #call" unless faraday.nil? || faraday.respond_to?(:call)
 
       @config = config
+      @executor = executor
       @configure_faraday = faraday
       @auth_strategy = auth_strategy || BearerAuth.new(token_provider)
       @token_provider = token_provider || (@auth_strategy.is_a?(BearerAuth) ? @auth_strategy.token_provider : nil)
@@ -218,8 +222,11 @@ module Basecamp
     #   the configured cap) and retryable statuses (the declared retryOn set)
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def get(path, params: {}, operation: nil, request_options: nil)
-      request(:get, path, params: params, operation: operation, request_options: request_options)
+    # @param operation_info [OperationInfo, nil] the service call this request
+    #   belongs to, handed to an app executor; the default stack ignores it
+    def get(path, params: {}, operation: nil, request_options: nil, operation_info: nil)
+      request(:get, path, params: params, operation: operation, request_options: request_options, \
+        operation_info: operation_info)
     end
 
     # Performs a GET request to an absolute URL.
@@ -241,6 +248,7 @@ module Basecamp
     # @param params [Hash] query parameters
     # @return [Response]
     def get_absolute(url, params: {})
+      refuse_credentialed_absolute_under_executor!
       Security.require_https_unless_localhost!(url, "absolute URL")
 
       allow_cross_origin = url == Security::LAUNCHPAD_AUTHORIZATION_URL
@@ -266,6 +274,7 @@ module Basecamp
     # @raise [Oauth::DiscoverySelectionError] on a hard discovery failure
     # @raise [Basecamp::UsageError] when the discovered issuer is not an origin root
     def get_authorization_document
+      refuse_credentialed_absolute_under_executor!
       result = Oauth.discover_from_resource(@config.base_url)
       if result.selected?
         issuer_origin = Security.require_origin_root!(result.issuer, "selected issuer origin")
@@ -280,8 +289,13 @@ module Basecamp
     # @param body [Hash, nil] request body
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def post(path, body: nil, request_options: nil)
-      request(:post, path, body: body, request_options: request_options)
+    # @param operation [String, nil] canonical operation id; tells an app
+    #   executor whether the operation is declared idempotent. The default
+    #   stack does not retry a mutation, whatever it is.
+    # @param operation_info [OperationInfo, nil] see {#get}
+    def post(path, body: nil, request_options: nil, operation: nil, operation_info: nil)
+      request(:post, path, body: body, request_options: request_options, operation: operation, \
+        operation_info: operation_info)
     end
 
     # Performs a PUT request.
@@ -289,44 +303,64 @@ module Basecamp
     # @param body [Hash, nil] request body
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def put(path, body: nil, request_options: nil)
-      request(:put, path, body: body, request_options: request_options)
+    # @param operation [String, nil] see {#post}
+    # @param operation_info [OperationInfo, nil] see {#get}
+    def put(path, body: nil, request_options: nil, operation: nil, operation_info: nil)
+      request(:put, path, body: body, request_options: request_options, operation: operation, \
+        operation_info: operation_info)
     end
 
     # Performs a DELETE request.
     # @param path [String] URL path
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def delete(path, request_options: nil)
-      request(:delete, path, request_options: request_options)
+    # @param operation [String, nil] see {#post}
+    # @param operation_info [OperationInfo, nil] see {#get}
+    def delete(path, request_options: nil, operation: nil, operation_info: nil)
+      request(:delete, path, request_options: request_options, operation: operation, \
+        operation_info: operation_info)
     end
 
     # Performs a POST request with raw binary data.
     # Used for file uploads (attachments).
     # @param path [String] URL path
-    # @param body [String, IO] raw binary data
+    # @param body [String, IO, RequestBody] raw binary data
     # @param content_type [String] MIME content type
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
+    # @param operation [String, nil] see {#post}
+    # @param operation_info [OperationInfo, nil] see {#get}
     # @return [Response]
-    def post_raw(path, body:, content_type:, request_options: nil)
+    def post_raw(path, body:, content_type:, request_options: nil, operation: nil, operation_info: nil)
       RequestOptions.check!(request_options)
       url = build_url(path)
-      single_request_raw(:post, url, body: body, content_type: content_type, attempt: 1, \
-        request_options: request_options)
+      if @executor
+        execute_app(:post, url, raw_body: body, content_type: content_type, operation: operation, \
+          operation_info: operation_info, request_options: request_options)
+      else
+        single_request_raw(:post, url, body: body, content_type: content_type, attempt: 1, \
+          request_options: request_options)
+      end
     end
 
     # Performs a PUT request with raw binary data.
     # Used for multipart uploads (e.g., account logo).
     # @param path [String] URL path
-    # @param body [String, IO] raw binary data
+    # @param body [String, IO, RequestBody] raw binary data
     # @param content_type [String] MIME content type
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
+    # @param operation [String, nil] see {#post}
+    # @param operation_info [OperationInfo, nil] see {#get}
     # @return [Response]
-    def put_raw(path, body:, content_type:, request_options: nil)
+    def put_raw(path, body:, content_type:, request_options: nil, operation: nil, operation_info: nil)
       RequestOptions.check!(request_options)
       url = build_url(path)
-      single_request_raw(:put, url, body: body, content_type: content_type, attempt: 1, \
-        request_options: request_options)
+      if @executor
+        execute_app(:put, url, raw_body: body, content_type: content_type, operation: operation, \
+          operation_info: operation_info, request_options: request_options)
+      else
+        single_request_raw(:put, url, body: body, content_type: content_type, attempt: 1, \
+          request_options: request_options)
+      end
     end
 
     # SPEC §14's declared hop-1 retry set for downloads: a carve-out from the
@@ -343,12 +377,16 @@ module Basecamp
     # policy is passed directly rather than looked up by operation.
     # @param url [String] absolute URL
     # @return [Response]
-    def get_download(url)
+    def get_download(url, operation_info: nil)
       # download: true projects this flow's hooks and transport errors (SPEC
       # §9): the caller's URL can smuggle a signed query through the rewrite
       # into hop 1, and a transport error renders the URL it failed on. The
       # wire request keeps the query; only the renderings are projected.
-      request_with_retry(:get, url, retry_on: DOWNLOAD_RETRY_ON, accept: nil, download: true)
+      if @executor
+        execute_app(:get, url, accept: nil, download: true, operation: "DownloadURL", operation_info: operation_info)
+      else
+        request_with_retry(:get, url, retry_on: DOWNLOAD_RETRY_ON, accept: nil, download: true)
+      end
     end
 
     # Fetches all pages of a paginated resource.
@@ -362,9 +400,9 @@ module Basecamp
     # @yield [Hash] each item from the response
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [ListEnumerator] metadata-carrying lazy enumerator
-    def paginate(path, params: {}, operation: nil, max_items: nil, request_options: nil, &block)
+    def paginate(path, params: {}, operation: nil, max_items: nil, request_options: nil, operation_info: nil, &block)
       enum = paginated_enumerator(path, params: params, operation: operation, max_items: max_items, \
-        request_options: request_options)
+        request_options: request_options, operation_info: operation_info)
       block ? enum.each(&block) : enum
     end
 
@@ -379,9 +417,10 @@ module Basecamp
     # @yield [Hash] each item from the response
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [ListEnumerator] metadata-carrying lazy enumerator
-    def paginate_key(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil, &block)
+    def paginate_key(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil, operation_info: nil,
+      &block)
       enum = paginated_enumerator(path, key: key, params: params, operation: operation, max_items: max_items, \
-        request_options: request_options)
+        request_options: request_options, operation_info: operation_info)
       block ? enum.each(&block) : enum
     end
 
@@ -394,10 +433,11 @@ module Basecamp
     #   nil or non-positive means no cap
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Hash] wrapper fields merged with key => ListEnumerator of all items
-    def paginate_wrapped(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil)
+    def paginate_wrapped(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil,
+      operation_info: nil)
       wrapper = nil
       events = paginated_enumerator(path, key: key, params: params, operation: operation, \
-        max_items: max_items, request_options: request_options) do |first_data|
+        max_items: max_items, request_options: request_options, operation_info: operation_info) do |first_data|
         # The wrapper is the same body the page items came out of, so it takes
         # the same rule: a null body is an empty wrapper, not a crash. This is
         # the site the previous null sweep did not reach — `nil.reject` raised
@@ -406,6 +446,45 @@ module Basecamp
         wrapper = first_data.is_a?(Hash) ? first_data.reject { |k, _| k == key } : {}
       end
       wrapper.merge(key => events)
+    end
+
+    # Sends an ExecutorRequest through this stack — auth and 401 refresh,
+    # retry, request options and configure, Faraday beneath — and returns the
+    # final response whatever its status. This is {DefaultExecutor#call}.
+    #
+    # Retry is today's: a GET marked idempotent runs the GET loop (governed by
+    # its operation's declared retry block, or the download set for
+    # DownloadURL); anything else is sent once, with the mutation path's single
+    # replay after a refreshed 401. A transport failure that outlives the loop
+    # raises its NetworkError.
+    # @api private
+    # @param request [ExecutorRequest]
+    # @return [ExecutorResponse]
+    def execute_default(request)
+      method = request.method.to_s.downcase.to_sym
+      options = request.request_options
+      options = nil if options.nil? || options.empty?
+      download = request.operation_id == "DownloadURL"
+      response = begin
+        if request.body.is_a?(RequestBody) && !json_bytes?(request)
+          single_request_raw(method, request.url, body: request.body, content_type: nil, attempt: 1, \
+            request_options: options, base_headers: request.headers)
+        elsif method == :get && request.idempotent
+          request_with_retry(method, request.url, operation: download ? nil : request.operation_id, \
+            retry_on: download ? DOWNLOAD_RETRY_ON : nil, download: download, request_options: options, \
+            base_headers: request.headers)
+        else
+          single_request(method, request.url, params: {}, body: request.body&.read_all, attempt: 1, \
+            request_options: options, base_headers: request.headers)
+        end
+      rescue Basecamp::Error => e
+        # A mapped status is handed back as the response it was; anything
+        # else (a transport failure, a usage refusal) is the executor's error.
+        e.instance_variable_get(:@executor_response) || raise
+      end
+
+      response.is_a?(ExecutorResponse) ? response : \
+        ExecutorResponse.new(status: response.status, headers: response.headers, body: response.body.to_s)
     end
 
     # The parsed Retry-After for a response some other path is mapping itself
@@ -440,14 +519,15 @@ module Basecamp
     #
     # request_options ride on every page request, including the refetches a
     # re-enumeration makes; they are checked once, before the first hook.
-    def paginated_enumerator(path, params:, operation:, max_items:, key: nil, request_options: nil)
+    def paginated_enumerator(path, params:, operation:, max_items:, key: nil, request_options: nil, operation_info: nil)
       RequestOptions.check!(request_options)
       max_items = nil if max_items && max_items <= 0
       single_page = single_page_selected?(params)
       base_url = build_url(path)
 
       @hooks.on_paginate(base_url, 1)
-      first_response = get(base_url, params: params, operation: operation, request_options: request_options)
+      first_response = get(base_url, params: params, operation: operation, request_options: request_options, \
+        operation_info: operation_info)
       first_data = parse_page(first_response, page: 1, operation: operation)
       yield first_data if block_given?
       first_items = extract_page_items(first_data, key: key, page: 1)
@@ -462,14 +542,17 @@ module Basecamp
           items = first_items
         else
           @hooks.on_paginate(base_url, 1)
-          response = get(base_url, params: params, operation: operation, request_options: request_options)
+          response = get(base_url, params: params, operation: operation, request_options: request_options, \
+            operation_info: operation_info)
           items = extract_page_items(parse_page(response, page: 1, operation: operation), key: key, page: 1)
           meta.restart!(total_count: parse_total_count(response.headers))
         end
 
         yielded = 0
         page = 1
-        url = base_url
+        # A link resolves against where the page came from: the request URL,
+        # or the final URL an app executor reports after following a redirect.
+        url = response.url || base_url
 
         loop do
           next_link = parse_next_link(response.headers["Link"])
@@ -514,14 +597,14 @@ module Basecamp
 
           page += 1
           @hooks.on_paginate(next_url, page)
-          response = get(next_url, operation: operation, request_options: request_options)
+          response = get(next_url, operation: operation, request_options: request_options, operation_info: operation_info)
           # No whole-page decode on a followed page (operation: nil): see
           # PersonIdSites.decode_item!. A wrapped listing decodes every item
           # under its key before the cap trims them, as timeline.go:444-465
           # does; a bare array decodes each kept item in the yield loop above.
           items = extract_page_items(parse_page(response, page: page, operation: nil), key: key, page: page)
           items.each { |item| PersonIdSites.decode_item!(item, operation, key: key) } if key
-          url = next_url
+          url = response.url || next_url
         end
       end
     end
@@ -668,9 +751,15 @@ module Basecamp
       end
     end
 
-    def request(method, path, params: {}, body: nil, allow_cross_origin: false, operation: nil, request_options: nil)
+    def request(method, path, params: {}, body: nil, allow_cross_origin: false, operation: nil, request_options: nil,
+      operation_info: nil)
       RequestOptions.check!(request_options)
       url = build_url(path, allow_cross_origin: allow_cross_origin)
+
+      if @executor
+        return execute_app(method, url, params: params, json_body: body, operation: operation, \
+          operation_info: operation_info, request_options: request_options)
+      end
 
       # Mutations don't retry on 429/5xx to avoid duplicating data. A mutation
       # declared naturally idempotent (CreateStreamTicket) should retry per its
@@ -684,8 +773,112 @@ module Basecamp
       end
     end
 
+    JSON_CONTENT_TYPE = %r{\Aapplication/(vnd\..+\+)?json\s*(;|\z)}i
+
+    def json_bytes?(request)
+      request.body.bytes? && request.body.content_type.to_s.match?(JSON_CONTENT_TYPE)
+    end
+
+    # Whether resending a request after a lost answer is safe: SPEC §7's
+    # method set, or the operation's declared idempotent trait.
+    def idempotent_request?(method, operation)
+      %i[get head put delete].include?(method) || !Http.operation_metadata(operation)&.dig("idempotent").nil?
+    end
+
+    # One call (one page of a walk) through the app's executor (SPEC §13
+    # "Request Executor"): build the request, hand it over once, map what
+    # comes back. No auth, no retry, no redirect policy; hooks fire once
+    # around the execute, with attempt 1.
+    def execute_app(method, url, params: {}, json_body: nil, raw_body: nil, content_type: nil,
+      accept: "application/json", download: false, operation: nil, operation_info: nil, request_options: nil)
+      RequestOptions.check!(request_options)
+      options = request_options || RequestOptions::EMPTY
+      if options.configure
+        raise Basecamp::UsageError.new("request_options configure is not available with an app executor", \
+          hint: "configure mutates the default executor's Faraday request, which an app executor never builds; " \
+                "read the call's request options in the executor instead.")
+      end
+
+      body = if raw_body
+        RequestBody.coerce(raw_body).with_content_type(content_type)
+      elsif !json_body.nil?
+        RequestBody.bytes(::JSON.generate(json_body), content_type: "application/json")
+      end
+
+      headers = { "User-Agent" => USER_AGENT }
+      headers["Accept"] = accept if accept
+      headers["Content-Type"] = body.content_type if body&.content_type
+      headers.merge!(options.headers)
+
+      request = ExecutorRequest.new(
+        operation: operation_info, operation_id: operation, method: method.to_s.upcase,
+        url: executor_url(url, params), headers: headers.freeze, body: body,
+        idempotent: idempotent_request?(method, operation), request_options: options
+      )
+      info = RequestInfo.new(method: request.method, url: download ? Security.display_url(url) : url, attempt: 1)
+      @hooks.on_request_start(info)
+      start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+      reply, error = call_executor(request, download: download)
+      response, error = executor_reply(reply, url, request) unless error
+      duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
+      @hooks.on_request_end(info, RequestResult.new(
+        status_code: response&.status || (error&.http_status if reply), duration: duration, error: error,
+        retry_after: error.respond_to?(:retry_after) ? error.retry_after : nil
+      ))
+      raise error, cause: nil if error && download
+      raise error if error
+
+      response
+    end
+
+    # The executor's outcome as [reply, error]. Only StandardError is
+    # rescued: Ruby's cancellation (Timeout.timeout, Thread#raise of a
+    # non-StandardError, Thread#kill) propagates unwrapped.
+    def call_executor(request, download:)
+      [ @executor.call(request), nil ]
+    rescue Executor::CacheMiss => e
+      [ nil, Basecamp::CacheMissError.new(cause: e) ]
+    rescue Executor::Timeout => e
+      [ nil, download ? Basecamp::NetworkError.new("Request timed out") : Basecamp::NetworkError.new("Request timed out", cause: e) ]
+    rescue Basecamp::Error => e
+      [ nil, e ]
+    rescue StandardError => e
+      [ nil, download ? Basecamp::NetworkError.new : Basecamp::NetworkError.new("Connection failed", cause: e) ]
+    end
+
+    # An executor's reply as [Response, nil] or [nil, mapped error]. Statuses
+    # map as the default stack's do: 4xx and 5xx through the shared mapper
+    # (a 504 answering only-if-cached is cache_miss), anything else is the
+    # response, 3xx included (the download's hop-1 redirect).
+    def executor_reply(reply, url, request)
+      if !(reply.respond_to?(:status) && reply.respond_to?(:headers) && reply.respond_to?(:body)) || \
+          !reply.status.is_a?(Integer)
+        [ nil, Basecamp::UsageError.new("executor must return a Basecamp::ExecutorResponse, got #{reply.class}") ]
+      elsif reply.status >= 400
+        headers = Faraday::Utils::Headers.new.update(reply.headers || {})
+        cache_only = Http.only_if_cached?(request.header("Cache-Control"))
+        [ nil, map_status(reply.status, reply.body.to_s, headers, refresh_on_401: false, cache_only: cache_only) ]
+      else
+        headers = Faraday::Utils::Headers.new.update(reply.headers || {})
+        final_url = reply.respond_to?(:url) ? reply.url&.to_s : nil
+        [ Response.new(body: reply.body.to_s, status: reply.status, headers: headers,
+          embedded_people: Http.embedded_people_url?(final_url || url), url: final_url), nil ]
+      end
+    end
+
+    # The absolute URL Faraday would send for url and params: the same query
+    # encoding (and order) the default stack puts on the wire.
+    def executor_url(url, params)
+      request = @faraday.build_request(:get) do |req|
+        req.url(url)
+        req.params.update(params) if params&.any?
+      end
+      @faraday.build_exclusive_url(request.path, request.params, request.options.params_encoder).to_s
+    end
+
     def request_with_retry(method, url, params: {}, allow_cross_origin: false, operation: nil, retry_on: nil,
-      accept: "application/json", download: false, request_options: nil)
+      accept: "application/json", download: false, request_options: nil, base_headers: nil)
       op_retry = operation && Http.operation_retry(operation)
       # The cap is floored at one attempt on every path: whether a request
       # reaches the wire at all must not depend on whether the operation
@@ -712,7 +905,7 @@ module Basecamp
         begin
           return single_request(method, url, params: params, body: nil, attempt: attempt,
             allow_cross_origin: allow_cross_origin, accept: accept, refresh_replay: false, download: download,
-            request_options: request_options)
+            request_options: request_options, base_headers: base_headers)
         rescue Basecamp::AuthError => e
           # SPEC §4: the refresh replay is a request on the wire, so it spends
           # an attempt from THIS budget rather than an uncounted one inside
@@ -782,6 +975,10 @@ module Basecamp
     # errors.rb but not declared) nor vetoes it. Status-less errors (network
     # failures) and all ungoverned traffic keep the taxonomy's judgment.
     def retry_eligible?(error, op_retry, retry_on)
+      # A cache-only miss is never retried, whatever a declared set says: the
+      # request asked not to reach the origin (SPEC §6 step 10).
+      return false if error.code == ErrorCode::CACHE_MISS
+
       declared = retry_on || op_retry&.fetch("retryOn")
       if declared && error.http_status
         declared.include?(error.http_status)
@@ -793,16 +990,21 @@ module Basecamp
     # Memoized per-operation retry metadata, keyed by canonical operation ID.
     # Benign-race memoization: concurrent first loads compute identical values.
     def self.operation_retry(operation)
+      operation_metadata(operation)&.dig("retry")
+    end
+
+    # An operation's generated metadata (retry block, idempotent trait), or nil.
+    def self.operation_metadata(operation)
       # UTF-8 regardless of process locale — JSON is UTF-8 (RFC 8259), and
       # LC_ALL=C would otherwise read as US-ASCII.
       @operation_metadata ||= JSON.parse(
         File.read(File.join(__dir__, "generated", "metadata.json"), encoding: "UTF-8")
       ).fetch("operations").freeze
-      @operation_metadata.dig(operation, "retry")
+      operation && @operation_metadata[operation]
     end
 
     def single_request(method, url, params:, body:, attempt:, retry_count: 0, allow_cross_origin: false,
-      accept: "application/json", refresh_replay: true, download: false, request_options: nil)
+      accept: "application/json", refresh_replay: true, download: false, request_options: nil, base_headers: nil)
       assert_credential_origin!(url, allow_cross_origin)
       # download: the SPEC §9 projection for a URL whose query can carry a
       # credential (download hop 1) — hooks see origin+path, and a transport
@@ -815,7 +1017,8 @@ module Basecamp
 
       severed = nil
       result = begin
-        response = @faraday.run_request(method, url, body, request_headers(accept: accept, json_body: !body.nil?)) do |req|
+        headers = base_headers ? authenticated(base_headers) : request_headers(accept: accept, json_body: !body.nil?)
+        response = @faraday.run_request(method, url, body, headers) do |req|
           req.params.merge!(params) if params.any?
           apply_request_options(req, request_options)
         end
@@ -854,7 +1057,7 @@ module Basecamp
           @token_refreshed = false
           return single_request(method, url, params: params, body: body, attempt: attempt, retry_count: retry_count + 1,
             allow_cross_origin: allow_cross_origin, accept: accept, refresh_replay: refresh_replay, download: download,
-            request_options: request_options)
+            request_options: request_options, base_headers: base_headers)
         end
 
         # On a download, a status error is raised below the rescue too: the
@@ -954,16 +1157,21 @@ module Basecamp
       nil
     end
 
-    def single_request_raw(method, url, body:, content_type:, attempt:, request_options: nil)
+    def single_request_raw(method, url, body:, content_type:, attempt:, request_options: nil, base_headers: nil)
       assert_credential_origin!(url, false)
       info = RequestInfo.new(method: method.to_s.upcase, url: url, attempt: attempt)
       @hooks.on_request_start(info)
 
       start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      stream = nil
 
       begin
-        headers = request_headers.merge("Content-Type" => content_type)
-        response = @faraday.run_request(method, url, body, headers) do |req|
+        headers = base_headers ? authenticated(base_headers) : request_headers.merge("Content-Type" => content_type)
+        payload = body
+        if body.is_a?(RequestBody)
+          payload, stream = streamed_payload(body, headers)
+        end
+        response = @faraday.run_request(method, url, payload, headers) do |req|
           apply_request_options(req, request_options)
         end
 
@@ -992,7 +1200,45 @@ module Basecamp
         raise error
       rescue Faraday::Error => e
         transport_failure(e, info: info, start_time: start_time)
+      ensure
+        stream&.close
       end
+    end
+
+    # A RequestBody as Faraday's payload for one attempt: bytes as a String
+    # (unless progress is wanted), anything else as a freshly opened stream,
+    # which Net::HTTP sends as body_stream. Net::HTTP refuses a body_stream
+    # with neither Content-Length nor chunked framing, so the SDK sets one:
+    # these are the transport's own framing headers, never a caller's.
+    # Returns [payload, stream-to-close-or-nil].
+    def streamed_payload(body, headers)
+      return [ body.data, nil ] if body.bytes? && body.on_progress.nil?
+
+      io = body.open
+      reader = body.on_progress ? RequestBody::ProgressReader.new(io, total: body.length, on_progress: body.on_progress) : io
+      if body.length
+        headers["Content-Length"] = body.length.to_s
+      else
+        headers["Transfer-Encoding"] = "chunked"
+      end
+      [ reader, body.close_after_send? ? io : nil ]
+    end
+
+    # SPEC §13 "Request Executor" refuses nothing here, but these two
+    # endpoints are credentialed cross-origin reads (Launchpad, a discovered
+    # issuer), not API-origin requests: an app executor authenticates the API
+    # origin, and the SDK holds no credential to send them with.
+    def refuse_credentialed_absolute_under_executor!
+      raise Basecamp::UsageError.new("the authorization document is not available on a client built with an executor", \
+        hint: "Fetch it with the app's own runtime, or use a client built with a token provider.") if @executor
+    end
+
+    # base_headers (DefaultExecutor) already carry the SDK's descriptive
+    # headers and the caller's; only Authorization is added, per attempt.
+    def authenticated(base_headers)
+      headers = base_headers.dup
+      @auth_strategy.authenticate(headers)
+      headers
     end
 
     # refresh_on_401: false leaves the token alone — the caller (request_with_retry)
@@ -1002,7 +1248,28 @@ module Basecamp
       status = error.response&.dig(:status)
       body = error.response&.dig(:body)
       headers = error.response&.dig(:headers) || {}
+      request_headers = error.response&.dig(:request, :headers) || {}
+      cache_only = Http.only_if_cached?(request_headers["Cache-Control"] || request_headers["cache-control"])
 
+      err = map_status(status, body, headers, refresh_on_401: refresh_on_401, cache_only: cache_only)
+      # Kept for DefaultExecutor, which hands the final response back as a
+      # response rather than an error. Status, headers and body only: the
+      # Faraday error's request carries Authorization.
+      err.instance_variable_set(:@executor_response, ExecutorResponse.new(status: status || 0, headers: headers, \
+        body: body.to_s))
+      err
+    end
+
+    # Whether a Cache-Control value carries the only-if-cached directive.
+    # @api private
+    def self.only_if_cached?(value)
+      value.is_a?(String) && value.split(",").any? { |directive| directive.strip.casecmp?("only-if-cached") }
+    end
+
+    # The shared status mapper (SPEC §6) behind both executors.
+    # cache_only: the request carried Cache-Control: only-if-cached, so a 504
+    # is the cache's "nothing stored", not a gateway failure.
+    def map_status(status, body, headers, refresh_on_401: true, cache_only: false)
       retry_after = parse_retry_after(headers["Retry-After"] || headers["retry-after"])
       request_id = headers["X-Request-Id"] || headers["x-request-id"]
       # SPEC §6 step 3: a body's error_description becomes the hint. Class
@@ -1042,6 +1309,10 @@ module Basecamp
         Basecamp::LimitExceededError.new(message, hint: hint)
       when 500
         Basecamp::ApiError.new("Server error (500)", http_status: 500, retryable: true, hint: hint, retry_after: retry_after)
+      when ->(code) { code == 504 && cache_only }
+        # RFC 9111 §5.2.1.7: the cache's answer to only-if-cached when nothing
+        # is stored. Decided before the gateway arm, and never retried.
+        Basecamp::CacheMissError.new(http_status: 504)
       when 502, 503, 504
         # retry_after rides along here as it does on the 429 arm (SPEC §6
         # "HTTP Status Mapping Algorithm"): request_with_retry reads the delay
@@ -1288,11 +1559,17 @@ module Basecamp
     # @return [Boolean]
     attr_reader :embedded_people
 
-    def initialize(body:, status:, headers:, embedded_people: false)
+    # The final URL an app executor reported after following a redirect, or
+    # nil. A walk resolves its next link against it.
+    # @return [String, nil]
+    attr_reader :url
+
+    def initialize(body:, status:, headers:, embedded_people: false, url: nil)
       @body = body
       @status = status
       @headers = headers
       @embedded_people = embedded_people
+      @url = url
     end
 
     # Parses the response body as JSON, normalizing Person-shaped objects.

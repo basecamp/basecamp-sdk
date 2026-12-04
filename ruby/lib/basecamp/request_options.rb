@@ -133,5 +133,8 @@ module Basecamp
         out[name] = value.dup.freeze
       end.freeze
     end
+
+    # The options a call carries when it gave none.
+    EMPTY = new.freeze
   end
 end

@@ -26,7 +26,7 @@ module Basecamp
       # @return [Hash] response data
       def create_folder(name: nil, project_ids: nil, request_options: nil)
         with_operation(service: "folders", operation: "create_folder", is_mutation: true) do
-          http_post("/stacks.json", body: compact_params(name: name, project_ids: project_ids), request_options: request_options).json(operation: "CreateFolder")
+          http_post("/stacks.json", body: compact_params(name: name, project_ids: project_ids), operation: "CreateFolder", request_options: request_options).json(operation: "CreateFolder")
         end
       end
 
@@ -48,7 +48,7 @@ module Basecamp
       # @return [Hash] response data
       def update_folder(folder_id:, name:, request_options: nil)
         with_operation(service: "folders", operation: "update_folder", is_mutation: true, resource_id: folder_id) do
-          http_put("/stacks/#{folder_id}", body: compact_params(name: name), request_options: request_options).json(operation: "UpdateFolder")
+          http_put("/stacks/#{folder_id}", body: compact_params(name: name), operation: "UpdateFolder", request_options: request_options).json(operation: "UpdateFolder")
         end
       end
 
@@ -58,7 +58,7 @@ module Basecamp
       # @return [void]
       def delete_folder(folder_id:, request_options: nil)
         with_operation(service: "folders", operation: "delete_folder", is_mutation: true, resource_id: folder_id) do
-          http_delete("/stacks/#{folder_id}", request_options: request_options)
+          http_delete("/stacks/#{folder_id}", request_options: request_options, operation: "DeleteFolder")
           nil
         end
       end
