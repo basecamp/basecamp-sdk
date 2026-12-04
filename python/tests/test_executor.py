@@ -462,6 +462,50 @@ class TestDefaultStackCacheMiss:
         assert len(calls) == 1
 
 
+class TestDefaultExecutorHonoursIdempotent:
+    """The default executor retries only what ``ExecutorRequest.idempotent`` allows."""
+
+    def _request(self, idempotent):
+        return ExecutorRequest(
+            method="GET",
+            url=f"{BASE}/999/projects.json",
+            headers={"User-Agent": "u"},
+            operation_id="ListProjects",
+            idempotent=idempotent,
+        )
+
+    def test_a_get_marked_not_idempotent_is_sent_once(self):
+        calls = []
+        client = Client(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        assert client.http.execute(self._request(False)).status_code == 503
+        assert len(calls) == 1
+
+    def test_a_get_marked_idempotent_is_still_retried(self):
+        calls = []
+        client = Client(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        assert client.http.execute(self._request(True)).status_code == 503
+        assert len(calls) > 1
+
+    @pytest.mark.asyncio
+    async def test_async_a_get_marked_not_idempotent_is_sent_once(self):
+        calls = []
+        client = AsyncClient(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        assert (await client.http.execute(self._request(False))).status_code == 503
+        assert len(calls) == 1
+
+
 class TestStreamingBodies:
     def test_a_stream_is_sent_with_its_length_and_reports_progress(self):
         seen = {}
@@ -675,6 +719,34 @@ class TestExecutorConformance:
         assert not report.passed
         assert report.case("non-idempotent-once").status == FAILED
         assert report.case("sends-as-given").status == PASSED
+
+    def test_an_executor_that_raises_on_a_post_503_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RaisesOnPost503:
+            def execute(self, request):
+                response = inner.execute(request)
+                if request.method == "POST" and response.status == 503:
+                    raise ExecutorTimeout()
+                return response
+
+        report = run_executor_conformance(RaisesOnPost503())
+        assert report.case("non-idempotent-once").status == FAILED
+        assert report.case("statuses-pass-through").status == PASSED
+
+    @pytest.mark.asyncio
+    async def test_async_an_executor_that_raises_on_a_post_503_fails(self):
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RaisesOnPost503:
+            async def execute(self, request):
+                response = await inner.execute(request)
+                if request.method == "POST" and response.status == 503:
+                    raise ExecutorTimeout()
+                return response
+
+        report = await run_executor_conformance_async(RaisesOnPost503())
+        assert report.case("non-idempotent-once").status == FAILED
 
     def _raw(self, double_user_agent=False, replace_user_agent=False):
         class Raw:
@@ -1132,6 +1204,8 @@ _MALFORMED = [
     pytest.param(ExecutorResponse(status="200", body=b"{}"), id="str-status"),  # type: ignore[arg-type]
     pytest.param(ExecutorResponse(status=True, body=b"{}"), id="bool-status"),
     pytest.param(ExecutorResponse(status=99, body=b"{}"), id="out-of-range-status"),
+    # SPEC section 13 "A final status, 200 to 599": a 1xx is an interim response.
+    *[pytest.param(ExecutorResponse(status=s, body=b"{}"), id=f"status-{s}") for s in (100, 101, 103, 199, 600)],
     pytest.param(ExecutorResponse(status=200, headers={"X-N": 1}, body=b"{}"), id="int-header-value"),  # type: ignore[dict-item]
     pytest.param(ExecutorResponse(status=200, headers=[("X-N", 1)], body=b"{}"), id="int-header-pair"),  # type: ignore[list-item]
     pytest.param(ExecutorResponse(status=200, headers=7, body=b"{}"), id="int-headers"),  # type: ignore[arg-type]

@@ -211,7 +211,11 @@ class HttpClient:
         method = request.method.upper()
         operation = request.operation_id
         try:
-            if method == "GET" or (operation and not download and self._is_retryable_operation(operation)):
+            # ``idempotent`` is the request's word on whether a resend is safe:
+            # a request marked otherwise is sent once, whatever its method.
+            if request.idempotent and (
+                method == "GET" or (operation and not download and self._is_retryable_operation(operation))
+            ):
                 return self._request_with_retry(
                     method,
                     request.url,

@@ -494,9 +494,16 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 headers={"User-Agent": "basecamp-executor-conformance", "Accept": "application/json"},
                 idempotent=False,
             )
-            # Only the count is the case; what execute returns or raises is not.
+            # The 503 must come back as a response: an executor that raises
+            # instead leaves the client to surface a retryable network error
+            # for a POST the server already received.
+            answer: object = None
             with contextlib.suppress(Exception):
-                executor.execute(request)
+                answer = executor.execute(request)
+            _check(
+                isinstance(answer, ExecutorResponse) and answer.status == 503,
+                f"a non-idempotent 503 came back as {answer!r}, not the 503 response",
+            )
             _check(state.count(path) == 1, f"a non-idempotent 503 reached the server {state.count(path)} times")
             counting = _CountingSync(executor)
             failure: BaseException | None = None
@@ -624,9 +631,16 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                 headers={"User-Agent": "basecamp-executor-conformance", "Accept": "application/json"},
                 idempotent=False,
             )
-            # Only the count is the case; what execute returns or raises is not.
+            # The 503 must come back as a response: an executor that raises
+            # instead leaves the client to surface a retryable network error
+            # for a POST the server already received.
+            answer: object = None
             with contextlib.suppress(Exception):
-                await executor.execute(request)
+                answer = await executor.execute(request)
+            _check(
+                isinstance(answer, ExecutorResponse) and answer.status == 503,
+                f"a non-idempotent 503 came back as {answer!r}, not the 503 response",
+            )
             _check(state.count(path) == 1, f"a non-idempotent 503 reached the server {state.count(path)} times")
             counting = _CountingAsync(executor)
             failure: BaseException | None = None

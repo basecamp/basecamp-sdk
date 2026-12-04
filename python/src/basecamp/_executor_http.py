@@ -135,8 +135,10 @@ def _well_formed(result: object) -> tuple[int, list[tuple[str, str]], bytes, str
     if not isinstance(result, ExecutorResponse):
         raise UsageError(f"executor.execute must return an ExecutorResponse, got {type(result).__name__}")
     status = result.status
-    if type(status) is not int or not 100 <= status <= 599:
-        raise _malformed(f"status must be an int from 100 to 599, got {status!r}")
+    # SPEC section 13 "A final status, 200 to 599": a 1xx is an interim
+    # response the executor's stack should have consumed.
+    if type(status) is not int or not 200 <= status <= 599:
+        raise _malformed(f"status must be a final HTTP status, an int from 200 to 599, got {status!r}")
     raw = result.headers
     if isinstance(raw, Mapping):
         pairs: list = list(raw.items())
