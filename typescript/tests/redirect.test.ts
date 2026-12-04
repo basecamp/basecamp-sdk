@@ -13,6 +13,7 @@ import { http, HttpResponse, passthrough } from "msw";
 import { server } from "./setup.js";
 import { createDefaultTransport, isBrowserRuntime, MAX_REDIRECTS, recordCredentialHeaders } from "../src/redirect.js";
 import { bindRequestOptions, type RequestOptions } from "../src/request-options.js";
+import { retryPolicyFor } from "../src/executor.js";
 import { BasecampError, createBasecampClient, defaultExecutor, type AuthStrategy } from "../src/index.js";
 
 const API = "https://3.basecampapi.com/999";
@@ -301,6 +302,8 @@ describe("a cross-origin redirect carries no credential the auth strategy set (S
         body: null,
         idempotent: true,
         requestOptions: { headers: { "X-Tenant": "t1" } },
+        retryPolicy: retryPolicyFor("GetProject", true),
+        signal: undefined,
       });
       expect(response.status).toBe(200);
       assertClean();

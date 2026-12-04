@@ -13,7 +13,7 @@
  *
  * The executor is driven directly, as the SDK would drive it, with requests to
  * the loopback origin, and through a client built on it for the mapping halves. One that adds credentials, a cache or retries of its
- * own still passes, so long as it keeps the six promises below.
+ * own still passes, so long as it keeps the seven promises below.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -28,6 +28,7 @@ export const EXECUTOR_CONFORMANCE_CASES = [
   "statuses-pass-through",
   "non-idempotent-once",
   "cache-miss",
+  "revalidation",
   "streaming-body",
   "cancellation",
 ] as const;
@@ -230,13 +231,18 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     }
 
     const client = clientOn(executor, loopback);
+    // A 304 is api_error: the SDK over an executor sent no validator of its
+    // own, so an executor with a cache answers its own revalidation as the stored 200.
     const expected: Array<[number, string]> = [
-      [401, "auth_required"], [403, "forbidden"], [404, "not_found"], [422, "validation"],
+      [304, "api_error"], [401, "auth_required"], [403, "forbidden"], [404, "not_found"], [422, "validation"],
       [429, "rate_limit"], [500, "api_error"], [503, "api_error"],
     ];
     for (const [status, code] of expected) {
       // Retry-After 0, so an executor that retries an idempotent 429/503 on its own does not stall the case.
-      loopback.reset(reply(status, { error: `status ${status}` }, status === 429 || status === 503 ? { "Retry-After": "0" } : {}));
+      loopback.reset((_r, res) => {
+        res.writeHead(status, { "Content-Type": "application/json", ...(status === 429 || status === 503 ? { "Retry-After": "0" } : {}) });
+        res.end(status === 304 ? undefined : JSON.stringify({ error: `status ${status}` }));
+      });
       const error = await rejection(client.projects.get(1));
       check(error instanceof BasecampError, `a client on the executor did not raise a BasecampError for a ${status} (${describe(error)})`);
       check(error.code === code, `a client on the executor mapped a ${status} to ${error.code}, expected ${code}`);
@@ -292,6 +298,36 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       error instanceof BasecampError && error.code === "cache_miss",
       `a client on the executor surfaced ${error instanceof BasecampError ? error.code : describe(error)} for a cache-only miss, expected cache_miss`,
     );
+  },
+
+  /**
+   * The server answers a read with 200 and ETag "v1", and the same read carrying
+   * If-None-Match: "v1" with a bodiless 304. A client on the executor reads it
+   * twice, and both reads succeed with the body: an executor that sends
+   * validators resolves the 304 from its own cache as the stored 200.
+   */
+  async revalidation(executor, loopback) {
+    const project = { id: 7, name: "Revalidated", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" };
+    loopback.reset((received, res) => {
+      if (received.headers["if-none-match"] === '"v1"') {
+        res.writeHead(304, { ETag: '"v1"' });
+        res.end();
+      } else {
+        res.writeHead(200, { "Content-Type": "application/json", ETag: '"v1"' });
+        res.end(JSON.stringify(project));
+      }
+    });
+    const client = clientOn(executor, loopback);
+    for (const read of ["first", "second"]) {
+      let got: { id?: number; name?: string };
+      try {
+        got = await client.projects.get(7);
+      } catch (error) {
+        const how = error instanceof BasecampError ? `${error.code} (http ${error.httpStatus})` : describe(error);
+        throw new Failure(`the ${read} read failed with ${how}; an executor that sends If-None-Match must answer its 304 with the stored 200`);
+      }
+      check(got.id === 7 && got.name === "Revalidated", `the ${read} read came back without the body (${JSON.stringify(got)})`);
+    }
   },
 
   /**
