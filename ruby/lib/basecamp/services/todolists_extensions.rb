@@ -43,7 +43,7 @@ module Basecamp
       # @raise [Basecamp::UsageError] if the resulting name would be empty
       # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
       def update(id:, name: nil, description: nil, request_options: nil)
-        fields = fields_from_todolist(get(id: id, request_options: request_options))
+        fields = fields_from_todolist(get(id: id, request_options: MergeSafe.merge_read_options(request_options)))
         fields.name = name unless name.nil?
         fields.description = description unless description.nil?
         put_fields(id, fields, request_options)
@@ -72,7 +72,7 @@ module Basecamp
       def edit(id:, request_options: nil)
         raise ArgumentError, "edit requires a block" unless block_given?
 
-        fields = fields_from_todolist(get(id: id, request_options: request_options))
+        fields = fields_from_todolist(get(id: id, request_options: MergeSafe.merge_read_options(request_options)))
         yield fields
         put_fields(id, fields, request_options)
       end
