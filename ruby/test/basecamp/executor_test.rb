@@ -672,6 +672,107 @@ class ExecutorTest < Minitest::Test
     assert_match(/never reached the server/, report["cancellation"].message)
   end
 
+  # --- review findings: wire behaviour on a real socket ----------------------
+
+  def with_server
+    with_loopback do
+      server = Basecamp::ExecutorConformance::LoopbackServer.new
+      begin
+        yield server
+      ensure
+        server.stop
+      end
+    end
+  end
+
+  def loopback_http(server, hooks: nil)
+    Basecamp::Http.new(config: Basecamp::Config.new(base_url: server.base_url, max_retries: 1, timeout: 5),
+      token_provider: token_provider, hooks: hooks)
+  end
+
+  def test_a_streamed_json_body_is_sent_as_its_bytes_not_json_encoded
+    with_server do |server|
+      http = loopback_http(server)
+      http.post_raw("/upload/io", body: StringIO.new('{"a":1}'), content_type: "application/json")
+      reports = []
+      progress = Basecamp::RequestBody.bytes('{"b":2}', content_type: "application/json",
+        on_progress: ->(sent, _total) { reports << sent })
+      http.post_raw("/upload/progress", body: progress, content_type: "application/json")
+
+      assert_equal '{"a":1}', server.requests_for("/upload/io").first[:body]
+      assert_equal '{"b":2}', server.requests_for("/upload/progress").first[:body]
+      assert_equal 7, reports.last
+    end
+  end
+
+  def test_an_io_body_is_sent_from_its_current_position
+    with_server do |server|
+      io = StringIO.new("abcdefghij")
+      io.read(3)
+      loopback_http(server).post_raw("/upload/pos", body: io, content_type: "application/octet-stream")
+
+      sent = server.requests_for("/upload/pos").first
+      assert_equal "defghij", sent[:body]
+      assert_equal "7", sent[:headers]["content-length"]
+    end
+  end
+
+  def test_the_default_executor_sends_the_request_headers_as_given_not_the_options_again
+    with_server do |server|
+      executor = Basecamp::DefaultExecutor.new(config: Basecamp::Config.new(base_url: server.base_url, timeout: 5),
+        token_provider: token_provider)
+      options = Basecamp::RequestOptions.new(headers: { "X-Choice" => "caller" })
+      executor.call(Basecamp::ExecutorRequest.new(method: "GET", url: "#{server.base_url}/echo/m7",
+        headers: { "Accept" => "application/json", "X-Choice" => "app" }, request_options: options))
+
+      assert_equal "app", server.requests_for("/echo/m7").first[:headers]["x-choice"]
+    end
+  end
+
+  def test_a_refused_configure_still_ends_the_request_for_the_hooks
+    hooks = RecordingHooks.new
+    with_server do |server|
+      options = Basecamp::RequestOptions.new(configure: ->(req) { req.url("https://elsewhere.example/x") })
+      http = loopback_http(server, hooks: hooks)
+      assert_raises(Basecamp::UsageError) { http.get("/echo/m9", request_options: options) }
+      assert_raises(Basecamp::UsageError) do
+        http.post_raw("/upload/m9", body: "x", content_type: "text/plain", request_options: options)
+      end
+    end
+
+    assert_equal [ :start, :end, :start, :end ], hooks.events.map(&:first)
+    assert_equal [ "usage", "usage" ], hooks.events.select { |event| event.first == :end }.map(&:last)
+  end
+
+  def test_a_coerced_io_resends_from_where_it_stood
+    io = StringIO.new("abcdefghij")
+    io.read(3)
+    body = Basecamp::RequestBody.coerce(io)
+
+    assert_equal 7, body.length
+    assert_equal "defghij", body.read_all
+    assert_equal "defghij", body.read_all, "a resend seeks back to the starting position, not to 0"
+  end
+
+  def test_only_if_cached_reads_a_header_that_is_not_valid_utf8
+    value = (+"\xff, only-if-cached").force_encoding(Encoding::UTF_8)
+
+    assert Basecamp::Http.only_if_cached?(value)
+    assert_not Basecamp::Http.only_if_cached?((+"\xff, no-cache").force_encoding(Encoding::UTF_8))
+  end
+
+  def test_an_executor_that_retries_a_cache_only_miss_fails_conformance
+    inner = default_executor
+    retrying = lambda do |request|
+      response = inner.call(request)
+      response.status == 504 && request.url.end_with?("/fresh/direct") ? inner.call(request) : response
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(retrying, cases: %w[cache-miss]) }
+
+    assert_not report.passed?
+    assert_match(%r{/fresh/direct reached the server 2 times}, report["cache-miss"].message)
+  end
+
   def test_an_unknown_length_stream_arrives_whole_on_a_real_socket
     data = Random.new(7).bytes(200_000)
     report = nil

@@ -77,10 +77,20 @@ module Basecamp
         raise UsageError.new("upload data must be a String, an IO or a Basecamp::RequestBody") \
           unless data.respond_to?(:read)
 
-        length = data.respond_to?(:size) ? data.size : nil
+        # Sent from where it stands: the bytes left past its position, and a
+        # resend seeks back there rather than to the start.
+        start = data.respond_to?(:pos) ? data.pos : nil
+        size = data.respond_to?(:size) ? data.size : nil
+        length = if size.is_a?(Integer)
+          start.is_a?(Integer) ? size - start : size
+        end
         opened = false
-        body = stream(length: length.is_a?(Integer) ? length : nil) do
-          data.rewind if opened && data.respond_to?(:rewind)
+        body = stream(length: length&.negative? ? nil : length) do
+          if opened && start.is_a?(Integer) && data.respond_to?(:seek)
+            data.seek(start)
+          elsif opened && data.respond_to?(:rewind)
+            data.rewind
+          end
           opened = true
           data
         end

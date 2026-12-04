@@ -12,6 +12,16 @@ module Basecamp
     # Default User-Agent header
     USER_AGENT = "basecamp-sdk-ruby/#{VERSION} (api:#{API_VERSION})".freeze
 
+    # Faraday's :json request middleware, except that a body that reads (a
+    # RequestBody's stream, an IO) passes through as its bytes: :json would
+    # otherwise encode the IO object itself whenever the Content-Type is JSON.
+    # @api private
+    class JsonUnlessStream < Faraday::Request::Json
+      def on_request(env)
+        super unless env[:body].respond_to?(:read)
+      end
+    end
+
     # Normalizes Person-shaped objects in parsed JSON, finding them the TWO ways
     # the reference finds them (go/pkg/basecamp/normalize.go):
     #
@@ -740,7 +750,9 @@ module Basecamp
       Faraday.new(url: @config.base_url) do |f|
         f.options.timeout = @config.timeout
         f.options.open_timeout = 10
-        f.request :json
+        # :json, except that a body that reads (a RequestBody's stream, an
+        # IO) is sent as its bytes, whatever its Content-Type says.
+        f.use JsonUnlessStream
         f.response :raise_error
         f.adapter Faraday.default_adapter
         # The app's hook runs last, so a middleware it adds sits inside the
@@ -1029,7 +1041,7 @@ module Basecamp
         headers = base_headers ? authenticated(base_headers) : request_headers(accept: accept, json_body: !body.nil?)
         response = @faraday.run_request(method, url, body, headers) do |req|
           req.params.merge!(params) if params.any?
-          apply_request_options(req, request_options)
+          apply_request_options(req, request_options, merge_headers: base_headers.nil?)
         end
 
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
@@ -1079,9 +1091,19 @@ module Basecamp
         severed = error
       rescue Faraday::Error => e
         severed = transport_failure(e, info: info, start_time: start_time, download: download)
+      rescue Basecamp::UsageError => e
+        refused(e, info: info, start_time: start_time)
       end
 
       severed ? raise(severed, cause: nil) : result
+    end
+
+    # A request refused before it was sent (configure moved its origin or
+    # method): it started, so the hooks see it end, with the refusal.
+    def refused(error, info:, start_time:)
+      duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
+      @hooks.on_request_end(info, RequestResult.new(status_code: nil, duration: duration, error: error))
+      raise error
     end
 
     # A transport failure — no HTTP response, so no status to map — as the
@@ -1132,9 +1154,13 @@ module Basecamp
     # existing one: Faraday copies the connection's request options shallowly,
     # so an in-place merge would leak one call's options into the next.
     # Nil or empty options leave the request exactly as it was.
-    def apply_request_options(req, request_options)
+    #
+    # merge_headers: false under DefaultExecutor, whose request's headers are
+    # already the complete set (the options' included, as the app may have
+    # changed them): merging the options again would undo the app's change.
+    def apply_request_options(req, request_options, merge_headers: true)
       unless request_options.nil? || request_options.empty?
-        req.headers.merge!(request_options.headers)
+        req.headers.merge!(request_options.headers) if merge_headers
         req.options.context = (req.options.context || {}).merge(RequestOptions::CONTEXT_KEY => request_options)
         configure_within_origin(req, request_options.configure) if request_options.configure
       end
@@ -1185,7 +1211,7 @@ module Basecamp
           payload, stream = streamed_payload(RequestBody.coerce(body), headers)
         end
         response = @faraday.run_request(method, url, payload, headers) do |req|
-          apply_request_options(req, request_options)
+          apply_request_options(req, request_options, merge_headers: base_headers.nil?)
         end
 
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
@@ -1215,6 +1241,8 @@ module Basecamp
         raise error
       rescue Faraday::Error => e
         transport_failure(e, info: info, start_time: start_time)
+      rescue Basecamp::UsageError => e
+        refused(e, info: info, start_time: start_time)
       ensure
         # A stream factory may hand back anything that reads; close it when it can.
         stream.close if stream.respond_to?(:close)
@@ -1327,10 +1355,11 @@ module Basecamp
       nil
     end
 
-    # Whether a Cache-Control value carries the only-if-cached directive.
+    # Whether a Cache-Control value carries the only-if-cached directive. Read
+    # as bytes: a header value need not be valid UTF-8.
     # @api private
     def self.only_if_cached?(value)
-      value.is_a?(String) && value.split(",").any? { |directive| directive.strip.casecmp?("only-if-cached") }
+      value.is_a?(String) && value.b.split(",").any? { |directive| directive.strip.casecmp?("only-if-cached") }
     end
 
     # The shared status mapper (SPEC §6) behind both executors.

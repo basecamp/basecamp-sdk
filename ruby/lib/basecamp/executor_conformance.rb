@@ -188,6 +188,9 @@ module Basecamp
           expected = EXPECTED_CODES.fetch(status)
           check(error.is_a?(Basecamp::Error) && error.code == expected,
             "a client call answered #{status} gave #{describe(error)}, expected #{expected}")
+          check(error.respond_to?(:http_status) && error.http_status == status,
+            "a client call answered #{status} gave an error carrying http_status " \
+            "#{error.respond_to?(:http_status) ? error.http_status.inspect : 'none'}, expected #{status}")
           check(error.retry_after == 1, "a client call answered 429 lost its Retry-After") if status == 429
         end
       end
@@ -214,6 +217,9 @@ module Basecamp
         miss = outcome.is_a?(Executor::CacheMiss) || (!outcome.is_a?(Exception) && status_of(outcome) == 504)
         check(miss, "an only-if-cached GET for a URL never fetched gave #{describe(outcome)}, " \
           "expected Basecamp::Executor::CacheMiss or a 504")
+        direct = @server.requests_for("/fresh/direct").size
+        check(direct <= 1, "an only-if-cached GET to /fresh/direct reached the server #{direct} times; " \
+          "a cache miss is never retried")
 
         client, calls = counted_client
         options = RequestOptions.new(headers: { "Cache-Control" => "only-if-cached" })
