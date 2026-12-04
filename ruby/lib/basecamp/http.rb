@@ -922,8 +922,29 @@ module Basecamp
       unless request_options.nil? || request_options.empty?
         req.headers.merge!(request_options.headers)
         req.options.context = (req.options.context || {}).merge(RequestOptions::CONTEXT_KEY => request_options)
-        request_options.configure&.call(req)
+        configure_within_origin(req, request_options.configure) if request_options.configure
       end
+    end
+
+    # configure may change anything on the request but where it goes: the
+    # origin it resolves to against the connection's url_prefix (req.path may
+    # be relative to it) is taken before and after, and a move — or a path
+    # that no longer resolves — is refused before the request enters the
+    # stack, so nothing is sent.
+    def configure_within_origin(req, configure)
+      before = request_origin(req)
+      configure.call(req)
+      after = request_origin(req)
+      raise Basecamp::UsageError.new("request_options configure changed the request origin", \
+        hint: "configure may change anything on the request except its scheme, host and port.") \
+        if after.nil? || after != before
+    end
+
+    def request_origin(req)
+      uri = @faraday.build_exclusive_url(req.path)
+      uri.host.nil? ? nil : [ uri.scheme&.downcase, uri.host.downcase, uri.port ]
+    rescue URI::Error, ArgumentError, TypeError
+      nil
     end
 
     def single_request_raw(method, url, body:, content_type:, attempt:, request_options: nil)

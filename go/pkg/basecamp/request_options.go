@@ -29,7 +29,8 @@ type RequestOptions struct {
 	// to the API origin. A header the SDK owns (Authorization, User-Agent,
 	// Accept, Content-Type), a name that is not an HTTP token, or a value
 	// containing CR, LF or NUL fails the call with a usage error before
-	// anything is sent. A caller If-None-Match turns the client's ETag cache
+	// anything is sent, and so do two names that differ only by case. A
+	// redirect off the API origin carries none of these headers. A caller If-None-Match turns the client's ETag cache
 	// off for that request: the conditional GET, and its 304, are the caller's.
 	Header http.Header
 }
@@ -63,29 +64,54 @@ var ownedRequestHeaders = map[string]bool{
 	"Content-Type":  true,
 }
 
-// applyRequestOptions sets the caller's headers from the request's context. It
-// runs after the SDK has set its own headers and before the ETag cache looks
-// at the request, so a caller If-None-Match makes the cache step aside.
-func applyRequestOptions(req *http.Request) error {
-	opts, ok := req.Context().Value(requestOptionsKey{}).(RequestOptions)
+// callerHeaders returns the caller's validated headers from ctx, keyed by
+// canonical name, or nil when there are none. The request paths call it before
+// authenticating, so a refused call sends nothing, not even a token refresh.
+func callerHeaders(ctx context.Context) (http.Header, error) {
+	opts, ok := ctx.Value(requestOptionsKey{}).(RequestOptions)
 	if !ok || len(opts.Header) == 0 {
-		return nil
+		return nil, nil
 	}
 	if err := validateRequestHeaders(opts.Header); err != nil {
-		return err
+		return nil, err
 	}
+	out := make(http.Header, len(opts.Header))
 	for name, values := range opts.Header {
-		canonical := http.CanonicalHeaderKey(name)
+		out[http.CanonicalHeaderKey(name)] = values
+	}
+	return out, nil
+}
+
+// setCallerHeaders sets headers from callerHeaders on req. It runs after the
+// SDK has set its own headers and before the ETag cache looks at the request,
+// so a caller If-None-Match makes the cache step aside.
+func setCallerHeaders(req *http.Request, h http.Header) {
+	for canonical, values := range h {
 		req.Header.Del(canonical)
 		for _, v := range values {
 			req.Header.Add(canonical, v)
 		}
 	}
-	return nil
+}
+
+// stripCallerHeaders removes the caller's headers from a redirect that leaves
+// the API origin (SPEC §13: caller headers never cross an origin).
+func stripCallerHeaders(req *http.Request) {
+	if opts, ok := req.Context().Value(requestOptionsKey{}).(RequestOptions); ok {
+		for name := range opts.Header {
+			req.Header.Del(name)
+		}
+	}
 }
 
 func validateRequestHeaders(h http.Header) error {
+	seen := make(map[string]bool, len(h))
 	for name, values := range h {
+		canonical := http.CanonicalHeaderKey(name)
+		if seen[canonical] {
+			return ErrUsage("request options: header " + quoteForError(canonical) + " is given more than once, in names that differ only by case")
+		}
+		seen[canonical] = true
 		if !isHTTPToken(name) {
 			return ErrUsage("request options: header name " + quoteForError(name) + " is not a valid HTTP header name")
 		}

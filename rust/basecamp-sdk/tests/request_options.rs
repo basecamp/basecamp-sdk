@@ -263,6 +263,66 @@ async fn unsendable_headers_are_refused_before_any_request() {
 }
 
 #[tokio::test]
+async fn names_differing_only_by_case_are_refused_before_any_request() {
+    let transport = AppTransport::new(vec![]);
+    let error = account(transport.clone())
+        .with_request_options(
+            RequestOptions::new()
+                .header("X-Trace", "a")
+                .header("x-trace", "b"),
+        )
+        .projects()
+        .get(12345)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage);
+    assert!(transport.seen().is_empty(), "nothing sent");
+}
+
+#[tokio::test]
+async fn configure_that_moves_the_origin_is_refused_and_nothing_is_sent() {
+    for target in [
+        "https://elsewhere.example/999/projects/12345.json",
+        "http://3.basecampapi.com/999/projects/12345.json",
+        "https://3.basecampapi.com:8443/999/projects/12345.json",
+    ] {
+        let transport = AppTransport::new(vec![Answer::Status(200, vec![], PROJECT)]);
+        let options = tagged().configure(move |request| {
+            *request.uri_mut() = target.parse().unwrap();
+        });
+        let error = account(transport.clone())
+            .with_request_options(options)
+            .projects()
+            .get(12345)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage, "{target}");
+        assert!(transport.seen().is_empty(), "{target}: nothing sent");
+    }
+}
+
+#[tokio::test]
+async fn configure_may_change_the_path_on_the_same_origin() {
+    let transport = AppTransport::new(vec![Answer::Status(200, vec![], PROJECT)]);
+    let options = tagged().configure(|request| {
+        *request.uri_mut() = "https://3.basecampapi.com:443/999/projects/12345.json?v=2"
+            .parse()
+            .unwrap();
+    });
+    account(transport.clone())
+        .with_request_options(options)
+        .projects()
+        .get(12345)
+        .await
+        .unwrap();
+    assert_eq!(transport.seen(), vec![CARRIED]);
+    assert_eq!(
+        transport.script.sent.lock().unwrap()[0].uri().query(),
+        Some("v=2")
+    );
+}
+
+#[tokio::test]
 async fn configure_runs_after_the_sdk_set_credentials_and_owned_headers() {
     let transport = AppTransport::new(vec![Answer::Status(204, vec![], "")]);
     let seen_auth = Arc::new(Mutex::new(None));

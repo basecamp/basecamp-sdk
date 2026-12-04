@@ -17,12 +17,17 @@ module Basecamp
   #   makes. A caller header replaces a same-named header the SDK does not own.
   #   The SDK's own headers (+Authorization+, +User-Agent+, +Accept+,
   #   +Content-Type+, compared case-insensitively) are refused, as is a name
-  #   that is not an RFC 9110 token or a value carrying CR, LF or NUL: each is a
-  #   {UsageError} raised here, at construction, so no request is ever sent.
+  #   that is not an RFC 9110 token, two names that differ only by ASCII case
+  #   (which one would win is the stack's choice, not the caller's), or a value
+  #   carrying CR, LF or NUL: each is a {UsageError} raised here, at
+  #   construction, so no request is ever sent.
   # - +configure+ is an optional callable receiving the +Faraday::Request+ on
   #   every attempt and page, after the SDK's own headers and the caller's, just
   #   before the request enters the middleware stack. It can change anything,
-  #   owned headers included; that is the escape hatch the refusal is not.
+  #   owned headers included; that is the escape hatch the refusal is not. The
+  #   one thing it cannot change is the request's origin (scheme, host, port):
+  #   a configure that moves the request to another origin is a {UsageError}
+  #   and the request is not sent.
   #
   # Caller headers and +configure+ apply to API-origin requests only; the
   # download helpers take no request options.
@@ -60,8 +65,9 @@ module Basecamp
     # @param values [Hash] opaque caller-keyed values for the transport
     # @param headers [Hash{String, Symbol => String}] extra request headers
     # @param configure [#call, nil] called with the Faraday::Request before each send
-    # @raise [UsageError] on an owned header, a non-token name, a non-String
-    #   value or one carrying CR, LF or NUL, a non-Hash +values+, or a
+    # @raise [UsageError] on an owned header, a non-token name, two names
+    #   differing only by case, a non-String value or one carrying CR, LF or
+    #   NUL, a non-Hash +values+, or a
     #   +configure+ that is not callable
     def initialize(values: {}, headers: {}, configure: nil)
       raise UsageError.new("request_options values must be a Hash") unless values.is_a?(Hash)
@@ -107,6 +113,11 @@ module Basecamp
             hint: "Authorization, User-Agent, Accept and Content-Type are set by the SDK; " \
                   "use configure to change them deliberately.")
         end
+        # Faraday's header map folds case, so of two names differing only by
+        # case one would silently replace the other.
+        duplicate = out.each_key.find { |seen| seen.casecmp?(name) }
+        raise UsageError.new("request_options headers #{duplicate.inspect} and #{name.inspect} " \
+          "differ only by case") if duplicate
         raise UsageError.new("request_options header #{name} must have a String value") \
           unless value.is_a?(String)
         raise UsageError.new("request_options header #{name} value contains CR, LF or NUL") \

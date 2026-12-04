@@ -220,14 +220,14 @@ func evaluateAssertions(
     // An EMPTY queue is the deliberate no-request case: the HTTPS-enforcement
     // fixture makes no call at all, and says so with requestCount 0.
     //
-    // So is a queue paired with an explicit `requestCount: 0`: the refusal cases
-    // of request_options.json (SPEC §13) queue a success as bait, so an SDK that
-    // failed to refuse would answer from it, and pin that nothing was sent. The
-    // explicit zero is the fixture watching the call, which is what this guard
-    // exists to require; a bare noError still cannot pass without a request.
-    let pinsZeroRequests = tc.allAssertions.contains {
-        $0.type == "requestCount" && $0.expected?.intValue == 0
-    }
+    // So is a queue paired with an explicit `requestCount: 0` AND an expected
+    // error: the refusal cases of request_options.json (SPEC §13) queue a
+    // success as bait, so an SDK that failed to refuse would answer from it, and
+    // pin that nothing was sent. See zeroRequestExemptionApplies
+    // (ConformanceSupport/ZeroRequestExemption.swift): a zero pin on a case
+    // asserting success is not exempt.
+    let pinsZeroRequests = zeroRequestExemptionApplies(
+        tc.allAssertions.map { (type: $0.type, expectedInt: $0.expected?.intValue.map { Int($0) }) })
     if !tc.responses.isEmpty, captured.isEmpty, !pinsZeroRequests {
         return .fail("fixture queues \(tc.responses.count) mock response(s) but the operation made no request — it never reached the transport")
     }

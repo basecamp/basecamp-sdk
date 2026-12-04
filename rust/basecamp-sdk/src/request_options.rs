@@ -54,8 +54,9 @@ impl RequestOptions {
     /// Adds a header sent on every request the call makes, replacing a same-named header
     /// the SDK set and does not own. `Authorization`, `User-Agent`, `Accept` and
     /// `Content-Type` are the SDK's: naming one (in any case), a name that is not an
-    /// RFC 9110 token, or a value with a CR, LF or NUL fails the call with a `usage` error
-    /// before anything is sent.
+    /// RFC 9110 token, a value with a CR, LF or NUL, or two names that differ only by ASCII
+    /// case (`X-Trace` and `x-trace`) fails the call with a `usage` error before anything
+    /// is sent. Adding the same name again, spelled the same, replaces the earlier value.
     #[must_use]
     pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> RequestOptions {
         self.headers.push((name.into(), value.into()));
@@ -64,7 +65,9 @@ impl RequestOptions {
 
     /// Runs `configure` on the request just before it is handed to the transport, on every
     /// attempt and every page, after the SDK's own last word on it (credentials included).
-    /// It may change anything, owned headers included.
+    /// It may change anything, owned headers included, except the request's origin: a hook
+    /// that changes the scheme, host or port fails the call with a `usage` error, and that
+    /// request is not sent.
     #[must_use]
     pub fn configure(
         mut self,
@@ -112,6 +115,15 @@ impl RequestOptions {
                         "request option header {name:?} is set by the SDK and cannot be overridden"
                     )));
                 }
+                if let Some((other, _)) = self
+                    .headers
+                    .iter()
+                    .find(|(other, _)| other != name && other.eq_ignore_ascii_case(name))
+                {
+                    return Err(Error::usage(format!(
+                        "request option headers {other:?} and {name:?} differ only by case"
+                    )));
+                }
                 if value.bytes().any(|byte| matches!(byte, b'\r' | b'\n' | 0)) {
                     return Err(Error::usage(format!(
                         "request option header {name:?} has a line break or NUL in its value"
@@ -133,18 +145,26 @@ impl RequestOptions {
     }
 
     /// SPEC §13's order on each request, after the SDK built it: the caller's headers
-    /// replace same-named ones, then the hook runs.
+    /// replace same-named ones, then the hook runs. The hook may change anything but the
+    /// request's origin; one that moves it fails the call before the request is sent.
     pub(crate) fn apply(
         &self,
         headers: &[(HeaderName, HeaderValue)],
         request: &mut Request<Bytes>,
-    ) {
+    ) -> Result<(), Error> {
         for (name, value) in headers {
             request.headers_mut().insert(name.clone(), value.clone());
         }
         if let Some(configure) = &self.configure {
+            let before = Origin::of(request.uri());
             configure(request);
+            if Origin::of(request.uri()) != before {
+                return Err(Error::usage(
+                    "request options configure hook changed the request's origin",
+                ));
+            }
         }
+        Ok(())
     }
 }
 
@@ -161,6 +181,23 @@ pub(crate) struct Carried(pub(crate) Option<Arc<RequestOptions>>);
 
 impl std::panic::UnwindSafe for Carried {}
 impl std::panic::RefUnwindSafe for Carried {}
+
+/// A request's origin: scheme, host and port, compared without regard to ASCII case and
+/// with the scheme's default port written out, so `https://h` and `HTTPS://H:443` agree.
+#[derive(PartialEq)]
+struct Origin(Option<String>, Option<String>, Option<u16>);
+
+impl Origin {
+    fn of(uri: &http::Uri) -> Origin {
+        let scheme = uri.scheme_str().map(str::to_ascii_lowercase);
+        let port = uri.port_u16().or(match scheme.as_deref() {
+            Some("https") => Some(443),
+            Some("http") => Some(80),
+            _ => None,
+        });
+        Origin(scheme, uri.host().map(str::to_ascii_lowercase), port)
+    }
+}
 
 /// The headers SPEC §13 requires the SDK to set, and so refuses from a caller.
 const OWNED: [&str; 4] = ["authorization", "user-agent", "accept", "content-type"];
@@ -240,6 +277,59 @@ mod tests {
         refused(&RequestOptions::new().header("X-Tag", "a\r\nX-Injected: 1"));
         refused(&RequestOptions::new().header("X-Tag", "a\nb"));
         refused(&RequestOptions::new().header("X-Tag", "a\0b"));
+    }
+
+    #[test]
+    fn names_differing_only_by_case_are_refused() {
+        let message = refused(
+            &RequestOptions::new()
+                .header("X-Trace", "a")
+                .header("x-trace", "b"),
+        );
+        assert!(message.contains("differ only by case"), "{message}");
+        let options = RequestOptions::new()
+            .header("X-Trace", "a")
+            .header("X-Trace", "b");
+        let headers = options.validated_headers().unwrap();
+        let mut sent = request("https://3.basecampapi.com/999/projects.json");
+        options.apply(&headers, &mut sent).unwrap();
+        let values: Vec<_> = sent.headers().get_all("x-trace").iter().collect();
+        assert_eq!(values, ["b"], "the same spelling twice is a replacement");
+    }
+
+    fn request(uri: &str) -> Request<Bytes> {
+        http::Request::builder()
+            .uri(uri)
+            .body(Bytes::new())
+            .unwrap()
+    }
+
+    #[test]
+    fn configure_may_not_move_the_origin() {
+        for target in [
+            "http://3.basecampapi.com/999/projects.json",
+            "https://evil.example/999/projects.json",
+            "https://3.basecampapi.com:8443/999/projects.json",
+        ] {
+            let options = RequestOptions::new().configure(move |request| {
+                *request.uri_mut() = target.parse().unwrap();
+            });
+            let mut sent = request("https://3.basecampapi.com/999/projects.json");
+            let error = options.apply(&[], &mut sent).unwrap_err();
+            assert_eq!(error.code(), crate::ErrorCode::Usage, "{target}");
+        }
+    }
+
+    #[test]
+    fn configure_may_change_the_path_and_spell_the_origin_differently() {
+        let options = RequestOptions::new().configure(|request| {
+            *request.uri_mut() = "HTTPS://3.BasecampAPI.com:443/999/other.json?x=1"
+                .parse()
+                .unwrap();
+        });
+        let mut sent = request("https://3.basecampapi.com/999/projects.json");
+        options.apply(&[], &mut sent).unwrap();
+        assert_eq!(sent.uri().path(), "/999/other.json");
     }
 
     #[test]

@@ -374,11 +374,18 @@ let projects = try await account.projects.list(
   wire only if your transport puts them there.
 - **`headers`** are sent on every request of the call. `Authorization`,
   `User-Agent`, `Accept` and `Content-Type` belong to the SDK (in any case), and
-  naming one — or a non-token name, or a value with CR, LF or NUL — throws
-  `BasecampError.usage` before anything is sent. A caller `If-None-Match` makes
+  naming one — or a non-token name, a value with CR, LF or NUL, or two names
+  that differ only by case — throws `BasecampError.usage` before anything is
+  sent. A caller `If-None-Match` makes
   the call your own conditional GET: the ETag cache leaves that request alone.
 - **`configure`** (`@Sendable (inout URLRequest) -> Void`) runs on every attempt
-  and page, after the SDK's own headers and yours, and may change anything.
+  and page, after the SDK's own headers and yours, and may change anything but
+  the request's origin: a changed scheme, host or port throws
+  `BasecampError.usage` and that request is not sent.
+- **Redirects:** `URLSessionTransport` strips your header names, with
+  `Authorization`, from a redirect that leaves the API origin, and does not
+  follow such a redirect at all when `configure` is set (the 3xx surfaces as
+  an error). Same-origin redirects keep every header.
 - The default `data(for:requestOptions:)` forwards to `data(for:)`, so existing
   transports compile and behave unchanged. Downloads (`downloadURL`) take no
   request options. Hooks are unchanged.

@@ -5,6 +5,8 @@ import com.basecamp.sdk.services.CampfireIndex
 import io.ktor.client.*
 import io.ktor.client.engine.*
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.api.Send
+import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.http.*
 import kotlin.time.Duration
 import kotlinx.serialization.json.Json
@@ -205,6 +207,20 @@ class BasecampClient internal constructor(
 
     private fun HttpClientConfig<*>.configureClient() {
         expectSuccess = false
+        // SPEC §13 "Never across an origin": Ktor's HttpRedirect drops
+        // Authorization on a cross-origin hop but copies every other header,
+        // so a caller's request-option headers would follow a redirect to
+        // another origin. On the client the SDK builds, this runs inside the
+        // redirect loop (installed after HttpRedirect, so on every hop) and
+        // strips them there. An injected HttpClient's redirect policy is the
+        // app's; the SDK installs nothing on it.
+        val apiBaseUrl = config.baseUrl
+        install(createClientPlugin("BasecampRequestOptionsOrigin") {
+            on(Send) { request ->
+                request.attributes.getOrNull(RequestOptions.Key)?.stripHeadersOffOrigin(request, apiBaseUrl)
+                proceed(request)
+            }
+        })
         if (config.timeout.isFinite()) {
             install(HttpTimeout) {
                 requestTimeoutMillis = config.timeout.inWholeMilliseconds

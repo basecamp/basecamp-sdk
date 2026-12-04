@@ -123,7 +123,10 @@ fn client_for(case: &TestCase, transport: ScriptedTransport) -> Result<AccountCl
     let account = client.for_account(ACCOUNT_ID);
     // SPEC §13: the case's headers become caller headers and its probe an opaque value
     // under a key this runner owns (the `Probe` type), which only the probe transport
-    // reads. Attached to the account scope, so every arm's call carries them.
+    // reads. Attached to the account scope, so every arm's call carries them, except the
+    // download arms (UploadsDownload, DownloadURL): `AccountClient::download_url` sends both
+    // its hops without options, so `uploads().download` carries them only on its `GetUpload`
+    // (SPEC §13: the download helpers do not take request options yet).
     Ok(match &case.request_options {
         None => account,
         Some(fixture) => {

@@ -36,14 +36,36 @@ func (p *probeTransport) requests() []string {
 	return append([]string(nil), p.seen...)
 }
 
-func requestOptionsClient(t *testing.T, handler http.HandlerFunc) (*AccountClient, *probeTransport) {
+func requestOptionsClient(t *testing.T, handler http.HandlerFunc, extra ...ClientOption) (*AccountClient, *probeTransport) {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	probe := &probeTransport{inner: http.DefaultTransport}
 	cfg := DefaultConfig()
 	cfg.BaseURL = server.URL
-	return NewClient(cfg, &StaticTokenProvider{Token: "token"}, WithTransport(probe), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond)).ForAccount("99999"), probe
+	opts := append([]ClientOption{WithTransport(probe), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond)}, extra...)
+	return NewClient(cfg, &StaticTokenProvider{Token: "token"}, opts...).ForAccount("99999"), probe
+}
+
+// countingAuth counts Authenticate calls, which stand for a token refresh that
+// may go over the wire.
+type countingAuth struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (a *countingAuth) Authenticate(_ context.Context, req *http.Request) error {
+	a.mu.Lock()
+	a.n++
+	a.mu.Unlock()
+	req.Header.Set("Authorization", "Bearer token")
+	return nil
+}
+
+func (a *countingAuth) calls() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.n
 }
 
 func optionsContext(tag string) context.Context {
@@ -76,7 +98,7 @@ func TestRequestOptions_ReachEveryPageOfAWalk(t *testing.T) {
 	var serverURL string
 	account, probe := requestOptionsClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Query().Get("page") == "" {
+		if !r.URL.Query().Has("page") {
 			w.Header().Set("Link", "<"+serverURL+"/99999/projects.json?page=2>; rel=\"next\"")
 			fmt.Fprint(w, `[{"id":1,"name":"one"}]`)
 			return
@@ -107,15 +129,17 @@ func TestRequestOptions_OwnedHeadersAndUnsafeValuesAreRefusedBeforeSending(t *te
 		"CRLF in value":            {"X-Request-Tag": {"a\r\nX-Injected: 1"}},
 		"NUL in value":             {"X-Request-Tag": {"a\x00b"}},
 		"bad name":                 {"X Bad": {"v"}},
+		"names differing by case":  {"X-Request-Tag": {"a"}, "x-request-tag": {"b"}},
 	}
 	for name, header := range cases {
 		t.Run(name, func(t *testing.T) {
 			var hits int
+			auth := &countingAuth{}
 			account, probe := requestOptionsClient(t, func(w http.ResponseWriter, r *http.Request) {
 				hits++
 				w.Header().Set("Content-Type", "application/json")
 				fmt.Fprint(w, `[]`)
-			})
+			}, WithAuthStrategy(auth))
 			ctx := WithRequestOptions(context.Background(), RequestOptions{Header: header})
 
 			_, err := account.Projects().List(ctx, nil)
@@ -133,6 +157,10 @@ func TestRequestOptions_OwnedHeadersAndUnsafeValuesAreRefusedBeforeSending(t *te
 			}
 			if hits != 0 {
 				t.Fatalf("raw path sent %d requests, want none", hits)
+			}
+			// Refused before authenticating, which may refresh a token over the wire.
+			if auth.calls() != 0 {
+				t.Fatalf("authenticated %d times, want none", auth.calls())
 			}
 		})
 	}
@@ -211,5 +239,52 @@ func TestRequestOptions_HeaderIsCopied(t *testing.T) {
 	}
 	if _, ok := RequestOptionsFromContext(context.Background()); ok {
 		t.Fatalf("a bare context reported options")
+	}
+}
+
+func TestRequestOptions_CallerHeadersStayOnTheAPIOrigin(t *testing.T) {
+	var mu sync.Mutex
+	var foreign http.Header
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		foreign = r.Header.Clone()
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":1,"name":"elsewhere"}`)
+	}))
+	t.Cleanup(other.Close)
+
+	var sameOriginTag string
+	account, _ := requestOptionsClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/99999/projects/1.json", "/99999/projects/1":
+			http.Redirect(w, r, other.URL+"/elsewhere", http.StatusFound)
+		case "/99999/projects/2.json", "/99999/projects/2":
+			http.Redirect(w, r, "/99999/projects/3", http.StatusFound)
+		default:
+			sameOriginTag = r.Header.Get("X-Request-Tag")
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"id":3,"name":"here"}`)
+		}
+	})
+
+	if _, err := account.Projects().Get(optionsContext("redirect"), 1); err != nil {
+		t.Fatalf("Get across origins: %v", err)
+	}
+	mu.Lock()
+	got := foreign
+	mu.Unlock()
+	if got == nil {
+		t.Fatalf("the redirect was not followed")
+	}
+	if got.Get("X-Request-Tag") != "" || got.Get("Authorization") != "" {
+		t.Fatalf("foreign origin received caller or credential headers: %v", got)
+	}
+
+	if _, err := account.Projects().Get(optionsContext("same"), 2); err != nil {
+		t.Fatalf("Get same origin: %v", err)
+	}
+	if sameOriginTag != "same" {
+		t.Fatalf("same-origin redirect carried X-Request-Tag %q, want %q", sameOriginTag, "same")
 	}
 }
