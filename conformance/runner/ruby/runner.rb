@@ -255,13 +255,13 @@ end
 # Every other value passes through untouched.
 module HeaderTokens
   TOKEN = /\A\{\{(.*)\}\}\z/
-  ANY_TOKEN = /\{\{.*?\}\}/
+  ANY_TOKEN = /\{\{\S*/
   HTTPDATE = /\Ahttpdate\+(\d{1,9})s\z/
   FOREIGN_ORIGIN = "{{foreignOrigin}}"
 
   # `{{foreignOrigin}}` may sit anywhere in a value (a Link target, a Location)
   # and is replaced by the runner's second mock origin before anything else.
-  # Any other `{{…}}` left anywhere in the value is an error too, not only a
+  # Any other `{{`, closed or not, left anywhere in the value is an error too, not only a
   # whole one: a typo'd `<{{foreignOrign}}/projects.json?page=3>` served
   # literally resolves as a same-origin path, and a case counting foreign
   # requests then passes having never named the foreign origin.

@@ -38,6 +38,8 @@ describe("resolveHeaderValue", () => {
   it("throws on an unknown token embedded in a longer value", () => {
     for (const value of [
       '<{{foreignOrign}}/projects.json?page=3>; rel="next"',
+      '<{{foreignOrigin}/projects.json?page=3>; rel="next"',
+      "{{httpdate+2s}",
       "{{foreignOrigin}}/a/{{now}}",
       "x {{httpdate+2s}}",
       "{{httpdate+2s}} x",

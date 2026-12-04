@@ -1,4 +1,4 @@
-//! The 24 assertion types of `conformance/schema.json`, with the Go runner's semantics:
+//! The 25 assertion types of `conformance/schema.json`, with the Go runner's semantics:
 //! per-request `index` (negative from the end; past-end fails, never vacuous), an
 //! `errorRaised` that is code-agnostic, and a `requestCount` that the `link-header` tag
 //! suppresses without shedding the rest of the case.

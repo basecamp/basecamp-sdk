@@ -17,8 +17,8 @@
 //! passes through untouched.
 //!
 //! `{{foreignOrigin}}` may sit anywhere in a value (a Link target, a Location) and is
-//! replaced by the runner's second mock origin before anything else. Any other `{{…}}`
-//! left anywhere in the value is an error too, not only a whole one: a typo'd
+//! replaced by the runner's second mock origin before anything else. Any other `{{`,
+//! closed or not, left anywhere in the value is an error too, not only a whole one: a typo'd
 //! `<{{foreignOrign}}/projects.json?page=3>` served literally resolves as a same-origin
 //! path, and a case counting foreign requests then passes having never named the
 //! foreign origin.
@@ -65,10 +65,12 @@ pub fn resolve_header_value(
     Ok(httpdate::fmt_http_date(at))
 }
 
-/// The first `{{…}}` anywhere in `value`, if any.
+/// The first `{{` anywhere in `value`, closed or not, up to the next whitespace.
 fn stray_token(value: &str) -> Option<&str> {
     let start = value.find("{{")?;
-    let end = value[start + 2..].find("}}")? + start + 4;
+    let end = value[start..]
+        .find(char::is_whitespace)
+        .map_or(value.len(), |n| start + n);
     Some(&value[start..end])
 }
 
@@ -141,6 +143,8 @@ mod tests {
     fn unknown_tokens_embedded_in_a_value_are_errors() {
         for value in [
             "<{{foreignOrign}}/projects.json?page=3>; rel=\"next\"",
+            "<{{foreignOrigin}/projects.json?page=3>; rel=\"next\"",
+            "{{httpdate+2s}",
             "{{foreignOrigin}}/a/{{now}}",
             "x {{httpdate+2s}}",
             "{{httpdate+2s}} x",

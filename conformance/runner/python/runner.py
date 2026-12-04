@@ -501,7 +501,7 @@ def _summarize_upcoming(envelope: dict) -> dict:
 _HEADER_TOKEN = re.compile(r"^\{\{(.*)\}\}$")
 _HTTPDATE_TOKEN = re.compile(r"^httpdate\+([0-9]{1,9})s$")
 _FOREIGN_ORIGIN_TOKEN = "{{foreignOrigin}}"
-_ANY_TOKEN = re.compile(r"\{\{.*?\}\}")
+_ANY_TOKEN = re.compile(r"\{\{\S*")
 
 #: The runner's second mock origin, which `{{foreignOrigin}}` resolves to. An
 #: http localhost origin, so the SDK's HTTPS rule never refuses it before the
@@ -515,7 +515,7 @@ def resolve_header_value(value: str, now: float, foreign_origin: str) -> str:
 
     `{{foreignOrigin}}` may sit anywhere in a value (a Link target or a
     Location) and is replaced by the runner's second mock origin before
-    anything else. Any other `{{...}}` left anywhere in the value is an error
+    anything else. Any other `{{`, closed or not, left anywhere in the value is an error
     too, not only a whole one: a typo'd `<{{foreignOrign}}/projects.json?page=3>`
     served literally resolves as a same-origin path, and a case counting
     foreign requests then passes having never named the foreign origin.

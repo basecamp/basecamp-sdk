@@ -3213,7 +3213,7 @@ any serve-to-parse latency under one second, so the fixture asserts `delayBetwee
 The token is deliberately relative and near: an absolute far-future date is not merely slow, it is
 differently behaved per host (one saturates, one clamps, four run long), so a fixture naming one would
 assert six different things. An unrecognised `{{…}}` token is a runner error, never served literally,
-whether it is the whole value or embedded in a longer one, and the fixture schema rejects one too: a
+whether it is the whole value or embedded in a longer one, closed or not, and the fixture schema rejects one too: a
 typo'd `{{foreignOrigin}}` inside a `Link` would otherwise resolve as a same-origin path, and a case
 counting foreign requests would pass having never named the foreign origin. A runner checks every
 mock header before it dispatches the case and fails the case as a fixture error: raised while serving,

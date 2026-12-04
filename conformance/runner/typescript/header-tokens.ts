@@ -9,7 +9,7 @@ const FOREIGN_ORIGIN_TOKEN = "{{foreignOrigin}}";
 
 const HEADER_TOKEN = /^\{\{(.*)\}\}$/;
 const HTTPDATE_TOKEN = /^httpdate\+(\d{1,9})s$/;
-const ANY_TOKEN = /\{\{.*?\}\}/;
+const ANY_TOKEN = /\{\{\S*/;
 
 /**
  * Resolves `{{httpdate+Ns}}` at the moment the response is served to the
@@ -31,7 +31,7 @@ const ANY_TOKEN = /\{\{.*?\}\}/;
  *
  * `{{foreignOrigin}}` may sit anywhere in a value (a Link target or a
  * Location) and is replaced by the runner's second mock origin before
- * anything else. Any other `{{…}}` left anywhere in the value throws too, not
+ * anything else. Any other `{{`, closed or not, left anywhere in the value throws too, not
  * only a whole one: a typo'd `<{{foreignOrign}}/projects.json?page=3>` served
  * literally resolves as a same-origin path, and a case counting foreign
  * requests then passes having never named the foreign origin.

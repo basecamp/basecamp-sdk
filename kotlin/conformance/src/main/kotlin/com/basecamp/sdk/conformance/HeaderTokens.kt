@@ -6,7 +6,7 @@ import io.ktor.util.date.GMTDate
 private val HEADER_TOKEN = Regex("""^\{\{(.*)\}\}$""")
 private const val FOREIGN_ORIGIN_TOKEN = "{{foreignOrigin}}"
 private val HTTPDATE_TOKEN = Regex("""^httpdate\+(\d{1,9})s$""")
-private val ANY_TOKEN = Regex("""\{\{.*?\}\}""")
+private val ANY_TOKEN = Regex("""\{\{\S*""")
 
 /**
  * Substitutes the tokens a fixture header value may carry, `{{httpdate+Ns}}`
@@ -27,7 +27,7 @@ private val ANY_TOKEN = Regex("""\{\{.*?\}\}""")
  * `{{foreignOrigin}}` may sit anywhere in a value (inside a Link target, or a
  * Location) and is replaced by the runner's second mock origin before anything
  * else, so a fixture can name a cross-origin URL without naming a port. Any
- * other `{{…}}` left anywhere in the value throws too, not only a whole one: a
+ * other `{{`, closed or not, left anywhere in the value throws too, not only a whole one: a
  * typo'd `<{{foreignOrign}}/projects.json?page=3>` served literally resolves as
  * a same-origin path, and a case counting foreign requests then passes having
  * never named the foreign origin.

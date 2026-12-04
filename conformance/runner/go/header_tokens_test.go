@@ -56,6 +56,8 @@ func TestResolveHeaderValue_RejectsAnUnknownToken(t *testing.T) {
 func TestResolveHeaderValue_RejectsAnEmbeddedUnknownToken(t *testing.T) {
 	for _, v := range []string{
 		"<{{foreignOrign}}/projects.json?page=3>; rel=\"next\"",
+		"<{{foreignOrigin}/projects.json?page=3>; rel=\"next\"",
+		"{{httpdate+2s}",
 		"{{foreignOrigin}}/a/{{now}}",
 		"x {{httpdate+2s}}",
 		"{{httpdate+2s}} x",

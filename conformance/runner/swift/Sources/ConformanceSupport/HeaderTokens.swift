@@ -29,14 +29,14 @@ public struct UnrecognisedHeaderToken: Error, CustomStringConvertible, Sendable 
 /// `{{foreignOrigin}}` may sit anywhere in a value (inside a Link target, or a
 /// Location) and is replaced by the runner's second mock origin before
 /// anything else, so a fixture can name a cross-origin URL without a port.
-/// Any other `{{…}}` left anywhere in the value throws too, not only a whole
+/// Any other `{{`, closed or not, left anywhere in the value throws too, not only a whole
 /// one: a typo'd `<{{foreignOrign}}/projects.json?page=3>` served literally
 /// resolves as a same-origin path, and a case counting foreign requests then
 /// passes having never named the foreign origin.
 public func resolveHeaderValue(_ raw: String, now: Date, foreignOrigin: String) throws -> String {
     let value = raw.replacingOccurrences(of: "{{foreignOrigin}}", with: foreignOrigin)
     guard value.hasPrefix("{{"), value.hasSuffix("}}"), value.count >= 4 else {
-        if let open = value.range(of: "{{"), value.range(of: "}}", range: open.upperBound..<value.endIndex) != nil {
+        if value.contains("{{") {
             throw UnrecognisedHeaderToken(value: value)
         }
         return value

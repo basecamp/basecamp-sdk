@@ -13,7 +13,7 @@ const foreignOriginToken = "{{foreignOrigin}}"
 
 var (
 	headerToken   = regexp.MustCompile(`^\{\{(.*)\}\}$`)
-	anyToken      = regexp.MustCompile(`\{\{.*?\}\}`)
+	anyToken      = regexp.MustCompile(`\{\{\S*`)
 	httpdateToken = regexp.MustCompile(`^httpdate\+([0-9]{1,9})s$`)
 )
 
@@ -38,7 +38,7 @@ var (
 //
 // `{{foreignOrigin}}` may sit anywhere in a value (a Link or a Location) and
 // is replaced by the runner's second mock origin before anything else. Any
-// other `{{…}}` left anywhere in the value is an error too, not only a whole
+// other `{{`, closed or not, left anywhere in the value is an error too, not only a whole
 // one: a typo'd `<{{foreignOrign}}/projects.json?page=3>` served literally
 // resolves as a same-origin path, and a case counting foreign requests then
 // passes having never named the foreign origin.
