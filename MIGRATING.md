@@ -38,8 +38,10 @@ used them through the SDK must declare them itself.
 
 The SDK now asks for Ktor 3.6.1 and kotlinx.serialization 1.12.0, its
 tested floors; 0.40.0 asked for kotlinx.serialization 1.13.0. An app's own
-versions at or above those win. An `io.ktor:ktor-bom` platform at the floor keeps every
-Ktor module in the app's build at one version.
+versions at or above those win. An `io.ktor:ktor-bom` platform at the floor gives every
+Ktor module in the app's build that floor; an app upgrading Ktor past it
+declares `platform("io.ktor:ktor-bom:<version>")` at its own version so the
+modules move together.
 
 # v0.40.0
 

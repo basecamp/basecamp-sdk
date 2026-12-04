@@ -43,7 +43,9 @@ kotlin {
             // on an older Ktor resolves ktor-client-core to ours and keeps its
             // own engine (ktor-client-okhttp) at its older version, a mixed
             // Ktor. The BOM's constraints raise every io.ktor module in the
-            // app's graph to the same version. kotlinx.serialization and
+            // app's graph to at least our version: a shared floor, not an
+            // alignment above it (an app upgrading Ktor brings its own BOM,
+            // as the README says). kotlinx.serialization and
             // coroutines align through their own BOMs already.
             api(project.dependencies.platform(libs.ktor.bom))
             api(libs.kotlinx.serialization.json)
