@@ -805,8 +805,9 @@ class ProjectHeader(private val projects: ProjectsApi) {   // account.projects i
 ```
 
 Every interface member has a body that throws `NotImplementedError`, so a fake
-overrides only what its test calls, and a method the SDK adds in a later
-release never breaks it:
+overrides only what its test calls, and needs nothing new for a method the
+SDK adds in a later release (unless that method collides with one the fake
+declares itself):
 
 ```kotlin
 val fake = object : ProjectsApi {

@@ -6,7 +6,8 @@ import Foundation
 /// A fake that conforms to a service protocol and to `BasecampFake` implements
 /// only the methods its test reaches; every other method throws
 /// `NotFakedError`. Operations the SDK gains later arrive with the same body,
-/// so they never break a fake that already compiles.
+/// so a fake that already compiles needs nothing new for them, unless a
+/// new requirement collides with a member the fake declares itself.
 ///
 /// ```swift
 /// struct FakeTodos: TodosServiceProtocol, BasecampFake {
@@ -19,8 +20,8 @@ import Foundation
 /// an `options` parameter that is `list(options:)`, not the options-less
 /// `list()` convenience: a fake's own `list()` compiles but is not what a
 /// caller holding the protocol type reaches, which still throws. The protocols
-/// refine `Sendable`, so a fake that records calls is an `actor` (or a
-/// `@MainActor` class) rather than a class with mutable state.
+/// refine `Sendable`, so a fake that records calls is an `actor` rather
+/// than a class with mutable state.
 ///
 /// Production code depends on `any TodosServiceProtocol` and is handed
 /// `account.todos`, which satisfies it. The generated service classes do not

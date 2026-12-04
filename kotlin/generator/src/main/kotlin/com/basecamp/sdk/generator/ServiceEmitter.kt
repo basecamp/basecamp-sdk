@@ -89,8 +89,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
      *
      * Every member has a body that throws [NotImplementedError], so a fake is
      * `object : TodosApi { override suspend fun get(todoId: Long) = todo }`:
-     * it overrides only what its test reaches, and an operation added to the
-     * spec later never breaks a fake that already compiles. Unlike Swift's
+     * it overrides only what its test reaches, and needs nothing new for an
+     * operation added to the spec later. Unlike Swift's
      * marker-constrained defaults, Kotlin cannot keep those bodies away from
      * the generated class: `override` makes a misspelled or drifted member a
      * compile error, but a member the class omits would inherit the throwing

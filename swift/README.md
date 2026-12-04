@@ -497,8 +497,8 @@ struct ProjectHeader {
 
 A fake conforms to the protocol and to `BasecampFake`, and implements only the
 methods its test calls. Every other method throws `NotFakedError`, including
-methods the SDK adds in later releases, so a fake keeps compiling across
-upgrades:
+methods the SDK adds in later releases, so a fake needs nothing new for them
+unless one collides with a member the fake declares itself:
 
 ```swift
 struct FakeProjects: ProjectsServiceProtocol, BasecampFake {
@@ -522,7 +522,9 @@ actor RecordingProjects: ProjectsServiceProtocol, BasecampFake {
         return ListResult([], meta: ListMeta())
     }
 }
-``` The hand-written composites
+```
+
+The hand-written composites
 (`todos.update`, `todos.edit`, `recordings.summarize`, ...) live on the
 classes only and are not protocol requirements.
 

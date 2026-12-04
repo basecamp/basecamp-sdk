@@ -55,8 +55,8 @@ class ServiceFakeTest {
                 return ListResult(emptyList(), ListMeta(totalCount = 0, truncated = false))
             }
         }
-        fake.list(PaginationOptions(maxItems = 3))
-        assertEquals(ListCampfiresOptions(maxItems = 3), seen)
+        fake.list(PaginationOptions(maxItems = 3, page = 2))
+        assertEquals(ListCampfiresOptions(maxItems = 3, page = 2), seen)
     }
 
     /** The real services behind the interface type go to the wire. */
