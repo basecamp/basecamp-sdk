@@ -670,3 +670,31 @@ async fn the_default_executor_sends_an_encoded_slash_in_an_sgid_unchanged() {
     // The default executor authenticates what it sends: the link is on the API origin.
     assert_eq!(sent[0].headers()["authorization"], "Bearer test-token");
 }
+
+#[tokio::test]
+async fn a_get_by_link_carries_its_cache_policy_and_maps_a_cache_miss_like_the_id_method() {
+    let executor = RecordingExecutor::answering(504, "");
+    let hooks = Arc::new(HookLog::default());
+    let account = on_executor(executor.clone(), &hooks).with_request_options(
+        basecamp_sdk::RequestOptions::new()
+            .header("Cache-Control", "only-if-cached")
+            .value(CachePolicy("cache-only")),
+    );
+    let link = BookmarkLink::new(format!("{API}/999/my/bookmarks/BAh7--0a1b2c.json"));
+    let error = account
+        .bookmarks()
+        .get_bookmark_by_link(&link)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::CacheMiss);
+    assert!(!error.is_retryable());
+    let seen = executor.seen();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].method, "GET");
+    assert_eq!(seen[0].url.as_str(), link.as_str());
+    assert_eq!(seen[0].headers["cache-control"], "only-if-cached");
+    assert_eq!(
+        seen[0].request_options.get::<CachePolicy>(),
+        Some(&CachePolicy("cache-only"))
+    );
+}
