@@ -11,7 +11,7 @@ from basecamp.async_auth import AsyncAuthStrategy, AsyncBearerAuth, AsyncStaticT
 from basecamp.config import Config
 from basecamp.download import DownloadResult, download_async
 from basecamp.errors import UsageError
-from basecamp.executor import AsyncRequestExecutor
+from basecamp.executor import AsyncRequestExecutor, supports_upload_progress
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, safe_hook
 from basecamp.services._campfire_index import AsyncCampfireIndex
 from basecamp.services.authorization import AsyncAuthorizationService
@@ -63,6 +63,7 @@ class AsyncClient:
         self.config = config or Config()
         self._hooks = hooks or BasecampHooks()
         self._metadata = _load_metadata()
+        self._executor = executor
 
         if access_token is not None:
             token_provider = AsyncStaticTokenProvider(access_token)
@@ -101,6 +102,16 @@ class AsyncClient:
     @property
     def http(self) -> AsyncHttpClient | AsyncExecutorHttpClient:
         return self._http
+
+    @property
+    def supports_upload_progress(self) -> bool:
+        """Whether a RequestBody's on_progress will be called on this client's uploads.
+
+        True on the SDK's own stack; under an executor, what the executor declares
+        (``supports_upload_progress``, False when absent). When False, show an
+        indeterminate state rather than wait for progress.
+        """
+        return self._executor is None or supports_upload_progress(self._executor)
 
     @property
     def hooks(self) -> BasecampHooks:

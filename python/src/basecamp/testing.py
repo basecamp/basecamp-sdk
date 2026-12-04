@@ -33,7 +33,13 @@ from basecamp.async_client import AsyncClient
 from basecamp.client import Client
 from basecamp.config import Config
 from basecamp.errors import BasecampError
-from basecamp.executor import ExecutorCacheMiss, ExecutorRequest, ExecutorResponse, RequestBody
+from basecamp.executor import (
+    ExecutorCacheMiss,
+    ExecutorRequest,
+    ExecutorResponse,
+    RequestBody,
+    supports_upload_progress,
+)
 from basecamp.request_options import RequestOptions
 
 PASSED = "passed"
@@ -281,6 +287,10 @@ def _check_sends(state: _State, request: ExecutorRequest, response: ExecutorResp
         count = sum(1 for k, _ in seen["headers"] if k.lower() == name)
         _check(count == 1, f"header {name} arrived {count} times, not exactly once")
     for name, value in request.headers.items():
+        if name.lower() == "user-agent":
+            # The one header an executor may replace with the app's own (ideally
+            # with the SDK's token appended); it must still arrive exactly once.
+            continue
         _check(received.get(name.lower()) == value, f"header {name} arrived as {received.get(name.lower())!r}")
     _check(seen["body"] == (request.body.data if request.body else b""), "the body arrived changed")
     _check(isinstance(response, ExecutorResponse), f"execute returned {type(response).__name__}")
@@ -352,7 +362,9 @@ def _stream_request(base: str, body: RequestBody) -> ExecutorRequest:
     )
 
 
-def _check_stream(data: bytes, response: object, progress: list[tuple[int, int | None]]) -> None:
+def _check_stream(
+    data: bytes, response: object, progress: list[tuple[int, int | None]], *, declares_progress: bool
+) -> None:
     import json
 
     if not isinstance(response, ExecutorResponse):
@@ -361,7 +373,11 @@ def _check_stream(data: bytes, response: object, progress: list[tuple[int, int |
     got = json.loads(bytes(response.body))
     _check(got["length"] == len(data), f"{got['length']} bytes arrived, not {len(data)}")
     _check(got["sha256"] == hashlib.sha256(data).hexdigest(), "the bytes arrived out of order or changed")
-    _check(bool(progress), "on_progress was set and never called")
+    if not declares_progress:
+        # Upload progress is a declared capability; an executor that does not
+        # declare it owes the bytes only.
+        return
+    _check(bool(progress), "the executor declares supports_upload_progress and never called on_progress")
     _check(progress[-1][0] == len(data), f"the last progress report said {progress[-1][0]} bytes, not {len(data)}")
 
 
@@ -468,7 +484,12 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
         def streaming() -> None:
             data = _stream_data()
             progress: list[tuple[int, int | None]] = []
-            _check_stream(data, executor.execute(_stream_request(base, _stream_body(data, progress))), progress)
+            _check_stream(
+                data,
+                executor.execute(_stream_request(base, _stream_body(data, progress))),
+                progress,
+                declares_progress=supports_upload_progress(executor),
+            )
 
         results.append(_run("sends-as-given", sends))
         results.append(_run("statuses-pass-through", statuses))
@@ -566,7 +587,7 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
             data = _stream_data()
             progress: list[tuple[int, int | None]] = []
             response = await executor.execute(_stream_request(base, _stream_body(data, progress)))
-            _check_stream(data, response, progress)
+            _check_stream(data, response, progress, declares_progress=supports_upload_progress(executor))
 
         async def cancellation() -> None:
             task = asyncio.ensure_future(account(executor).projects.get(project_id=_HOLD_PROJECT))
