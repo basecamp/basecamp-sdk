@@ -17,7 +17,11 @@
 //! passes through untouched.
 //!
 //! `{{foreignOrigin}}` may sit anywhere in a value (a Link target, a Location) and is
-//! replaced by the runner's second mock origin before anything else.
+//! replaced by the runner's second mock origin before anything else. Any other `{{…}}`
+//! left anywhere in the value is an error too, not only a whole one: a typo'd
+//! `<{{foreignOrign}}/projects.json?page=3>` served literally resolves as a same-origin
+//! path, and a case counting foreign requests then passes having never named the
+//! foreign origin.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -33,7 +37,12 @@ pub fn resolve_header_value(
         .strip_prefix("{{")
         .and_then(|rest| rest.strip_suffix("}}"))
     else {
-        return Ok(value.clone());
+        return match stray_token(value) {
+            Some(stray) => Err(format!(
+                "unrecognised header token {stray:?} in {value:?}: only a whole-value {{{{httpdate+Ns}}}} and {{{{foreignOrigin}}}} anywhere are defined (conformance/schema.json)"
+            )),
+            None => Ok(value.clone()),
+        };
     };
     let unrecognised = || {
         format!(
@@ -54,6 +63,13 @@ pub fn resolve_header_value(
         .as_secs();
     let at = UNIX_EPOCH + Duration::from_secs(floor_now + n + 1);
     Ok(httpdate::fmt_http_date(at))
+}
+
+/// The first `{{…}}` anywhere in `value`, if any.
+fn stray_token(value: &str) -> Option<&str> {
+    let start = value.find("{{")?;
+    let end = value[start + 2..].find("}}")? + start + 4;
+    Some(&value[start..end])
 }
 
 #[cfg(test)]
@@ -116,6 +132,23 @@ mod tests {
                 Ok(want),
                 "{token}"
             );
+        }
+    }
+
+    // Served literally, a typo'd foreign origin in a Link resolves as a same-origin path,
+    // and a foreignRequestCount case passes without ever naming the foreign origin.
+    #[test]
+    fn unknown_tokens_embedded_in_a_value_are_errors() {
+        for value in [
+            "<{{foreignOrign}}/projects.json?page=3>; rel=\"next\"",
+            "{{foreignOrigin}}/a/{{now}}",
+            "x {{httpdate+2s}}",
+            "{{httpdate+2s}} x",
+            "</projects.json?page=3>; rel=\"next\" {{}}",
+        ] {
+            let error = resolve_header_value(value, token_now(), FOREIGN)
+                .expect_err("an unresolved token must never be served");
+            assert!(error.contains("unrecognised header token"), "{error}");
         }
     }
 

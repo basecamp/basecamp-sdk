@@ -255,15 +255,26 @@ end
 # Every other value passes through untouched.
 module HeaderTokens
   TOKEN = /\A\{\{(.*)\}\}\z/
+  ANY_TOKEN = /\{\{.*?\}\}/
   HTTPDATE = /\Ahttpdate\+(\d{1,9})s\z/
   FOREIGN_ORIGIN = "{{foreignOrigin}}"
 
   # `{{foreignOrigin}}` may sit anywhere in a value (a Link target, a Location)
   # and is replaced by the runner's second mock origin before anything else.
+  # Any other `{{…}}` left anywhere in the value is an error too, not only a
+  # whole one: a typo'd `<{{foreignOrign}}/projects.json?page=3>` served
+  # literally resolves as a same-origin path, and a case counting foreign
+  # requests then passes having never named the foreign origin.
   def self.resolve(value, now, foreign_origin = nil)
     value = value.gsub(FOREIGN_ORIGIN) { foreign_origin } if foreign_origin
     token = TOKEN.match(value)
-    return value unless token
+    unless token
+      if (stray = ANY_TOKEN.match(value))
+        raise ArgumentError,
+          "unrecognised header token #{stray[0].inspect} in #{value.inspect}: only a whole-value {{httpdate+Ns}} and {{foreignOrigin}} anywhere are defined (conformance/schema.json)"
+      end
+      return value
+    end
 
     inner = HTTPDATE.match(token[1])
     unless inner

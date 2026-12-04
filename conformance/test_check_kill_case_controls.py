@@ -330,6 +330,14 @@ for label, control_first, kill_first in [
     expect_fail(f"an array first body with {label}", out, code,
                 "has no object-shaped body to control against")
 
+# Identity stands for an error that comes LATER in the exchange, so a kill that
+# serves one response has no later exchange: an identical first body there is
+# the error's own source, or a case testing nothing, and identity buys nothing.
+out, code = run([array_control(ARRAY_BODY), kill_case(name="k", operation="ListTodos",
+                 mockResponses=[ok_response(ARRAY_BODY)])])
+expect_fail("an identical array first body on a single-response kill", out, code,
+            "has no object-shaped body to control against")
+
 # Identity borrows the control's decode only when that control is decoded.
 out, code = run([array_control(ARRAY_BODY, status=500), array_kill(ARRAY_BODY)])
 expect_fail("an identical array first body whose control is not decoded", out, code,
@@ -337,7 +345,8 @@ expect_fail("an identical array first body whose control is not decoded", out, c
 
 # ...and on a kill whose own first response is not decoded, identity buys nothing.
 out, code = run([array_control(ARRAY_BODY), kill_case(name="k", operation="ListTodos",
-                 mockResponses=[ok_response(ARRAY_BODY, status=204)])])
+                 mockResponses=[ok_response(ARRAY_BODY, status=204),
+                                {"status": 302, "headers": {"Location": "/x"}}])])
 expect_fail("an identical array first body on an undecoded kill response", out, code,
             "has no object-shaped body to control against")
 

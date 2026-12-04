@@ -49,6 +49,25 @@ func TestResolveHeaderValue_RejectsAnUnknownToken(t *testing.T) {
 	}
 }
 
+// A token embedded in a longer value is checked too, not only a whole-value
+// one: served literally, a typo'd foreign origin in a Link resolves as a
+// same-origin path, and a foreignRequestCount case passes without ever naming
+// the foreign origin.
+func TestResolveHeaderValue_RejectsAnEmbeddedUnknownToken(t *testing.T) {
+	for _, v := range []string{
+		"<{{foreignOrign}}/projects.json?page=3>; rel=\"next\"",
+		"{{foreignOrigin}}/a/{{now}}",
+		"x {{httpdate+2s}}",
+		"{{httpdate+2s}} x",
+		"</projects.json?page=3>; rel=\"next\" {{}}",
+	} {
+		got, err := resolveHeaderValue(v, tokenNow, "http://127.0.0.1:9")
+		if err == nil {
+			t.Errorf("resolveHeaderValue(%q) = %q, want an error — an unresolved token must never be served", v, got)
+		}
+	}
+}
+
 func TestResolveHeaderValue_ForeignOrigin(t *testing.T) {
 	got, err := resolveHeaderValue("<{{foreignOrigin}}/projects.json?page=3>; rel=\"next\"", tokenNow, "http://127.0.0.1:9")
 	if err != nil || got != "<http://127.0.0.1:9/projects.json?page=3>; rel=\"next\"" {

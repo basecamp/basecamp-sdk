@@ -67,8 +67,11 @@ type ConfigOverrides struct {
 	BaseURL  string `json:"baseUrl"`
 	MaxPages int    `json:"maxPages"`
 	MaxItems int    `json:"maxItems"`
-	// Page pins the list operation to a single page (SPEC §8).
-	Page int `json:"page"`
+	// Page pins the list operation to a single page (SPEC §8). A POINTER
+	// because 0 is a value a case names (a walk given page 0 must leave it off
+	// its first request), and an int would make it indistinguishable from
+	// absent, so the case would never reach the SDK.
+	Page *int `json:"page"`
 	// MaxRetries overrides the client-wide retry cap as a TOTAL attempt count
 	// (SPEC §2). A POINTER because 0 is the value this override exists for —
 	// "no retries, exactly one attempt" — and an int would make it
@@ -936,10 +939,22 @@ func followPages(tc TestCase, origin string, read func(continuation string) (str
 // it, and a call with a continuation ignores it by contract (SPEC §8 "A
 // continuation wins").
 func firstPageOverride(tc TestCase) int {
-	if tc.ConfigOverrides == nil || tc.ConfigOverrides.Page <= 0 {
+	if tc.ConfigOverrides == nil || tc.ConfigOverrides.Page == nil || *tc.ConfigOverrides.Page <= 0 {
 		return 0
 	}
-	return tc.ConfigOverrides.Page
+	return *tc.ConfigOverrides.Page
+}
+
+// walkPage is the configOverrides.page a walk is given, whatever its sign,
+// and whether the case names one at all. A page of 0 or less pins nothing,
+// and it is the SDK, not the runner, that must leave it off the walk's first
+// request (SPEC §8); dropping it here would make those cases pass without
+// reaching the SDK.
+func walkPage(tc TestCase) (page int, given bool) {
+	if tc.ConfigOverrides == nil || tc.ConfigOverrides.Page == nil {
+		return 0, false
+	}
+	return *tc.ConfigOverrides.Page, true
 }
 
 // withOrigin writes the mock server's origin in for a leading "{origin}" in a
@@ -1029,10 +1044,10 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		var opts *basecamp.ProjectListOptions
 		// A page of 0 or less is forwarded too: the SDK, not the runner, must
 		// leave it off the walk's first request (SPEC §8).
-		if tc.ConfigOverrides != nil && (tc.ConfigOverrides.MaxItems > 0 || tc.ConfigOverrides.Page != 0) {
+		if page, given := walkPage(tc); given || (tc.ConfigOverrides != nil && tc.ConfigOverrides.MaxItems > 0) {
 			opts = &basecamp.ProjectListOptions{
 				Limit: tc.ConfigOverrides.MaxItems,
-				Page:  tc.ConfigOverrides.Page,
+				Page:  page,
 			}
 		}
 		result, err := account.Projects().List(ctx, opts)
@@ -1789,10 +1804,10 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 	case "ListTodolistGroups":
 		todolistID := getInt64Param(tc.PathParams, "todolistId")
 		var groupOpts *basecamp.TodolistGroupListOptions
-		if tc.ConfigOverrides != nil && (tc.ConfigOverrides.MaxItems > 0 || tc.ConfigOverrides.Page > 0) {
+		if page, given := walkPage(tc); given || (tc.ConfigOverrides != nil && tc.ConfigOverrides.MaxItems > 0) {
 			groupOpts = &basecamp.TodolistGroupListOptions{
 				Limit: tc.ConfigOverrides.MaxItems,
-				Page:  tc.ConfigOverrides.Page,
+				Page:  page,
 			}
 		}
 		result, err := account.TodolistGroups().List(ctx, todolistID, groupOpts)

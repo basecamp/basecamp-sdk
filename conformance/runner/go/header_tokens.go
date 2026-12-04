@@ -13,6 +13,7 @@ const foreignOriginToken = "{{foreignOrigin}}"
 
 var (
 	headerToken   = regexp.MustCompile(`^\{\{(.*)\}\}$`)
+	anyToken      = regexp.MustCompile(`\{\{.*?\}\}`)
 	httpdateToken = regexp.MustCompile(`^httpdate\+([0-9]{1,9})s$`)
 )
 
@@ -36,11 +37,18 @@ var (
 // its ordinary backoff — the exact outcome the case exists to distinguish from.
 //
 // `{{foreignOrigin}}` may sit anywhere in a value (a Link or a Location) and
-// is replaced by the runner's second mock origin before anything else.
+// is replaced by the runner's second mock origin before anything else. Any
+// other `{{…}}` left anywhere in the value is an error too, not only a whole
+// one: a typo'd `<{{foreignOrign}}/projects.json?page=3>` served literally
+// resolves as a same-origin path, and a case counting foreign requests then
+// passes having never named the foreign origin.
 func resolveHeaderValue(value string, now time.Time, foreignOrigin string) (string, error) {
 	value = strings.ReplaceAll(value, foreignOriginToken, foreignOrigin)
 	token := headerToken.FindStringSubmatch(value)
 	if token == nil {
+		if stray := anyToken.FindString(value); stray != "" {
+			return "", fmt.Errorf("unrecognised header token %q in %q: only a whole-value {{httpdate+Ns}} and {{foreignOrigin}} anywhere are defined (conformance/schema.json)", stray, value)
+		}
 		return value, nil
 	}
 	inner := httpdateToken.FindStringSubmatch(token[1])

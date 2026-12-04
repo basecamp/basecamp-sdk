@@ -578,7 +578,7 @@
   },
   {
     "name": "A walk refuses a foreign next link served after a same-origin redirect",
-    "description": "Page 2 answers a same-origin 302, and the page it redirects to names the next page on another origin. Whatever the transport does with the redirect, nothing reaches that origin and no item from it is returned: a transport that follows redirects lands on the moved page and the walk refuses its Link, and one that does not hands the 302 to the SDK, which fails on its status before any Link is read (the 302's own body and Link are what a walk decoding it as a page would have continued on). foreignRequestCount counts the requests the runner's second origin received, so the case asserts the invariant rather than which of the two mechanisms holds it, and needs no skip in any runner.",
+    "description": "Page 2 answers a same-origin 302, and the page it redirects to names the next page on another origin. Whatever the transport does with the redirect, nothing reaches that origin, no item from it is returned, and the walk fails: a transport that follows redirects lands on the moved page and the walk refuses its Link with an error, and one that does not hands the 302 to the SDK, which fails on its status before any Link is read (the 302's own body and Link are what a walk decoding it as a page would have continued on). foreignRequestCount counts the requests the runner's second origin received, and errorRaised is what keeps that count from passing vacuously: a walk that stopped quietly after page 1, or after the moved page, would reach no foreign origin either. Both mechanisms end in an error, so the case asserts the outcome rather than which of the two holds it, and needs no skip in any runner. Swift's conformance transport hands the 302 back rather than following it, so in Swift this case pins only the status path; the post-redirect origin check under URLSession's follow is pinned by swift/Tests/BasecampTests/PageReadTests.swift. The first body is the same page every other ListProjects walk case serves first, so their decode controls it (check_kill_case_controls.py).",
     "operation": "ListProjects",
     "method": "GET",
     "path": "/projects.json",
@@ -662,6 +662,9 @@
       {
         "type": "foreignRequestCount",
         "expected": 0
+      },
+      {
+        "type": "errorRaised"
       }
     ],
     "tags": [

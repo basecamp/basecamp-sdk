@@ -6,6 +6,7 @@ import io.ktor.util.date.GMTDate
 private val HEADER_TOKEN = Regex("""^\{\{(.*)\}\}$""")
 private const val FOREIGN_ORIGIN_TOKEN = "{{foreignOrigin}}"
 private val HTTPDATE_TOKEN = Regex("""^httpdate\+(\d{1,9})s$""")
+private val ANY_TOKEN = Regex("""\{\{.*?\}\}""")
 
 /**
  * Substitutes the tokens a fixture header value may carry, `{{httpdate+Ns}}`
@@ -25,7 +26,11 @@ private val HTTPDATE_TOKEN = Regex("""^httpdate\+(\d{1,9})s$""")
  *
  * `{{foreignOrigin}}` may sit anywhere in a value (inside a Link target, or a
  * Location) and is replaced by the runner's second mock origin before anything
- * else, so a fixture can name a cross-origin URL without naming a port.
+ * else, so a fixture can name a cross-origin URL without naming a port. Any
+ * other `{{…}}` left anywhere in the value throws too, not only a whole one: a
+ * typo'd `<{{foreignOrign}}/projects.json?page=3>` served literally resolves as
+ * a same-origin path, and a case counting foreign requests then passes having
+ * never named the foreign origin.
  *
  * An unrecognised `{{…}}` throws rather than passing through: a typo'd token
  * served verbatim would be an unparseable header, which the SDK answers with
@@ -33,7 +38,15 @@ private val HTTPDATE_TOKEN = Regex("""^httpdate\+(\d{1,9})s$""")
  */
 fun resolveHeaderValue(raw: String, nowMs: Long, foreignOrigin: String): String {
     val value = raw.replace(FOREIGN_ORIGIN_TOKEN, foreignOrigin)
-    val token = HEADER_TOKEN.matchEntire(value) ?: return value
+    val token = HEADER_TOKEN.matchEntire(value)
+    if (token == null) {
+        ANY_TOKEN.find(value)?.let { stray ->
+            throw IllegalArgumentException(
+                "unrecognised header token \"${stray.value}\" in \"$value\": only a whole-value {{httpdate+Ns}} and {{foreignOrigin}} anywhere are defined (conformance/schema.json)",
+            )
+        }
+        return value
+    }
     val inner = HTTPDATE_TOKEN.matchEntire(token.groupValues[1])
         ?: throw IllegalArgumentException(
             "unrecognised header token \"$value\": only {{httpdate+Ns}} and {{foreignOrigin}} are defined (conformance/schema.json)",

@@ -41,6 +41,23 @@ def test_unknown_tokens_are_errors_not_literals(value: str) -> None:
         resolve_header_value(value, NOW, FOREIGN)
 
 
+# Served literally, a typo'd foreign origin in a Link resolves as a same-origin
+# path, and a foreignRequestCount case passes without ever naming the foreign origin.
+@pytest.mark.parametrize(
+    "value",
+    [
+        '<{{foreignOrign}}/projects.json?page=3>; rel="next"',
+        "{{foreignOrigin}}/a/{{now}}",
+        "x {{httpdate+2s}}",
+        "{{httpdate+2s}} x",
+        '</projects.json?page=3>; rel="next" {{}}',
+    ],
+)
+def test_an_unknown_token_embedded_in_a_value_is_an_error(value: str) -> None:
+    with pytest.raises(ValueError, match="unrecognised header token"):
+        resolve_header_value(value, NOW, FOREIGN)
+
+
 def test_foreign_origin_is_substituted_inside_a_value() -> None:
     assert (
         resolve_header_value('<{{foreignOrigin}}/projects.json?page=3>; rel="next"', NOW, FOREIGN)

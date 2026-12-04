@@ -501,6 +501,7 @@ def _summarize_upcoming(envelope: dict) -> dict:
 _HEADER_TOKEN = re.compile(r"^\{\{(.*)\}\}$")
 _HTTPDATE_TOKEN = re.compile(r"^httpdate\+([0-9]{1,9})s$")
 _FOREIGN_ORIGIN_TOKEN = "{{foreignOrigin}}"
+_ANY_TOKEN = re.compile(r"\{\{.*?\}\}")
 
 #: The runner's second mock origin, which `{{foreignOrigin}}` resolves to. An
 #: http localhost origin, so the SDK's HTTPS rule never refuses it before the
@@ -514,7 +515,10 @@ def resolve_header_value(value: str, now: float, foreign_origin: str) -> str:
 
     `{{foreignOrigin}}` may sit anywhere in a value (a Link target or a
     Location) and is replaced by the runner's second mock origin before
-    anything else.
+    anything else. Any other `{{...}}` left anywhere in the value is an error
+    too, not only a whole one: a typo'd `<{{foreignOrign}}/projects.json?page=3>`
+    served literally resolves as a same-origin path, and a case counting
+    foreign requests then passes having never named the foreign origin.
 
     Resolved at the moment the response is served (SPEC section 19,
     conformance/schema.json) to the IMF-fixdate of floor(now) + N + 1 seconds:
@@ -536,6 +540,9 @@ def resolve_header_value(value: str, now: float, foreign_origin: str) -> str:
     value = value.replace(_FOREIGN_ORIGIN_TOKEN, foreign_origin)
     token = _HEADER_TOKEN.match(value)
     if token is None:
+        stray = _ANY_TOKEN.search(value)
+        if stray is not None:
+            raise ValueError(f"unrecognised header token {stray.group(0)!r} in {value!r}: only a whole-value {{{{httpdate+Ns}}}} and {{{{foreignOrigin}}}} anywhere are defined (conformance/schema.json)")
         return value
     inner = _HTTPDATE_TOKEN.match(token.group(1))
     if inner is None:

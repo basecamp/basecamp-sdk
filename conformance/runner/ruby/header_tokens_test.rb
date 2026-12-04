@@ -43,6 +43,22 @@ class HeaderTokensTest < Minitest::Test
     assert_includes error.message, "{{foreignOrigin}}"
   end
 
+  # Served literally, a typo'd foreign origin in a Link resolves as a
+  # same-origin path, and a foreignRequestCount case passes without ever
+  # naming the foreign origin.
+  def test_unknown_tokens_embedded_in_a_value_are_errors
+    [
+      '<{{foreignOrign}}/projects.json?page=3>; rel="next"',
+      "{{foreignOrigin}}/a/{{now}}",
+      "x {{httpdate+2s}}",
+      "{{httpdate+2s}} x",
+      '</projects.json?page=3>; rel="next" {{}}'
+    ].each do |value|
+      error = assert_raises(ArgumentError) { HeaderTokens.resolve(value, NOW, "http://127.0.0.1:9") }
+      assert_includes error.message, "unrecognised header token"
+    end
+  end
+
   def test_unknown_tokens_are_errors_not_literals
     [ "{{httpdate}}", "{{httpdate+2}}", "{{httpdate-2s}}", "{{now}}", "{{}}", "{{httpdate+1000000000s}}" ].each do |value|
       error = assert_raises(ArgumentError) { HeaderTokens.resolve(value, NOW) }

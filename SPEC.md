@@ -3203,7 +3203,10 @@ any serve-to-parse latency under one second, so the fixture asserts `delayBetwee
 `min: N × 1000`; a parser that drops the date form waits the ~1 s local backoff instead and fails.
 The token is deliberately relative and near: an absolute far-future date is not merely slow, it is
 differently behaved per host (one saturates, one clamps, four run long), so a fixture naming one would
-assert six different things. An unrecognised `{{…}}` token is a runner error, never served literally.
+assert six different things. An unrecognised `{{…}}` token is a runner error, never served literally,
+whether it is the whole value or embedded in a longer one, and the fixture schema rejects one too: a
+typo'd `{{foreignOrigin}}` inside a `Link` would otherwise resolve as a same-origin path, and a case
+counting foreign requests would pass having never named the foreign origin.
 Each runner's resolver is unit-tested the way `checkDelayGaps` is.
 
 A header value MAY also carry **`{{foreignOrigin}}`**, anywhere inside it (a `Link` target, a
@@ -5561,7 +5564,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `pagination.json` | maxItems caps results | §8 |
 | `pagination.json` | maxItems exact landing not truncated | §8 |
 | `pagination.json` | Walk given page 0 or less sends no `page` (`requestQueryAbsent`) | §8 |
-| `pagination.json` | Walk after a same-origin redirect never reaches a foreign next link (`foreignRequestCount`) | §8, §9 |
+| `pagination.json` | Walk after a same-origin redirect never reaches a foreign next link and fails (`foreignRequestCount`, `errorRaised`) | §8, §9 |
 | `pagination.json` | Walk refuses a next link on the origin a redirect landed on | §8, §9 |
 | `pagination.json` | Page read: one request, next continuation, relative link resolved, last page | §8 |
 | `pagination.json` | Page read: continuation followed verbatim | §8 |

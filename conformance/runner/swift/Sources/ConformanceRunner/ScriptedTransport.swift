@@ -42,6 +42,13 @@ struct CapturedRequest: @unchecked Sendable {
 /// `data(for:)` and `dataNoRedirect(for:)` draw from the same queue, so
 /// multi-hop flows (downloads) consume entries in wire order exactly like the
 /// Kotlin MockEngine port model.
+///
+/// Neither follows a redirect: a 3xx is handed to the SDK as served, where
+/// production's `URLSessionTransport.data(for:)` follows it. So in Swift the
+/// pagination redirect cases pin that a 3xx fails a page read, and the walk's
+/// origin check after a followed redirect is pinned by the SDK's unit tests
+/// (swift/Tests/BasecampTests/PageReadTests.swift), which serve the response
+/// URL a followed redirect leaves behind.
 final class ScriptedTransport: Transport, @unchecked Sendable {
     private let lock = NSLock()
     private let responses: [MockResponse]

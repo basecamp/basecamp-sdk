@@ -33,6 +33,21 @@ final class HeaderTokensTests: XCTestCase {
         }
     }
 
+    /// Served literally, a typo'd foreign origin in a Link resolves as a
+    /// same-origin path, and a foreignRequestCount case passes without ever
+    /// naming the foreign origin.
+    func testUnknownTokensEmbeddedInAValueAreErrors() {
+        for value in [
+            "<{{foreignOrign}}/projects.json?page=3>; rel=\"next\"",
+            "{{foreignOrigin}}/a/{{now}}",
+            "x {{httpdate+2s}}",
+            "{{httpdate+2s}} x",
+            "</projects.json?page=3>; rel=\"next\" {{}}",
+        ] {
+            XCTAssertThrowsError(try resolveHeaderValue(value, now: now, foreignOrigin: foreignOrigin), value)
+        }
+    }
+
     func testForeignOriginIsSubstitutedInsideAValue() throws {
         XCTAssertEqual(
             try resolveHeaderValue("<{{foreignOrigin}}/projects.json?page=3>; rel=\"next\"", now: now, foreignOrigin: foreignOrigin),

@@ -150,7 +150,14 @@ def identical_control(kill: dict, controls: list[dict]) -> str | None:
     stops it decoding fails loudly there (#555) exactly as it would for a kill
     case's one-field sibling. Equal means equal: any added, dropped or changed
     value, at any depth, is not this case and is judged by the rules above.
+
+    The kill must serve more than one response: with one, there is no later
+    exchange for the error to come from, so an identical first body is either
+    the error's own source or a case that tests nothing, and either way it is
+    judged by the rules above.
     """
+    if len(kill.get("mockResponses", [])) < 2:
+        return None
     body = consumed_any_body(kill)
     if body is None:
         return None

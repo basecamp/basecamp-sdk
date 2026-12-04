@@ -32,6 +32,21 @@ describe("resolveHeaderValue", () => {
     }
   });
 
+  // Served literally, a typo'd foreign origin in a Link resolves as a
+  // same-origin path, and a foreignRequestCount case passes without ever
+  // naming the foreign origin.
+  it("throws on an unknown token embedded in a longer value", () => {
+    for (const value of [
+      '<{{foreignOrign}}/projects.json?page=3>; rel="next"',
+      "{{foreignOrigin}}/a/{{now}}",
+      "x {{httpdate+2s}}",
+      "{{httpdate+2s}} x",
+      '</projects.json?page=3>; rel="next" {{}}',
+    ]) {
+      expect(() => resolveHeaderValue(value, NOW_MS, FOREIGN)).toThrow(/unrecognised header token/);
+    }
+  });
+
   it("substitutes foreignOrigin inside a value", () => {
     expect(resolveHeaderValue('<{{foreignOrigin}}/projects.json?page=3>; rel="next"', NOW_MS, FOREIGN)).toBe(
       '<http://127.0.0.1:9/projects.json?page=3>; rel="next"',

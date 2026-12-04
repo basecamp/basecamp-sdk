@@ -9,6 +9,7 @@ const FOREIGN_ORIGIN_TOKEN = "{{foreignOrigin}}";
 
 const HEADER_TOKEN = /^\{\{(.*)\}\}$/;
 const HTTPDATE_TOKEN = /^httpdate\+(\d{1,9})s$/;
+const ANY_TOKEN = /\{\{.*?\}\}/;
 
 /**
  * Resolves `{{httpdate+Ns}}` at the moment the response is served to the
@@ -30,12 +31,23 @@ const HTTPDATE_TOKEN = /^httpdate\+(\d{1,9})s$/;
  *
  * `{{foreignOrigin}}` may sit anywhere in a value (a Link target or a
  * Location) and is replaced by the runner's second mock origin before
- * anything else.
+ * anything else. Any other `{{…}}` left anywhere in the value throws too, not
+ * only a whole one: a typo'd `<{{foreignOrign}}/projects.json?page=3>` served
+ * literally resolves as a same-origin path, and a case counting foreign
+ * requests then passes having never named the foreign origin.
  */
 export function resolveHeaderValue(value: string, nowMs: number, foreignOrigin: string): string {
   value = value.split(FOREIGN_ORIGIN_TOKEN).join(foreignOrigin);
   const token = HEADER_TOKEN.exec(value);
-  if (token === null) return value;
+  if (token === null) {
+    const stray = ANY_TOKEN.exec(value);
+    if (stray !== null) {
+      throw new Error(
+        `unrecognised header token ${JSON.stringify(stray[0])} in ${JSON.stringify(value)}: only a whole-value {{httpdate+Ns}} and {{foreignOrigin}} anywhere are defined (conformance/schema.json)`,
+      );
+    }
+    return value;
+  }
   const inner = HTTPDATE_TOKEN.exec(token[1]!);
   if (inner === null) {
     throw new Error(

@@ -40,6 +40,25 @@ class HeaderTokensTest {
         }
     }
 
+    /**
+     * Served literally, a typo'd foreign origin in a Link resolves as a
+     * same-origin path, and a foreignRequestCount case passes without ever
+     * naming the foreign origin.
+     */
+    @Test
+    fun `unknown tokens embedded in a value are errors`() {
+        for (value in listOf(
+            "<{{foreignOrign}}/projects.json?page=3>; rel=\"next\"",
+            "{{foreignOrigin}}/a/{{now}}",
+            "x {{httpdate+2s}}",
+            "{{httpdate+2s}} x",
+            "</projects.json?page=3>; rel=\"next\" {{}}",
+        )) {
+            val error = assertFailsWith<IllegalArgumentException> { resolveHeaderValue(value, nowMs, foreignOrigin) }
+            assertContains(error.message ?: "", "unrecognised header token")
+        }
+    }
+
     @Test
     fun `foreignOrigin is substituted inside a value`() {
         assertEquals(
