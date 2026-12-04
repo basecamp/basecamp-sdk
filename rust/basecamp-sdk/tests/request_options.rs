@@ -402,3 +402,11 @@ async fn values_never_reach_the_wire() {
         "{sdk_names:?}"
     );
 }
+
+/// Carrying options must not cost `Operation` or `Page` the auto traits they had.
+#[test]
+fn carriers_stay_unwind_safe() {
+    fn unwind_safe<T: std::panic::UnwindSafe + std::panic::RefUnwindSafe>() {}
+    unwind_safe::<basecamp_sdk::Operation>();
+    unwind_safe::<basecamp_sdk::Page<Vec<i64>>>();
+}

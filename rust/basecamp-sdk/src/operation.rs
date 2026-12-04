@@ -10,7 +10,7 @@ use url::Url;
 use crate::error::Error;
 use crate::hooks::OperationInfo;
 use crate::http::Method;
-use crate::request_options::RequestOptions;
+use crate::request_options::{Carried, RequestOptions};
 use crate::route::Route;
 
 /// A request the client has not sent yet. Generated service methods build one from a
@@ -27,7 +27,7 @@ pub struct Operation {
     pub(crate) body: Option<Body>,
     /// The call's request options (SPEC §13), carried to every request it makes; `None`
     /// is the empty default.
-    pub(crate) options: Option<Arc<RequestOptions>>,
+    pub(crate) options: Carried,
 }
 
 #[derive(Debug, Clone)]
@@ -64,7 +64,7 @@ impl Operation {
             url: None,
             query: Vec::new(),
             body: None,
-            options: None,
+            options: Carried::default(),
         }
     }
 
@@ -82,13 +82,13 @@ impl Operation {
             url: Some(url),
             query: Vec::new(),
             body: None,
-            options,
+            options: Carried(options),
         }
     }
 
     /// The request options this operation carries (SPEC §13), when it carries any.
     pub fn request_options(&self) -> Option<&RequestOptions> {
-        self.options.as_deref()
+        self.options.0.as_deref()
     }
 
     /// The route this sends.
