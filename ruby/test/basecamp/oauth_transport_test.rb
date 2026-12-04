@@ -38,6 +38,11 @@ class OAuthTransportTest < Minitest::Test
     @conns.each { |conn| conn.close rescue nil }
     WebMock.enable!
     WebMock.disable_net_connect!
+    # webmock/minitest resets its stubs and request registry in the teardown
+    # this overrides; without super, the requests these tests send through
+    # WebMock (https://example.test/doc) leak into the next class's
+    # assert_not_requested.
+    super
   end
 
   # Starts a real TCP server; the handler receives each accepted socket after

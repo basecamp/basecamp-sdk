@@ -407,13 +407,30 @@ func (s *TodosService) List(ctx context.Context, todolistID int64, opts *TodoLis
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	return s.listTodos(ctx, opts, func(params *generated.ListTodosParams) (*http.Response, []byte, *[]generated.Todo, error) {
-		resp, err := s.client.parent.gen.ListTodosWithResponse(ctx, s.client.accountID, todolistID, params)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return resp.HTTPResponse, resp.Body, resp.JSON200, nil
+	return s.listTodos(ctx, opts, s.fetchList(todolistID))
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *TodosService) ListPage(ctx context.Context, todolistID int64, opts *TodoListOptions, continuation string) (result *Page[Todo], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Todos", Operation: "List",
+		ResourceType: "todo", IsMutation: false,
 	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return s.listTodosPage(ctx, opts, continuation, s.fetchList(todolistID))
 }
 
 // ListInTodoset returns the to-dos directly under a project's to-do set,
@@ -421,10 +438,7 @@ func (s *TodosService) List(ctx context.Context, todolistID int64, opts *TodoLis
 // exists only project-scoped. It takes the same options as List and pages the
 // same way.
 func (s *TodosService) ListInTodoset(ctx context.Context, projectID, todosetID int64, opts *TodoListOptions) (result *TodoListResult, err error) {
-	op := OperationInfo{
-		Service: "Todos", Operation: "ListInTodoset",
-		ResourceType: "todo", IsMutation: false, ProjectID: projectID, ResourceID: todosetID,
-	}
+	op := listInTodosetOperation(projectID, todosetID)
 	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
 		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
 			return
@@ -434,7 +448,47 @@ func (s *TodosService) ListInTodoset(ctx context.Context, projectID, todosetID i
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	return s.listTodos(ctx, opts, func(params *generated.ListTodosParams) (*http.Response, []byte, *[]generated.Todo, error) {
+	return s.listTodos(ctx, opts, s.fetchInTodoset(projectID, todosetID))
+}
+
+// ListInTodosetPage returns one page of what ListInTodoset walks, as ListPage
+// does for List (SPEC §8 "Single-Page Reads"): an empty continuation reads the
+// first page with this call's filters; a non-empty one wins, is sent verbatim,
+// and must be on the client's base-URL origin and on the path this call's
+// project and to-do set build. No item cap applies.
+func (s *TodosService) ListInTodosetPage(ctx context.Context, projectID, todosetID int64, opts *TodoListOptions, continuation string) (result *Page[Todo], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, listInTodosetOperation(projectID, todosetID))
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return s.listTodosPage(ctx, opts, continuation, s.fetchInTodoset(projectID, todosetID))
+}
+
+func listInTodosetOperation(projectID, todosetID int64) OperationInfo {
+	return OperationInfo{
+		Service: "Todos", Operation: "ListInTodoset",
+		ResourceType: "todo", IsMutation: false, ProjectID: projectID, ResourceID: todosetID,
+	}
+}
+
+// todosFetch sends one to-do listing's first request (ListTodos or
+// ListTodosetTodos) with the query both operations share, spelled as
+// ListTodosParams.
+type todosFetch func(ctx context.Context, params *generated.ListTodosParams) (*http.Response, []byte, *[]generated.Todo, error)
+
+func (s *TodosService) fetchList(todolistID int64) todosFetch {
+	return func(ctx context.Context, params *generated.ListTodosParams) (*http.Response, []byte, *[]generated.Todo, error) {
+		resp, err := s.client.parent.gen.ListTodosWithResponse(ctx, s.client.accountID, todolistID, params)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return resp.HTTPResponse, resp.Body, resp.JSON200, nil
+	}
+}
+
+func (s *TodosService) fetchInTodoset(projectID, todosetID int64) todosFetch {
+	return func(ctx context.Context, params *generated.ListTodosParams) (*http.Response, []byte, *[]generated.Todo, error) {
 		var setParams *generated.ListTodosetTodosParams
 		if params != nil {
 			setParams = &generated.ListTodosetTodosParams{Status: params.Status, Completed: params.Completed, Page: params.Page}
@@ -444,40 +498,17 @@ func (s *TodosService) ListInTodoset(ctx context.Context, projectID, todosetID i
 			return nil, nil, nil, err
 		}
 		return resp.HTTPResponse, resp.Body, resp.JSON200, nil
-	})
+	}
 }
 
-// listTodos is List and ListInTodoset after their hooks: it validates opts,
-// fetches the first page through fetch, and follows Link pagination up to the
-// limit. fetch receives ListTodosParams, whose members both operations share.
-func (s *TodosService) listTodos(ctx context.Context, opts *TodoListOptions, fetch func(*generated.ListTodosParams) (*http.Response, []byte, *[]generated.Todo, error)) (result *TodoListResult, err error) {
-	if opts != nil && opts.Status != "" && opts.Status != "archived" && opts.Status != "trashed" {
-		err = ErrUsage(fmt.Sprintf("todo list status must be empty, %q, or %q (got %q)", "archived", "trashed", opts.Status))
-		return nil, err
-	}
-
-	// Build params for generated client. Status and Completed are orthogonal
-	// upstream: Status filters by recording lifecycle (archived/trashed),
-	// Completed=true narrows to completed todos, and they may be combined.
-	var params *generated.ListTodosParams
-	if opts != nil && (opts.Status != "" || opts.Completed || opts.Page > 0) {
-		params = &generated.ListTodosParams{Status: omitzero(opts.Status), Completed: omitzero(opts.Completed)}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	//nolint:bodyclose // fetch returns a generated *WithResponse result, whose parser has already read and closed the body.
-	httpResp, body, firstPage, err := fetch(params)
+// listTodos is List and ListInTodoset after their hooks: it sends the first
+// request their page siblings share and follows Link pagination up to the
+// limit.
+func (s *TodosService) listTodos(ctx context.Context, opts *TodoListOptions, fetch todosFetch) (*TodoListResult, error) {
+	// First page: the same request the page sibling sends.
+	//nolint:bodyclose // listFirst returns a generated *WithResponse result's response, whose body its parser has already read and closed.
+	httpResp, firstPage, err := s.listFirst(ctx, opts, fetch)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(httpResp, body); err != nil {
 		return nil, err
 	}
 
@@ -485,12 +516,7 @@ func (s *TodosService) listTodos(ctx context.Context, opts *TodoListOptions, fet
 	totalCount := parseTotalCount(httpResp)
 
 	// Parse first page
-	todos := []Todo{}
-	if firstPage != nil {
-		for _, gt := range *firstPage {
-			todos = append(todos, todoFromGenerated(gt))
-		}
-	}
+	todos := convertAll(firstPage, todoFromGenerated)
 
 	// Handle single page fetch (--page flag)
 	if opts != nil && opts.Page > 0 {
@@ -529,6 +555,53 @@ func (s *TodosService) listTodos(ctx context.Context, opts *TodoListOptions, fet
 	}
 
 	return &TodoListResult{Todos: todos, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// listTodosPage is ListPage and ListInTodosetPage after their hooks.
+func (s *TodosService) listTodosPage(ctx context.Context, opts *TodoListOptions, continuation string, fetch todosFetch) (*Page[Todo], error) {
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Todo, error) {
+		httpResp, firstPage, err := s.listFirst(ctx, opts, fetch)
+		if err != nil {
+			return nil, nil, err
+		}
+		return httpResp, convertAll(firstPage, todoFromGenerated), nil
+	}, decodeList(todoFromGenerated))
+}
+
+// listFirst sends the first request a to-do listing's walk and page sibling
+// share, through fetch, and checks its status.
+func (s *TodosService) listFirst(ctx context.Context, opts *TodoListOptions, fetch todosFetch) (*http.Response, *[]generated.Todo, error) {
+	var err error
+	if opts != nil && opts.Status != "" && opts.Status != "archived" && opts.Status != "trashed" && !probingPath(ctx) {
+		err = ErrUsage(fmt.Sprintf("todo list status must be empty, %q, or %q (got %q)", "archived", "trashed", opts.Status))
+		return nil, nil, err
+	}
+
+	// Build params for generated client. Status and Completed are orthogonal
+	// upstream: Status filters by recording lifecycle (archived/trashed),
+	// Completed=true narrows to completed todos, and they may be combined.
+	var params *generated.ListTodosParams
+	if opts != nil && (opts.Status != "" || opts.Completed || opts.Page > 0) {
+		params = &generated.ListTodosParams{Status: omitzero(opts.Status), Completed: omitzero(opts.Completed)}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	//nolint:bodyclose // fetch returns a generated *WithResponse result, whose parser has already read and closed the body.
+	httpResp, body, firstPage, err := fetch(ctx, params)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = checkResponse(httpResp, body); err != nil {
+		return nil, nil, err
+	}
+	return httpResp, firstPage, nil
 }
 
 // Get returns a todo by ID.

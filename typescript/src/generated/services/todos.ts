@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -28,6 +29,12 @@ export interface ListTodosetTodosTodoOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listTodosetTodosPage: those of listTodosetTodos without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListTodosetTodosPageTodoOptions extends Omit<ListTodosetTodosTodoOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for createTodosetTodo.
@@ -60,6 +67,12 @@ export interface ListTodoOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageTodoOptions extends Omit<ListTodoOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for create.
@@ -151,10 +164,56 @@ export class TodosService extends BaseService {
         this.client.GET("/buckets/{bucketId}/todosets/{todosetId}/todos.json", {
           params: {
             path: { bucketId, todosetId },
-            query: { status: options?.status, completed: options?.completed, page: options?.page },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List the to-dos directly under a project's to-do set, outside any to-do list — one page.
+   *
+   * The single-page read of {@link listTodosetTodos}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param bucketId - The bucket ID
+   * @param todosetId - The todoset ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.todos.listTodosetTodosPage(123, 123);
+   * if (first.next) {
+   *   const second = await client.todos.listTodosetTodosPage(123, 123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listTodosetTodosPage(bucketId: number, todosetId: number, options?: ListTodosetTodosPageTodoOptions): Promise<Page<Todo>> {
+    return this.requestPage(
+      {
+        service: "Todos",
+        operation: "ListTodosetTodos",
+        resourceType: "todo",
+        isMutation: false,
+        projectId: bucketId,
+        resourceId: todosetId,
+      },
+      () =>
+        this.client.GET("/buckets/{bucketId}/todosets/{todosetId}/todos.json", {
+          params: {
+            path: { bucketId, todosetId },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/buckets/{bucketId}/todosets/{todosetId}/todos.json", params: { bucketId, todosetId } }
     );
   }
 
@@ -236,10 +295,54 @@ export class TodosService extends BaseService {
         this.client.GET("/todolists/{todolistId}/todos.json", {
           params: {
             path: { todolistId },
-            query: { status: options?.status, completed: options?.completed, page: options?.page },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List todos in a todolist — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param todolistId - The todolist ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.todos.listPage(123);
+   * if (first.next) {
+   *   const second = await client.todos.listPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(todolistId: number, options?: ListPageTodoOptions): Promise<Page<Todo>> {
+    return this.requestPage(
+      {
+        service: "Todos",
+        operation: "ListTodos",
+        resourceType: "todo",
+        isMutation: false,
+        resourceId: todolistId,
+      },
+      () =>
+        this.client.GET("/todolists/{todolistId}/todos.json", {
+          params: {
+            path: { todolistId },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/todolists/{todolistId}/todos.json", params: { todolistId } }
     );
   }
 

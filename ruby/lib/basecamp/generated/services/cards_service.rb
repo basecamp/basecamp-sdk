@@ -57,6 +57,25 @@ module Basecamp
         end
       end
 
+      # List cards in a column
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param column_id [Integer] column id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(column_id:, page: nil, continuation: nil)
+        with_operation(service: "cards", operation: "list", is_mutation: false, resource_id: column_id) do
+          params = compact_query_params(page: page)
+          read_page("/card_tables/lists/#{column_id}/cards.json", params: params, operation: "ListCards", continuation: continuation)
+        end
+      end
+
       # Create a card in a column
       # @param column_id [Integer] column id ID
       # @param title [String] title

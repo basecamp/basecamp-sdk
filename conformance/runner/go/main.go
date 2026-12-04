@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,6 +54,13 @@ type TestCase struct {
 	Assertions      []Assertion            `json:"assertions"`
 	Tags            []string               `json:"tags"`
 	ConfigOverrides *ConfigOverrides       `json:"configOverrides"`
+	// Continuation is passed verbatim to the first call of a page sibling
+	// (SPEC §8 "Single-Page Reads"); absent means the first page.
+	Continuation *string `json:"continuation"`
+	// FollowNext is how many more times a page sibling is called after the
+	// first, each with the previous page's continuation, stopping early on
+	// the last page. Assertions read the last page.
+	FollowNext int `json:"followNext"`
 }
 
 // ConfigOverrides allows per-test client configuration (e.g., non-localhost baseUrl).
@@ -113,6 +121,33 @@ func requestHeadersAt(requestHeaders []http.Header, index int) (http.Header, boo
 		return nil, false
 	}
 	return requestHeaders[i], true
+}
+
+// checkQueryParam validates one requestQueryParam assertion against a
+// request's decoded query, returning "" when it holds. A string expected
+// compares the parameter's first value, an array compares every value in
+// order, and a parameter the request did not carry fails — values.Get would
+// answer "" for it, which an expected "" would wrongly accept.
+func checkQueryParam(values url.Values, name string, expected interface{}) string {
+	actual, present := values[name]
+	if !present || len(actual) == 0 {
+		return fmt.Sprintf("Expected query parameter %q, but the request did not carry it", name)
+	}
+	if arr, ok := expected.([]interface{}); ok {
+		want := make([]string, len(arr))
+		for i, item := range arr {
+			want[i] = expectedString(item)
+		}
+		if !slices.Equal(actual, want) {
+			return fmt.Sprintf("Expected query parameter %q = %q, got %q", name, want, actual)
+		}
+		return ""
+	}
+	want := expectedString(expected)
+	if actual[0] != want {
+		return fmt.Sprintf("Expected query parameter %q = %q, got %q", name, want, actual[0])
+	}
+	return ""
 }
 
 // assertionIndex returns the Index value, defaulting to 0 if unset.
@@ -282,9 +317,8 @@ func loadTests(filename string) ([]TestCase, error) {
 const testAccountID = "999"
 
 // The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-// the runner rather than read from the case because no mock runner consumes
-// queryParams and no assertion type can pin a query string — every runner
-// records the request path with the query stripped.
+// the runner rather than read from the case: the cases predate the
+// requestQueryParam assertion, which could now pin it.
 const (
 	upcomingWindowStart = "2026-06-01"
 	upcomingWindowEnd   = "2026-06-30"
@@ -327,6 +361,7 @@ func runTest(tc TestCase) TestResult {
 	var requestCount int
 	var requestTimes []time.Time
 	var requestPaths []string
+	var requestQueries []url.Values
 	var requestMethods []string
 	var requestBodies []map[string]interface{}
 	var requestHeaders []http.Header
@@ -358,6 +393,7 @@ func runTest(tc TestCase) TestResult {
 		requestCount++
 		requestTimes = append(requestTimes, time.Now())
 		requestPaths = append(requestPaths, r.URL.Path)
+		requestQueries = append(requestQueries, r.URL.Query())
 		requestMethods = append(requestMethods, r.Method)
 		requestBodies = append(requestBodies, body)
 		requestHeaders = append(requestHeaders, r.Header.Clone())
@@ -484,7 +520,7 @@ func runTest(tc TestCase) TestResult {
 		client := basecamp.NewClient(cfg, tp, opts...)
 		account := client.ForAccount(testAccountID)
 
-		opResult = executeOperation(context.Background(), account, tc)
+		opResult = executeOperation(context.Background(), account, tc, server.URL)
 	}()
 
 	// Implicit method invariant: the mock server answers any verb, so a
@@ -505,7 +541,7 @@ func runTest(tc TestCase) TestResult {
 
 	// Run assertions
 	for _, assertion := range tc.Assertions {
-		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestMethods, requestBodies, requestHeaders); result != nil {
+		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestQueries, requestMethods, requestBodies, requestHeaders); result != nil {
 			return *result
 		}
 	}
@@ -884,10 +920,155 @@ func summarizeSearch(results []basecamp.SearchResult) map[string]interface{} {
 	return summary
 }
 
+// followPages drives a page sibling the way the page-read cases ask (SPEC §8
+// "Single-Page Reads"): one call with the case's continuation, then up to
+// FollowNext more, each passed the previous page's continuation through its
+// string form, stopping early on the last page. read returns that page's
+// continuation ("" on the last page).
+func followPages(tc TestCase, origin string, read func(continuation string) (string, error)) error {
+	continuation := ""
+	if tc.Continuation != nil {
+		continuation = withOrigin(*tc.Continuation, origin)
+	}
+	next, err := read(continuation)
+	if err != nil {
+		return err
+	}
+	for i := 0; i < tc.FollowNext && next != ""; i++ {
+		if next, err = read(next); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// firstPageOverride is the configOverrides.page a page-read case pins its
+// first call to, or 0 for none. It is passed on every call: the first sends
+// it, and a call with a continuation ignores it by contract (SPEC §8 "A
+// continuation wins").
+func firstPageOverride(tc TestCase) int {
+	if tc.ConfigOverrides == nil || tc.ConfigOverrides.Page <= 0 {
+		return 0
+	}
+	return tc.ConfigOverrides.Page
+}
+
+// withOrigin writes the mock server's origin in for a leading "{origin}" in a
+// case's literal continuation, the inverse of what pageMeta does to next.
+func withOrigin(continuation, origin string) string {
+	if rest, ok := strings.CutPrefix(continuation, "{origin}"); ok {
+		return origin + rest
+	}
+	return continuation
+}
+
+// pageMeta exposes a page's portable metadata for responseMeta assertions:
+// itemCount, hasNext, next (with the mock server's origin written as
+// "{origin}") and totalCount. Absent next and totalCount are a bare nil, never
+// a typed nil pointer inside the interface, so an "expected": null compares.
+func pageMeta[T any](page *basecamp.Page[T], origin string) map[string]interface{} {
+	var next interface{}
+	if page.Next != "" {
+		n := page.Next
+		if strings.HasPrefix(n, origin) {
+			n = "{origin}" + strings.TrimPrefix(n, origin)
+		}
+		next = n
+	}
+	var totalCount interface{}
+	if page.TotalCount != nil {
+		totalCount = *page.TotalCount
+	}
+	return map[string]interface{}{
+		"itemCount":  len(page.Items),
+		"hasNext":    page.HasNext(),
+		"next":       next,
+		"totalCount": totalCount,
+	}
+}
+
 // executeOperation dispatches to the appropriate SDK service method.
 // Returns the operation result with error and optional metadata.
-func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc TestCase) operationResult {
+func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc TestCase, origin string) operationResult {
 	switch tc.Operation {
+	case "ListProjectsPage":
+		var listOpts *basecamp.ProjectListOptions
+		if pin := firstPageOverride(tc); pin > 0 {
+			listOpts = &basecamp.ProjectListOptions{Page: pin}
+		}
+		var last *basecamp.Page[basecamp.Project]
+		err := followPages(tc, origin, func(continuation string) (string, error) {
+			page, err := account.Projects().ListPage(ctx, listOpts, continuation)
+			if err != nil {
+				return "", err
+			}
+			last = page
+			return page.Next, nil
+		})
+		if err != nil {
+			return operationResult{err: err}
+		}
+		return operationResult{meta: pageMeta(last, origin)}
+
+	// q comes from the case's queryParams when it names one, else "": a page
+	// read given a continuation needs no q, since the continuation carries it,
+	// and one with neither is the usage error the SDK raises before any request.
+	case "SearchPage":
+		query := ""
+		if q, ok := tc.QueryParams["q"]; ok {
+			query = fmt.Sprint(q)
+		}
+		var searchOpts *basecamp.SearchOptions
+		if pin := firstPageOverride(tc); pin > 0 {
+			searchOpts = &basecamp.SearchOptions{Page: pin}
+		}
+		var last *basecamp.Page[basecamp.SearchResult]
+		first := true
+		err := followPages(tc, origin, func(continuation string) (string, error) {
+			// Only the first call takes q: a followed continuation carries it.
+			q := ""
+			if first {
+				q = query
+			}
+			first = false
+			page, err := account.Search().SearchPage(ctx, q, searchOpts, continuation)
+			if err != nil {
+				return "", err
+			}
+			last = page
+			return page.Next, nil
+		})
+		if err != nil {
+			return operationResult{err: err}
+		}
+		return operationResult{meta: pageMeta(last, origin)}
+
+	case "GetPersonProgressPage":
+		personID := getInt64Param(tc.PathParams, "personId")
+		var progressOpts *basecamp.TimelineListOptions
+		if pin := firstPageOverride(tc); pin > 0 {
+			progressOpts = &basecamp.TimelineListOptions{Page: pin}
+		}
+		var last *basecamp.PersonProgressPageResult
+		err := followPages(tc, origin, func(continuation string) (string, error) {
+			result, err := account.Timeline().PersonProgressPage(ctx, personID, progressOpts, continuation)
+			if err != nil {
+				return "", err
+			}
+			last = result
+			return result.Events.Next, nil
+		})
+		if err != nil {
+			return operationResult{err: err}
+		}
+		meta := pageMeta(last.Events, origin)
+		var personIDMeta interface{}
+		if last.Person != nil {
+			personIDMeta = last.Person.ID
+		}
+		meta["personId"] = personIDMeta
+		return operationResult{meta: meta}
+
 	case "ListProjects":
 		var opts *basecamp.ProjectListOptions
 		if tc.ConfigOverrides != nil && (tc.ConfigOverrides.MaxItems > 0 || tc.ConfigOverrides.Page > 0) {
@@ -1812,9 +1993,9 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			},
 		}
 
-	// The window is fixed here rather than read from the case: no mock runner
-	// consumes queryParams, and no assertion type can pin a query string. Both
-	// bounds are required, so the call cannot be made without them.
+	// The window is fixed here rather than read from the case, which predates
+	// the requestQueryParam assertion. Both bounds are required, so the call
+	// cannot be made without them.
 	//
 	// The result is a flat summary of the DECODED envelope. Go resolves a
 	// responseBody path as a top-level key only, so a nested assertion would not
@@ -2243,6 +2424,7 @@ func checkAssertion(
 	requestCount int,
 	requestTimes []time.Time,
 	requestPaths []string,
+	requestQueries []url.Values,
 	requestMethods []string,
 	requestBodies []map[string]interface{},
 	requestHeaders []http.Header,
@@ -2371,6 +2553,16 @@ func checkAssertion(
 		}
 		if requestPaths[i] != expected {
 			return fail(tc, fmt.Sprintf("Expected request path %q on request index %d, got %q", expected, idx, requestPaths[i]))
+		}
+
+	case "requestQueryParam":
+		idx := assertionIndex(assertion)
+		i, ok := resolveIndex(idx, len(requestQueries))
+		if !ok {
+			return fail(tc, fmt.Sprintf("Expected query parameter %q on request index %d, but only %d requests were recorded", assertion.Path, idx, len(requestQueries)))
+		}
+		if msg := checkQueryParam(requestQueries[i], assertion.Path, assertion.Expected); msg != "" {
+			return fail(tc, fmt.Sprintf("%s on request index %d", msg, idx))
 		}
 
 	case "requestMethod":
@@ -2575,9 +2767,8 @@ func checkAssertion(
 		}
 
 	case "urlOrigin":
-		expected := expectedString(assertion.Expected)
-		if expected == "rejected" && requestCount > 1 {
-			return fail(tc, fmt.Sprintf("Expected cross-origin URL rejection (1 request), but %d requests were made", requestCount))
+		if msg := checkURLOrigin(tc.Tags, expectedString(assertion.Expected), requestCount, sdkErr != nil); msg != "" {
+			return fail(tc, msg)
 		}
 
 	default:
@@ -2623,6 +2814,11 @@ func semanticErrorType(err error) (string, bool) {
 
 func compareValues(tc TestCase, label string, expected, actual interface{}) *TestResult {
 	switch exp := expected.(type) {
+	case nil:
+		// "expected": null asserts absence: the SDK value must be a bare nil.
+		if actual != nil {
+			return fail(tc, fmt.Sprintf("Expected %s = null, got %v", label, actual))
+		}
 	case json.Number:
 		// Compare as int64 first (preserves large integer precision), then float64.
 		if expInt, err := exp.Int64(); err == nil {

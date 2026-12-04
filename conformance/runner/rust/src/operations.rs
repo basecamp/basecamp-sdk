@@ -23,7 +23,9 @@ use basecamp_sdk::services::{
     DateChange, bookmarks, drafts, event_feed, projects, reports, search, timeline, timesheets,
     todolist_groups, todos,
 };
-use basecamp_sdk::{AccountClient, Client, Config, Date, Error, FlexibleTime, ListResult, Page};
+use basecamp_sdk::{
+    AccountClient, Client, Config, Date, Error, FlexibleTime, ListResult, Page, PageRead,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -39,8 +41,8 @@ const CONFORMANCE_TOKEN: &str = "conformance-test-token";
 const ACCOUNT_ID: &str = "999";
 
 /// The date window every `GetUpcomingSchedule` case is dispatched with. Fixed here rather
-/// than read from the case because no mock runner consumes queryParams and no assertion
-/// type can pin a query string.
+/// than read from the case: the cases predate the requestQueryParam assertion, which
+/// could now pin it.
 const UPCOMING_WINDOW_START: &str = "2026-06-01";
 const UPCOMING_WINDOW_END: &str = "2026-06-30";
 
@@ -159,6 +161,38 @@ fn list_meta<T>(result: &ListResult<T>) -> BTreeMap<String, Value> {
     ])
 }
 
+/// The case's literal continuation, its leading `{origin}` written as the client's origin:
+/// the inverse of what `page_read_meta` does to `next`.
+fn continuation_with_origin(account: &AccountClient, case: &TestCase) -> Option<String> {
+    case.continuation.as_deref().map(|continuation| {
+        continuation.strip_prefix("{origin}").map_or_else(
+            || continuation.to_string(),
+            |rest| {
+                format!(
+                    "{}{rest}",
+                    account.base_url().origin().ascii_serialization()
+                )
+            },
+        )
+    })
+}
+
+/// What a page read (SPEC §8, Single-Page Reads) reports. `next` is written with the
+/// client's origin as `{origin}`, so a fixture can pin it without knowing the mock's.
+fn page_read_meta<T>(account: &AccountClient, page: &PageRead<T>) -> BTreeMap<String, Value> {
+    let origin = account.base_url().origin().ascii_serialization();
+    let next = page.next.as_deref().map(|next| {
+        next.strip_prefix(origin.as_str())
+            .map_or_else(|| next.to_string(), |rest| format!("{{origin}}{rest}"))
+    });
+    BTreeMap::from([
+        ("itemCount".to_string(), json!(page.items.len())),
+        ("hasNext".to_string(), json!(page.has_next())),
+        ("next".to_string(), json!(next)),
+        ("totalCount".to_string(), json!(page.total_count)),
+    ])
+}
+
 /// Walks every page of a list read and answers its metadata, with the items as the body.
 async fn list<P>(
     account: &AccountClient,
@@ -214,6 +248,26 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 |projects| Ok(summarize_projects(projects)),
             )
             .await
+        }
+        "ListProjectsPage" => {
+            let params = projects::ListProjectsParams {
+                page: page_param(case),
+                ..Default::default()
+            };
+            let service = account.projects();
+            let mut page = service
+                .list_page(&params, continuation_with_origin(account, case).as_deref())
+                .await?;
+            for _ in 0..case.follow_next.unwrap_or(0) {
+                let Some(next) = page.next.clone() else {
+                    break;
+                };
+                page = service.list_page(&params, Some(&next)).await?;
+            }
+            Ok(Outcome::List {
+                meta: page_read_meta(account, &page),
+                value: summarize_projects(&page.items),
+            })
         }
         "GetProject" => json(account.projects().get(id("projectId")).await?),
         "ListRecentProjects" => {
@@ -1083,6 +1137,34 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             )
             .await
         }
+        "GetPersonProgressPage" => {
+            let params = reports::GetPersonProgressParams {
+                page: page_param(case),
+            };
+            let service = account.reports();
+            let person_id = id("personId");
+            let mut page = service
+                .person_progress_page(
+                    person_id,
+                    &params,
+                    continuation_with_origin(account, case).as_deref(),
+                )
+                .await?;
+            for _ in 0..case.follow_next.unwrap_or(0) {
+                let Some(next) = page.events.next.clone() else {
+                    break;
+                };
+                page = service
+                    .person_progress_page(person_id, &params, Some(&next))
+                    .await?;
+            }
+            let mut meta = page_read_meta(account, &page.events);
+            meta.insert("personId".to_string(), json!(page.person.id));
+            Ok(Outcome::List {
+                meta,
+                value: serde_json::to_value(&page.events.items).unwrap_or(Value::Null),
+            })
+        }
         "GetUpcomingSchedule" => {
             let result = account
                 .reports()
@@ -1149,6 +1231,37 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         }
 
         // --- search / everything -------------------------------------------------------
+        // q comes from the case's queryParams when it names one, else None: given a
+        // continuation, a page read needs no q (the continuation carries it); with
+        // neither, the SDK raises a usage error before any request.
+        "SearchPage" => {
+            let q = case.query_params.get("q").map(|q| match q {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            });
+            let params = search::SearchParams {
+                page: page_param(case),
+                ..Default::default()
+            };
+            let service = account.search();
+            let mut page = service
+                .search_page(
+                    q.as_deref(),
+                    &params,
+                    continuation_with_origin(account, case).as_deref(),
+                )
+                .await?;
+            for _ in 0..case.follow_next.unwrap_or(0) {
+                let Some(next) = page.next.clone() else {
+                    break;
+                };
+                page = service.search_page(None, &params, Some(&next)).await?;
+            }
+            Ok(Outcome::List {
+                meta: page_read_meta(account, &page),
+                value: summarize_search(&page.items),
+            })
+        }
         "Search" => {
             list_with(
                 account,

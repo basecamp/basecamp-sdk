@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `GetEverythingCheckins`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -211,6 +211,28 @@ impl<'a> EverythingService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::everything_checkins`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_checkins`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_checkins_page(
+        &self,
+        params: &GetEverythingCheckinsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Recording>, Error> {
+        let mut operation = self.client.operation(&routes::GET_EVERYTHING_CHECKINS, &[]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingCheckinsResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Get every comment across all accessible projects, newest-first (paginated).
     /// Each item embeds its `bucket`.
     ///
@@ -222,6 +244,28 @@ impl<'a> EverythingService<'a> {
         let mut operation = self.client.operation(&routes::GET_EVERYTHING_COMMENTS, &[]);
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::everything_comments`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_comments`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_comments_page(
+        &self,
+        params: &GetEverythingCommentsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Recording>, Error> {
+        let mut operation = self.client.operation(&routes::GET_EVERYTHING_COMMENTS, &[]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingCommentsResponseContent>(operation, continuation)
+            .await
     }
 
     /// Completed cards across all accessible projects, grouped by project (paginated).
@@ -240,6 +284,32 @@ impl<'a> EverythingService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::everything_completed_cards`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_completed_cards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_completed_cards_page(
+        &self,
+        params: &GetEverythingCompletedCardsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<BucketCardsGroup>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_EVERYTHING_COMPLETED_CARDS, &[]);
+        operation.query_list_optional("assignee_ids[]", params.assignee_ids.as_deref());
+        operation.query_optional("due", params.due.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingCompletedCardsResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Completed to-dos across all accessible projects, grouped by project (paginated).
     ///
     /// `GET /todos/completed.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -254,6 +324,32 @@ impl<'a> EverythingService<'a> {
         operation.query_optional("due", params.due.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::everything_completed_todos`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_completed_todos`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_completed_todos_page(
+        &self,
+        params: &GetEverythingCompletedTodosParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<BucketTodosGroup>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_EVERYTHING_COMPLETED_TODOS, &[]);
+        operation.query_list_optional("assignee_ids[]", params.assignee_ids.as_deref());
+        operation.query_optional("due", params.due.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingCompletedTodosResponseContent>(operation, continuation)
+            .await
     }
 
     /// Get every file recording across all accessible projects, newest-first (paginated).
@@ -275,6 +371,30 @@ impl<'a> EverythingService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::everything_files`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_files`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_files_page(
+        &self,
+        params: &GetEverythingFilesParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<EverythingFile>, Error> {
+        let mut operation = self.client.operation(&routes::GET_EVERYTHING_FILES, &[]);
+        operation.query_optional("kind", params.kind.as_ref());
+        operation.query_list_optional("people_ids[]", params.people_ids.as_deref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingFilesResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Get every inbox forward across all accessible projects, newest-first (paginated).
     /// Each item embeds its `bucket`.
     ///
@@ -288,6 +408,28 @@ impl<'a> EverythingService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::everything_forwards`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_forwards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_forwards_page(
+        &self,
+        params: &GetEverythingForwardsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Recording>, Error> {
+        let mut operation = self.client.operation(&routes::GET_EVERYTHING_FORWARDS, &[]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingForwardsResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Get every message across all accessible projects, newest-first (paginated).
     /// Each item embeds its `bucket` for project context.
     ///
@@ -299,6 +441,28 @@ impl<'a> EverythingService<'a> {
         let mut operation = self.client.operation(&routes::GET_EVERYTHING_MESSAGES, &[]);
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::everything_messages`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_messages`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_messages_page(
+        &self,
+        params: &GetEverythingMessagesParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Recording>, Error> {
+        let mut operation = self.client.operation(&routes::GET_EVERYTHING_MESSAGES, &[]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingMessagesResponseContent>(operation, continuation)
+            .await
     }
 
     /// Open cards with no due date across all accessible projects, grouped by project (paginated).
@@ -317,6 +481,32 @@ impl<'a> EverythingService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::everything_no_due_date_cards`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_no_due_date_cards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_no_due_date_cards_page(
+        &self,
+        params: &GetEverythingNoDueDateCardsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<BucketCardsGroup>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_EVERYTHING_NO_DUE_DATE_CARDS, &[]);
+        operation.query_list_optional("assignee_ids[]", params.assignee_ids.as_deref());
+        operation.query_optional("due", params.due.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingNoDueDateCardsResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Open to-dos with no due date across all accessible projects, grouped by project (paginated).
     ///
     /// `GET /todos/no_due_date.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -333,6 +523,32 @@ impl<'a> EverythingService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::everything_no_due_date_todos`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_no_due_date_todos`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_no_due_date_todos_page(
+        &self,
+        params: &GetEverythingNoDueDateTodosParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<BucketTodosGroup>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_EVERYTHING_NO_DUE_DATE_TODOS, &[]);
+        operation.query_list_optional("assignee_ids[]", params.assignee_ids.as_deref());
+        operation.query_optional("due", params.due.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingNoDueDateTodosResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Cards parked in a project's "Not now" column across all accessible projects, grouped by project (paginated).
     ///
     /// `GET /cards/not_now.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -347,6 +563,32 @@ impl<'a> EverythingService<'a> {
         operation.query_optional("due", params.due.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::everything_not_now_cards`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_not_now_cards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_not_now_cards_page(
+        &self,
+        params: &GetEverythingNotNowCardsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<BucketCardsGroup>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_EVERYTHING_NOT_NOW_CARDS, &[]);
+        operation.query_list_optional("assignee_ids[]", params.assignee_ids.as_deref());
+        operation.query_optional("due", params.due.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingNotNowCardsResponseContent>(operation, continuation)
+            .await
     }
 
     /// Incomplete cards in active columns across all accessible projects, grouped by project (paginated).
@@ -366,6 +608,32 @@ impl<'a> EverythingService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::everything_open_cards`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_open_cards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_open_cards_page(
+        &self,
+        params: &GetEverythingOpenCardsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<BucketCardsGroup>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_EVERYTHING_OPEN_CARDS, &[]);
+        operation.query_list_optional("assignee_ids[]", params.assignee_ids.as_deref());
+        operation.query_optional("due", params.due.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingOpenCardsResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Active, incomplete to-dos across all accessible projects, grouped by project (paginated).
     /// Each bucket entry carries the matching to-dos and their steps.
     ///
@@ -381,6 +649,32 @@ impl<'a> EverythingService<'a> {
         operation.query_optional("due", params.due.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::everything_open_todos`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_open_todos`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_open_todos_page(
+        &self,
+        params: &GetEverythingOpenTodosParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<BucketTodosGroup>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_EVERYTHING_OPEN_TODOS, &[]);
+        operation.query_list_optional("assignee_ids[]", params.assignee_ids.as_deref());
+        operation.query_optional("due", params.due.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingOpenTodosResponseContent>(operation, continuation)
+            .await
     }
 
     /// Get every overdue card across all accessible projects, oldest-due-date-first.
@@ -431,6 +725,32 @@ impl<'a> EverythingService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::everything_unassigned_cards`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_unassigned_cards`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_unassigned_cards_page(
+        &self,
+        params: &GetEverythingUnassignedCardsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<BucketCardsGroup>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_EVERYTHING_UNASSIGNED_CARDS, &[]);
+        operation.query_list_optional("assignee_ids[]", params.assignee_ids.as_deref());
+        operation.query_optional("due", params.due.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingUnassignedCardsResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Open, unassigned to-dos across all accessible projects, grouped by project (paginated).
     ///
     /// `GET /todos/unassigned.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -445,5 +765,31 @@ impl<'a> EverythingService<'a> {
         operation.query_optional("due", params.due.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::everything_unassigned_todos`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::everything_unassigned_todos`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn everything_unassigned_todos_page(
+        &self,
+        params: &GetEverythingUnassignedTodosParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<BucketTodosGroup>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_EVERYTHING_UNASSIGNED_TODOS, &[]);
+        operation.query_list_optional("assignee_ids[]", params.assignee_ids.as_deref());
+        operation.query_optional("due", params.due.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<GetEverythingUnassignedTodosResponseContent>(operation, continuation)
+            .await
     }
 }

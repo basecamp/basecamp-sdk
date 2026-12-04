@@ -12,6 +12,15 @@ public struct BubbleUpsMyNotificationOptions: Sendable {
     }
 }
 
+public struct BubbleUpsPageMyNotificationOptions: Sendable {
+    /// Page number. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
 public struct MyNotificationsMyNotificationOptions: Sendable {
     /// Page number for paginating through read items. Defaults to 1. This operation is not auto-paginated in any SDK, so a page is returned as asked for and later pages are not followed.
     public var page: Int?
@@ -28,7 +37,7 @@ public struct MyNotificationsMyNotificationOptions: Sendable {
 public final class MyNotificationsService: BaseService, @unchecked Sendable {
     public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil) async throws -> ListResult<Notification> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -36,6 +45,27 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
             path: "/my/readings/bubble_ups.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "GetBubbleUps")
+        )
+    }
+
+    /// Reads one page of `bubbleUps` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions? = nil, continuation: String? = nil) async throws -> Page<Notification> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "MyNotifications", operation: "GetBubbleUps", resourceType: "bubble_up", isMutation: false),
+            path: "/my/readings/bubble_ups.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "GetBubbleUps")
         )
     }

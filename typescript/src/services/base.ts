@@ -26,7 +26,7 @@ import type { BasecampHooks, OperationInfo, OperationResult } from "../hooks.js"
 import { BasecampError, errorFromParsedBody, errorFromResponse, parseRetryAfter, truncateErrorMessage } from "../errors.js";
 import metadata from "../generated/metadata.js";
 import { PERSON_ID_SITES } from "../generated/person-id-sites.js";
-import { ListResult, parseTotalCount, type PaginationOptions } from "../pagination.js";
+import { ListResult, parseOptionalTotalCount, parseTotalCount, type Page, type PaginationOptions } from "../pagination.js";
 import { personIdNumber, scanPersonId } from "../person-id.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "../pagination-utils.js";
 import { saturatingBackoff, timerSafeDelayMs } from "../retry.js";
@@ -488,6 +488,126 @@ function isJsonSyntaxError(err: unknown): err is SyntaxError {
 }
 
 /**
+ * The next page's URL from a response's `Link: rel="next"`, or null when it
+ * names none: the target resolved against `answeredUrl` and required to be
+ * same-origin with `originUrl`, else the walk's cross-origin `api_error`.
+ *
+ * The one next-link step of SPEC section 8: the walk's follow loops and the
+ * page reads both call it, so they cannot disagree about what the next page is.
+ */
+function nextPageUrl(response: Response, answeredUrl: string, originUrl: string): string | null {
+  const rawNextUrl = parseNextLink(response.headers.get("Link"));
+  if (!rawNextUrl) return null;
+
+  const nextUrl = resolveURL(answeredUrl, rawNextUrl);
+  if (!isSameOrigin(nextUrl, originUrl)) {
+    throw new BasecampError(
+      "api_error",
+      `Pagination Link header points to different origin: ${nextUrl}`,
+    );
+  }
+  return nextUrl;
+}
+
+/**
+ * The next link of a page that was REQUESTED at `requestedUrl`: resolved
+ * against the URL that answered (after any redirect the transport followed)
+ * and origin-checked against `requestedUrl`, never the post-redirect URL.
+ * A synthesized response (a cache hit, a stubbed fetch) can carry no URL; the
+ * request's own URL is then the one it answered.
+ */
+function followedNextUrl(response: Response, requestedUrl: string): string | null {
+  return nextPageUrl(response, response.url || requestedUrl, requestedUrl);
+}
+
+/**
+ * A Page over `items`, frozen along with its items array: a page is a
+ * snapshot of one response, so neither it nor its item list is mutable
+ * through it. Always an object, so never falsy, even with no items.
+ */
+function makePage<T>(items: T[], next: string | null, totalCount: number | null): Page<T> {
+  return Object.freeze({ items: Object.freeze(items), next, totalCount, hasNext: next !== null });
+}
+
+/**
+ * Checks a caller-held page continuation before anything is sent (SPEC section
+ * 8, "Single-Page Reads" step 2): it must parse as an absolute URL and be
+ * same-origin with the configured base URL, so a tampered or foreign
+ * continuation never receives credentials. Every refusal is a `usage` error.
+ */
+function continuationTarget(continuation: string, configuredBaseUrl: string, route: PageRoute): URL {
+  let url: URL;
+  try {
+    url = new URL(continuation);
+  } catch {
+    throw new BasecampError(
+      "usage",
+      `Page continuation is not an absolute URL: ${truncateErrorMessage(continuation)}`,
+      { hint: "Pass the next string of an earlier Page unchanged." },
+    );
+  }
+  if (!url.host) {
+    throw new BasecampError(
+      "usage",
+      `Page continuation has no host: ${truncateErrorMessage(continuation)}`,
+      { hint: "Pass the next string of an earlier Page unchanged." },
+    );
+  }
+  if (!configuredBaseUrl) {
+    throw new BasecampError(
+      "usage",
+      "Cannot follow a page continuation: this service has no configured base URL to check its origin against",
+      { hint: "Use a service from createBasecampClient(), or pass baseUrl when constructing it." },
+    );
+  }
+  if (!isSameOrigin(url.href, configuredBaseUrl)) {
+    throw new BasecampError(
+      "usage",
+      `Page continuation is not on the configured origin: ${truncateErrorMessage(continuation)}`,
+      { hint: "A continuation is only valid on the client that produced it." },
+    );
+  }
+  const expected = firstRequestPath(configuredBaseUrl, route);
+  if (url.pathname !== expected) {
+    throw new BasecampError(
+      "usage",
+      `Page continuation is for another list: its path ${truncateErrorMessage(url.pathname)} is not this call's ${expected}`,
+      { hint: "Pass a continuation back with the same path parameters (account, project, list) that produced it." },
+    );
+  }
+  return url;
+}
+
+/**
+ * The route of a page sibling's first request: the openapi-fetch path template
+ * and the path parameters it fills, exactly as the sibling's own request sends
+ * them.
+ */
+export interface PageRoute {
+  path: string;
+  params: Record<string, string | number>;
+}
+
+/**
+ * The URL path a page sibling's first request goes to (SPEC section 8, step
+ * 2c): the route's template filled as openapi-fetch's default path serializer
+ * fills a simple-style parameter (`encodeURIComponent`), appended to the
+ * configured base URL, which carries the account, then parsed so it compares
+ * in the same form as the continuation's `pathname`. The base URL loses one
+ * trailing slash, as openapi-fetch's removeTrailingSlash does to the request.
+ */
+function firstRequestPath(configuredBaseUrl: string, route: PageRoute): string {
+  const filled = route.path.replace(/\{([^}]+)\}/g, (_, name: string) => {
+    const value = route.params[name];
+    if (value === undefined) {
+      throw new BasecampError("usage", `Missing path parameter ${name} for ${route.path}`);
+    }
+    return encodeURIComponent(String(value));
+  });
+  return new URL(`${configuredBaseUrl.replace(/\/$/, "")}${filled}`).pathname;
+}
+
+/**
  * Abstract base class for all Basecamp API services.
  *
  * Services extend this class to inherit common functionality
@@ -940,6 +1060,143 @@ export abstract class BaseService {
   }
 
   /**
+   * A page sibling's walk-required query option (SPEC section 8, steps 1 and
+   * 2d): a continuation carries the query, so the option is needed only for the
+   * first page. With no continuation and no value, a `usage` error before any
+   * request. With a continuation the first request is never built, so the value
+   * returned then is never sent.
+   */
+  protected requireUnlessContinuation<V>(continuation: string | undefined, name: string, value: V | undefined): V {
+    if (value == null && !continuation) {
+      throw new BasecampError("usage", `${name} is required unless a continuation is given`);
+    }
+    return value as V;
+  }
+
+  /**
+   * Reads ONE page of a link-paginated bare-array operation (SPEC section 8,
+   * "Single-Page Reads"): exactly one request, no Link following.
+   *
+   * Without a continuation, `fn` is sent — the same first request the walking
+   * method builds. With one, the continuation is checked (absolute, on the
+   * configured origin; `usage` otherwise, before anything is sent) and a GET
+   * to it goes through the same client, so the same auth, middleware, retry
+   * policy and error mapping apply, and the hooks see `info`, which names the
+   * walking operation.
+   */
+  protected async requestPage<T>(
+    info: OperationInfo,
+    fn: () => Promise<FetchResponse<T[]>>,
+    continuation: string | undefined,
+    route: PageRoute,
+  ): Promise<Page<T>> {
+    return this.readOnePage<T[], Page<T>>(info, fn, continuation, route, (data, next, totalCount) =>
+      makePage(data ?? [], next, totalCount));
+  }
+
+  /**
+   * {@link requestPage} for a wrapped operation: the wrapper fields of this
+   * response, with the paginated member `key` as a Page of this page's items.
+   */
+  protected async requestPageWrapped<K extends string, TItem>(
+    info: OperationInfo,
+    fn: () => Promise<FetchResponse<Record<string, unknown>>>,
+    key: K,
+    continuation: string | undefined,
+    route: PageRoute,
+  ): Promise<Omit<Record<string, unknown>, K> & Record<K, Page<TItem>>> {
+    return this.readOnePage(info, fn, continuation, route, (data, next, totalCount) => {
+      const body = (data ?? {}) as Record<string, unknown>;
+      const wrapper: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(body)) {
+        if (k !== key) wrapper[k] = v;
+      }
+      const page = makePage((body[key] as TItem[] | undefined) ?? [], next, totalCount);
+      return { ...wrapper, [key]: page } as Omit<Record<string, unknown>, K> & Record<K, Page<TItem>>;
+    });
+  }
+
+  /**
+   * The one request of a page read, shared by both shapes. The body is decoded
+   * whole, as the walk decodes its first page.
+   */
+  private async readOnePage<D, R>(
+    info: OperationInfo,
+    fn: () => Promise<FetchResponse<D>>,
+    continuation: string | undefined,
+    route: PageRoute,
+    build: (data: D | undefined, next: string | null, totalCount: number | null) => R,
+  ): Promise<R> {
+    // Every check runs before any request, and before the operation's hooks:
+    // like a generated method's client-side validation, nothing was attempted.
+    const target = continuation ? continuationTarget(continuation, this.baseUrl, route) : undefined;
+    const send: () => Promise<FetchResponse<D>> = target
+      ? () => this.getContinuation<D>(target)
+      : fn;
+
+    const start = performance.now();
+    const result: OperationResult = { durationMs: 0 };
+
+    try {
+      this.hooks?.onOperationStart?.(info);
+    } catch {
+      // Hooks should not interrupt operations
+    }
+
+    try {
+      const { data, error, response } = await send();
+      result.durationMs = Math.round(performance.now() - start);
+
+      if (!response.ok || error) {
+        const basecampError = await this.handleError(response, error);
+        result.error = basecampError;
+        throw basecampError;
+      }
+
+      if (data !== undefined) processResponsePersonIds(data, info);
+
+      // SPEC section 8 step 5: `next` resolves against the URL that answered
+      // (after any redirect the transport followed), and its origin is checked
+      // against the URL this call REQUESTED: the validated continuation, or the
+      // first-page URL, which is built from the configured base URL. Checking
+      // against the answered URL instead would let a redirect off-origin carry
+      // the next page with it. A service constructed without a base URL has no
+      // other record of where its first request went than the answer.
+      // A synthesized response (a cache hit) can carry no URL; the request's
+      // own URL is then the one it answered.
+      const next = followedNextUrl(response, target?.href || this.firstRequestedUrl(response));
+      return build(data, next, parseOptionalTotalCount(response));
+    } catch (err) {
+      result.durationMs = Math.round(performance.now() - start);
+      if (err instanceof Error) {
+        result.error = err;
+      }
+      throw err;
+    } finally {
+      try {
+        this.hooks?.onOperationEnd?.(info, result);
+      } catch {
+        // Hooks should not interrupt operations
+      }
+    }
+  }
+
+  /**
+   * GETs a validated continuation through the operation's ordinary client, so
+   * the request is built before any middleware runs (auth, cache keying and
+   * retry all see the continuation itself). openapi-fetch appends the path to
+   * the per-request `baseUrl` verbatim when no params are given, so origin +
+   * path + query is exactly the continuation.
+   */
+  private getContinuation<D>(target: URL): Promise<FetchResponse<D>> {
+    const get = this.client.GET as unknown as (
+      path: string,
+      init: { baseUrl: string },
+    ) => Promise<FetchResponse<D>>;
+    return get(`${target.pathname}${target.search}`, { baseUrl: target.origin });
+  }
+
+  /**
    * Decodes a followed page's body, refusing one that is not JSON.
    *
    * The raw-fetch pagination path is the only place this SDK decodes a body
@@ -975,6 +1232,17 @@ export abstract class BaseService {
   }
 
   /**
+   * The URL a walk's or page read's first request went to, for the origin
+   * check of SPEC section 8: generated paths are built from the configured
+   * base URL, so it stands for that request. A service constructed without a
+   * base URL has no other record of where its first request went than the
+   * answer.
+   */
+  private firstRequestedUrl(response: Response): string {
+    return this.baseUrl || response.url;
+  }
+
+  /**
    * Follows Link header pagination, accumulating items across pages.
    * Returns items and whether results were truncated: true only when items
    * beyond maxItems were dropped, or a next-page link was left unfetched
@@ -988,23 +1256,15 @@ export abstract class BaseService {
   ): Promise<{ items: T[]; truncated: boolean }> {
     const allItems = [...firstPageItems];
     let response = initialResponse;
-    const initialUrl = initialResponse.url;
+    let requestedUrl = this.firstRequestedUrl(initialResponse);
 
     for (let page = 1; page < this.#maxPages; page++) {
-      const rawNextUrl = parseNextLink(response.headers.get("Link"));
-      if (!rawNextUrl) break;
-
-      const nextUrl = resolveURL(response.url, rawNextUrl);
-
-      // Validate same-origin to prevent SSRF / token leakage
-      if (!isSameOrigin(nextUrl, initialUrl)) {
-        throw new BasecampError(
-          "api_error",
-          `Pagination Link header points to different origin: ${nextUrl}`,
-        );
-      }
+      // Validates same-origin to prevent SSRF / token leakage.
+      const nextUrl = followedNextUrl(response, requestedUrl);
+      if (nextUrl === null) break;
 
       response = await this.fetchPage(nextUrl);
+      requestedUrl = nextUrl;
 
       if (!response.ok) {
         throw await errorFromResponse(response, response.headers.get("X-Request-Id") ?? undefined);
@@ -1050,22 +1310,15 @@ export abstract class BaseService {
   ): Promise<{ items: T[]; truncated: boolean }> {
     const allItems = [...firstPageItems];
     let response = initialResponse;
-    const initialUrl = initialResponse.url;
+    let requestedUrl = this.firstRequestedUrl(initialResponse);
 
     for (let page = 1; page < this.#maxPages; page++) {
-      const rawNextUrl = parseNextLink(response.headers.get("Link"));
-      if (!rawNextUrl) break;
-
-      const nextUrl = resolveURL(response.url, rawNextUrl);
-
-      if (!isSameOrigin(nextUrl, initialUrl)) {
-        throw new BasecampError(
-          "api_error",
-          `Pagination Link header points to different origin: ${nextUrl}`,
-        );
-      }
+      // Validates same-origin to prevent SSRF / token leakage.
+      const nextUrl = followedNextUrl(response, requestedUrl);
+      if (nextUrl === null) break;
 
       response = await this.fetchPage(nextUrl);
+      requestedUrl = nextUrl;
 
       if (!response.ok) {
         throw await errorFromResponse(response, response.headers.get("X-Request-Id") ?? undefined);

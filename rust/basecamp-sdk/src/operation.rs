@@ -198,6 +198,15 @@ impl Operation {
         self.body.as_ref().map(|body| &body.bytes)
     }
 
+    /// Drops a `page` query parameter that is not positive: SPEC §8 pins on a positive `page`
+    /// only, so zero or a negative one means "no pin" and is not sent. The walk and its page
+    /// sibling both send their first request through this, so they agree on it.
+    pub(crate) fn drop_unpinned_page(&mut self) {
+        self.query.retain(|(name, value)| {
+            name != "page" || value.parse::<i64>().is_ok_and(|page| page > 0)
+        });
+    }
+
     /// Whether the query selects exactly one page: SPEC §8's positive `page`, whose
     /// answer is never followed.
     pub(crate) fn pins_a_page(&self) -> bool {

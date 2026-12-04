@@ -8,6 +8,7 @@ import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 
 // =============================================================================
 // Types
@@ -31,6 +32,12 @@ export interface ListVersionsHillChartOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listVersionsPage: those of listVersions without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListVersionsPageHillChartOptions extends Omit<ListVersionsHillChartOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for createVersion.
@@ -148,10 +155,54 @@ export class HillChartsService extends BaseService {
         this.client.GET("/todosets/{todosetId}/hills/versions.json", {
           params: {
             path: { todosetId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options
+    );
+  }
+
+  /**
+   * List the progress updates on a todoset's hill chart, newest first. — one page.
+   *
+   * The single-page read of {@link listVersions}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param todosetId - The todoset ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.hillCharts.listVersionsPage(123);
+   * if (first.next) {
+   *   const second = await client.hillCharts.listVersionsPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listVersionsPage(todosetId: number, options?: ListVersionsPageHillChartOptions): Promise<Page<components["schemas"]["HillChartVersion"]>> {
+    return this.requestPage(
+      {
+        service: "HillCharts",
+        operation: "ListHillChartVersions",
+        resourceType: "hill_chart_version",
+        isMutation: false,
+        resourceId: todosetId,
+      },
+      () =>
+        this.client.GET("/todosets/{todosetId}/hills/versions.json", {
+          params: {
+            path: { todosetId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/todosets/{todosetId}/hills/versions.json", params: { todosetId } }
     );
   }
 
