@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -258,6 +259,32 @@ func (x cancelIgnoringExecutor) Execute(ctx context.Context, req *basecamp.Execu
 	return resp, nil
 }
 
+// policyRetryingExecutor retries the statuses in RetryPolicy.RetryOn up to
+// three times, ignoring MaxAttempts and Idempotent.
+type policyRetryingExecutor struct{ inner basecamp.Executor }
+
+func (x policyRetryingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	for attempt := 1; ; attempt++ {
+		resp, err := x.inner.Execute(ctx, req)
+		if err != nil || attempt == 3 || !slices.Contains(req.RetryPolicy.RetryOn, resp.StatusCode) {
+			return resp, err
+		}
+		_ = resp.Body.Close()
+	}
+}
+
+// missRetryingExecutor sends a cache-only miss to the origin again.
+type missRetryingExecutor struct{ inner basecamp.Executor }
+
+func (x missRetryingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	resp, err := x.inner.Execute(ctx, req)
+	if err == nil && resp.StatusCode == http.StatusGatewayTimeout {
+		_ = resp.Body.Close()
+		return x.inner.Execute(ctx, req)
+	}
+	return resp, err
+}
+
 func TestExecutorConformance_CatchesBrokenExecutors(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -268,6 +295,8 @@ func TestExecutorConformance_CatchesBrokenExecutors(t *testing.T) {
 		{"throws on 404", throwingExecutor{defaultExecutor()}, executortest.CaseStatusesPassThrough},
 		{"drops caller headers", headerDroppingExecutor{defaultExecutor()}, executortest.CaseSendsAsGiven},
 		{"ignores cancellation", cancelIgnoringExecutor{defaultExecutor()}, executortest.CaseCancellation},
+		{"retries by RetryOn, ignoring MaxAttempts", policyRetryingExecutor{defaultExecutor()}, executortest.CaseNonIdempotentOnce},
+		{"sends a cache-only miss twice", missRetryingExecutor{defaultExecutor()}, executortest.CaseCacheMiss},
 		{"appends a second Accept", acceptAppendingExecutor{defaultExecutor()}, executortest.CaseSendsAsGiven},
 		{"appends a second User-Agent", userAgentAppendingExecutor{}, executortest.CaseSendsAsGiven},
 		{"declares progress it never reports", boastingExecutor{silentExecutor{defaultExecutor()}}, executortest.CaseStreamingBody},

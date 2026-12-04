@@ -164,6 +164,9 @@ func retryPolicyFor(operationID string, idempotent bool) RetryPolicy {
 // from its start (reporting progress when the body's OnProgress is set) and a
 // GetBody that reopens it, for an executor that sends through net/http.
 func (req *ExecutorRequest) NewHTTPRequest(ctx context.Context) (*http.Request, error) {
+	if req.URL == nil {
+		return nil, errors.New("basecamp: ExecutorRequest has no URL")
+	}
 	var body io.ReadCloser
 	if req.Body != nil {
 		rc, err := req.Body.Reader()
@@ -360,10 +363,7 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 		}
 	}
 
-	displayURL := req.URL.String()
-	if download {
-		displayURL = (&url.URL{Scheme: req.URL.Scheme, Host: req.URL.Host, Path: req.URL.Path}).String()
-	}
+	displayURL := displayURLFor(req.URL, download)
 	info := RequestInfo{Method: req.Method, URL: displayURL, Attempt: 1}
 	hookCtx := c.hooks.OnRequestStart(ctx, info)
 	start := time.Now()
@@ -410,20 +410,25 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 // executorError maps an executor's error (SPEC §13 "Request Executor").
 func (c *Client) executorError(ctx context.Context, err error, download bool) error {
 	var sdkErr *Error
+	// The typed outcomes map first: an executor that reports a cache miss or
+	// its own timeout says what happened even when the call's deadline has
+	// passed too.
 	switch {
-	case ctx.Err() != nil, errors.Is(err, context.Canceled):
-		// The language's own cancellation propagates unwrapped.
-		return err
 	case errors.Is(err, ErrCacheMiss):
 		return &Error{Code: CodeCacheMiss, Message: "Cache miss", Hint: "The request was cache-only and nothing was stored", Cause: err}
 	case errors.As(err, &sdkErr):
 		return err
-	case download:
+	case errors.Is(err, ErrExecutorTimeout) && download:
 		mapped := downloadNetworkError(err)
-		if errors.Is(err, ErrExecutorTimeout) {
-			mapped.Cause = ErrExecutorTimeout
-		}
+		mapped.Cause = ErrExecutorTimeout
 		return mapped
+	case errors.Is(err, ErrExecutorTimeout):
+		return ErrNetwork(err)
+	case ctx.Err() != nil, errors.Is(err, context.Canceled):
+		// The language's own cancellation propagates unwrapped.
+		return err
+	case download:
+		return downloadNetworkError(err)
 	}
 	return ErrNetwork(err)
 }
@@ -547,7 +552,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			}
 			drainAndClose(resp)
 		}
-		c.hooks.OnRetry(ctx, RequestInfo{Method: req.Method, URL: req.URL.String(), Attempt: attempt}, attempt+1, lastErr)
+		c.hooks.OnRetry(ctx, RequestInfo{Method: req.Method, URL: displayURLFor(req.URL, isDownloadRequest(ctx)), Attempt: attempt}, attempt+1, lastErr)
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
