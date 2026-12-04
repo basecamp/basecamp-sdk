@@ -350,9 +350,10 @@ func (s *TodolistGroupsService) Reposition(ctx context.Context, groupID int64, p
 }
 
 // Ungroup dissolves a todolist group: its to-dos move into the list that
-// holds it, and the group is trashed unless it still has comments, when it is
-// archived. It always sends ungroup=true; without it the same route would
-// archive the group with its to-dos still in it.
+// holds it, and the now-empty group is trashed. A group that still has
+// comments is left in place, emptied, rather than trashed. It always sends
+// ungroup=true; without it the same route would archive the group with its
+// to-dos still in it.
 func (s *TodolistGroupsService) Ungroup(ctx context.Context, todolistID, groupID int64) (err error) {
 	op := OperationInfo{
 		Service: "TodolistGroups", Operation: "Ungroup",

@@ -237,7 +237,7 @@ class UpcomingScheduleDecodeTest {
             accessToken("test-token")
             engine = MockEngine {
                 respond(
-                    content = """{"error":"window_starts_on and window_ends_on are required"}""",
+                    content = """{"error":"window_ends_on must be after window_starts_on"}""",
                     status = HttpStatusCode.BadRequest,
                     headers = headersOf(HttpHeaders.ContentType, "application/json"),
                 )

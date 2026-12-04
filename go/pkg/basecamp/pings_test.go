@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -320,6 +321,22 @@ func TestPingsService_Autocompletables_SendsNoFlagsByDefault(t *testing.T) {
 		if choices == nil || len(choices) != 0 {
 			t.Errorf("expected an empty, non-nil list, got %#v", choices)
 		}
+	}
+}
+
+func TestPingsService_Autocompletables_SendsPeopleOnlyWhenSet(t *testing.T) {
+	var gotQuery url.Values
+	svc := testPingsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`[]`))
+	})
+
+	if _, err := svc.Autocompletables(context.Background(), &PingAutocompletablesOptions{PeopleOnly: true}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(gotQuery) != 1 || gotQuery.Get("people_only") != "true" {
+		t.Errorf("expected only people_only=true, got %v", gotQuery)
 	}
 }
 

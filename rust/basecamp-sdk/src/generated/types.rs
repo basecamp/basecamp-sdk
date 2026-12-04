@@ -4589,7 +4589,7 @@ pub struct PingAutocompletable {
     pub company_id: Option<i64>,
     /// Person only; `null` when the person has no company.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub company_name: Option<String>,
+    pub company_name: Option<SensitiveString>,
     /// `mentionable`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mentionable: Option<PingAutocompletableMentionable>,

@@ -36765,6 +36765,7 @@
           "name": {
             "type": "string",
             "description": "Display name. For a group or a named Ping it ends in the member count,\n`\"Design (4)\"`.",
+            "format": "password",
             "x-basecamp-sensitive": {
               "category": "pii",
               "redact": true
@@ -36810,6 +36811,11 @@
               "null"
             ],
             "description": "Person only; `null` when the person has no company.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            },
             "x-go-type": "string"
           },
           "mentionable": {
@@ -36825,6 +36831,7 @@
           "description": {
             "type": "string",
             "description": "Circle only: the names of the Ping's other people, comma-separated.",
+            "format": "password",
             "x-basecamp-sensitive": {
               "category": "pii",
               "redact": true
@@ -36853,6 +36860,7 @@
           },
           "name": {
             "type": "string",
+            "format": "password",
             "x-basecamp-sensitive": {
               "category": "pii",
               "redact": true

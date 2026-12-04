@@ -2778,7 +2778,7 @@
   },
   {
     "name": "GetNavigationPings constructs /my/navigation/pings.json",
-    "description": "Verifies the internal GetNavigationPings constructs the personal /my/navigation/pings.json path. The mock carries one unread and one recent Ping, each the full Ping projection flattened together with its extra keys (unread_count/unread_at/read_at/unread_url and the text excerpt with its author), so every SDK that decodes the envelope decodes both entry shapes. The optional limit query is not sent: no mock runner consumes queryParams.",
+    "description": "Verifies the internal GetNavigationPings constructs the personal /my/navigation/pings.json path. The mock carries one unread and one recent Ping, each the full Ping projection flattened together with its extra keys: the unread entry with unread_count/unread_at/read_at/unread_url and the text excerpt with its author, the recent entry with unread_url and the excerpt only, matching NavigationPingRecent. So every SDK that decodes the envelope decodes both entry shapes. The optional limit query is not sent: no mock runner consumes queryParams.",
     "operation": "GetNavigationPings",
     "method": "GET",
     "path": "/my/navigation/pings.json",
@@ -3163,7 +3163,7 @@
               "sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL1BlcnNvbi8xMDQ5NzE1OTE1--aabbccdd",
               "gid": "gid://bc3/Person/1049715915",
               "name": "Annie Bryan",
-              "type": "Person"
+              "type": "person"
             }
           },
           {

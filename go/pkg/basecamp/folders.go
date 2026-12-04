@@ -37,10 +37,11 @@ type Folder struct {
 	// no image create or update in v1.
 	ImageURL *string `json:"image_url"`
 	URL      string  `json:"url"`
-	// Bookmarked is true when the folder is pinned on the caller's home
-	// screen. Only ProjectsService.Home's Stacks carry it; it is false
-	// everywhere else.
-	Bookmarked bool `json:"bookmarked,omitempty"`
+	// Bookmarked says whether the folder is pinned on the caller's home
+	// screen. Only ProjectsService.Home's Stacks carry it, so it is nil
+	// everywhere else: absent, not false (SPEC.md §10, no zero-value
+	// sentinels for optional fields).
+	Bookmarked *bool `json:"bookmarked,omitempty"`
 }
 
 // FolderWithProjects is one folder plus the projects grouped inside it, as Get,
@@ -279,7 +280,7 @@ func folderFromGenerated(gf generated.Folder) Folder {
 		URL:             gf.Url,
 	}
 	if gf.Bookmarked != nil {
-		f.Bookmarked = *gf.Bookmarked
+		f.Bookmarked = ptr(*gf.Bookmarked)
 	}
 	return f
 }

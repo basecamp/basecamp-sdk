@@ -3,8 +3,9 @@ import XCTest
 @testable import Basecamp
 
 /// Tests for the generated `InternalService`: operations only Basecamp's own
-/// apps may call. Every other OAuth client is refused with 404, which is the
-/// error path each operation here pins.
+/// apps may call. Every other OAuth client is refused with 404, which
+/// `navigationAssignments`' error path pins; `navigationPings` pins the 403 a
+/// caller who cannot ping gets.
 final class InternalServiceTests: XCTestCase {
     private func url(_ transport: MockTransport) -> URLComponents? {
         transport.lastRequest?.request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }

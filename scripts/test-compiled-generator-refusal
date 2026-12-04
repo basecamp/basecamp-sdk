@@ -75,6 +75,17 @@
 # scripts/test-deprecated-alias-refusal.rb covers the same shapes for Go, Ruby
 # and Python.
 #
+# Three more run for every language: VISIBILITY fails closed (SPEC.md section 5,
+# "Internal Operations").
+#
+#   V1. A public operation marked internal, outside the Internal service.
+#   V2. An operation tagged Internal that lost its mark.
+#   V3. A visibility other than "internal", on a public operation, refused by
+#       the value check's own message rather than read as public.
+#
+# scripts/test-generator-verb-inversion.rb covers the same three for Ruby and
+# Python.
+#
 # Two are language-specific, and each says so where it skips:
 #
 #  10. TypeScript only: the pipeline's FIRST WRITE refuses first. `npm run
@@ -380,7 +391,7 @@ else
     AliasOfRequest CreateCardStepRequestContent "target model was not emitted"
 fi
 
-# Scenarios 5-7: visibility fails closed (SPEC.md section 5, "Internal
+# Scenarios V1-V3: visibility fails closed (SPEC.md section 5, "Internal
 # Operations"). A public operation marked internal must not generate into a
 # public service, an internal operation that lost its mark must not stay in
 # Internal, and a value other than "internal" must not be read as public. Each
@@ -406,12 +417,14 @@ run_scenario "$INTERNAL_OPERATION tagged Internal without the mark is refused" \
   "$TMP/openapi-unmarked-internal.json" "$ROOT_DIR/spec/generated-verbs.json" \
   "x-basecamp-visibility" "$INTERNAL_OPERATION"
 
-jq --arg op "$INTERNAL_OPERATION" \
-  '(.paths[][] | objects | select(.operationId == $op))["x-basecamp-visibility"] = "Internal"' \
+# The bad value goes on the PUBLIC operation, and the expected text is the value
+# refusal's own: on an operation tagged Internal, a generator with no value check
+# would still refuse it as "not marked", naming the same operation, and pass.
+jq --arg p "$PATH_KEY" '.paths[$p].get["x-basecamp-visibility"] = "Internal"' \
   "$ROOT_DIR/openapi.json" > "$TMP/openapi-bad-visibility.json"
-run_scenario "$INTERNAL_OPERATION with a visibility other than \"internal\" is refused" \
+run_scenario "$OPERATION with a visibility other than \"internal\" is refused, not read as public" \
   "$TMP/openapi-bad-visibility.json" "$ROOT_DIR/spec/generated-verbs.json" \
-  "x-basecamp-visibility" "$INTERNAL_OPERATION"
+  'x-basecamp-visibility must be "internal" or absent' "$OPERATION"
 
 # Scenario 9 (TypeScript only): the pipeline's FIRST WRITE refuses first.
 #

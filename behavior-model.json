@@ -4009,7 +4009,13 @@
       "$.avatar_url"
     ],
     "PingAutocompletable": [
-      "$.avatar_url"
+      "$.name",
+      "$.avatar_url",
+      "$.company_name",
+      "$.description"
+    ],
+    "PingAutocompletableMentionable": [
+      "$.name"
     ],
     "TemplateLibraryConfirmationPerson": [
       "$.name",

@@ -243,6 +243,8 @@ class ReportsServiceTest < Minitest::Test
 
   def test_get_my_upcoming_schedule_requires_both_window_bounds
     assert_raises(ArgumentError) { @account.reports.get_my_upcoming_schedule(window_starts_on: "2026-06-01") }
+    assert_raises(ArgumentError) { @account.reports.get_my_upcoming_schedule(window_ends_on: "2026-06-30") }
+    assert_raises(ArgumentError) { @account.reports.get_my_upcoming_schedule }
   end
 
   # BC3 answers a malformed window with a bodiless 400.

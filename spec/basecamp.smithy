@@ -15456,7 +15456,7 @@ structure PingAutocompletable {
   /// `"Design (4)"`.
   @required
   @basecampSensitive(category: "pii", redact: true)
-  name: String
+  name: PersonName
 
   @required
   @basecampSensitive(category: "pii", redact: true)
@@ -15478,7 +15478,8 @@ structure PingAutocompletable {
   company_id: Long
 
   /// Person only; `null` when the person has no company.
-  company_name: String
+  @basecampSensitive(category: "pii", redact: true)
+  company_name: CompanyName
 
   /// Person only: what a rich-text mention of them carries.
   mentionable: PingAutocompletableMentionable
@@ -15491,7 +15492,7 @@ structure PingAutocompletable {
 
   /// Circle only: the names of the Ping's other people, comma-separated.
   @basecampSensitive(category: "pii", redact: true)
-  description: String
+  description: PersonName
 
   /// Circle only: the Ping's path in the web sidebar, not a full URL.
   url: String
@@ -15506,7 +15507,7 @@ structure PingAutocompletableMentionable {
 
   @required
   @basecampSensitive(category: "pii", redact: true)
-  name: String
+  name: PersonName
 
   /// Always `person`.
   @required

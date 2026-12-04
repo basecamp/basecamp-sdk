@@ -2,12 +2,13 @@ import XCTest
 
 @testable import Basecamp
 
-/// Tests for the generated `PingsService`: list, get and create, each with a
-/// happy path and a mapped-error path.
+/// Tests for the generated `PingsService`: list, get, create and
+/// autocompletables, each with a happy path and a mapped-error path.
 ///
-/// Bodies are the shared fixtures in `spec/fixtures/pings/`, read relative to
-/// this source file so they cannot drift from the copy the other SDKs and the
-/// conformance runners use. Create's request body is asserted on the wire: a
+/// List, get and create bodies are the shared fixtures in
+/// `spec/fixtures/pings/`, read relative to this source file so they cannot
+/// drift from the copy the other SDKs and the conformance runners use; the
+/// autocompletables body is inline, beside the assertions on each entry shape. Create's request body is asserted on the wire: a
 /// ping is made by `user_ids`, and `new_group` is sent only when it is set.
 final class PingsServiceTests: XCTestCase {
     private func fixture(_ name: String) throws -> Data {

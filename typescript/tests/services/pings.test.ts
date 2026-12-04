@@ -182,7 +182,7 @@ describe("PingsService.listPingAutocompletables", () => {
       value: 1049715915,
       name: "Annie Bryan",
       avatar_url: "https://3.basecamp-static.com/195539477/people/1049715915/avatar",
-      rank: 0,
+      rank: 1,
       client: false,
       agent: false,
       employee: true,
@@ -192,25 +192,26 @@ describe("PingsService.listPingAutocompletables", () => {
         sgid: "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL1BlcnNvbi8xMDQ5NzE1OTE1--aabbccdd",
         gid: "gid://bc3/Person/1049715915",
         name: "Annie Bryan",
-        type: "Person",
+        type: "person",
       },
-      status: "Heads down on launch",
-      out_of_office: { start_date: "2026-12-10", end_date: "2026-12-12", back_on_date: "2026-12-15" },
+      // Display strings localized for the viewer, not ISO dates.
+      out_of_office: { start_date: "Dec 10", end_date: "Dec 12", back_on_date: "Dec 15" },
     },
     {
       type: "group",
       value: "1049715915,1049715916",
-      name: "Annie Bryan and Cheryl Walters",
+      name: "Design (2)",
       avatar_url: "https://3.basecamp-static.com/195539477/groups/avatar",
-      rank: 1,
+      rank: 2,
     },
     {
       type: "circle",
       value: "circle:2085958600",
-      name: "Launch crew",
+      name: "Launch crew (3)",
       avatar_url: "https://3.basecamp-static.com/195539477/circles/2085958600/avatar",
       rank: 2,
-      url: "https://3.basecamp.com/195539477/circles/2085958600",
+      description: "Annie Bryan, Cheryl Walters",
+      url: "/195539477/circles/2085958600",
     },
   ];
 
@@ -237,7 +238,8 @@ describe("PingsService.listPingAutocompletables", () => {
     expect(person!.value).toBe(1049715915);
     expect(typeof person!.value).toBe("number");
     expect(person!.mentionable!.gid).toBe("gid://bc3/Person/1049715915");
-    expect(person!.out_of_office!.back_on_date).toBe("2026-12-15");
+    expect(person!.out_of_office!.back_on_date).toBe("Dec 15");
+    expect(person!.rank).toBe(1);
     expect(group!.value).toBe("1049715915,1049715916");
     expect(circle!.value).toBe("circle:2085958600");
     expect(circle!.rank).toBe(2);

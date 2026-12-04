@@ -418,20 +418,21 @@ func (s *ProjectsService) Directory(ctx context.Context, opts *ProjectDirectoryO
 	return &ProjectDirectoryResult{Projects: entries, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
-// Home is the caller's home screen: the projects and folders pinned there,
-// and the order their top-level items are shown in.
+// Home is the caller's home screen: its projects, the caller's folders, and
+// the order their top-level items are shown in.
 type Home struct {
-	// Projects are the pinned projects.
+	// Projects are the pinned projects, then recently visited ones.
 	Projects []Project `json:"projects"`
-	// Stacks are the pinned folders; each carries Bookmarked.
+	// Stacks are the caller's folders; Bookmarked is set on each, true for
+	// the pinned ones.
 	Stacks []Folder `json:"stacks"`
 	// OrderedRootBucketIDs are the bucket ids of the top-level items, projects
 	// and folders, in display order.
 	OrderedRootBucketIDs []int64 `json:"ordered_root_bucket_ids"`
 }
 
-// Home returns the caller's home screen: pinned projects, pinned folders and
-// the order of the top-level items.
+// Home returns the caller's home screen: pinned projects then recently
+// visited ones, the caller's folders, and the order of the top-level items.
 func (s *ProjectsService) Home(ctx context.Context) (result *Home, err error) {
 	op := OperationInfo{
 		Service: "Projects", Operation: "Home",

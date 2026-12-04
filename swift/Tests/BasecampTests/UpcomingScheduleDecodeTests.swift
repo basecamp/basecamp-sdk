@@ -193,12 +193,13 @@ final class UpcomingScheduleDecodeTests: XCTestCase {
         XCTAssertTrue(url.absoluteString.contains("window_ends_on=2026-06-30"), url.absoluteString)
     }
 
-    func testMyUpcomingScheduleBadRequest() async throws {
+    /// BC3 answers a malformed bound with a bodiless 400, which maps to the status.
+    func testMyUpcomingScheduleMalformedBoundIsBadRequest() async throws {
         let transport = MockTransport(statusCode: 400, data: Data())
         let account = makeTestAccountClient(transport: transport)
 
         do {
-            _ = try await account.reports.myUpcomingSchedule(windowStartsOn: "2026-06-30", windowEndsOn: "2026-06-01")
+            _ = try await account.reports.myUpcomingSchedule(windowStartsOn: "2026-06-01", windowEndsOn: "june")
             XCTFail("Expected error")
         } catch let error as BasecampError {
             XCTAssertEqual(error.httpStatusCode, 400)

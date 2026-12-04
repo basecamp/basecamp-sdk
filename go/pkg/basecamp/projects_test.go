@@ -1211,9 +1211,9 @@ func TestProjectsService_Home(t *testing.T) {
 	if len(home.Stacks) != 2 {
 		t.Fatalf("expected 2 stacks, got %d", len(home.Stacks))
 	}
-	if !home.Stacks[0].Bookmarked || home.Stacks[1].Bookmarked {
-		t.Errorf("stacks bookmarked = [%v, %v], want [true, false] carried through folderFromGenerated",
-			home.Stacks[0].Bookmarked, home.Stacks[1].Bookmarked)
+	// Both present, one each way: false is sent, not absent.
+	if b0, b1 := home.Stacks[0].Bookmarked, home.Stacks[1].Bookmarked; b0 == nil || !*b0 || b1 == nil || *b1 {
+		t.Errorf("stacks bookmarked = [%v, %v], want [true, false] carried through folderFromGenerated", b0, b1)
 	}
 	if home.Stacks[0].Name != "Marketing" || home.Stacks[0].Type != "Stack" {
 		t.Errorf("unexpected first stack: %+v", home.Stacks[0])

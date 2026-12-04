@@ -115,11 +115,14 @@ refuse_unreadable_operations |
   version: "1.0.0",
   generated: true,
   routes: [
-    .paths | to_entries[] |
+    # A path key carrying a query literal the URI fixes (UngroupTodolistGroup,
+    # ?ungroup=true) names no URL path on its own: the bare path is a different
+    # request (there, one that archives the group). Router.Match reads paths
+    # only, so listing it would claim the bare path for the operation. The Rust
+    # router never matches it either, since its pattern keeps the literal.
+    .paths | to_entries[] | select(.key | contains("?") | not) |
     .key as $raw_path |
-    # A query literal the URI fixes (UngroupTodolistGroup, ?ungroup=true) is
-    # not part of any URL path this table matches, so the pattern drops it.
-    (.key | sub("\\?.*$"; "") | gsub("\\.json$"; "")) as $pattern |
+    (.key | gsub("\\.json$"; "")) as $pattern |
     .value as $path_item |
 
     # Collect all operations on this path.

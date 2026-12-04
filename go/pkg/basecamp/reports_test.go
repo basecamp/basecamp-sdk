@@ -359,14 +359,8 @@ func TestReportsService_MyUpcomingSchedule(t *testing.T) {
 	svc := testReportsServer(t, func(w http.ResponseWriter, r *http.Request) {
 		gotMethod, gotPath, gotQuery = r.Method, r.URL.Path, r.URL.Query()
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{
-  "schedule_entries": [
-    {"id": 1069479700, "status": "active", "type": "Schedule::Entry", "summary": "Launch review",
-     "starts_at": "2026-12-04T15:00:00.000Z", "ends_at": "2026-12-04T16:00:00.000Z", "all_day": false, "recurring": false}
-  ],
-  "recurring_schedule_entry_occurrences": [],
-  "assignables": []
-}`))
+		// The shared fixture: the same projection GetUpcomingSchedule renders.
+		w.Write(loadSpecFixture(t, "schedules/upcoming.json"))
 	})
 
 	result, err := svc.MyUpcomingSchedule(context.Background(), "2026-12-01", "2026-12-31")
@@ -379,11 +373,12 @@ func TestReportsService_MyUpcomingSchedule(t *testing.T) {
 	if gotQuery["window_starts_on"][0] != "2026-12-01" || gotQuery["window_ends_on"][0] != "2026-12-31" {
 		t.Errorf("expected both window bounds sent, got %v", gotQuery)
 	}
-	if len(result.ScheduleEntries) != 1 || result.ScheduleEntries[0].Id != 1069479700 {
+	if len(result.ScheduleEntries) != 1 || result.ScheduleEntries[0].Id != 1069479523 {
 		t.Fatalf("unexpected schedule entries: %+v", result.ScheduleEntries)
 	}
-	if result.RecurringScheduleEntryOccurrences == nil || result.Assignables == nil {
-		t.Error("expected the empty arrays to decode as present")
+	if len(result.RecurringScheduleEntryOccurrences) != 1 || len(result.Assignables) != 2 {
+		t.Errorf("expected 1 recurring occurrence and 2 assignables, got %d and %d",
+			len(result.RecurringScheduleEntryOccurrences), len(result.Assignables))
 	}
 }
 

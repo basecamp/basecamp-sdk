@@ -56,7 +56,7 @@ impl Operation {
                     .into_owned()
                     .collect(),
             ),
-            None => (filled.clone(), Vec::new()),
+            None => (filled, Vec::new()),
         };
         let (project_id, resource_id) = ids_of(route, params);
         Operation {

@@ -7356,6 +7356,7 @@ export interface components {
              */
             value: unknown;
             /**
+             * Format: password
              * @description Display name. For a group or a named Ping it ends in the member count,
              *     `"Design (4)"`.
              */
@@ -7378,13 +7379,19 @@ export interface components {
              * @description Person only; `null` when the person has no company.
              */
             company_id?: number | null;
-            /** @description Person only; `null` when the person has no company. */
+            /**
+             * Format: password
+             * @description Person only; `null` when the person has no company.
+             */
             company_name?: string | null;
             mentionable?: components["schemas"]["PingAutocompletableMentionable"];
             /** @description Person only: `removed` for a deleted person, else absent. */
             status?: string;
             out_of_office?: components["schemas"]["PingAutocompletableOutOfOffice"];
-            /** @description Circle only: the names of the Ping's other people, comma-separated. */
+            /**
+             * Format: password
+             * @description Circle only: the names of the Ping's other people, comma-separated.
+             */
             description?: string;
             /** @description Circle only: the Ping's path in the web sidebar, not a full URL. */
             url?: string;
@@ -7392,6 +7399,7 @@ export interface components {
         PingAutocompletableMentionable: {
             sgid: string;
             gid: string;
+            /** Format: password */
             name: string;
             /** @description Always `person`. */
             type: string;

@@ -21,6 +21,11 @@ making the absorption journey publicly auditable.
    outside the OpenAPI spec (OAuth, SPEC §16) can never take this step —
    they close as `covered-outside-spec` instead, pointing at the covering
    hand-written surface via `bc3_refs.related_existing_api`.
+   An entry may reach `absorbed-in-sdk` ahead of step 2 when the SDK models
+   a contract from an open BC3 PR: the status says what the SDK has done,
+   and the entry's `bc3_pr` and its "What's missing" section say the routes
+   answer 404 until that PR deploys ([first-party-endpoints](first-party-endpoints.md)
+   is the one such entry).
 4. **Archive**: entries more than a year past `absorbed-in-sdk` may be moved
    to `archive/` for tidiness; they remain readable as historical record.
 

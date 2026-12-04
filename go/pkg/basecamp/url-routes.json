@@ -3085,27 +3085,6 @@
       }
     },
     {
-      "pattern": "/{accountId}/todolists/{todolistId}/groups/{groupId}",
-      "resource": "Todos",
-      "operations": {
-        "DELETE": "UngroupTodolistGroup"
-      },
-      "params": {
-        "accountId": {
-          "role": "account",
-          "type": "string"
-        },
-        "groupId": {
-          "role": "recording",
-          "type": "int64"
-        },
-        "todolistId": {
-          "role": "parent",
-          "type": "int64"
-        }
-      }
-    },
-    {
       "pattern": "/{accountId}/todolists/{todolistId}/todos",
       "resource": "Todos",
       "operations": {

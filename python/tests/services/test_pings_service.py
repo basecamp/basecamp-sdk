@@ -169,7 +169,7 @@ AUTOCOMPLETABLES = [
         "value": 1049715915,
         "name": "Annie Bryan",
         "avatar_url": "https://3.basecamp-static.com/195539477/people/1049715915/avatar",
-        "rank": 0,
+        "rank": 1,
         "client": False,
         "agent": False,
         "employee": True,
@@ -179,24 +179,26 @@ AUTOCOMPLETABLES = [
             "sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL1BlcnNvbi8xMDQ5NzE1OTE1--aabbccdd",
             "gid": "gid://bc3/Person/1049715915",
             "name": "Annie Bryan",
-            "type": "Person",
+            "type": "person",
         },
-        "out_of_office": {"start_date": "2026-12-10", "end_date": "2026-12-12", "back_on_date": "2026-12-15"},
+        # Display strings localized for the viewer, not ISO dates.
+        "out_of_office": {"start_date": "Dec 10", "end_date": "Dec 12", "back_on_date": "Dec 15"},
     },
     {
         "type": "group",
         "value": "1049715915,1049715916",
-        "name": "Annie Bryan and Cheryl Walters",
+        "name": "Design (2)",
         "avatar_url": "https://3.basecamp-static.com/195539477/groups/avatar",
-        "rank": 1,
+        "rank": 2,
     },
     {
         "type": "circle",
         "value": "circle:2085958600",
-        "name": "Launch crew",
+        "name": "Launch crew (3)",
         "avatar_url": "https://3.basecamp-static.com/195539477/circles/2085958600/avatar",
         "rank": 2,
-        "url": "https://3.basecamp.com/195539477/circles/2085958600",
+        "description": "Annie Bryan, Cheryl Walters",
+        "url": "/195539477/circles/2085958600",
     },
 ]
 
@@ -218,7 +220,8 @@ class TestListPingAutocompletables:
         assert person["value"] == 1049715915
         assert isinstance(person["value"], int)
         assert person["mentionable"]["gid"] == "gid://bc3/Person/1049715915"
-        assert person["out_of_office"]["back_on_date"] == "2026-12-15"
+        assert person["out_of_office"]["back_on_date"] == "Dec 15"
+        assert person["rank"] == 1
         assert group["value"] == "1049715915,1049715916"
         assert circle["value"] == "circle:2085958600"
 

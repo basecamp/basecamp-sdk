@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -158,6 +159,25 @@ func TestInternalService_NavigationPings_RejectsLimitOutOfRange(t *testing.T) {
 		}
 		if called {
 			t.Errorf("limit %d reached the server; the local guard should have stopped it", limit)
+		}
+	}
+}
+
+// The range's own ends are in range: an off-by-one in the guard fails here.
+func TestInternalService_NavigationPings_SendsBoundaryLimits(t *testing.T) {
+	for _, limit := range []int32{1, 100} {
+		var gotLimit string
+		svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+			gotLimit = r.URL.Query().Get("limit")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"unreads": []}`))
+		})
+
+		if _, err := svc.NavigationPings(context.Background(), &NavigationPingsOptions{Limit: limit}); err != nil {
+			t.Fatalf("limit %d: unexpected error: %v", limit, err)
+		}
+		if want := strconv.Itoa(int(limit)); gotLimit != want {
+			t.Errorf("limit %d: sent limit=%q, want %q", limit, gotLimit, want)
 		}
 	}
 }
