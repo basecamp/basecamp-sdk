@@ -649,6 +649,7 @@ class TestExecutorConformance:
             "non-idempotent-once": PASSED,
             "cache-miss": PASSED,
             "streaming-body": PASSED,
+            "revalidation": PASSED,
             "cancellation": NOT_APPLICABLE,
         }
 
@@ -702,6 +703,52 @@ class TestExecutorConformance:
         # The control for the next test: the same executor, setting not appending.
         report = run_executor_conformance(self._raw(double_user_agent=False))
         assert report.case("sends-as-given").status == PASSED, str(report)
+
+    def test_a_pass_through_executor_that_sends_no_validators_passes_revalidation(self):
+        report = run_executor_conformance(self._raw())
+        assert report.case("revalidation").status == PASSED, str(report)
+
+    def _etag_cache(self, resolve_304):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class EtagCache:
+            """Adds If-None-Match from its store; resolve_304 decides what a 304 becomes."""
+
+            def __init__(self):
+                self.stored = {}
+                self.revalidated = 0
+
+            def execute(self, request):
+                stored = self.stored.get(request.url) if request.method == "GET" else None
+                if stored is not None:
+                    etag = dict((k.lower(), v) for k, v in stored.headers)["etag"]
+                    request = ExecutorRequest(
+                        **{**request.__dict__, "headers": {**request.headers, "If-None-Match": etag}}
+                    )
+                response = inner.execute(request)
+                if response.status == 304 and stored is not None:
+                    self.revalidated += 1
+                    return stored if resolve_304 else response
+                etagged = any(k.lower() == "etag" for k, _ in response.headers)
+                if request.method == "GET" and response.status == 200 and etagged:
+                    self.stored[request.url] = response
+                return response
+
+        return EtagCache()
+
+    def test_a_caching_executor_that_resolves_its_304_passes_revalidation(self):
+        executor = self._etag_cache(resolve_304=True)
+        report = run_executor_conformance(executor)
+        assert report.case("revalidation").status == PASSED, str(report)
+        assert executor.revalidated >= 1  # the 304 really happened
+
+    def test_a_caching_executor_that_hands_back_the_raw_304_fails_revalidation(self):
+        report = run_executor_conformance(self._etag_cache(resolve_304=False))
+        case = report.case("revalidation")
+        assert case.status == FAILED
+        assert "api_error" in case.detail and "304" in case.detail
+        # 304 is still api_error in statuses-pass-through.
+        assert report.case("statuses-pass-through").status == PASSED
 
     def test_an_executor_that_replaces_the_user_agent_passes(self):
         report = run_executor_conformance(self._raw(replace_user_agent=True))
