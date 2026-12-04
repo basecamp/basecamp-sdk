@@ -877,7 +877,9 @@ client.observe { options -> account.projects.list(requestOptions = options) }
 
 `com.basecamp.sdk.testing.ExecutorConformance` (JVM) runs a test-framework-free suite against your
 executor over a loopback server: requests sent as given, statuses passed through, a non-idempotent
-request sent once, a cache-only miss, a streamed body and cancellation.
+request sent once, a cache-only miss, a streamed body, cancellation, and revalidation: a resource
+answered 200 with an `ETag` and 304 to that validator must read twice with its body, so an executor
+that sends validators resolves the 304 from its own cache (a raw 304 handed back is `api_error`).
 
 ```kotlin
 val report = ExecutorConformance.check { baseUrl -> OkHttpExecutor(ok, tokens) }

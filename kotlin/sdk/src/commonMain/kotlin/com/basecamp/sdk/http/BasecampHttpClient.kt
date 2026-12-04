@@ -651,7 +651,56 @@ internal class BasecampHttpClient(
          * [AuthStrategy] set are removed (Ktor's HttpRedirect drops only
          * Authorization), and the caller's request-option headers with them.
          */
+        /** Redirect hops the SDK's client follows before surfacing the 3xx (Ktor's own send cap is 20). */
+        internal const val MAX_REDIRECT_HOPS = 10
+
+        private val HOP_COUNT: AttributeKey<Int> = AttributeKey("com.basecamp.sdk.RedirectHop")
+
+        /**
+         * The origin only of a 3xx's Location, resolved against the request:
+         * never its path or query, which can carry a signature (SPEC §13
+         * "Redirect Handling"). Null without a Location.
+         */
+        internal fun locationOrigin(requestUrl: Url, location: String?): String? = location?.let {
+            runCatching {
+                val u = URLBuilder(requestUrl).takeFrom(it).build()
+                if (u.port == u.protocol.defaultPort) "${u.protocol.name}://${u.host}"
+                else "${u.protocol.name}://${u.host}:${u.port}"
+            }.getOrNull()
+        }
+
+        /** The api_error a 3xx the stack did not follow surfaces as. */
+        internal fun redirectNotFollowed(status: Int, origin: String?, why: String? = null): BasecampException =
+            BasecampException.fromHttpStatus(
+                status,
+                "Redirect (HTTP $status) " + (origin?.let { "to $it " } ?: "with no usable Location ") +
+                    "was not followed" + (why?.let { ": $it" } ?: ""),
+            )
+
+        /**
+         * After a hop's answer, on the SDK's own client: a redirect the SDK will
+         * not follow is an api_error carrying the 3xx, raised here so no further
+         * hop is sent. That is a hop off the API origin under `configure`
+         * (whose changes are not known by name and could be a credential), and
+         * a redirect past [MAX_REDIRECT_HOPS].
+         */
+        internal fun refuseUnfollowedRedirect(request: HttpRequestBuilder, response: HttpResponse, apiBaseUrl: String) {
+            val status = response.status.value
+            if (status !in 300..399 || status == 304) return
+            val location = response.headers[HttpHeaders.Location] ?: return
+            val origin = locationOrigin(response.request.url, location)
+            val hops = request.attributes.getOrNull(HOP_COUNT) ?: 1
+            if (hops >= MAX_REDIRECT_HOPS) {
+                throw redirectNotFollowed(status, origin, "more than $MAX_REDIRECT_HOPS redirects")
+            }
+            val configure = request.attributes.getOrNull(RequestOptions.Key)?.configure
+            if (configure != null && origin != null && !isSameOrigin(URLBuilder(response.request.url).takeFrom(location).buildString(), apiBaseUrl)) {
+                throw redirectNotFollowed(status, origin, "a call whose request options set configure is not redirected off the API origin")
+            }
+        }
+
         internal fun stripCredentialsOffOrigin(request: HttpRequestBuilder, apiBaseUrl: String) {
+            request.attributes.put(HOP_COUNT, (request.attributes.getOrNull(HOP_COUNT) ?: 0) + 1)
             val origin = request.url.buildString().let { url -> Url(url).let { "${it.protocol.name}://${it.host}:${it.port}" } }
             val first = request.attributes.getOrNull(FIRST_HOP_ORIGIN)
             if (first == null) {

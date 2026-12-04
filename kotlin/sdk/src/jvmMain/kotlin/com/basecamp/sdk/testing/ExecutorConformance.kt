@@ -67,6 +67,9 @@ import java.util.concurrent.atomic.AtomicLong
  *   progress report's sent count equals its length.
  * - **cancellation**: cancelling the caller while the server stalls ends
  *   [RequestExecutor.execute] with cancellation, promptly.
+ * - **revalidation**: a resource answered 200 with an ETag and 304 to that
+ *   validator reads twice through a client on the executor, both with the
+ *   body: an executor that sends validators resolves the 304 itself.
  */
 object ExecutorConformance {
 
@@ -90,11 +93,16 @@ object ExecutorConformance {
         "cache-miss",
         "streaming-body",
         "cancellation",
+        "revalidation",
     )
 
     private const val CASE_TIMEOUT_MILLIS = 15_000L
     private const val STREAM_BYTES = 1024 * 1024
     private const val ANSWER_HEADER = "X-Conformance-Answer"
+    private val REVALIDATED_PATH = Regex("/1/projects/7(\\.json)?")
+    private const val REVALIDATED_ETAG = "\"v1\""
+    private const val REVALIDATED_PROJECT = """{"id":7,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
+        """"updated_at":"2025-01-01T00:00:00Z","name":"Revalidated","url":"https://x/7.json","app_url":"https://x/7"}"""
 
     /**
      * A client built on [executor], for the cases that prove the mapping a
@@ -152,6 +160,7 @@ object ExecutorConformance {
                 "cache-miss" to { cacheMiss(executor, server) },
                 "streaming-body" to { streamingBody(executor, server) },
                 "cancellation" to { cancellation(executor, server) },
+                "revalidation" to { revalidation(executor, server) },
             )
             return Report(steps.map { (name, case) -> runCase(name, case) })
         } finally {
@@ -348,6 +357,33 @@ object ExecutorConformance {
         return "$outcome; a client on the executor surfaces cache_miss"
     }
 
+    /**
+     * A resource answered 200 with an ETag, and 304 to a GET carrying that
+     * validator, read twice through a client on the executor: both reads
+     * succeed with the body. An executor that sends validators resolves the
+     * 304 from its own store; one that hands back the raw 304 fails, since the
+     * client maps it to api_error (SPEC §13).
+     */
+    private suspend fun revalidation(executor: RequestExecutor, server: Loopback): String {
+        val client = clientOn(Counted(executor), server)
+        try {
+            for (read in 1..2) {
+                val project = try {
+                    client.forAccount("1").projects.get(7)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw Failure("read $read failed: ${e::class.simpleName}: ${e.message}")
+                }
+                expect(project.name == "Revalidated") { "read $read: got ${project.name}" }
+            }
+        } finally {
+            client.close()
+        }
+        val validated = server.lastWhere { REVALIDATED_PATH.matches(it) }?.header("If-None-Match") != null
+        return "both reads returned the body" + if (validated) " (the executor revalidated)" else ""
+    }
+
     private suspend fun streamingBody(executor: RequestExecutor, server: Loopback): String {
         val bytes = ByteArray(STREAM_BYTES) { (it % 251).toByte() }
         val opens = AtomicInteger()
@@ -437,6 +473,8 @@ object ExecutorConformance {
 
         fun count(path: String): Int = seen[path]?.size ?: 0
 
+        fun lastWhere(path: (String) -> Boolean): Seen? = seen.entries.firstOrNull { path(it.key) }?.value?.lastOrNull()
+
         fun releaseStall() = release.countDown()
 
         fun stop() {
@@ -467,6 +505,14 @@ object ExecutorConformance {
                         exchange.responseHeaders.add("X-Conformance-Status", "$code")
                         if (code == 429) exchange.responseHeaders.add("Retry-After", "1")
                         reply(exchange, code, if (code == 304) "" else "status $code")
+                    }
+                    REVALIDATED_PATH.matches(path) -> {
+                        exchange.responseHeaders.add("ETag", REVALIDATED_ETAG)
+                        if (exchange.requestHeaders["If-None-Match"].orEmpty().any { REVALIDATED_ETAG in it }) {
+                            reply(exchange, 304, "")
+                        } else {
+                            reply(exchange, 200, REVALIDATED_PROJECT)
+                        }
                     }
                     path == "/unavailable" -> reply(exchange, 503, "unavailable")
                     path == "/stall" -> {

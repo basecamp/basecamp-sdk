@@ -131,6 +131,50 @@ class ExecutorConformanceTest {
         assertEquals(setOf("streaming-body"), failed(report), report.toString())
     }
 
+    private fun withHeader(request: ExecutorRequest, name: String, value: String) = ExecutorRequest(
+        request.operation, request.method, request.url,
+        Headers.build { appendAll(request.headers); set(name, value) },
+        request.body, request.idempotent, request.requestOptions, request.retryPolicy,
+    )
+
+    /** Revalidates with its stored ETag; [resolve304] decides whether a 304 becomes the stored 200. */
+    private fun revalidating(inner: RequestExecutor, resolve304: Boolean): RequestExecutor {
+        val store = java.util.concurrent.ConcurrentHashMap<String, ExecutorResponse>()
+        return RequestExecutor { request ->
+            val stored = if (request.method.value == "GET") store[request.url] else null
+            val etag = stored?.headers?.get("ETag")
+            val response = inner.execute(if (etag != null) withHeader(request, "If-None-Match", etag) else request)
+            when {
+                response.status == 304 && stored != null && resolve304 -> stored
+                response.status == 200 && response.headers["ETag"] != null -> response.also { store[request.url] = it }
+                else -> response
+            }
+        }
+    }
+
+    @Test
+    fun aPassThroughExecutorThatSendsNoValidatorsPassesRevalidation() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request -> inner.execute(request) }
+        }
+        assertTrue(report.passed, report.toString())
+    }
+
+    @Test
+    fun aCachingExecutorThatResolvesItsOwn304Passes() {
+        val report = run { baseUrl -> revalidating(default(baseUrl), resolve304 = true) }
+        assertTrue(report.passed, report.toString())
+        assertTrue(report.results.single { it.name == "revalidation" }.detail.contains("revalidated"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatHandsBackTheRaw304IsCaught() {
+        val report = run { baseUrl -> revalidating(default(baseUrl), resolve304 = false) }
+        assertEquals(setOf("revalidation"), failed(report), report.toString())
+        assertTrue(report.results.single { it.name == "revalidation" }.detail.contains("read 2 failed: Api"), report.toString())
+    }
+
     @Test
     fun anExecutorThatThrowsOnAnErrorStatusIsCaught() {
         val report = run { baseUrl ->

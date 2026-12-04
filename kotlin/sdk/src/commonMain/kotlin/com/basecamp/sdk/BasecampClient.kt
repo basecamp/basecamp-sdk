@@ -269,7 +269,9 @@ class BasecampClient internal constructor(
         install(createClientPlugin("BasecampRequestOptionsOrigin") {
             on(Send) { request ->
                 BasecampHttpClient.stripCredentialsOffOrigin(request, apiBaseUrl)
-                proceed(request)
+                val call = proceed(request)
+                BasecampHttpClient.refuseUnfollowedRedirect(request, call.response, apiBaseUrl)
+                call
             }
         })
         if (config.timeout.isFinite()) {

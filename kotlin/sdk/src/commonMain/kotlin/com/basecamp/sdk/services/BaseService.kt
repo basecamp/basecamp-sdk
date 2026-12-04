@@ -771,6 +771,16 @@ abstract class BaseService(
      * SPEC §6 parser ([exceptionFromErrorBody]) used by every SDK surface.
      */
     private suspend fun errorFromResponse(response: HttpResponse): BasecampException {
+        // A 3xx that reached here was not followed (no Location, a scheme
+        // change, or an executor that returned it): never success, and its
+        // message names the Location's origin only (SPEC §13 "Redirect Handling").
+        val status = response.status.value
+        if (status in 300..399 && status != 304) {
+            return BasecampHttpClient.redirectNotFollowed(
+                status,
+                BasecampHttpClient.locationOrigin(response.request.url, response.headers[HttpHeaders.Location]),
+            )
+        }
         val bodyText = try {
             normalizePersonIds(response.bodyAsText(), json)
         } catch (e: CancellationException) {

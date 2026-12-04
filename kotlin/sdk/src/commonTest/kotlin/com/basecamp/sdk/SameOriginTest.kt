@@ -1,5 +1,6 @@
 package com.basecamp.sdk
 
+import com.basecamp.sdk.generated.projects
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
@@ -190,6 +191,48 @@ class SameOriginTest {
         for (name in listOf(HttpHeaders.Authorization, HttpHeaders.Cookie, "X-Api-Key", "X-Request-Tag")) {
             assertNull(foreign[name], "$name must not follow a redirect off the API origin")
         }
+        client.close()
+    }
+
+    /**
+     * SPEC §13 "Redirect Handling": a 3xx the stack does not follow is never
+     * success. Ktor does not follow an https-to-http hop, so the 302 surfaces:
+     * api_error with the status, naming the Location's origin, never its path
+     * or its signed query.
+     */
+    @Test fun anUnfollowedRedirectIsAnApiErrorNamingOnlyTheOrigin() = runTest {
+        var sends = 0
+        val client = clientWith(MockEngine { _ ->
+            sends++
+            respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "http://files.example:8080/blob/42?signature=S1GNED"))
+        })
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
+        assertEquals(1, sends)
+        assertEquals(302, e.httpStatus)
+        assertEquals(BasecampException.CODE_API, e.code)
+        val message = e.message!!
+        assertTrue("http://files.example:8080" in message, message)
+        assertFalse("blob" in message || "S1GNED" in message || "signature" in message, message)
+        client.close()
+    }
+
+    @Test fun aRedirectWithNoLocationIsAnApiError() = runTest {
+        val client = clientWith(MockEngine { respond("", HttpStatusCode.MovedPermanently) })
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
+        assertEquals(301, e.httpStatus)
+        client.close()
+    }
+
+    @Test fun aRedirectLoopEndsInAnApiErrorAtTheHopBudget() = runTest {
+        var sends = 0
+        val client = clientWith(MockEngine { _ ->
+            sends++
+            respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://3.basecampapi.com/loop/$sends?sig=S1GNED"))
+        })
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
+        assertEquals(302, e.httpStatus)
+        assertEquals(10, sends)
+        assertFalse("S1GNED" in e.message!! || "loop" in e.message!!, e.message)
         client.close()
     }
 
