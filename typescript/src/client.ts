@@ -25,6 +25,7 @@ import {
   mapExecutorError,
   markExecutorClient,
   requestBodyFor,
+  retryPolicyFor,
   type ExecutorRequest,
   type ExecutorRequestBody,
   type RequestExecutor,
@@ -782,13 +783,15 @@ async function executeOnce(
   const headers = new Headers(prepared.headers);
   headers.delete("Authorization");
   const operation = operationFor(request) ?? operationFromUrl(method, url);
+  const idempotent = isIdempotent(method, operation.operation);
   const executorRequest: ExecutorRequest = {
     operation,
     method,
     url,
     headers,
     body: await executorBody(prepared, headers),
-    idempotent: isIdempotent(method, operation.operation),
+    idempotent,
+    retryPolicy: retryPolicyFor(operation.operation, idempotent),
     requestOptions: options ?? {},
     signal: options?.signal,
   };

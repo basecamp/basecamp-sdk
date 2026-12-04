@@ -1,7 +1,7 @@
 import { TodosService as GeneratedTodosService } from "../generated/services/todos.js";
 import type { RequestOptions } from "../request-options.js";
 import type { Todo } from "../generated/services/todos.js";
-import { requireRecord, writableIdList, writableString } from "./merge-safe.js";
+import { mergeReadOptions, requireRecord, writableIdList, writableString } from "./merge-safe.js";
 
 /** The deliberate-overwrite escape hatch named in this composite's error hints. */
 const ESCAPE = "replace()";
@@ -150,7 +150,7 @@ export class TodosService extends GeneratedTodosService {
    * compile-time claim about runtime data. See `merge-safe.ts` and #576.
    */
   private async currentFields(todoId: number, requestOptions?: RequestOptions): Promise<TodoFields> {
-    const current = requireRecord(await this.get(todoId, requestOptions), {
+    const current = requireRecord(await this.get(todoId, mergeReadOptions(requestOptions)), {
       record: "Todo",
       operation: "GetTodo",
       escape: ESCAPE,

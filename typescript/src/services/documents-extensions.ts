@@ -1,7 +1,7 @@
 import { DocumentsService as GeneratedDocumentsService } from "../generated/services/documents.js";
 import type { RequestOptions } from "../request-options.js";
 import type { Document } from "../generated/services/documents.js";
-import { requireRecord, requiredWritableString, writableString } from "./merge-safe.js";
+import { mergeReadOptions, requireRecord, requiredWritableString, writableString } from "./merge-safe.js";
 
 /** The deliberate-overwrite escape hatch named in this composite's error hints. */
 const ESCAPE = "replace()";
@@ -135,7 +135,7 @@ export class DocumentsService extends GeneratedDocumentsService {
    * `content` is optional, so absent or null is a genuinely empty body.
    */
   private async currentFields(documentId: number, requestOptions?: RequestOptions): Promise<DocumentFields> {
-    const current = requireRecord(await this.get(documentId, requestOptions), {
+    const current = requireRecord(await this.get(documentId, mergeReadOptions(requestOptions)), {
       record: "Document",
       operation: "GetDocument",
       escape: ESCAPE,

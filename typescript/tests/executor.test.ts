@@ -124,6 +124,23 @@ describe("request executor (SPEC §13)", () => {
       expect(t.seen[0]!.signal).toBe(controller.signal);
     });
 
+    it("carries the operation's own retry policy, read-only, and still sends once", async () => {
+      const t = recorder([json({ error: "busy" }, { status: 503 })]);
+      const c = client(t.executor);
+      await failure(c.account.updateAccountName({ name: "x" }));
+      await failure(c.projects.get(1));
+      await failure(c.projects.create({ name: "x" }));
+      expect(t.seen.map((r) => [r.operation.operation, r.retryPolicy])).toEqual([
+        // UpdateAccountName declares two attempts in its own metadata.
+        ["UpdateAccountName", { maxAttempts: 2, retryOn: [429, 503], baseDelayMs: 1000, backoff: "exponential" }],
+        ["GetProject", { maxAttempts: 3, retryOn: [429, 503], baseDelayMs: 1000, backoff: "exponential" }],
+        // Not idempotent: not retry-eligible.
+        ["CreateProject", { maxAttempts: 1, retryOn: [429, 503], baseDelayMs: 1000, backoff: "exponential" }],
+      ]);
+      expect(Object.isFrozen(t.seen[0]!.retryPolicy)).toBe(true);
+      expect(t.seen).toHaveLength(3);
+    });
+
     it("never runs the token provider", async () => {
       let calls = 0;
       const t = recorder([json(project(1))]);
@@ -453,6 +470,83 @@ describe("composites pass request options to every generated call", () => {
       for (const r of t.seen) expect(r.requestOptions.values?.[mark]).toBe("carried");
     });
   }
+});
+
+describe("a merge-safe composite's read revalidates (SPEC §18 rule 7)", () => {
+  /** An app cache that serves a GET from its store unless the request says Cache-Control: no-cache. */
+  function appCache() {
+    const store = new Map<string, unknown>();
+    const origin: string[] = [];
+    const puts: unknown[] = [];
+    let serverTodo = { ...fixture("todos/get.json"), description: "<p>server, current</p>" };
+    const executor: RequestExecutor = async (request) => {
+      if (request.method === "GET") {
+        const cached = store.get(request.url);
+        if (cached !== undefined && request.headers.get("Cache-Control") !== "no-cache") return json(cached);
+        origin.push(request.headers.get("Cache-Control") ?? "");
+        store.set(request.url, serverTodo);
+        return json(serverTodo);
+      }
+      const body = JSON.parse(new TextDecoder().decode(request.body!.source as Uint8Array));
+      puts.push(body);
+      serverTodo = { ...serverTodo, ...body };
+      return json(serverTodo);
+    };
+    return { store, origin, puts, executor, setServer: (patch: Record<string, unknown>) => { serverTodo = { ...serverTodo, ...patch }; } };
+  }
+
+  it("the GET reaches the origin past an app cache, whatever the caller's policy, and writes back no stale field", async () => {
+    const app = appCache();
+    const c = client(app.executor);
+    await c.todos.get(1); // warms the app cache
+    app.setServer({ description: "<p>changed elsewhere</p>" });
+    const seen: Array<string | null> = [];
+    const watching: RequestExecutor = (r) => {
+      seen.push(r.method === "GET" ? r.headers.get("Cache-Control") : null);
+      if (r.method === "GET") expect(r.requestOptions.values?.[CACHE_POLICY]).toBe("network-only");
+      return app.executor(r);
+    };
+    await client(watching).todos.update(1, { content: "renamed" }, {
+      headers: { "cache-control": "max-age=600", "X-Tag": "t" },
+      values: { [CACHE_POLICY]: "cache-only" },
+    });
+    expect(seen[0]).toBe("no-cache");
+    expect(app.origin.at(-1)).toBe("no-cache");
+    expect((app.puts[0] as { description: string }).description).toBe("<p>changed elsewhere</p>");
+  });
+
+  for (const [name, call] of [
+    ["todos.edit", (c: ReturnType<typeof client>, o: RequestOptions) => c.todos.edit(1, (t) => { t.content = "x"; }, o)],
+    ["todolists.update", (c: ReturnType<typeof client>, o: RequestOptions) => c.todolists.update(1, { name: "x" }, o)],
+    ["todolists.edit", (c: ReturnType<typeof client>, o: RequestOptions) => c.todolists.edit(1, (l) => { l.name = "x"; }, o)],
+    ["documents.update", (c: ReturnType<typeof client>, o: RequestOptions) => c.documents.update(1, { title: "x" }, o)],
+    ["documents.edit", (c: ReturnType<typeof client>, o: RequestOptions) => c.documents.edit(1, (d) => { d.title = "x"; }, o)],
+    ["schedules.updateEntry", (c: ReturnType<typeof client>, o: RequestOptions) => c.schedules.updateEntry(1, { summary: "x" }, o)],
+    ["schedules.editEntry", (c: ReturnType<typeof client>, o: RequestOptions) => c.schedules.editEntry(1, (e) => { e.summary = "x"; }, o)],
+  ] as const) {
+    it(`${name}: the read sends no-cache under network-only; the write keeps the caller's headers`, async () => {
+      const t = fixtureExecutor();
+      await call(client(t.executor), { headers: { "Cache-Control": "max-age=600", "X-Tag": "t" }, values: { [CACHE_POLICY]: "cache-only" } });
+      const [read, write] = t.seen;
+      expect(read!.method).toBe("GET");
+      expect(read!.headers.get("Cache-Control")).toBe("no-cache");
+      expect(read!.headers.get("X-Tag")).toBe("t");
+      expect(read!.requestOptions.values?.[CACHE_POLICY]).toBe("network-only");
+      expect(write!.method).toBe("PUT");
+      expect(write!.headers.get("X-Tag")).toBe("t");
+      expect(write!.requestOptions.values?.[CACHE_POLICY]).toBe("cache-only");
+    });
+  }
+
+  it("a read-only composite keeps the caller's policy", async () => {
+    const t = fixtureExecutor();
+    const comment = fixture("comments/get.json") as { id: number; bucket: { id: number } };
+    await client(t.executor).recordings.summarize(
+      { bucketId: comment.bucket.id, recordingId: comment.id, eventType: "comment.created" },
+      { values: { [CACHE_POLICY]: "cache-only" } },
+    );
+    expect(t.seen[0]!.headers.get("Cache-Control")).toBe("only-if-cached");
+  });
 });
 
 // ---------------------------------------------------------------------------

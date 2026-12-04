@@ -24,6 +24,12 @@ describe("runExecutorConformance", () => {
   }, 60_000);
 
   const broken: Array<[ExecutorConformanceCaseName, RequestExecutor]> = [
+    ["sends-as-given", (r) => {
+      // An interceptor that appends rather than sets doubles the header.
+      const headers = new Headers(r.headers);
+      headers.append("User-Agent", "my-app/1.0");
+      return base({ ...r, headers });
+    }],
     ["sends-as-given", (r) => base({ ...r, headers: new Headers({ Accept: "application/json" }) })],
     ["statuses-pass-through", async (r) => {
       const response = await base(r);
@@ -43,8 +49,8 @@ describe("runExecutorConformance", () => {
     ["cancellation", (r) => base({ ...r, signal: undefined, requestOptions: {} })],
   ];
 
-  for (const [name, executor] of broken) {
-    it(`an executor that breaks ${name} fails that case`, async () => {
+  for (const [index, [name, executor]] of broken.entries()) {
+    it(`broken executor ${index + 1} fails ${name}`, async () => {
       const report = await runExecutorConformance(executor, { only: [name], caseTimeoutMs: 20_000 });
       expect(report.failed).toEqual([name]);
       expect(report.cases[0]?.detail).toBeTruthy();

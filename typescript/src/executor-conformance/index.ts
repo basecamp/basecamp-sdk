@@ -17,7 +17,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { CacheMissError, type ExecutorRequest, type ExecutorRequestBody, type RequestExecutor } from "../executor.js";
+import { CacheMissError, retryPolicyFor, type ExecutorRequest, type ExecutorRequestBody, type RequestExecutor } from "../executor.js";
 import { createBasecampClient } from "../client.js";
 import { BasecampError } from "../errors.js";
 import { CACHE_POLICY } from "../cache.js";
@@ -62,6 +62,8 @@ interface Received {
   method: string;
   path: string;
   headers: IncomingMessage["headers"];
+  /** Name/value pairs as they arrived, duplicates kept. */
+  rawHeaders: string[];
   body: Buffer;
 }
 
@@ -74,7 +76,7 @@ class Loopback {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => {
-      const received = { method: req.method ?? "", path: req.url ?? "", headers: req.headers, body: Buffer.concat(chunks) };
+      const received = { method: req.method ?? "", path: req.url ?? "", headers: req.headers, rawHeaders: req.rawHeaders, body: Buffer.concat(chunks) };
       this.received.push(received);
       this.#handler(received, res);
     });
@@ -113,16 +115,27 @@ function request(
   init: { method: string; path: string; headers?: Record<string, string>; body?: ExecutorRequestBody | null; idempotent?: boolean; signal?: AbortSignal },
 ): ExecutorRequest {
   const method = init.method;
+  const idempotent = init.idempotent ?? (method === "GET" || method === "PUT" || method === "DELETE");
   return {
     operation: { service: "Conformance", operation: `Conformance${method}`, resourceType: "conformance", isMutation: method !== "GET" },
     method,
     url: loopback.url(init.path),
     headers: new Headers({ Accept: "application/json", "User-Agent": "basecamp-executor-conformance", ...init.headers }),
     body: init.body ?? null,
-    idempotent: init.idempotent ?? (method === "GET" || method === "PUT" || method === "DELETE"),
+    idempotent,
+    retryPolicy: retryPolicyFor(`Conformance${method}`, idempotent),
     requestOptions: init.signal ? { signal: init.signal } : {},
     signal: init.signal,
   };
+}
+
+/** Every value a header arrived with, one entry per header line. */
+function arrivals(received: Received, name: string): string[] {
+  const values: string[] = [];
+  for (let i = 0; i < received.rawHeaders.length; i += 2) {
+    if (received.rawHeaders[i]!.toLowerCase() === name.toLowerCase()) values.push(received.rawHeaders[i + 1]!);
+  }
+  return values;
 }
 
 const reply = (status: number, body: unknown = {}, headers: Record<string, string> = {}): Handler => (_r, res) => {
@@ -164,6 +177,18 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     check(got.method === "PUT", `method arrived as ${got.method}`);
     check(got.path === "/conformance/items/1.json?page=2&q=a%20b", `path arrived as ${got.path}`);
     check(got.headers["x-conformance"] === "kept", "the caller header X-Conformance did not arrive");
+    // The request's headers are the complete set: each is set, never appended to.
+    for (const [name, value] of [
+      ["User-Agent", "basecamp-executor-conformance"],
+      ["Accept", "application/json"],
+      ["Content-Type", "application/json"],
+    ] as const) {
+      const seen = arrivals(got, name);
+      check(
+        seen.length === 1 && seen[0] === value,
+        `${name} should arrive exactly once as ${JSON.stringify(value)}, arrived as ${JSON.stringify(seen)}`,
+      );
+    }
     check(String(got.headers["content-type"]).startsWith("application/json"), `Content-Type arrived as ${got.headers["content-type"]}`);
     check(got.body.toString("utf8") === '{"name":"as given"}', `body arrived as ${JSON.stringify(got.body.toString("utf8"))}`);
     check(response.status === 200, `returned status ${response.status}`);

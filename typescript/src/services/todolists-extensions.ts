@@ -2,6 +2,7 @@ import { TodolistsService as GeneratedTodolistsService } from "../generated/serv
 import type { RequestOptions } from "../request-options.js";
 import type { Todolist } from "../generated/services/todolists.js";
 import { Errors, truncateErrorMessage } from "../errors.js";
+import { mergeReadOptions } from "./merge-safe.js";
 
 /**
  * Renders a value for an error message without ever throwing.
@@ -285,7 +286,7 @@ export class TodolistsService extends GeneratedTodolistsService {
 
   /** Fetches the todolist and derives its full writable state. */
   private async currentFields(id: number, requestOptions?: RequestOptions): Promise<TodolistFields> {
-    const current = requireTodolistObject(await this.get(id, requestOptions), "GetTodolistOrGroup");
+    const current = requireTodolistObject(await this.get(id, mergeReadOptions(requestOptions)), "GetTodolistOrGroup");
     return {
       name: writableString(current, "name", { nonEmpty: true }),
       description: writableString(current, "description"),

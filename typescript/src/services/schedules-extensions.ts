@@ -5,6 +5,7 @@ import type {
   ScheduleEntry,
 } from "../generated/services/schedules.js";
 import {
+  mergeReadOptions,
   requireRecord,
   requiredWritableBoolean,
   requiredWritableString,
@@ -373,7 +374,7 @@ export class SchedulesService extends GeneratedSchedulesService {
    * yields `undefined`, which the field guards would then take at face value.
    */
   private async readEntry(entryId: number, requestOptions?: RequestOptions): Promise<Record<string, unknown>> {
-    return requireRecord(await this.getEntry(entryId, requestOptions), {
+    return requireRecord(await this.getEntry(entryId, mergeReadOptions(requestOptions)), {
       record: RECORD,
       operation: "GetScheduleEntry",
       escape: ESCAPE,

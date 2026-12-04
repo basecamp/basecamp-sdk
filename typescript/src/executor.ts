@@ -84,10 +84,42 @@ export interface ExecutorRequest {
   body: ExecutorRequestBody | null;
   /** Whether resending it after a lost answer is safe. */
   idempotent: boolean;
+  /**
+   * The operation's own retry policy (SPEC §7), read-only: what the default
+   * executor would do. The SDK never retries under an app executor and does
+   * not check what the executor does with it.
+   */
+  readonly retryPolicy: RetryPolicy;
   /** The call's options, values untouched. */
   requestOptions: RequestOptions;
   /** The call's cancellation (the same signal as `requestOptions.signal`). */
   signal: AbortSignal | undefined;
+}
+
+/**
+ * An operation's retry policy (SPEC §7), from the same per-operation metadata
+ * the SDK's own stack uses. `maxAttempts` is 1 when the request is not
+ * retry-eligible (not idempotent). A `Retry-After` at a retried status
+ * replaces the computed delay.
+ */
+export interface RetryPolicy {
+  readonly maxAttempts: number;
+  /** Statuses the default executor retries. */
+  readonly retryOn: readonly number[];
+  readonly baseDelayMs: number;
+  readonly backoff: "exponential" | "linear" | "constant";
+}
+
+/** The retry policy for an operation, by name, as the default stack would apply it. */
+export function retryPolicyFor(operation: string, idempotent: boolean): RetryPolicy {
+  const meta = (metadata.operations as Record<string, { retry?: RetryConfig } | undefined>)[operation];
+  const declared = meta?.retry ?? DEFAULT_RETRY_CONFIG;
+  return Object.freeze({
+    maxAttempts: idempotent ? declared.maxAttempts : 1,
+    retryOn: Object.freeze([...declared.retryOn]),
+    baseDelayMs: declared.baseDelayMs,
+    backoff: declared.backoff,
+  });
 }
 
 /**
@@ -261,8 +293,9 @@ export interface DefaultExecutorOptions {
 
 function retryConfigFor(request: ExecutorRequest): RetryConfig {
   if (!request.idempotent) return NO_RETRY_CONFIG;
-  const meta = (metadata.operations as Record<string, { retry?: RetryConfig } | undefined>)[request.operation.operation];
-  return meta?.retry ?? DEFAULT_RETRY_CONFIG;
+  // A hand-built request may lack the policy; fall back to the metadata.
+  const policy = request.retryPolicy ?? retryPolicyFor(request.operation.operation, true);
+  return { ...policy, retryOn: [...policy.retryOn] };
 }
 
 /**
