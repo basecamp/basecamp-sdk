@@ -662,6 +662,16 @@ class ExecutorTest < Minitest::Test
     assert_not report.passed?
   end
 
+  def test_an_executor_that_only_sleeps_fails_cancellation
+    # No I/O: the request never reaches the server, so a cancellation the
+    # harness delivers proves nothing about the executor's transport.
+    sleeper = FakeExecutor.new { sleep 3 }
+    report = with_loopback { Basecamp::ExecutorConformance.run(sleeper, cases: %w[cancellation]) }
+
+    assert_not report.passed?
+    assert_match(/never reached the server/, report["cancellation"].message)
+  end
+
   def test_an_unknown_length_stream_arrives_whole_on_a_real_socket
     data = Random.new(7).bytes(200_000)
     report = nil
