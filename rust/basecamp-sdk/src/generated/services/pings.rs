@@ -99,12 +99,16 @@ impl<'a> PingsService<'a> {
     /// - `circle`: an existing group Ping, offered only with `include_circle_entries`; `value` is the **string** `"circle:\<id\>"`.
     ///
     /// Because `value` changes JSON type with `type`, it is modeled as a document
-    /// (raw JSON); switch on `type` before reading it. `rank` (1 for people, 2
+    /// (raw JSON); switch on `type` before reading it. The entry is one shape
+    /// with the person-only keys optional, not a union: the array is internally
+    /// tagged on `type`, and none of the SDK generators decodes a tagged union. `rank` (1 for people, 2
     /// for groups and Pings) is present only with `include_circle_entries`.
     /// `out_of_office` dates are display strings localized for the viewer
     /// (`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.
     ///
-    /// Answers `403 Forbidden` when the caller cannot ping.
+    /// A public operation: any client may call it, third-party OAuth clients and
+    /// personal access tokens included. The gate is the caller's person: BC3
+    /// answers `403 Forbidden` when that person cannot ping.
     ///
     /// `GET /autocompletables/circles/people.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn list_ping_autocompletables(
