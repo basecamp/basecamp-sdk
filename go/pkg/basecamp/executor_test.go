@@ -56,8 +56,9 @@ func answer(status int, body string, header ...string) *http.Response {
 	return &http.Response{StatusCode: status, Header: h, Body: io.NopCloser(strings.NewReader(body))}
 }
 
-func always(resp func() *http.Response) func(int, *ExecutorRequest) (*http.Response, error) {
-	return func(int, *ExecutorRequest) (*http.Response, error) { return resp(), nil }
+// always answers every request with the same status, body and headers.
+func always(status int, body string, header ...string) func(int, *ExecutorRequest) (*http.Response, error) {
+	return func(int, *ExecutorRequest) (*http.Response, error) { return answer(status, body, header...), nil }
 }
 
 func executorAccount(t *testing.T, e Executor, tp TokenProvider, opts ...ClientOption) (*Client, *AccountClient) {
@@ -78,7 +79,7 @@ func asError(t *testing.T, err error) *Error {
 // One send, whatever the answer (SPEC §13 "Request Executor", rule 2).
 
 func TestExecutor_GET503_IsOneExecute(t *testing.T) {
-	f := &fakeExecutor{respond: always(func() *http.Response { return answer(503, "", "Retry-After", "0") })}
+	f := &fakeExecutor{respond: always(503, "", "Retry-After", "0")}
 	c, account := executorAccount(t, f, nil, WithBaseDelay(time.Millisecond))
 
 	_, err := account.Projects().List(context.Background(), nil)
@@ -99,7 +100,7 @@ func TestExecutor_GET503_IsOneExecute(t *testing.T) {
 }
 
 func TestExecutor_PUT503_IsOneExecute(t *testing.T) {
-	f := &fakeExecutor{respond: always(func() *http.Response { return answer(503, "") })}
+	f := &fakeExecutor{respond: always(503, "")}
 	c, account := executorAccount(t, f, nil, WithBaseDelay(time.Millisecond))
 
 	_, err := account.Projects().Update(context.Background(), 7, &UpdateProjectRequest{Name: "x"})
@@ -137,7 +138,7 @@ func TestExecutor_401WithRefreshableProvider_IsNotReplayed(t *testing.T) {
 	}
 	refreshes.Store(0)
 
-	f := &fakeExecutor{respond: always(func() *http.Response { return answer(401, `{"error":"expired"}`) })}
+	f := &fakeExecutor{respond: always(401, `{"error":"expired"}`)}
 	c, account := executorAccount(t, f, am)
 
 	_, err := c.Get(context.Background(), "/1/projects.json")
@@ -233,7 +234,7 @@ func TestExecutor_CancellationPropagatesUnwrapped(t *testing.T) {
 }
 
 func TestExecutor_OnlyIfCached504_IsCacheMiss(t *testing.T) {
-	f := &fakeExecutor{respond: always(func() *http.Response { return answer(504, "") })}
+	f := &fakeExecutor{respond: always(504, "")}
 	c, account := executorAccount(t, f, nil)
 	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"Cache-Control": {"only-if-cached"}}})
 
@@ -335,7 +336,7 @@ func TestExecutor_RequestShape(t *testing.T) {
 }
 
 func TestExecutor_RefusedHeaderSendsNothing(t *testing.T) {
-	f := &fakeExecutor{respond: always(func() *http.Response { return answer(200, "[]") })}
+	f := &fakeExecutor{respond: always(200, "[]")}
 	c, account := executorAccount(t, f, nil)
 	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"Authorization": {"Bearer x"}}})
 	_, err := account.Projects().List(ctx, nil)
@@ -466,7 +467,7 @@ func TestExecutor_Hooks(t *testing.T) {
 
 	// A gate still gates.
 	g := gatingRecordingHooks{&execRecordingHooks{gateErr: ErrBulkheadFull}}
-	f2 := &fakeExecutor{respond: always(func() *http.Response { return answer(200, "[]") })}
+	f2 := &fakeExecutor{respond: always(200, "[]")}
 	_, account2 := executorAccount(t, f2, nil, WithHooks(g))
 	if _, err := account2.Projects().List(context.Background(), nil); !errors.Is(err, ErrBulkheadFull) {
 		t.Fatalf("gate: %v", err)
@@ -477,7 +478,7 @@ func TestExecutor_Hooks(t *testing.T) {
 }
 
 func TestExecutor_ConstructionRefusals(t *testing.T) {
-	f := &fakeExecutor{respond: always(func() *http.Response { return answer(200, "[]") })}
+	f := &fakeExecutor{respond: always(200, "[]")}
 	cases := map[string]func(){
 		"WithTransport": func() {
 			NewClient(&Config{BaseURL: "https://3.basecampapi.com"}, nil, WithExecutor(f), WithTransport(http.DefaultTransport))
@@ -570,7 +571,7 @@ func TestExecutor_DownloadHop1ThroughExecutor(t *testing.T) {
 	}
 
 	// An executor that followed the redirect itself returns the file.
-	f2 := &fakeExecutor{respond: always(func() *http.Response { return answer(200, "direct", "Content-Type", "text/plain") })}
+	f2 := &fakeExecutor{respond: always(200, "direct", "Content-Type", "text/plain")}
 	_, account2 := executorAccount(t, f2, nil)
 	res, err = account2.DownloadURL(context.Background(), "https://3.basecampapi.com/1/blobs/x/download/a.txt")
 	if err != nil {
@@ -583,7 +584,7 @@ func TestExecutor_DownloadHop1ThroughExecutor(t *testing.T) {
 	}
 
 	// A 503 on hop 1 is answered once.
-	f3 := &fakeExecutor{respond: always(func() *http.Response { return answer(503, "") })}
+	f3 := &fakeExecutor{respond: always(503, "")}
 	_, account3 := executorAccount(t, f3, nil, WithBaseDelay(time.Millisecond))
 	if _, err := account3.DownloadURL(context.Background(), "https://3.basecampapi.com/1/blobs/x/download/a.txt"); err == nil || f3.count() != 1 {
 		t.Fatalf("hop-1 503: err=%v, %d executes", err, f3.count())
@@ -651,9 +652,8 @@ func TestDefaultStack_StreamingUpload(t *testing.T) {
 
 	// Unknown length is sent chunked, whole.
 	body2 := StreamBody("application/octet-stream", 0, func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil })
-	if _, err := account.Attachments().CreateFromBody(context.Background(), "b.bin", body2); err == nil {
-		// the fake answers a campfire line; attachments decode only the sgid
-	}
+	// The server answers a campfire line, so the attachment result is not checked.
+	_, _ = account.Attachments().CreateFromBody(context.Background(), "b.bin", body2)
 	if gotLen != int64(len(data)) || !same || len(gotTE) == 0 {
 		t.Fatalf("unknown length: %d bytes, same=%v, TE %v", gotLen, same, gotTE)
 	}
@@ -676,7 +676,7 @@ func TestDefaultStack_StreamingUpload(t *testing.T) {
 }
 
 func TestRequestBody_Validation(t *testing.T) {
-	_, account := executorAccount(t, &fakeExecutor{respond: always(func() *http.Response { return answer(201, "{}") })}, nil)
+	_, account := executorAccount(t, &fakeExecutor{respond: always(201, "{}")}, nil)
 	for name, b := range map[string]*RequestBody{
 		"nil":          nil,
 		"no source":    {ContentType: "a/b"},

@@ -33,7 +33,7 @@ import (
 // The case names, in the order Check runs them.
 const (
 	CaseSendsAsGiven        = "sends-as-given"
-	CaseStatusesPassThrough = "statuses-pass-through"
+	CaseStatusesPassThrough = "statuses-pass-through" // #nosec G101 -- a case name, not a credential
 	CaseNonIdempotentOnce   = "non-idempotent-once"
 	CaseCacheMiss           = "cache-miss"
 	CaseStreamingBody       = "streaming-body"
@@ -206,7 +206,14 @@ func (s *suite) request(method, pathAndQuery string, idempotent bool, body *base
 
 // execute calls the executor directly, under the case timeout, and returns
 // the response with its body read.
-func (s *suite) execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, []byte, error) {
+// answered is what a case reads of a response: execute has already read and
+// closed the body.
+type answered struct {
+	StatusCode int
+	Header     http.Header
+}
+
+func (s *suite) execute(ctx context.Context, req *basecamp.ExecutorRequest) (*answered, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, caseTimeout)
 	defer cancel()
 	resp, err := s.e.Execute(ctx, req)
@@ -221,7 +228,7 @@ func (s *suite) execute(ctx context.Context, req *basecamp.ExecutorRequest) (*ht
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
-	return resp, body, err
+	return &answered{StatusCode: resp.StatusCode, Header: resp.Header}, body, err
 }
 
 // countingExecutor counts the client's calls into the executor under test.

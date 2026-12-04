@@ -170,16 +170,52 @@ func operationInfoFromContext(ctx context.Context) OperationInfo {
 
 // executorHooks records each operation on its context before the caller's
 // hooks see it. Installed only on a client with an executor.
-type executorHooks struct{ Hooks }
+type executorHooks struct{ inner Hooks }
 
 func (h executorHooks) OnOperationStart(ctx context.Context, op OperationInfo) context.Context {
-	return h.Hooks.OnOperationStart(context.WithValue(ctx, operationInfoKey{}, op), op)
+	return h.inner.OnOperationStart(context.WithValue(ctx, operationInfoKey{}, op), op)
+}
+
+func (h executorHooks) OnOperationEnd(ctx context.Context, op OperationInfo, err error, d time.Duration) {
+	h.inner.OnOperationEnd(ctx, op, err, d)
+}
+
+func (h executorHooks) OnRequestStart(ctx context.Context, info RequestInfo) context.Context {
+	return h.inner.OnRequestStart(ctx, info)
+}
+
+func (h executorHooks) OnRequestEnd(ctx context.Context, info RequestInfo, result RequestResult) {
+	h.inner.OnRequestEnd(ctx, info, result)
+}
+
+func (h executorHooks) OnRetry(ctx context.Context, info RequestInfo, attempt int, err error) {
+	h.inner.OnRetry(ctx, info, attempt, err)
 }
 
 // executorGatingHooks keeps a GatingHooks caller's gate visible.
 type executorGatingHooks struct {
-	executorHooks
-	gate GatingHooks
+	hooks executorHooks
+	gate  GatingHooks
+}
+
+func (h executorGatingHooks) OnOperationStart(ctx context.Context, op OperationInfo) context.Context {
+	return h.hooks.OnOperationStart(ctx, op)
+}
+
+func (h executorGatingHooks) OnOperationEnd(ctx context.Context, op OperationInfo, err error, d time.Duration) {
+	h.hooks.OnOperationEnd(ctx, op, err, d)
+}
+
+func (h executorGatingHooks) OnRequestStart(ctx context.Context, info RequestInfo) context.Context {
+	return h.hooks.OnRequestStart(ctx, info)
+}
+
+func (h executorGatingHooks) OnRequestEnd(ctx context.Context, info RequestInfo, result RequestResult) {
+	h.hooks.OnRequestEnd(ctx, info, result)
+}
+
+func (h executorGatingHooks) OnRetry(ctx context.Context, info RequestInfo, attempt int, err error) {
+	h.hooks.OnRetry(ctx, info, attempt, err)
 }
 
 func (h executorGatingHooks) OnOperationGate(ctx context.Context, op OperationInfo) (context.Context, error) {
@@ -188,7 +224,7 @@ func (h executorGatingHooks) OnOperationGate(ctx context.Context, op OperationIn
 
 func wrapExecutorHooks(h Hooks) Hooks {
 	if g, ok := h.(GatingHooks); ok {
-		return executorGatingHooks{executorHooks: executorHooks{h}, gate: g}
+		return executorGatingHooks{hooks: executorHooks{h}, gate: g}
 	}
 	return executorHooks{h}
 }
@@ -408,7 +444,8 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 		case resp.StatusCode == http.StatusUnauthorized && !refreshed:
 			// SPEC §4: refresh once and replay, outside the retry budget.
 			am, ok := c.tokenProvider.(*AuthManager)
-			if !ok || am.Refresh(ctx) != nil {
+			replay := ok && am.Refresh(ctx) == nil
+			if !replay {
 				return resp, nil
 			}
 			refreshed = true
