@@ -30,7 +30,7 @@ import { ListResult, parseTotalCount, type PaginationOptions } from "../paginati
 import { personIdNumber, scanPersonId } from "../person-id.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "../pagination-utils.js";
 import { saturatingBackoff, timerSafeDelayMs } from "../retry.js";
-import { bindRequestBody, isRequestBody, openBody, usesExecutor, type RequestBody } from "../executor.js";
+import { bindRequestBody, clientBase, isRequestBody, openBody, usesExecutor, type RequestBody } from "../executor.js";
 import { malformedResponse } from "./merge-safe.js";
 import type { paths } from "../generated/schema.js";
 import type createClient from "openapi-fetch";
@@ -1072,6 +1072,33 @@ export abstract class BaseService {
   }
 
   /**
+   * The origin a walk's next links must be on (SPEC §13 walk rule): the base
+   * URL the client was configured with. A service built over a raw client the
+   * SDK did not build falls back to its own base URL, then to page 1's URL.
+   */
+  private walkBase(initialResponse: Response): string {
+    return clientBase(this.client) ?? (this.baseUrl || initialResponse.url);
+  }
+
+  /**
+   * Resolves a next link against the page's final URL (the executor's `url`
+   * when it set one) and refuses, with §8's error, one off the API origin:
+   * a link back to the API origin after a redirect is followed, and one on
+   * the origin a page was redirected to is not.
+   */
+  private nextPageURL(response: Response, rawNextUrl: string, apiBase: string): string {
+    const nextUrl = resolveURL(response.url, rawNextUrl);
+    // Validate same-origin to prevent SSRF / token leakage
+    if (!isSameOrigin(nextUrl, apiBase)) {
+      throw new BasecampError(
+        "api_error",
+        `Pagination Link header points to different origin: ${nextUrl}`,
+      );
+    }
+    return nextUrl;
+  }
+
+  /**
    * Follows Link header pagination, accumulating items across pages.
    * Returns items and whether results were truncated: true only when items
    * beyond maxItems were dropped, or a next-page link was left unfetched
@@ -1086,21 +1113,13 @@ export abstract class BaseService {
   ): Promise<{ items: T[]; truncated: boolean }> {
     const allItems = [...firstPageItems];
     let response = initialResponse;
-    const initialUrl = initialResponse.url;
+    const apiBase = this.walkBase(initialResponse);
 
     for (let page = 1; page < this.#maxPages; page++) {
       const rawNextUrl = parseNextLink(response.headers.get("Link"));
       if (!rawNextUrl) break;
 
-      const nextUrl = resolveURL(response.url, rawNextUrl);
-
-      // Validate same-origin to prevent SSRF / token leakage
-      if (!isSameOrigin(nextUrl, initialUrl)) {
-        throw new BasecampError(
-          "api_error",
-          `Pagination Link header points to different origin: ${nextUrl}`,
-        );
-      }
+      const nextUrl = this.nextPageURL(response, rawNextUrl, apiBase);
 
       // Under an app executor each page is one execute, carrying the
       // operation it belongs to; the default stack's call shape is unchanged.
@@ -1153,20 +1172,13 @@ export abstract class BaseService {
   ): Promise<{ items: T[]; truncated: boolean }> {
     const allItems = [...firstPageItems];
     let response = initialResponse;
-    const initialUrl = initialResponse.url;
+    const apiBase = this.walkBase(initialResponse);
 
     for (let page = 1; page < this.#maxPages; page++) {
       const rawNextUrl = parseNextLink(response.headers.get("Link"));
       if (!rawNextUrl) break;
 
-      const nextUrl = resolveURL(response.url, rawNextUrl);
-
-      if (!isSameOrigin(nextUrl, initialUrl)) {
-        throw new BasecampError(
-          "api_error",
-          `Pagination Link header points to different origin: ${nextUrl}`,
-        );
-      }
+      const nextUrl = this.nextPageURL(response, rawNextUrl, apiBase);
 
       // Under an app executor each page is one execute, carrying the
       // operation it belongs to; the default stack's call shape is unchanged.

@@ -191,7 +191,8 @@ async function followManually(
     const status = response.status;
     // A 304 is not a redirect: it answers a validator (the ETag cache's, or the caller's).
     if (status < 300 || status > 399 || status === 304) return response;
-    const location = response.headers.get("Location");
+    // An empty Location is no Location: resolved, it would name this same URL.
+    const location = response.headers.get("Location")?.trim() || null;
     void response.body?.cancel().catch(() => {});
     if (!REDIRECT_STATUSES.has(status) || location === null) {
       throw notFollowed(status, null, location === null ? "it carries no Location" : "the SDK follows only 301, 302, 303, 307 and 308");

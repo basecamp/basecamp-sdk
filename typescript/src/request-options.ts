@@ -274,6 +274,16 @@ export function applyRequestOptions(request: Request, options: RequestOptions | 
       request.headers.set(name, value);
     }
   }
+  return applyConfigure(request, options);
+}
+
+/**
+ * Binds the options to `request` and runs their `configure`, without setting
+ * the caller's headers again: for a request whose headers are already the
+ * complete set (an executor's request, which an app may have changed).
+ */
+export function applyConfigure(request: Request, options: RequestOptions | undefined): Request {
+  if (!options) return request;
   const final = options.configure ? runConfigure(request, options.configure) : request;
   bound.set(final, options);
   return final;

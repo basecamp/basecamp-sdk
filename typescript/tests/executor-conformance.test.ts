@@ -85,10 +85,23 @@ describe("runExecutorConformance", () => {
       return base({ ...r, headers });
     }],
     ["sends-as-given", (r) => base({ ...r, headers: new Headers({ Accept: "application/json" }) })],
+    ["sends-as-given", async (r) => {
+      // A body that still parses and still says ok: true, but is not what the server sent.
+      const response = await base(r);
+      return new Response(JSON.stringify({ ok: true }), { status: response.status, headers: response.headers });
+    }],
     ["statuses-pass-through", async (r) => {
       const response = await base(r);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response;
+    }],
+    ["statuses-pass-through", async (r) => {
+      // Drops Retry-After on an idempotent request: the client's errors lose it.
+      const response = await base(r);
+      if (!r.idempotent) return response;
+      const headers = new Headers(response.headers);
+      headers.delete("Retry-After");
+      return new Response(response.body, { status: response.status, headers });
     }],
     ["non-idempotent-once", async (r) => {
       const first = await base(r);
@@ -124,6 +137,15 @@ describe("runExecutorConformance", () => {
     };
     const report = await runExecutorConformance(replacing, { only: ["sends-as-given"] });
     expect(report.failed).toEqual([]);
+  });
+
+  it("a comma inside a User-Agent comment is not a joined list", async () => {
+    const commented: RequestExecutor = (r) => {
+      const headers = new Headers(r.headers);
+      headers.set("User-Agent", `my-app/1.0 (Macintosh; arm64, build 7) ${r.headers.get("User-Agent")}`);
+      return base({ ...r, headers });
+    };
+    expect((await runExecutorConformance(commented, { only: ["sends-as-given"] })).failed).toEqual([]);
   });
 
   it("progress is checked only when the executor declares it", async () => {

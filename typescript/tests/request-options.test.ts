@@ -555,6 +555,125 @@ describe("the SDK's ETag cache and the call's options (review of #1143)", () => 
   });
 });
 
+describe("the SDK's ETag store as a cache-only answerer (round 3)", () => {
+  const cacheOnly: RequestOptions = { values: { [SDK_CACHE_POLICY]: "cache-only" } };
+  const asIdentity = (header: string, value: () => string) =>
+    ({ authenticate: async (headers: Headers) => { headers.set(header, value()); } });
+
+  for (const header of ["Cookie", "X-Session"]) {
+    it(`keys entries on the ${header} credential the strategy set, so identities never share them`, async () => {
+      let who = "alice";
+      const t = scripted([json(project(1), { headers: { ETag: '"alice"' } }), json(project(2), { headers: { ETag: '"bob"' } })]);
+      const c = createBasecampClient({
+        accountId: "999", baseUrl: BASE, fetch: t.fetch, enableCache: true,
+        auth: asIdentity(header, () => `session=${who}`),
+      });
+      await c.projects.get(1);
+      who = "bob";
+      const err = await c.projects.get(1, cacheOnly).catch((e) => e);
+      expect((err as BasecampError).code).toBe("cache_miss");
+      await c.projects.get(1);
+      expect(t.seen[1]!.headers["if-none-match"]).toBeUndefined();
+      who = "alice";
+      expect((await c.projects.get(1, cacheOnly)).id).toBe(1);
+      expect(t.seen).toHaveLength(2);
+    });
+  }
+
+  it("a cache-only walk is answered page by page from the store, Link and X-Total-Count included", async () => {
+    const t = scripted([
+      json([project(1)], { headers: { ETag: '"p1"', Link: '</999/projects.json?page=2>; rel="next"', "X-Total-Count": "2" } }),
+      json([project(2)], { headers: { ETag: '"p2"', "X-Total-Count": "2" } }),
+    ]);
+    const c = client(t.fetch, { enableCache: true });
+    await c.projects.list();
+    const cached = await c.projects.list(undefined, cacheOnly);
+    expect(cached.map((p) => p.id)).toEqual([1, 2]);
+    expect(cached.meta.totalCount).toBe(2);
+    expect(t.seen).toHaveLength(2);
+  });
+
+  it("a cache-only walk whose follow-up page is not stored is cache_miss, with no send", async () => {
+    const t = scripted([
+      json([project(1)], { headers: { ETag: '"p1"', Link: `<${BASE}/projects.json?page=2>; rel="next"` } }),
+      json([project(2)]),
+    ]);
+    const c = client(t.fetch, { enableCache: true });
+    await c.projects.list();
+    const err = await c.projects.list(undefined, cacheOnly).catch((e) => e);
+    expect((err as BasecampError).code).toBe("cache_miss");
+    expect(t.seen).toHaveLength(2);
+  });
+
+  it("a revalidated walk keeps walking: a 304 on page 1 serves the stored Link, and page 2 revalidates too", async () => {
+    const t = scripted([
+      json([project(1)], { headers: { ETag: '"p1"', Link: `<${BASE}/projects.json?page=2>; rel="next"` } }),
+      json([project(2)], { headers: { ETag: '"p2"' } }),
+      new Response(null, { status: 304, headers: { ETag: '"p1"' } }),
+      new Response(null, { status: 304, headers: { ETag: '"p2"' } }),
+    ]);
+    const c = client(t.fetch, { enableCache: true });
+    await c.projects.list();
+    expect((await c.projects.list()).map((p) => p.id)).toEqual([1, 2]);
+    expect(t.seen[3]!.request.url).toBe(`${BASE}/projects.json?page=2`);
+    expect(t.seen[3]!.headers["if-none-match"]).toBe('"p2"');
+  });
+
+  for (const status of [401, 403, 404, 410]) {
+    it(`evicts the entry on ${status}`, async () => {
+      const t = scripted([
+        json(project(1), { headers: { ETag: '"a"' } }),
+        json({ error: "gone" }, { status }),
+        json(project(1), { headers: { ETag: '"b"' } }),
+      ]);
+      const c = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, fetch: t.fetch, enableCache: true, enableRetry: false });
+      await c.projects.get(1);
+      await c.projects.get(1).catch(() => undefined);
+      const err = await c.projects.get(1, cacheOnly).catch((e) => e);
+      expect((err as BasecampError).code).toBe("cache_miss");
+    });
+  }
+
+  it("keeps the entry on 503", async () => {
+    const t = scripted([json(project(1), { headers: { ETag: '"a"' } }), json({ error: "busy" }, { status: 503 })]);
+    const c = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, fetch: t.fetch, enableCache: true, enableRetry: false });
+    await c.projects.get(1);
+    await c.projects.get(1).catch(() => undefined);
+    expect((await c.projects.get(1, cacheOnly)).id).toBe(1);
+  });
+
+  it("observe reports notModified when the store answered a 304, and not when the origin sent a new body", async () => {
+    const t = scripted([
+      json(project(1), { headers: { ETag: '"a"' } }),
+      new Response(null, { status: 304, headers: { ETag: '"a"' } }),
+      json(project(1), { headers: { ETag: '"b"' } }),
+    ]);
+    const c = client(t.fetch, { enableCache: true });
+    await c.projects.get(1);
+    const run = async () => {
+      const out: Array<[string, boolean]> = [];
+      for await (const e of c.observe((o) => c.projects.get(1, o))) out.push([e.source, e.notModified]);
+      return out;
+    };
+    expect(await run()).toEqual([["cache", false], ["network", true]]);
+    expect(await run()).toEqual([["cache", false], ["network", false]]);
+  });
+
+  it("observe over a walk reports notModified only when every page was a 304", async () => {
+    const t = scripted([
+      json([project(1)], { headers: { ETag: '"p1"', Link: `<${BASE}/projects.json?page=2>; rel="next"` } }),
+      json([project(2)], { headers: { ETag: '"p2"' } }),
+      new Response(null, { status: 304, headers: { ETag: '"p1"' } }),
+      json([project(3)], { headers: { ETag: '"p3"' } }),
+    ]);
+    const c = client(t.fetch, { enableCache: true });
+    await c.projects.list();
+    const out: Array<[string, boolean]> = [];
+    for await (const e of c.observe((o) => c.projects.list(undefined, o))) out.push([e.source, e.notModified]);
+    expect(out).toEqual([["cache", false], ["network", false]]);
+  });
+});
+
 describe("a merge-safe update validates the caller's options before its read (review of #1143)", () => {
   it("two Cache-Control names differing by case are refused as usage, nothing sent", async () => {
     const t = scripted([]);

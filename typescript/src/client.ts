@@ -17,12 +17,13 @@ import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValid
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
 import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
-import { CACHE_POLICY, observe, policyOf, type Observed } from "./cache.js";
+import { CACHE_POLICY, noteRevalidation, observe, policyOf, type Observed } from "./cache.js";
 import {
   bodyLength,
   openBody,
   reportWholeBodySent,
   mapExecutorError,
+  markClientBase,
   markExecutorClient,
   requestBodyFor,
   retryPolicyFor,
@@ -502,6 +503,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // middleware: the fetch owns every attempt's start and each abandoned
   // attempt's end; the middleware finalizes the terminal outcome.
   const lifecycle = new RequestLifecycle(hooks);
+  const etagStore = enableCache ? createETagStore(credentialHeaders) : undefined;
 
   // The retry loop lives BENEATH the middleware chain, as the client's custom
   // fetch: openapi-fetch calls it exactly once per logical request, after every
@@ -515,6 +517,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       : createRetryingFetch(lifecycle, authStrategy, enableRetry, transport),
   });
   if (executor) markExecutorClient(client);
+  markClientBase(client, baseUrl);
 
   // Apply middleware in order: auth, lifecycle, cache.
   // onRequest runs in this order; onResponse and onError run in reverse, so the
@@ -531,8 +534,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // the finalize path identical whether or not anyone is listening.
   client.use(createLifecycleMiddleware(lifecycle));
 
-  if (enableCache) {
-    client.use(createCacheMiddleware());
+  if (etagStore) {
+    client.use(etagStore.middleware);
   }
 
   // Create enhanced client with additional properties
@@ -565,8 +568,13 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       return executeOnce(executor, request, lifecycle, "both");
     }
     await authStrategy.authenticate(headers);
-    const request = applyRequestOptions(new Request(url, { headers, signal: requestOptions?.signal }), requestOptions);
-    return noteCacheDirective(request.headers, await transport(request));
+    const send = async (built: Request) => {
+      const request = applyRequestOptions(built, requestOptions);
+      return noteCacheDirective(request.headers, await transport(request));
+    };
+    const request = new Request(url, { headers, signal: requestOptions?.signal });
+    // With the ETag store on, a walk's follow-up pages go through it too.
+    return etagStore ? etagStore.page(request, requestOptions, send) : send(request);
   };
 
   // Authenticated fetch for multipart uploads — adds auth + User-Agent, caller controls body/method
@@ -1041,93 +1049,142 @@ function createLifecycleMiddleware(lifecycle: RequestLifecycle): Middleware {
 interface CacheEntry {
   etag: string;
   body: string;
+  /** The page's Link and X-Total-Count, so a walk over stored pages still walks. */
+  link: string | null;
+  totalCount: string | null;
 }
 
 const MAX_CACHE_ENTRIES = 1000;
 
-function createCacheMiddleware(): Middleware {
+/** Statuses that say a stored entry is no longer the caller's to read (SPEC §13 "Stale on error"). */
+const EVICTING_STATUSES = new Set([401, 403, 404, 410]);
+
+/** The SDK's ETag store, shared by the cache middleware and a walk's follow-up pages. */
+interface ETagStore {
+  middleware: Middleware;
+  /**
+   * Sends one GET of a walk (a follow-up page) through the store: answers a
+   * cache-only read from it (or as a miss), else revalidates and records.
+   * `request` carries the SDK's headers, auth included; `send` applies the
+   * call's options and sends it.
+   */
+  page(request: Request, options: RequestOptions | undefined, send: (request: Request) => Promise<Response>): Promise<Response>;
+}
+
+/**
+ * The ETag store. Entries are keyed by URL plus a hash of every credential
+ * the auth strategy set on the request (`Authorization`, `Cookie`, and any
+ * other header it was recorded setting), so two identities never read each
+ * other's entries, whatever the strategy authenticates with.
+ */
+function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
   // Use Map for insertion-order iteration (approximates LRU)
   const cache = new Map<string, CacheEntry>();
 
-  // Store cache keys per-request without leaking them onto the wire.
-  const cacheKeyStore = new WeakMap<Request, string>();
+  // Per request: its key and the entry it was revalidated against. Not on the wire.
+  const pending = new WeakMap<Request, { key: string; entry: CacheEntry | undefined }>();
 
   // Requests the cache steps aside for: no lookup, no store (see onRequest).
   const aside = new WeakSet<Request>();
 
-  // Derive a short token hash from the Authorization header for cache key isolation.
-  // Different auth contexts must not share cached responses.
-  // Re-computed per request so refreshed tokens produce new cache keys.
-  //
-  // Security: The map is bounded to MAX_TOKEN_HASH_ENTRIES to prevent unbounded growth.
-  // LRU-like eviction removes oldest entries when the limit is reached.
-  const MAX_TOKEN_HASH_ENTRIES = 100;
-  const hashTokenMap = new Map<string, string>();
-  // Track pending hash computations to coalesce concurrent requests for the same token.
-  // This prevents duplicate crypto operations during async interleaving.
+  // Responses the store itself gave to a cache-only read: not settled again.
+  const answered = new WeakSet<Response>();
+
+  // Identity hashes, bounded: LRU-like eviction removes the oldest when full.
+  const MAX_IDENTITY_HASH_ENTRIES = 100;
+  const identityHashes = new Map<string, string>();
+  // Coalesces concurrent hashes of one identity.
   const pendingHashes = new Map<string, Promise<string>>();
 
-  const evictOldestHash = () => {
-    if (hashTokenMap.size >= MAX_TOKEN_HASH_ENTRIES) {
-      // Delete oldest entry (first key in insertion order)
-      const firstKey = hashTokenMap.keys().next().value;
-      if (firstKey) hashTokenMap.delete(firstKey);
-    }
+  /** Every credential the request carries, name and value, in a fixed order. */
+  const identityOf = (headers: Headers): string => {
+    const names = new Set(["authorization", "cookie", ...credentialHeaders]);
+    return [...names]
+      .sort()
+      .filter((name) => headers.has(name))
+      .map((name) => `${name}:${headers.get(name)}`)
+      .join("\n");
   };
 
-  const getTokenHash = async (authHeader: string | null): Promise<string> => {
-    if (!authHeader) return "";
-
-    // Check completed cache first
-    const cached = hashTokenMap.get(authHeader);
-    if (cached) return cached;
-
-    // Check if computation already in progress (coalesce concurrent requests)
-    const pending = pendingHashes.get(authHeader);
-    if (pending) return pending;
-
-    // Start new computation with promise coalescing
+  const hashOf = async (identity: string): Promise<string> => {
+    if (!identity) return "";
+    const known = identityHashes.get(identity);
+    if (known) return known;
+    const inFlight = pendingHashes.get(identity);
+    if (inFlight) return inFlight;
     const promise = (async () => {
-      const data = new TextEncoder().encode(authHeader);
-      const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-      const hashArray = new Uint8Array(hashBuffer);
-      const hash = Array.from(hashArray.slice(0, 8))
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
+      const hash = Array.from(new Uint8Array(digest).slice(0, 8))
         .map((b) => b.toString(16).padStart(2, "0"))
         .join("");
-      // Evict oldest before adding new entry
-      evictOldestHash();
-      hashTokenMap.set(authHeader, hash);
+      if (identityHashes.size >= MAX_IDENTITY_HASH_ENTRIES) {
+        const oldest = identityHashes.keys().next().value;
+        if (oldest !== undefined) identityHashes.delete(oldest);
+      }
+      identityHashes.set(identity, hash);
       return hash;
     })();
-
-    pendingHashes.set(authHeader, promise);
-    promise.finally(() => pendingHashes.delete(authHeader));
-
+    pendingHashes.set(identity, promise);
+    promise.finally(() => pendingHashes.delete(identity));
     return promise;
   };
 
-  const evictOldest = () => {
-    if (cache.size >= MAX_CACHE_ENTRIES) {
-      // Delete oldest entry (first key in insertion order)
-      const firstKey = cache.keys().next().value;
-      if (firstKey) cache.delete(firstKey);
-    }
+  const keyFor = async (request: Request): Promise<string> =>
+    getCacheKey(request.url, await hashOf(identityOf(request.headers)));
+
+  /** A stored page as a 200, with the headers a walk reads, at the URL it answers. */
+  const stored = (entry: CacheEntry, url: string, base?: Headers): Response => {
+    const headers = new Headers(base);
+    headers.set("X-From-Cache", "1");
+    if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    if (entry.link !== null && !headers.has("Link")) headers.set("Link", entry.link);
+    if (entry.totalCount !== null && !headers.has("X-Total-Count")) headers.set("X-Total-Count", entry.totalCount);
+    const response = new Response(entry.body, { status: 200, headers });
+    Object.defineProperty(response, "url", { value: url });
+    return response;
   };
 
-  return {
+  /** A cache-only read the store cannot answer: a 504, as only-if-cached gets. */
+  const miss = (): Response =>
+    noteCacheDirective(new Headers({ "Cache-Control": "only-if-cached" }), new Response(null, { status: 504 }));
+
+  /** Settles a revalidated GET's answer against the store. */
+  const settle = async (key: string, entry: CacheEntry | undefined, response: Response, url: string): Promise<Response> => {
+    if (response.status === 304 && entry) return stored(entry, url, response.headers);
+    if (EVICTING_STATUSES.has(response.status)) {
+      cache.delete(key);
+      return response;
+    }
+    const etag = response.ok ? response.headers.get("ETag") : null;
+    if (etag) {
+      const body = await response.clone().text();
+      cache.delete(key);
+      if (cache.size >= MAX_CACHE_ENTRIES) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      cache.set(key, {
+        etag,
+        body,
+        link: response.headers.get("Link"),
+        totalCount: response.headers.get("X-Total-Count"),
+      });
+    }
+    return response;
+  };
+
+  /** Whether the store steps aside for a call: configure, or the caller's own conditional GET. */
+  const stepsAside = (options: RequestOptions | undefined): boolean =>
+    options?.configure !== undefined || callerConditional(options);
+
+  const middleware: Middleware = {
     async onRequest({ request }) {
       if (request.method !== "GET") return request;
 
-      const tokenHash = await getTokenHash(request.headers.get("Authorization"));
-      const cacheKey = getCacheKey(request.url, tokenHash);
-      const entry = cache.get(cacheKey);
-
-      if (entry?.etag) {
-        request.headers.set("If-None-Match", entry.etag);
-      }
-
-      // Store cache key internally — not on the wire
-      cacheKeyStore.set(request, cacheKey);
+      const key = await keyFor(request);
+      const entry = cache.get(key);
+      if (entry) request.headers.set("If-None-Match", entry.etag);
+      pending.set(request, { key, entry });
 
       // The rest turns on the call's options, bound only after this middleware
       // runs; the per-call binder runs it then (SPEC §13).
@@ -1135,20 +1192,16 @@ function createCacheMiddleware(): Middleware {
         // configure can rewrite the URL after the key was chosen, and a
         // caller's own validator makes this the caller's conditional GET: the
         // cache adds no validator and stores nothing for either.
-        if (options?.configure || callerConditional(options)) {
-          if (entry?.etag) request.headers.delete("If-None-Match");
+        if (stepsAside(options)) {
+          if (entry) request.headers.delete("If-None-Match");
           aside.add(request);
           return undefined;
         }
         // cache-only is answered from the store or is a miss, with no send.
         if (policyOf(options) === "cache-only") {
-          if (entry) {
-            return new Response(entry.body, {
-              status: 200,
-              headers: { "Content-Type": "application/json", "X-From-Cache": "1" },
-            });
-          }
-          return noteCacheDirective(new Headers({ "Cache-Control": "only-if-cached" }), new Response(null, { status: 504 }));
+          const response = entry ? stored(entry, request.url) : miss();
+          answered.add(response);
+          return response;
         }
         return undefined;
       });
@@ -1158,44 +1211,44 @@ function createCacheMiddleware(): Middleware {
 
     async onResponse({ request, response }) {
       if (request.method !== "GET") return response;
+      // An answer the store itself gave (cache-only) is not settled again.
+      if (answered.has(response)) return response;
 
       // A caller that sent its own If-None-Match or If-Modified-Since (SPEC
       // §13) is doing its own conditional GET, and a call that set configure
       // may have rewritten the URL the key names: the cache neither answers
       // the 304 from the store nor records the response (and onRequest's
       // deferred decision withdrew its own validator).
-      if (aside.has(request) || callerConditional(requestOptionsFor(request))) return response;
-
-      // Prefer stored key; fall back to recomputing from the Authorization header
-      // (handles cases where middleware clones the Request, breaking WeakMap identity).
-      const cacheKey =
-        cacheKeyStore.get(request) ??
-        getCacheKey(request.url, await getTokenHash(request.headers.get("Authorization")));
-
-      // Handle 304 Not Modified - return cached body with cache indicator
-      if (response.status === 304) {
-        const entry = cache.get(cacheKey);
-        if (entry) {
-          const headers = new Headers(response.headers);
-          headers.set("X-From-Cache", "1");
-          return new Response(entry.body, {
-            status: 200,
-            headers,
-          });
-        }
+      const options = requestOptionsFor(request);
+      if (aside.has(request) || stepsAside(options)) {
+        noteRevalidation(options, false);
+        return response;
       }
 
-      // Cache successful responses with ETag
-      if (response.ok) {
-        const etag = response.headers.get("ETag");
-        if (etag) {
-          const body = await response.clone().text();
-          evictOldest();
-          cache.set(cacheKey, { etag, body });
-        }
-      }
+      // Prefer the key chosen before the send; recompute it when a middleware
+      // cloned the Request and broke WeakMap identity.
+      const chosen = pending.get(request) ?? { key: await keyFor(request), entry: undefined };
+      const entry = chosen.entry ?? cache.get(chosen.key);
+      noteRevalidation(options, response.status === 304 && entry !== undefined);
+      return settle(chosen.key, entry, response, request.url);
+    },
+  };
 
-      return response;
+  return {
+    middleware,
+    async page(request, options, send) {
+      if (request.method !== "GET" || stepsAside(options)) {
+        const response = await send(request);
+        noteRevalidation(options, false);
+        return response;
+      }
+      const key = await keyFor(request);
+      const entry = cache.get(key);
+      if (policyOf(options) === "cache-only") return entry ? stored(entry, request.url) : miss();
+      if (entry) request.headers.set("If-None-Match", entry.etag);
+      const response = await send(request);
+      noteRevalidation(options, response.status === 304 && entry !== undefined);
+      return settle(key, entry, response, request.url);
     },
   };
 }
