@@ -2319,7 +2319,10 @@ the SDK's own policy steps aside entirely:
    is handed (`retryOn`, `maxAttempts`, the delay and backoff), so a wrapper that narrows or
    caps it before delegating changes what the default executor does. The SDK fills it from
    the operation's declared policy under the client's retry cap, and a download's hop 1
-   carries §14's set, so an unwrapped call retries as it always did.
+   carries §14's set, so an unwrapped call retries as it always did. A request an app builds
+   by hand with no policy gets the operation's declared one (§14's set for a download's hop 1,
+   the client default outside an operation), never silently none; an app that wants no retry
+   sets `maxAttempts` 1.
 3. **No cache.** Neither the ETag cache nor a response cache (§17) is consulted or
    written. The executor owns caching, and reads the call's cache policy from its options:
    the SDK's own cache-policy value ("Cache Policy and Reactive Reads" below) reaches the executor in `requestOptions` like any
