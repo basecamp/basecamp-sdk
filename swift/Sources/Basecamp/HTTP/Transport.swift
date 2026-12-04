@@ -81,7 +81,8 @@ public struct URLSessionTransport: Transport, Sendable {
         // Location target. A task delegate only shadows the session delegate
         // for the callbacks it implements (here: redirects), so the caller's
         // session delegate still handles auth challenges, pinning, metrics.
-        try await session.data(for: request, delegate: CredentialSanitizingRedirectDelegate())
+        try await session.data(for: request, delegate: CredentialSanitizingRedirectDelegate(
+            authHeaderNames: Set(HTTPClient.recordedAuthHeaderNames(in: request))))
     }
 
     /// Loads an API request carrying per-call RequestOptions.
@@ -100,6 +101,7 @@ public struct URLSessionTransport: Transport, Sendable {
         }
         let delegate = CredentialSanitizingRedirectDelegate(
             callerHeaderNames: Array(requestOptions.headers.keys),
+            authHeaderNames: Set(HTTPClient.recordedAuthHeaderNames(in: request)),
             refusesCrossOrigin: requestOptions.configure != nil)
         return try await session.data(for: request, delegate: delegate)
     }
@@ -123,6 +125,7 @@ public struct URLSessionTransport: Transport, Sendable {
         }
         let delegate = CredentialSanitizingRedirectDelegate(
             callerHeaderNames: Array(requestOptions.headers.keys),
+            authHeaderNames: Set(HTTPClient.recordedAuthHeaderNames(in: request)),
             refusesCrossOrigin: requestOptions.configure != nil,
             body: body)
         let result = try await session.data(for: outgoing, delegate: delegate)
@@ -142,31 +145,39 @@ public struct URLSessionTransport: Transport, Sendable {
     }
 }
 
-/// The only headers a redirect that leaves the API origin keeps: the SDK's
+/// The only headers a redirect that leaves the API origin may keep: the SDK's
 /// descriptive ones. Everything else is dropped, because an `AuthStrategy` is
 /// caller code and anything it set (`Authorization`, `Cookie`, a signature
 /// header) is a credential whatever its name (SPEC §13 "Redirect Handling").
-/// Keeping a short list of what may cross, rather than recording what the
-/// strategy added, holds for a strategy that overwrote a descriptive header too.
+/// Even these are dropped when the strategy set or changed them (the names
+/// `HTTPClient.authenticateRecording` records on the request), and
+/// `Content-Type` crosses only with a body.
 let crossOriginRedirectHeaders: Set<String> = ["user-agent", "accept", "content-type"]
 
 /// Strips credentials from a redirect request when it leaves the origin of the
 /// original request: every header but `crossOriginRedirectHeaders` (so
-/// `Authorization`, `Cookie` and anything else the auth strategy set), plus
-/// `callerHeaderNames` — the request-options headers the caller added
-/// (SPEC §13), which never cross an origin either, even under a descriptive
-/// name. Factored out of the delegate so the policy is unit-testable without
-/// a live URLSession.
+/// `Authorization`, `Cookie` and anything else the auth strategy set), any
+/// of those the strategy set or changed (`authHeaderNames`, lower-cased),
+/// `Content-Type` unless a body goes with the hop, plus `callerHeaderNames` —
+/// the request-options headers the caller added (SPEC §13), which never cross
+/// an origin either, even under a descriptive name. `hasBody` defaults to
+/// whether the redirect request carries one. Factored out of the delegate so
+/// the policy is unit-testable without a live URLSession.
 func sanitizedRedirectRequest(
-    _ request: URLRequest, originalURL: URL?, callerHeaderNames: [String] = []
+    _ request: URLRequest, originalURL: URL?, callerHeaderNames: [String] = [],
+    authHeaderNames: Set<String> = [], hasBody: Bool? = nil
 ) -> URLRequest {
     guard isSameOriginRedirect(request, originalURL: originalURL) else {
         var stripped = request
+        let bodyCrosses = hasBody ?? (request.httpBody != nil || request.httpBodyStream != nil)
         // Each name is removed explicitly: assigning `allHTTPHeaderFields` a
         // filtered dictionary leaves the old fields in place.
-        for name in (request.allHTTPHeaderFields ?? [:]).keys
-        where !crossOriginRedirectHeaders.contains(name.lowercased()) {
-            stripped.setValue(nil, forHTTPHeaderField: name)
+        for name in (request.allHTTPHeaderFields ?? [:]).keys {
+            let lower = name.lowercased()
+            let keeps = crossOriginRedirectHeaders.contains(lower)
+                && !authHeaderNames.contains(lower)
+                && (lower != "content-type" || bodyCrosses)
+            if !keeps { stripped.setValue(nil, forHTTPHeaderField: name) }
         }
         for name in callerHeaderNames {
             stripped.setValue(nil, forHTTPHeaderField: name)
@@ -181,12 +192,15 @@ func sanitizedRedirectRequest(
 /// surfaces) when `configure` ran, and otherwise followed with
 /// `Authorization` and the caller's header names stripped.
 func redirectRequest(
-    _ request: URLRequest, originalURL: URL?, callerHeaderNames: [String], refusesCrossOrigin: Bool
+    _ request: URLRequest, originalURL: URL?, callerHeaderNames: [String], refusesCrossOrigin: Bool,
+    authHeaderNames: Set<String> = [], hasBody: Bool? = nil
 ) -> URLRequest? {
     if refusesCrossOrigin, !isSameOriginRedirect(request, originalURL: originalURL) {
         return nil
     }
-    return sanitizedRedirectRequest(request, originalURL: originalURL, callerHeaderNames: callerHeaderNames)
+    return sanitizedRedirectRequest(
+        request, originalURL: originalURL, callerHeaderNames: callerHeaderNames,
+        authHeaderNames: authHeaderNames, hasBody: hasBody)
 }
 
 private func isSameOriginRedirect(_ request: URLRequest, originalURL: URL?) -> Bool {
@@ -202,6 +216,7 @@ private func isSameOriginRedirect(_ request: URLRequest, originalURL: URL?) -> B
 /// added travels to a foreign host. With `refusesCrossOrigin` it does not follow such a redirect.
 private final class CredentialSanitizingRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let callerHeaderNames: [String]
+    private let authHeaderNames: Set<String>
     private let refusesCrossOrigin: Bool
     /// The upload body, for progress and for a fresh stream on demand.
     private let body: RequestBody?
@@ -209,8 +224,12 @@ private final class CredentialSanitizingRedirectDelegate: NSObject, URLSessionTa
     // Guarded by `lock`.
     private var lastReported: Int64 = -1
 
-    init(callerHeaderNames: [String] = [], refusesCrossOrigin: Bool = false, body: RequestBody? = nil) {
+    init(
+        callerHeaderNames: [String] = [], authHeaderNames: Set<String> = [],
+        refusesCrossOrigin: Bool = false, body: RequestBody? = nil
+    ) {
         self.callerHeaderNames = callerHeaderNames
+        self.authHeaderNames = authHeaderNames
         self.refusesCrossOrigin = refusesCrossOrigin
         self.body = body
     }
@@ -253,9 +272,16 @@ private final class CredentialSanitizingRedirectDelegate: NSObject, URLSessionTa
         newRequest request: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
+        // A redirect that keeps the method (307/308) resends the body, which
+        // URLSession may supply through needNewBodyStream rather than on the
+        // new request; one that turns it into a GET drops it.
+        let method = request.httpMethod?.uppercased() ?? "GET"
+        let bodyFollows = request.httpBody != nil || request.httpBodyStream != nil
+            || (body != nil && method != "GET" && method != "HEAD")
         completionHandler(redirectRequest(
             request, originalURL: task.originalRequest?.url,
-            callerHeaderNames: callerHeaderNames, refusesCrossOrigin: refusesCrossOrigin))
+            callerHeaderNames: callerHeaderNames, refusesCrossOrigin: refusesCrossOrigin,
+            authHeaderNames: authHeaderNames, hasBody: bodyFollows))
     }
 }
 

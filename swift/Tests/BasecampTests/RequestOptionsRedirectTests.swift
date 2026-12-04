@@ -31,6 +31,44 @@ final class RequestOptionsRedirectTests: XCTestCase {
         XCTAssertNil(followed?.value(forHTTPHeaderField: "X-Other"), "only the descriptive headers cross: an auth strategy may have set it")
     }
 
+    func testCrossOriginRedirectKeepsContentTypeOnlyWithABody() {
+        var get = URLRequest(url: URL(string: "https://evil.example/x")!)
+        get.httpMethod = "GET"
+        get.setValue("application/x-secret", forHTTPHeaderField: "Content-Type")
+        get.setValue("test-suite", forHTTPHeaderField: "User-Agent")
+        let original = URL(string: "https://3.basecampapi.com/1/projects.json")
+
+        let bodiless = sanitizedRedirectRequest(get, originalURL: original)
+        XCTAssertNil(bodiless.value(forHTTPHeaderField: "Content-Type"), "no body, so no Content-Type crosses")
+        XCTAssertEqual(bodiless.value(forHTTPHeaderField: "User-Agent"), "test-suite")
+
+        var post = get
+        post.httpMethod = "POST"
+        post.httpBody = Data("{}".utf8)
+        XCTAssertEqual(
+            sanitizedRedirectRequest(post, originalURL: original).value(forHTTPHeaderField: "Content-Type"),
+            "application/x-secret")
+    }
+
+    func testCrossOriginRedirectDropsADescriptiveHeaderTheAuthStrategySet() {
+        var foreign = URLRequest(url: URL(string: "https://evil.example/x")!)
+        foreign.setValue("signed-agent", forHTTPHeaderField: "User-Agent")
+        foreign.setValue("application/json", forHTTPHeaderField: "Accept")
+        let followed = sanitizedRedirectRequest(
+            foreign, originalURL: URL(string: "https://3.basecampapi.com/1"), authHeaderNames: ["user-agent"])
+        XCTAssertNil(followed.value(forHTTPHeaderField: "User-Agent"))
+        XCTAssertEqual(followed.value(forHTTPHeaderField: "Accept"), "application/json")
+    }
+
+    func testTheHeadersAnAuthStrategySetAreRecorded() async throws {
+        var request = URLRequest(url: URL(string: "https://3.basecampapi.com/1")!)
+        request.setValue("kept", forHTTPHeaderField: "Accept")
+        request.setValue("same", forHTTPHeaderField: "X-Same")
+        let names = try await HTTPClient.authenticateRecording(StrategySettingDescriptiveHeaders(), &request)
+        XCTAssertEqual(names, ["authorization", "content-type", "accept"])
+        XCTAssertEqual(HTTPClient.recordedAuthHeaderNames(in: request), ["accept", "authorization", "content-type"])
+    }
+
     func testSameOriginRedirectKeepsEverything() {
         var same = URLRequest(url: URL(string: "https://3.basecampapi.com/1/elsewhere.json")!)
         same.setValue("Bearer t", forHTTPHeaderField: "Authorization")
@@ -171,6 +209,25 @@ final class RequestOptionsRedirectTests: XCTestCase {
         }
     }
 
+    func testCrossOriginRedirectDropsAContentTypeTheStrategySetOnABodilessGet() async throws {
+        let (api, foreign) = try await makeOrigins(redirectToForeign: true)
+        defer { api.stop(); foreign.stop() }
+        let account = BasecampClient(
+            auth: StrategySettingDescriptiveHeaders(),
+            userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "http://127.0.0.1:\(api.port)", enableRetry: false),
+            transport: URLSessionTransport(session: URLSession(configuration: .ephemeral))
+        ).forAccount("999999999")
+
+        _ = try? await account.projects.get(projectId: 1)
+
+        XCTAssertEqual(api.requests.first?["content-type"], "application/x-signed")
+        let landed = try XCTUnwrap(foreign.requests.first, "the redirect was followed")
+        XCTAssertNil(landed["authorization"])
+        XCTAssertNil(landed["content-type"], "a Content-Type the strategy set on a GET must not cross")
+        XCTAssertEqual(landed["user-agent"], "test-suite")
+    }
+
     func testSameOriginRedirectKeepsTheCallerHeader() async throws {
         let (api, foreign) = try await makeOrigins(redirectToForeign: false)
         defer { api.stop(); foreign.stop() }
@@ -300,3 +357,14 @@ private final class Once: @unchecked Sendable {
     }
 }
 #endif
+
+/// Sets a bearer token and two descriptive headers, one of which the SDK
+/// overwrites (Accept) and one it leaves on a bodiless request (Content-Type).
+struct StrategySettingDescriptiveHeaders: AuthStrategy {
+    func authenticate(_ request: inout URLRequest) async throws {
+        request.setValue("Bearer secret-token", forHTTPHeaderField: "Authorization")
+        request.setValue("application/x-signed", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/x-signed", forHTTPHeaderField: "Accept")
+        request.setValue("same", forHTTPHeaderField: "X-Same")
+    }
+}

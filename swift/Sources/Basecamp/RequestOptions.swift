@@ -138,10 +138,17 @@ public struct RequestOptions: Sendable {
         }
     }
 
-    /// True when the caller sent its own `If-None-Match`, so the ETag cache
-    /// must leave the request alone (SPEC §13, §17).
+    /// True when the caller sent its own validator (`If-None-Match` or
+    /// `If-Modified-Since`), so the request is the caller's conditional GET
+    /// and the ETag cache leaves it alone: adds nothing, answers no 304 from
+    /// its store and stores nothing (SPEC §13, §17).
     var hasConditionalHeader: Bool {
-        headers.keys.contains { $0.caseInsensitiveCompare("If-None-Match") == .orderedSame }
+        headers.keys.contains(where: Self.isConditionalHeaderName)
+    }
+
+    static func isConditionalHeaderName(_ name: String) -> Bool {
+        name.caseInsensitiveCompare("If-None-Match") == .orderedSame
+            || name.caseInsensitiveCompare("If-Modified-Since") == .orderedSame
     }
 
     /// The request as the transport receives it: caller headers set over the

@@ -135,7 +135,7 @@ extension TodolistsService {
         // any caller) this was not a decode failure (#750).
         let todolist: Todolist
         do {
-            todolist = try await get(id: id, requestOptions: requestOptions.forMergeRead)
+            todolist = try await get(id: id, requestOptions: try requestOptions.forMergeRead())
         } catch let error as BasecampError {
             guard let decodeFailure = error.decodeFailure else { throw error }
             throw BasecampError.api(

@@ -470,7 +470,13 @@ private struct Suite {
             headers: ["User-Agent": Self.userAgent, "Accept": "application/json"], idempotent: true)
         let executor = self.executor
         let task = Task { try await executor.execute(request) }
-        await waitForRequest(path: "/hold", count: 1)
+        // Cancelling only means something once the request is on the wire: an
+        // executor that never sent it could pass by throwing on cancel alone.
+        guard await waitForRequest(path: "/hold", count: 1) else {
+            task.cancel()
+            _ = await task.result
+            return ["the request never reached the server, so cancelling it tested nothing"]
+        }
         task.cancel()
         switch await task.result {
         case .success(let response):
@@ -482,7 +488,12 @@ private struct Suite {
         do {
             let client = try self.client(executor)
             let call = Task { try await client.forAccount("7777").projects.list() }
-            await waitForRequest(path: "/7777/projects.json", count: 1)
+            guard await waitForRequest(path: "/7777/projects.json", count: 1) else {
+                call.cancel()
+                _ = await call.result
+                failures.append("client: the request never reached the server, so cancelling it tested nothing")
+                return failures
+            }
             call.cancel()
             switch await call.result {
             case .success:
@@ -496,11 +507,13 @@ private struct Suite {
         return failures
     }
 
-    func waitForRequest(path: String, count: Int) async {
+    /// Whether the server saw `count` requests for `path` within 3 seconds.
+    func waitForRequest(path: String, count: Int) async -> Bool {
         let deadline = Date().addingTimeInterval(3)
         while server.count(path: path) < count, Date() < deadline {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
+        return server.count(path: path) >= count
     }
 
     func isCancellation(_ error: any Error) -> Bool {
