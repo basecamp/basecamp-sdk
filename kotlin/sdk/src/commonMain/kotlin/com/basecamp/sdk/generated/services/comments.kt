@@ -137,6 +137,19 @@ open class CommentsService(client: AccountClient) : BaseService(client), Comment
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListCommentsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    final override suspend fun list(recordingId: Long, options: PaginationOptions?): ListResult<Comment> =
+        list(recordingId, ListCommentsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Create a new comment on a recording
      * @param recordingId The recording ID
      * @param body Request body

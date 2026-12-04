@@ -509,7 +509,20 @@ struct FakeProjects: ProjectsServiceProtocol, BasecampFake {
 
 Protocol requirements cannot carry default arguments, so each method with an
 `options` parameter also gets a convenience without it: `projects.list()`
-works on the protocol type as it does on the class. The hand-written composites
+works on the protocol type as it does on the class. A fake implements the full
+requirement, `list(options:)`; a fake's own `list()` would not be what the
+convenience calls. The protocols refine `Sendable`, so a fake that records
+calls is an `actor`:
+
+```swift
+actor RecordingProjects: ProjectsServiceProtocol, BasecampFake {
+    private(set) var listed: [ListProjectOptions?] = []
+    func list(options: ListProjectOptions?) async throws -> ListResult<Project> {
+        listed.append(options)
+        return ListResult([], meta: ListMeta())
+    }
+}
+``` The hand-written composites
 (`todos.update`, `todos.edit`, `recordings.summarize`, ...) live on the
 classes only and are not protocol requirements.
 

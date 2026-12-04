@@ -216,6 +216,19 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [GetQuestionRemindersOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [reminders] needs an expected type to disambiguate.
+     */
+    override suspend fun reminders(options: PaginationOptions?): ListResult<JsonElement> =
+        reminders(GetQuestionRemindersOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Get a single answer by id
      * @param answerId The answer ID
      */
@@ -300,6 +313,19 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             json.decodeFromString<List<Question>>(body)
         }
     }
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListQuestionsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listQuestions] needs an expected type to disambiguate.
+     */
+    override suspend fun listQuestions(questionnaireId: Long, options: PaginationOptions?): ListResult<Question> =
+        listQuestions(questionnaireId, ListQuestionsOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
      * Create a new question in a questionnaire
@@ -395,6 +421,19 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListAnswersOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listAnswers] needs an expected type to disambiguate.
+     */
+    override suspend fun listAnswers(questionId: Long, options: PaginationOptions?): ListResult<Answer> =
+        listAnswers(questionId, ListAnswersOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Create a new answer for a question
      * @param questionId The question ID
      * @param body Request body
@@ -463,6 +502,19 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             json.decodeFromString<List<Answer>>(body)
         }
     }
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [GetAnswersByPersonOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [byPerson] needs an expected type to disambiguate.
+     */
+    override suspend fun byPerson(questionId: Long, personId: Long, options: PaginationOptions?): ListResult<Answer> =
+        byPerson(questionId, personId, GetAnswersByPersonOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
      * Update notification settings for a check-in question

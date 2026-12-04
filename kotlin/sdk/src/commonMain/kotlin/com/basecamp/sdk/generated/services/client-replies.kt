@@ -82,6 +82,19 @@ class ClientRepliesService(client: AccountClient) : BaseService(client), ClientR
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListClientRepliesOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    override suspend fun list(bucketId: Long, recordingId: Long, options: PaginationOptions?): ListResult<ClientReply> =
+        list(bucketId, recordingId, ListClientRepliesOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Get a single client reply by id
      * @param bucketId The bucket ID
      * @param recordingId The recording ID

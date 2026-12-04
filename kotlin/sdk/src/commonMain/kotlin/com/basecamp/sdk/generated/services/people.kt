@@ -347,6 +347,19 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListPeopleOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    override suspend fun list(options: PaginationOptions?): ListResult<Person> =
+        list(ListPeopleOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Get a person by ID
      * @param personId The person ID
      */
@@ -490,6 +503,19 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
             json.decodeFromString<List<Person>>(body)
         }
     }
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListProjectPeopleOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listForProject] needs an expected type to disambiguate.
+     */
+    override suspend fun listForProject(projectId: Long, options: PaginationOptions?): ListResult<Person> =
+        listForProject(projectId, ListProjectPeopleOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
      * Update project client access (grant/revoke/create client users)

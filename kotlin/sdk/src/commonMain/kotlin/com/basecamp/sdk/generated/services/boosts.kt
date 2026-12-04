@@ -193,6 +193,19 @@ class BoostsService(client: AccountClient) : BaseService(client), BoostsApi {
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListRecordingBoostsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listForRecording] needs an expected type to disambiguate.
+     */
+    override suspend fun listForRecording(recordingId: Long, options: PaginationOptions?): ListResult<Boost> =
+        listForRecording(recordingId, ListRecordingBoostsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Create a boost on a recording
      * @param recordingId The recording ID
      * @param body Request body
@@ -239,6 +252,19 @@ class BoostsService(client: AccountClient) : BaseService(client), BoostsApi {
             json.decodeFromString<List<Boost>>(body)
         }
     }
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListEventBoostsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listForEvent] needs an expected type to disambiguate.
+     */
+    override suspend fun listForEvent(recordingId: Long, eventId: Long, options: PaginationOptions?): ListResult<Boost> =
+        listForEvent(recordingId, eventId, ListEventBoostsOptions(maxItems = options?.maxItems, page = options?.page))
 
     /**
      * Create a boost on a specific event within a recording. Only boostable events accept one: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden, as does an event on a recording whose comments are closed; an event on a recording the person cannot see answers 404.

@@ -45,6 +45,11 @@ public struct ProgressReportOptions: Sendable {
 public struct PersonProgressResult: Sendable {
     public let events: ListResult<TimelineEvent>
     public let person: Person
+
+    public init(events: ListResult<TimelineEvent>, person: Person) {
+        self.events = events
+        self.person = person
+    }
 }
 
 

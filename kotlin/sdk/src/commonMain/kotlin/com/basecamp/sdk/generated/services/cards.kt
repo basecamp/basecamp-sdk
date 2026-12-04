@@ -171,6 +171,19 @@ open class CardsService(client: AccountClient) : BaseService(client), CardsApi {
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListCardsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    final override suspend fun list(columnId: Long, options: PaginationOptions?): ListResult<Card> =
+        list(columnId, ListCardsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Create a card in a column
      * @param columnId The column ID
      * @param body Request body

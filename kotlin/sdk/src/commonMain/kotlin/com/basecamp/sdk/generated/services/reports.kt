@@ -130,6 +130,19 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [GetProgressReportOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [progress] needs an expected type to disambiguate.
+     */
+    override suspend fun progress(options: PaginationOptions?): ListResult<TimelineEvent> =
+        progress(GetProgressReportOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Get upcoming schedule entries and assignable items within a date window.
      * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
@@ -232,4 +245,17 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
             )
         }
     }
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [GetPersonProgressOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [personProgress] needs an expected type to disambiguate.
+     */
+    override suspend fun personProgress(personId: Long, options: PaginationOptions?): PersonProgressResult =
+        personProgress(personId, GetPersonProgressOptions(maxItems = options?.maxItems, page = options?.page))
 }

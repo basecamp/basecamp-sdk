@@ -138,6 +138,19 @@ open class DocumentsService(client: AccountClient) : BaseService(client), Docume
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListDocumentsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    final override suspend fun list(vaultId: Long, options: PaginationOptions?): ListResult<Document> =
+        list(vaultId, ListDocumentsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Create a new document in a vault
      * @param vaultId The vault ID
      * @param body Request body

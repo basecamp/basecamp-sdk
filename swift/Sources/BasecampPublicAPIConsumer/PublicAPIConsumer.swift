@@ -221,6 +221,16 @@ public enum PublicAPIConsumer {
         FakeProjects(project: project)
     }
 
+    /// A wrapped-pagination result is constructible outside the module, so a
+    /// fake can return one.
+    struct FakeReports: ReportsServiceProtocol, BasecampFake {
+        func personProgress(personId: Int, options: PersonProgressReportOptions?) async throws -> PersonProgressResult {
+            PersonProgressResult(events: ListResult([], meta: ListMeta()), person: Person(id: 1, name: "Victor Cooper"))
+        }
+    }
+
+    public static func fakeReports() -> any ReportsServiceProtocol { FakeReports() }
+
     /// Defaulted-argument conveniences reach through the protocol type, and the
     /// unfaked method's error is public and matchable.
     public static func listThroughTheProtocol(_ projects: any ProjectsServiceProtocol) async -> NotFakedError? {

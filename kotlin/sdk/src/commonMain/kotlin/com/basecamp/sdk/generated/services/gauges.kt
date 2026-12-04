@@ -198,6 +198,19 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListGaugeNeedlesOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listGaugeNeedles] needs an expected type to disambiguate.
+     */
+    override suspend fun listGaugeNeedles(projectId: Long, options: PaginationOptions?): ListResult<JsonElement> =
+        listGaugeNeedles(projectId, ListGaugeNeedlesOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Create a gauge needle (progress update) for a project
      * @param projectId The project ID
      * @param body Request body

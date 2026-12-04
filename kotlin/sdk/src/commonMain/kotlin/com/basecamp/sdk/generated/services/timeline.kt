@@ -69,4 +69,17 @@ class TimelineService(client: AccountClient) : BaseService(client), TimelineApi 
             json.decodeFromString<List<TimelineEvent>>(body)
         }
     }
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [GetProjectTimelineOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [projectTimeline] needs an expected type to disambiguate.
+     */
+    override suspend fun projectTimeline(projectId: Long, options: PaginationOptions?): ListResult<TimelineEvent> =
+        projectTimeline(projectId, GetProjectTimelineOptions(maxItems = options?.maxItems, page = options?.page))
 }

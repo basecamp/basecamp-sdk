@@ -92,7 +92,7 @@ private func emitServiceProtocol(
 
         if hasOptions {
             // `options` is always the last parameter and the only defaulted one.
-            let params = signatureParams(op, resourceName: resourceName, serviceName: service.name)
+            let params = buildSignatureParts(op, resourceName: resourceName, serviceName: service.name).params
             let leading = Array(params.dropLast())
             let decl = leading.map(\.decl).joined(separator: ", ")
             let args = (leading.map { "\($0.label): \($0.label)" } + ["options: nil"]).joined(separator: ", ")
@@ -124,19 +124,6 @@ private func emitServiceProtocol(
     lines.append(contentsOf: fakes)
     lines.append("}")
     return lines
-}
-
-/// The method's parameters as (label, declaration) pairs, without defaults.
-private func signatureParams(
-    _ op: ParsedOperation, resourceName: String, serviceName: String
-) -> [(label: String, decl: String)] {
-    let (paramString, _, _, _) = buildSignature(op, resourceName: resourceName, serviceName: serviceName)
-    guard !paramString.isEmpty else { return [] }
-    return paramString.components(separatedBy: ", ").map { part in
-        let decl = part.replacingOccurrences(of: "? = nil", with: "?")
-        let label = String(decl.prefix { $0 != ":" })
-        return (label, decl)
-    }
 }
 
 // MARK: - Options Structs
@@ -462,7 +449,17 @@ private func multipartBodyLines(fieldName: String) -> [String] {
 private func buildSignature(
     _ op: ParsedOperation, resourceName: String, serviceName: String
 ) -> (paramString: String, hasOptions: Bool, hasRequest: Bool, optionsName: String) {
-    var params: [String] = []
+    let parts = buildSignatureParts(op, resourceName: resourceName, serviceName: serviceName)
+    return (parts.params.map(\.decl).joined(separator: ", "), parts.hasOptions, parts.hasRequest, parts.optionsName)
+}
+
+/// The signature's parameters one by one, each as its label and its declaration
+/// (with `= nil` on the defaulted `options`), so a caller never re-parses the
+/// joined string.
+private func buildSignatureParts(
+    _ op: ParsedOperation, resourceName: String, serviceName: String
+) -> (params: [(label: String, decl: String)], hasOptions: Bool, hasRequest: Bool, optionsName: String) {
+    var params: [(label: String, decl: String)] = []
     var hasOptions = false
     var hasRequest = false
 
@@ -471,44 +468,44 @@ private func buildSignature(
 
     // Path params
     for p in op.pathParams {
-        params.append("\(p.name): \(p.swiftType)")
+        params.append((p.name, "\(p.name): \(p.swiftType)"))
     }
 
     // Body params (JSON)
     if op.bodySchemaRef != nil && !op.bodyProperties.isEmpty && op.bodyContentType == .json {
-        params.append("req: \(requestTypeName)")
+        params.append(("req", "req: \(requestTypeName)"))
         hasRequest = true
     }
 
     // Binary upload
     if op.bodyContentType == .octetStream {
-        params.append("data: Data")
-        params.append("contentType: String")
+        params.append(("data", "data: Data"))
+        params.append(("contentType", "contentType: String"))
     }
 
     // Multipart form-data upload
     if case .multipartFormData = op.bodyContentType {
-        params.append("data: Data")
-        params.append("filename: String")
-        params.append("contentType: String")
+        params.append(("data", "data: Data"))
+        params.append(("filename", "filename: String"))
+        params.append(("contentType", "contentType: String"))
     }
 
     // Required query params
     let requiredQueryParams = op.queryParams.filter { $0.required }
     for q in requiredQueryParams {
         let camelName = toCamelCase(q.name)
-        params.append("\(camelName): \(q.swiftType)")
+        params.append((camelName, "\(camelName): \(q.swiftType)"))
     }
 
     // Optional query params / pagination → options struct
     let optionalQueryParams = op.queryParams.filter { !$0.required }
     let isWrappedPaginated = op.hasPagination && op.paginationKey != nil && !op.returnsArray
     if !optionalQueryParams.isEmpty || (op.hasPagination && op.returnsArray) || isWrappedPaginated {
-        params.append("options: \(optionsName)? = nil")
+        params.append(("options", "options: \(optionsName)? = nil"))
         hasOptions = true
     }
 
-    return (params.joined(separator: ", "), hasOptions, hasRequest, optionsName)
+    return (params, hasOptions, hasRequest, optionsName)
 }
 
 /// Derives a clean request type name from a schema ref.
@@ -606,6 +603,20 @@ private func emitWrappedResultStructs(_ service: ServiceDefinition, schemas: [St
                 lines.append("    public let \(camelName): \(propType)")
             }
         }
+        // Public, so a test double outside the module can return one.
+        let initParams = properties.keys.sorted().map { propName -> String in
+            let type = propName == op.paginationKey
+                ? "ListResult<\(entityName)>"
+                : resolveWrapperPropertyType(propName, schema: schema, schemas: schemas)
+            return "\(toCamelCase(propName)): \(type)"
+        }
+        lines.append("")
+        lines.append("    public init(\(initParams.joined(separator: ", "))) {")
+        for propName in properties.keys.sorted() {
+            let camelName = toCamelCase(propName)
+            lines.append("        self.\(camelName) = \(camelName)")
+        }
+        lines.append("    }")
         lines.append("}")
         lines.append("")
     }

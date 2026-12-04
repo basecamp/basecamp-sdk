@@ -296,6 +296,19 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListCampfiresOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    override suspend fun list(options: PaginationOptions?): ListResult<Campfire> =
+        list(ListCampfiresOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Get a campfire by ID
      * @param campfireId The campfire ID
      */

@@ -137,6 +137,19 @@ class VaultsService(client: AccountClient) : BaseService(client), VaultsApi {
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListVaultsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    override suspend fun list(vaultId: Long, options: PaginationOptions?): ListResult<Vault> =
+        list(vaultId, ListVaultsOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Create a new vault (subfolder) in a vault
      * @param vaultId The vault ID
      * @param body Request body

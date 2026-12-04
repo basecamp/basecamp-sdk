@@ -121,6 +121,19 @@ class ForwardsService(client: AccountClient) : BaseService(client), ForwardsApi 
     }
 
     /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListForwardRepliesOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [listReplies] needs an expected type to disambiguate.
+     */
+    override suspend fun listReplies(forwardId: Long, options: PaginationOptions?): ListResult<ForwardReply> =
+        listReplies(forwardId, ListForwardRepliesOptions(maxItems = options?.maxItems, page = options?.page))
+
+    /**
      * Get a forward reply by ID
      * @param forwardId The forward ID
      * @param replyId The reply ID

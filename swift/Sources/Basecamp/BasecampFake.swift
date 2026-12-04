@@ -15,6 +15,13 @@ import Foundation
 /// }
 /// ```
 ///
+/// Implement a method by its requirement's full signature. For a method with
+/// an `options` parameter that is `list(options:)`, not the options-less
+/// `list()` convenience: a fake's own `list()` compiles but is not what a
+/// caller holding the protocol type reaches, which still throws. The protocols
+/// refine `Sendable`, so a fake that records calls is an `actor` (or a
+/// `@MainActor` class) rather than a class with mutable state.
+///
 /// Production code depends on `any TodosServiceProtocol` and is handed
 /// `account.todos`, which satisfies it. The generated service classes do not
 /// conform to `BasecampFake`, so they get none of these bodies: each must
@@ -22,7 +29,7 @@ import Foundation
 public protocol BasecampFake {}
 
 /// Thrown by a `BasecampFake` for a service method the fake did not implement.
-public struct NotFakedError: Error, Sendable, Equatable, CustomStringConvertible {
+public struct NotFakedError: LocalizedError, Sendable, Equatable, CustomStringConvertible {
     /// The service class whose method was called, e.g. `"TodosService"`.
     public let service: String
     /// The method's base name, e.g. `"get"`.
@@ -36,4 +43,6 @@ public struct NotFakedError: Error, Sendable, Equatable, CustomStringConvertible
     public var description: String {
         "\(service).\(method) is not faked: implement it in the fake that conforms to BasecampFake"
     }
+
+    public var errorDescription: String? { description }
 }

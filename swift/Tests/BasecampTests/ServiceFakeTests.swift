@@ -6,6 +6,15 @@ private func projectName(_ projects: any ProjectsServiceProtocol, projectId: Int
     try await projects.get(projectId: projectId).name
 }
 
+/// A recording fake: an actor, since the protocols refine Sendable.
+private actor RecordingProjects: ProjectsServiceProtocol, BasecampFake {
+    private(set) var listed: [Int?] = []
+    func list(options: ListProjectOptions?) async throws -> ListResult<Project> {
+        listed.append(options?.maxItems)
+        return ListResult([], meta: ListMeta())
+    }
+}
+
 /// The fake an app test writes: the one method its test reaches.
 private struct FakeProjects: ProjectsServiceProtocol, BasecampFake {
     let project: Project
@@ -34,7 +43,19 @@ final class ServiceFakeTests: XCTestCase {
         } catch let error as NotFakedError {
             XCTAssertEqual(error, NotFakedError(service: "ProjectsService", method: "list"))
             XCTAssertTrue(error.description.contains("ProjectsService.list is not faked"), error.description)
+            XCTAssertEqual(error.localizedDescription, error.description)
         }
+    }
+
+    /// Both call forms on the protocol type reach the fake's one requirement:
+    /// the convenience with nil, the full form with what it was given.
+    func testConvenienceAndFullFormReachTheSameRequirement() async throws {
+        let fake = RecordingProjects()
+        let projects: any ProjectsServiceProtocol = fake
+        _ = try await projects.list()
+        _ = try await projects.list(options: ListProjectOptions(maxItems: 2))
+        let listed = await fake.listed
+        XCTAssertEqual(listed, [nil, 2])
     }
 
     /// The real service behind the protocol type goes to the wire: none of the

@@ -90,15 +90,19 @@ class ServiceEmitter(private val api: OpenApiParser) {
      * Every member has a body that throws [NotImplementedError], so a fake is
      * `object : TodosApi { override suspend fun get(todoId: Long) = todo }`:
      * it overrides only what its test reaches, and an operation added to the
-     * spec later never breaks a fake that already compiles. The generated class
-     * cannot inherit one of those bodies by accident: each of its methods is
-     * emitted from the same operation as the interface member and marked
-     * `override`, so a member the class lacks or misspells is a compile error.
+     * spec later never breaks a fake that already compiles. Unlike Swift's
+     * marker-constrained defaults, Kotlin cannot keep those bodies away from
+     * the generated class: `override` makes a misspelled or drifted member a
+     * compile error, but a member the class omits would inherit the throwing
+     * body silently. The class is emitted from the same operation list as the
+     * interface, and ServiceApiCoverageTest holds every interface member to a
+     * class override.
      *
      * Default arguments live here, because an override may not redeclare them;
      * calls on the class see them unchanged. A PaginationOptions compatibility
-     * overload also lives only here, with a forwarding body, so a fake gets it
-     * for free from whatever it does with the primary method.
+     * overload has a forwarding body here, so a fake gets it from whatever it
+     * does with the primary method, and is overridden on the class with the
+     * same body, so it stays final where it was final.
      */
     private fun generateInterface(service: ServiceDefinition): String {
         val name = interfaceName(service)
@@ -298,6 +302,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
         sb.appendLine("    }")
 
+        sb.append(generatePaginationOptionsOverload(op, returnType, modifier))
+
         return sb.toString()
     }
 
@@ -326,7 +332,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
      * applicable one-argument candidates — enough to make an untyped callable
      * reference like `client.bookmarks::listMyBookmarks` ambiguous.
      */
-    private fun generatePaginationOptionsOverload(op: ParsedOperation, returnType: String): String {
+    private fun generatePaginationOptionsOverload(op: ParsedOperation, returnType: String, modifier: String? = null): String {
         if (op.operationId !in PAGINATION_OPTIONS_COMPAT_OVERLOADS) return ""
 
         val hasOptionalQuery = op.queryParams.any { !it.required }
@@ -344,7 +350,10 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
         val declared = buildParams(op).split(", ").filter { it.isNotEmpty() }
         // Reuse the primary signature minus its trailing options parameter.
-        val paramDecls = declared.dropLast(1) + "options: PaginationOptions? = null"
+        // On the class (modifier given) it is an override, which may not
+        // restate the interface's default.
+        val optionsDecl = if (modifier == null) "options: PaginationOptions? = null" else "options: PaginationOptions?"
+        val paramDecls = declared.dropLast(1) + optionsDecl
         // `page` rides across too when the operation declares one: PaginationOptions
         // gained it in #566, and dropping it here would hand the compat overload
         // the exact bug that issue fixed — a pinned page auto-paginating the whole
@@ -365,7 +374,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
         sb.appendLine("     * Because two candidates now apply, an *untyped* callable reference to")
         sb.appendLine("     * [${op.methodName}] needs an expected type to disambiguate.")
         sb.appendLine("     */")
-        sb.appendLine("    suspend fun ${op.methodName}(${paramDecls.joinToString(", ")}): $returnType =")
+        val prefix = if (modifier == null) "" else "$modifier "
+        sb.appendLine("    ${prefix}suspend fun ${op.methodName}(${paramDecls.joinToString(", ")}): $returnType =")
         sb.appendLine("        ${op.methodName}($forwarded)")
         return sb.toString()
     }
