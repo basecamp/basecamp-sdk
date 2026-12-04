@@ -1141,12 +1141,12 @@ func (c *Client) assertCredentialOrigin(req *http.Request) error {
 }
 
 func (c *Client) backoffDelay(attempt int) time.Duration {
-	delay := saturatingBackoff(c.httpOpts.BaseDelay, attempt)
+	return saturatingBackoff(c.httpOpts.BaseDelay, attempt) + c.jitter()
+}
 
-	// Add jitter
-	jitter := time.Duration(rand.Int63n(int64(c.httpOpts.MaxJitter))) // #nosec G404 -- jitter doesn't need cryptographic randomness
-
-	return delay + jitter
+// jitter is a random delay below MaxJitter, added to every computed backoff.
+func (c *Client) jitter() time.Duration {
+	return time.Duration(rand.Int63n(int64(c.httpOpts.MaxJitter))) // #nosec G404 -- jitter doesn't need cryptographic randomness
 }
 
 // saturatingBackoff computes base * 2^(attempt-1) for a 1-based attempt,
