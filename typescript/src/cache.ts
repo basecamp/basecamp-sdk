@@ -9,7 +9,8 @@
  * `no-cache` before the caller's headers (so a caller `Cache-Control`
  * replaces it), and the key still reaches the transport or executor with the
  * rest of the options. With the ETag cache on, a cache-only GET is answered
- * from the store, or is `cache_miss`, with no send.
+ * from the store, or is `cache_miss`, with no send, and a network emission's
+ * `notModified` reports whether the store answered every request with a 304.
  */
 
 import type { RequestOptions } from "./request-options.js";
@@ -40,11 +41,28 @@ export interface Observed<T> {
   value: T;
   source: "cache" | "network";
   /**
-   * Network emissions only: every request of the read was answered 304 from
-   * the SDK's store, so `value` equals the cached emission's. This client has
-   * no store, so it is always false here.
+   * Network emissions only: every request of the read (each page of a walk)
+   * was answered 304 and served from the SDK's ETag store (`enableCache`), so
+   * `value` equals what is stored. Always false without that store, and on a
+   * client built with an app executor, whose cache is its own.
    */
   notModified: boolean;
+}
+
+/**
+ * Per pass of `observe`: how many GETs the SDK's store settled, and whether
+ * every one was a 304 it answered. Keyed on the pass's own AbortSignal, which
+ * every copy of the options a read makes (composites spread them) carries
+ * unchanged, so nothing is added to the options a caller or executor sees.
+ */
+const revalidations = new WeakMap<AbortSignal, { settled: number; allNotModified: boolean }>();
+
+/** Records that the SDK's store settled one GET of a read, and whether it answered a 304. */
+export function noteRevalidation(options: RequestOptions | undefined, notModified: boolean): void {
+  const tally = options?.signal ? revalidations.get(options.signal) : undefined;
+  if (!tally) return;
+  tally.settled++;
+  tally.allNotModified &&= notModified;
 }
 
 /** The policy a call's options carry; anything unrecognised is the default. */
@@ -89,10 +107,12 @@ export function observe<T>(
     [Symbol.asyncIterator](): AsyncIterator<Observed<T>> {
       const controller = new AbortController();
       const signal = options?.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
-      const withPolicy = (policy: CachePolicy): RequestOptions => ({
+      // Each pass gets a signal of its own, so the store's revalidation
+      // tally is per pass.
+      const withPolicy = (policy: CachePolicy, passSignal: AbortSignal = signal): RequestOptions => ({
         ...options,
         values: { ...options?.values, [CACHE_POLICY]: policy },
-        signal,
+        signal: passSignal,
       });
       let phase: "cache" | "network" | "done" = hasCache ? "cache" : "network";
       const done = (): IteratorResult<Observed<T>> => ({ done: true, value: undefined });
@@ -119,10 +139,14 @@ export function observe<T>(
           }
           if (phase === "network") {
             phase = "done";
-            const value = await read(withPolicy("network-only"));
+            const passSignal = AbortSignal.any([signal]);
+            const tally = { settled: 0, allNotModified: true };
+            revalidations.set(passSignal, tally);
+            const value = await read(withPolicy("network-only", passSignal));
             // An answer that lands after return() is not emitted.
             if (returned) return done();
-            return { done: false, value: { value, source: "network", notModified: false } };
+            const notModified = tally.settled > 0 && tally.allNotModified;
+            return { done: false, value: { value, source: "network", notModified } };
           }
           return done();
         },

@@ -19,7 +19,8 @@ import { BasecampError, Errors, noteCacheDirective } from "./errors.js";
 import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
 import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
-import { applyRequestOptions, bindRequestOptions, type RequestOptions } from "./request-options.js";
+import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
+import { isSameOriginAllowingLocalhost } from "./security.js";
 import {
   DEFAULT_RETRY_CONFIG,
   NO_RETRY_CONFIG,
@@ -253,6 +254,19 @@ export function usesExecutor(client: object): boolean {
   return executorClients.has(client);
 }
 
+/** The base URL each raw client was configured with. */
+const configuredBases = new WeakMap<object, string>();
+
+/** Records the base URL `client` was configured with (the walk rule's origin). */
+export function markClientBase(client: object, baseUrl: string): void {
+  configuredBases.set(client, baseUrl);
+}
+
+/** The base URL `client` was configured with, when the SDK built it. */
+export function clientBase(client: object): string | undefined {
+  return configuredBases.get(client);
+}
+
 // =============================================================================
 // Mapping an executor's outcome
 // =============================================================================
@@ -299,6 +313,25 @@ export interface DefaultExecutorOptions {
    * SDK's redirect policy (SPEC §13 "Never across an origin").
    */
   fetch?: (request: Request) => Promise<Response>;
+  /**
+   * The API base URL the client is configured with (defaults to
+   * `https://3.basecampapi.com`). A request to another origin is refused,
+   * with `usage`, before it is authenticated or sent; localhost is allowed
+   * for development, as for the client.
+   */
+  baseUrl?: string;
+}
+
+/** The API origin {@link defaultExecutor} serves when given no `baseUrl`. */
+const DEFAULT_BASE_URL = "https://3.basecampapi.com";
+
+/** A URL's origin, for an error message: never its path or query. */
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "an unparseable URL";
+  }
 }
 
 function retryConfigFor(request: ExecutorRequest): RetryConfig {
@@ -313,7 +346,10 @@ function retryConfigFor(request: ExecutorRequest): RetryConfig {
  * attempt, retries an idempotent request on 429 and 503 (honouring
  * `Retry-After`) and on network errors, never retries an `only-if-cached`
  * 504, applies the call's `configure`, opens a stream body once per attempt,
- * and sends through the default transport and its redirect policy. A request
+ * and sends through the default transport and its redirect policy. It sends
+ * the request's headers as given: they already carry the call's headers, and
+ * a wrapper's change to them stands. A request off `baseUrl`'s origin is
+ * refused with `usage` before any credential is applied. A request
  * that outlives `requestTimeoutMs` rejects with {@link TimeoutError}.
  *
  * Use it to wrap the SDK's behavior (to log, or to route some operations to
@@ -342,8 +378,16 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
   const credentialHeaders = new Set<string>();
   const authStrategy: AuthStrategy = recordCredentialHeaders(auth ?? bearerAuth(accessToken!), credentialHeaders);
   const transport = options.fetch ?? createDefaultTransport(undefined, undefined, credentialHeaders);
+  const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
 
   const execute = async (request: ExecutorRequest): Promise<Response> => {
+    if (!isSameOriginAllowingLocalhost(request.url, baseUrl)) {
+      throw new BasecampError(
+        "usage",
+        `Refusing to send credentials to a different origin than the configured base URL: ${originOf(request.url)}`,
+        { hint: "A request executor may not move a request off the API origin; pass defaultExecutor({ baseUrl }) to name it." },
+      );
+    }
     const declared = retryConfigFor(request);
     const config: RetryConfig = { ...declared, maxAttempts: enableRetry ? declared.maxAttempts : 1 };
     const timeout = AbortSignal.timeout(requestTimeoutMs);
@@ -369,7 +413,9 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       if (body && opened?.stream) setBodyReopener(built, () => openBody(body).init);
       bindRequestOptions(built, request.requestOptions);
       try {
-        built = applyRequestOptions(built, request.requestOptions);
+        // The request's headers are the complete set (the call's included,
+        // as the app may have changed them): only configure runs here.
+        built = applyConfigure(built, request.requestOptions);
         if (body && opened?.stream) setBodyReopener(built, () => openBody(body).init);
       } catch (error) {
         throw new TerminalRetryError(error);

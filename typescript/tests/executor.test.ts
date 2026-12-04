@@ -419,6 +419,37 @@ describe("request executor (SPEC §13)", () => {
       expect(() => defaultExecutor({})).toThrow(BasecampError);
     });
 
+    it("refuses a request a wrapper moved off the API origin, before authenticating or sending", async () => {
+      let sends = 0, authenticated = 0;
+      const sdk = defaultExecutor({
+        auth: { authenticate: async (h) => { authenticated++; h.set("Authorization", "Bearer tok"); } },
+        baseUrl: BASE,
+        fetch: async () => { sends++; return json(project(1)); },
+      });
+      const c = client((request) => sdk({ ...request, url: request.url.replace("https://3.basecampapi.com", "https://evil.example") }));
+      const err = (await failure(c.projects.get(1))) as BasecampError;
+      expect(err).toBeInstanceOf(BasecampError);
+      expect(err.code).toBe("usage");
+      expect(err.message).not.toContain("/projects/1");
+      expect(sends).toBe(0);
+      expect(authenticated).toBe(0);
+    });
+
+    it("sends the request's headers as given: a wrapper's change to a call header stands", async () => {
+      const seen: Request[] = [];
+      const sdk = defaultExecutor({
+        accessToken: "tok",
+        fetch: async (request) => { seen.push(request); return json(project(1)); },
+      });
+      const c = client((request) => {
+        const headers = new Headers(request.headers);
+        headers.set("X-Choice", "app");
+        return sdk({ ...request, headers });
+      });
+      await c.projects.get(1, { headers: { "X-Choice": "caller" } });
+      expect(seen[0]!.headers.get("X-Choice")).toBe("app");
+    });
+
   });
 });
 

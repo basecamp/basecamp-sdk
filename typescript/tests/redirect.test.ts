@@ -256,6 +256,7 @@ describe("a cross-origin redirect carries no credential the auth strategy set (S
     let api: Server, foreign: Server;
     let apiOrigin = "", foreignOrigin = "";
     const foreignSaw: IncomingHttpHeaders[] = [];
+    const apiSaw: IncomingHttpHeaders[] = [];
     const project = { id: 1, name: "P", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" };
     const listen = (server: Server) => new Promise<string>((resolve) => {
       server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
@@ -268,6 +269,7 @@ describe("a cross-origin redirect carries no credential the auth strategy set (S
       });
       foreignOrigin = await listen(foreign);
       api = createServer((req, res) => {
+        apiSaw.push(req.headers);
         res.writeHead(302, { Location: foreignOrigin + "/p.json" }).end();
       });
       apiOrigin = await listen(api);
@@ -277,6 +279,7 @@ describe("a cross-origin redirect carries no credential the auth strategy set (S
     });
     beforeEach(() => {
       foreignSaw.length = 0;
+      apiSaw.length = 0;
       server.use(http.all(/^http:\/\/127\.0\.0\.1:\d+\//, () => passthrough()));
     });
 
@@ -302,7 +305,8 @@ describe("a cross-origin redirect carries no credential the auth strategy set (S
         operation: { service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false },
         method: "GET",
         url: apiOrigin + "/999/projects/1.json",
-        headers: new Headers({ Accept: "application/json", "User-Agent": "ua" }),
+        // The call's headers are already in the request's, as the client puts them.
+        headers: new Headers({ Accept: "application/json", "User-Agent": "ua", "X-Tenant": "t1" }),
         body: null,
         idempotent: true,
         requestOptions: { headers: { "X-Tenant": "t1" } },
@@ -310,6 +314,7 @@ describe("a cross-origin redirect carries no credential the auth strategy set (S
         signal: undefined,
       });
       expect(response.status).toBe(200);
+      expect(apiSaw[0]!["x-tenant"]).toBe("t1");
       assertClean();
     });
   });
@@ -330,6 +335,8 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
 
   for (const [name, responses, status] of [
     ["a 302 without a Location", [() => new Response(null, { status: 302 })], 302],
+    ["a 302 with an empty Location", [redirect(302, ""), redirect(302, "")], 302],
+    ["a 302 with a blank Location", [redirect(302, "  "), redirect(302, "  ")], 302],
     ["a 300 (a status it does not follow)", [redirect(300, SIGNED)], 300],
     ["a 302 to an invalid Location", [redirect(302, "http://[::1")], 302],
     ["a 302 to a non-HTTP scheme", [redirect(302, "ftp://files.example/secret-path?sig=s1gn4ture")], 302],

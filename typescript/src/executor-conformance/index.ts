@@ -148,6 +148,24 @@ function arrivals(received: Received, name: string): string[] {
   return values;
 }
 
+/** The body sends-as-given's server answers with, to be returned byte for byte. */
+const AS_SENT = { ok: true, echo: "as sent", n: 1 };
+
+/**
+ * True when a header value is a comma-joined list: a comma outside a
+ * parenthesised comment (RFC 9110 §5.6.5), where a User-Agent's product
+ * comments may carry their own.
+ */
+function isJoinedList(value: string): boolean {
+  let depth = 0;
+  for (const character of value) {
+    if (character === "(") depth++;
+    else if (character === ")") depth = Math.max(0, depth - 1);
+    else if (character === "," && depth === 0) return true;
+  }
+  return false;
+}
+
 const reply = (status: number, body: unknown = {}, headers: Record<string, string> = {}): Handler => (_r, res) => {
   res.writeHead(status, { "Content-Type": "application/json", ...headers });
   res.end(JSON.stringify(body));
@@ -172,7 +190,7 @@ type CaseFn = (executor: RequestExecutor, loopback: Loopback) => Promise<void>;
 const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
   /** Method, URL (query included), caller headers and a JSON body arrive as handed over, once; the response comes back readable. */
   async "sends-as-given"(executor, loopback) {
-    loopback.reset(reply(200, { ok: true }, { "X-Conformance-Echo": "back" }));
+    loopback.reset(reply(200, AS_SENT, { "X-Conformance-Echo": "back" }));
     const body = new TextEncoder().encode('{"name":"as given"}');
     const response = await executor(
       request(loopback, {
@@ -204,15 +222,15 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     // which a fetch stack folds into one comma-joined line.
     const agents = arrivals(got, "User-Agent");
     check(
-      agents.length === 1 && agents[0] !== "" && !agents[0]!.includes(","),
+      agents.length === 1 && agents[0] !== "" && !isJoinedList(agents[0]!),
       `User-Agent should arrive exactly once, arrived as ${JSON.stringify(agents)}`,
     );
     check(String(got.headers["content-type"]).startsWith("application/json"), `Content-Type arrived as ${got.headers["content-type"]}`);
     check(got.body.toString("utf8") === '{"name":"as given"}', `body arrived as ${JSON.stringify(got.body.toString("utf8"))}`);
     check(response.status === 200, `returned status ${response.status}`);
     check(response.headers.get("X-Conformance-Echo") === "back", "the response header X-Conformance-Echo did not come back");
-    const parsed = (await response.json()) as { ok?: boolean };
-    check(parsed.ok === true, "the response body was not readable as sent");
+    const text = await response.text();
+    check(text === JSON.stringify(AS_SENT), `the response body came back as ${JSON.stringify(text.slice(0, 200))}, not as sent`);
   },
 
   /**
@@ -246,16 +264,24 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       [304, "api_error"], [401, "auth_required"], [403, "forbidden"], [404, "not_found"], [422, "validation"],
       [429, "rate_limit"], [500, "api_error"], [503, "api_error"],
     ];
+    // Retry-After rides along at every status (SPEC §6). One second on 429
+    // and 503, so an executor that retries an idempotent GET on its own
+    // waits briefly; seven on a 403, which nothing retries.
+    const retryAfter: Record<number, number> = { 403: 7, 429: 1, 503: 1 };
     for (const [status, code] of expected) {
-      // Retry-After 0, so an executor that retries an idempotent 429/503 on its own does not stall the case.
+      const after = retryAfter[status];
       loopback.reset((_r, res) => {
-        res.writeHead(status, { "Content-Type": "application/json", ...(status === 429 || status === 503 ? { "Retry-After": "0" } : {}) });
+        res.writeHead(status, { "Content-Type": "application/json", ...(after ? { "Retry-After": String(after) } : {}) });
         res.end(status === 304 ? undefined : JSON.stringify({ error: `status ${status}` }));
       });
       const error = await rejection(client.projects.get(1));
       check(error instanceof BasecampError, `a client on the executor did not raise a BasecampError for a ${status} (${describe(error)})`);
       check(error.code === code, `a client on the executor mapped a ${status} to ${error.code}, expected ${code}`);
       check(error.httpStatus === status, `a client on the executor reported http status ${error.httpStatus} for a ${status}`);
+      check(
+        error.retryAfter === after,
+        `a client on the executor reported retryAfter ${error.retryAfter} for a ${status}, expected ${after}`,
+      );
     }
   },
 
