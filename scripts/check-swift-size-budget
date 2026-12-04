@@ -43,34 +43,11 @@ if [ ! -f "$binary" ]; then
   echo "ERROR: built, but no binary at $binary" >&2
   exit 1
 fi
-size=$(stat -f %z "$binary")
-xcode=$(xcodebuild -version | tr '\n' ' ')
 major=$(xcodebuild -version | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')
+echo "$(xcodebuild -version | tr '\n' ' ')"
 
 # Budgets are per Xcode major: the same sources link to different sizes under
-# different toolchains (734,624 bytes on Xcode 27.2, 1,524,640 on 16.4).
-# Every budget must be a positive integer: `[ -gt ]` on anything else errors,
-# and inside `if` an error reads as "not over", which would pass the gate.
-budget=$(ruby -rjson -e '
-  budgets = JSON.parse(File.read(ARGV[0])).fetch("oneOperationMaxBytes")
-  bad = budgets.reject { |_, v| v.is_a?(Integer) && v.positive? }
-  abort "ERROR: #{ARGV[0]}: oneOperationMaxBytes must map Xcode majors to positive integers; not #{bad.inspect}" unless bad.empty?
-  puts budgets.fetch(ARGV[1], "")' "$HARNESS/budget.json" "$major")
-case "$size" in ''|*[!0-9]*) echo "ERROR: could not read the size of $binary" >&2; exit 1 ;; esac
-if [ -z "$budget" ]; then
-  echo "ERROR: swift/SizeBudget/budget.json has no budget for Xcode $major ($xcode)." >&2
-  echo "  OneOperation measured $size bytes here. Add \"$major\": <that plus about 10%> to" >&2
-  echo "  oneOperationMaxBytes, after checking the build is not carrying more than core plus" >&2
-  echo "  BasecampBookmarks." >&2
-  exit 1
-fi
-
-echo "OneOperation: $size bytes (budget $budget for Xcode $major; $xcode)"
-if [ "$size" -gt "$budget" ]; then
-  echo "ERROR: the one-operation app is over its size budget by $((size - budget)) bytes." >&2
-  echo "  Something it links grew: most likely a service's models moved into BasecampCore." >&2
-  echo "  Compare the BasecampCore source list in swift/Package.swift's generated table" >&2
-  echo "  with main's. If the growth belongs in core, raise oneOperationMaxBytes in" >&2
-  echo "  swift/SizeBudget/budget.json and say why in the PR." >&2
-  exit 1
-fi
+# different toolchains (734,624 bytes on Xcode 27.2, 1,524,640 on 16.4). The
+# verdict (size, budget validation, comparison) is scripts/swift-size-verdict.rb,
+# self-tested by scripts/test-swift-size-verdict.rb.
+ruby "$SCRIPT_DIR/swift-size-verdict.rb" "$binary" "$HARNESS/budget.json" "$major"

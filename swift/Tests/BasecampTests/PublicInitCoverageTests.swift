@@ -460,6 +460,34 @@ final class PublicInitCoverageTests: XCTestCase {
         (target: "BasecampRecordingSummariesConsumer", module: "BasecampRecordingSummaries"),
     ]
 
+    /// Every import declaration in a source, attributes and access modifiers
+    /// included (`internal import X`, SE-0409), comments excluded.
+    static func importLines(_ source: String) -> [String] {
+        source.components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter {
+                $0.range(
+                    of: #"^(@\w+\s+)*((public|package|internal|fileprivate|private)\s+)?import\s"#,
+                    options: .regularExpression) != nil
+            }
+    }
+
+    func testTheImportScanSeesAccessModifiedImports() {
+        let source = """
+            import BasecampMentions
+            internal import BasecampCore
+            package import BasecampComments
+            @preconcurrency public import BasecampPeople
+            private import Foundation
+            // import BasecampTodos
+            let important = 1
+            """
+        XCTAssertEqual(Self.importLines(source), [
+            "import BasecampMentions", "internal import BasecampCore", "package import BasecampComments",
+            "@preconcurrency public import BasecampPeople", "private import Foundation",
+        ])
+    }
+
     func testCompositeConsumersImportOnlyTheirCompositePlainly() throws {
         let manifest = try String(
             contentsOf: repoRoot.appendingPathComponent("Package.swift"), encoding: .utf8)
@@ -470,9 +498,7 @@ final class PublicInitCoverageTests: XCTestCase {
             XCTAssertFalse(files.isEmpty, "\(consumer.target) has no sources")
             for file in files {
                 let source = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
-                let imports = source.components(separatedBy: "\n")
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
-                    .filter { $0.hasPrefix("import ") || $0.hasPrefix("@") && $0.contains("import ") }
+                let imports = Self.importLines(source)
                 XCTAssertEqual(imports, ["import \(consumer.module)"], "\(consumer.target)/\(file)")
             }
             guard let nameRange = manifest.range(of: "name: \"\(consumer.target)\"") else {

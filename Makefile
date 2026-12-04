@@ -1434,7 +1434,9 @@ endif
 # Linked size of a one-operation iOS app against swift/SizeBudget/budget.json:
 # fails when a change grows what every app links (BasecampCore). macOS with
 # Xcode only; CI runs it in the Swift job.
+# The judging half runs everywhere: its self-test needs no Xcode.
 swift-size-check:
+	@ruby ./scripts/test-swift-size-verdict.rb
 ifdef IS_MACOS
 	@./scripts/check-swift-size-budget
 else

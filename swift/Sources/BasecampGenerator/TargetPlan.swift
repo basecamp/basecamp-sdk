@@ -196,8 +196,10 @@ func sourceRoot(sources: String?, resolve: (String) -> String) -> String {
 /// file outside Generated/ and outside `output` when that sits inside the root
 /// (generated files are planned from what this run renders, not from disk).
 func handWrittenSources(root: String, output: String) throws -> [String: String] {
-    let rootURL = URL(fileURLWithPath: root).standardizedFileURL
-    let outputPath = URL(fileURLWithPath: output).standardizedFileURL.path
+    // Symlinks resolved on both sides: on macOS /tmp is /private/tmp, and an
+    // output named one way inside a root named the other must still be seen.
+    let rootURL = URL(fileURLWithPath: root).resolvingSymlinksInPath().standardizedFileURL
+    let outputPath = URL(fileURLWithPath: output).resolvingSymlinksInPath().standardizedFileURL.path
     let outputPrefix: String? = outputPath.hasPrefix(rootURL.path + "/")
         ? String(outputPath.dropFirst(rootURL.path.count + 1)) + "/" : nil
     var found: [String: String] = [:]
@@ -208,6 +210,25 @@ func handWrittenSources(root: String, output: String) throws -> [String: String]
         }
     }
     return found
+}
+
+/// Generated models by Swift type name. Two schemas that emit one Swift name
+/// (a `BasecampCalendar` schema beside `Calendar`, which the rename maps
+/// there) are refused: keyed by name, the later would silently replace the
+/// earlier, and every operation returning either would decode as the survivor.
+/// Paths are compared case-insensitively, since on macOS `Answer.swift` and
+/// `answer.swift` are one file.
+struct ModelRegistry {
+    private(set) var models: [String: (path: String, code: String)] = [:]
+    private var owners: [String: (typeName: String, schema: String)] = [:]   // lowercased path -> first claim
+
+    mutating func add(_ typeName: String, schema: String, path: String, code: String) throws {
+        if let first = owners[path.lowercased()] ?? owners.values.first(where: { $0.typeName == typeName }) {
+            throw TargetPlanError(description: "schema \(first.schema) and schema \(schema) both emit the Swift model \(typeName) (\((path as NSString).lastPathComponent)); one would overwrite the other. Rename one in swiftRenames or typeAliases")
+        }
+        owners[path.lowercased()] = (typeName, schema)
+        models[typeName] = (path, code)
+    }
 }
 
 /// Identifier tokens of a source's code (see `codeOnly`).

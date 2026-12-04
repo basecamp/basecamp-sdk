@@ -125,6 +125,54 @@ final class TargetPlanTests: XCTestCase {
         XCTAssertEqual(found.keys.sorted(), ["BasecampClient.swift", "Services/BaseService.swift"])
     }
 
+    func testTwoSchemasEmittingOneSwiftNameAreRefusedNotOverwritten() {
+        var registry = ModelRegistry()
+        XCTAssertNoThrow(try registry.add(
+            "BasecampCalendar", schema: "Calendar", path: "/out/Models/BasecampCalendar.swift", code: "first"))
+        XCTAssertThrowsError(try registry.add(
+            "BasecampCalendar", schema: "BasecampCalendar", path: "/out/Models/BasecampCalendar.swift", code: "second")) { error in
+            XCTAssertTrue("\(error)".contains("schema Calendar") && "\(error)".contains("schema BasecampCalendar"), "\(error)")
+        }
+        // On macOS BasecampCalendar.swift and basecampcalendar.swift are one file.
+        XCTAssertThrowsError(try registry.add(
+            "basecampcalendar", schema: "basecampcalendar", path: "/out/Models/basecampcalendar.swift", code: "third"))
+        XCTAssertEqual(registry.models.count, 1)
+        XCTAssertEqual(registry.models["BasecampCalendar"]?.code, "first", "nothing was overwritten")
+    }
+
+    func testTheWalkComparesRootAndOutputThroughSymlinks() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent("targetplan-link-\(UUID().uuidString)").path
+        defer { try? fm.removeItem(atPath: base) }
+        let real = base + "/real"
+        for (path, code) in [("BasecampClient.swift", "public final class BasecampClient {}"),
+                             ("Scratch/Models/Todo.swift", "struct Todo {}")] {
+            let url = URL(fileURLWithPath: real + "/" + path)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try code.write(to: url, atomically: true, encoding: .utf8)
+        }
+        try fm.createSymbolicLink(atPath: base + "/link", withDestinationPath: real)
+        // The root through the link, the output by its real path (as /tmp and
+        // /private/tmp name one directory on macOS), and the other way round.
+        XCTAssertEqual(try handWrittenSources(root: base + "/link", output: real + "/Scratch").keys.sorted(),
+                       ["BasecampClient.swift"])
+        XCTAssertEqual(try handWrittenSources(root: real, output: base + "/link/Scratch").keys.sorted(),
+                       ["BasecampClient.swift"])
+    }
+
+    /// SPEC §18 rule 5 is where a composite's placement is declared; the Swift
+    /// composites that live outside their service's module must be named there.
+    func testSpecDeclaresTheSwiftCompositeTargets() throws {
+        let spec = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("SPEC.md"), encoding: .utf8)
+        let rule = try XCTUnwrap(spec.components(separatedBy: "\n").first { $0.hasPrefix("5. **Declared placement.**") })
+        XCTAssertFalse(rule.contains("Swift same-module extension,"), "Swift composites are not all same-module now")
+        for composite in compositeTargets {
+            XCTAssertTrue(rule.contains(composite.name), "SPEC §18 rule 5 does not name \(composite.name)")
+        }
+    }
+
     func testTwoServicesClaimingOneSourceIsRefused() {
         XCTAssertThrowsError(try plan(
             models: [], services: [service("Todos", uses: []), service("Cards", uses: [])],

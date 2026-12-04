@@ -135,9 +135,15 @@ func run() throws {
     func relative(_ path: String) -> String { generatedPrefix + String(path.dropFirst(resolvedOutput.count + 1)) }
 
     // type name -> (absolute path, code), before imports are settled.
-    var modelSources: [String: (path: String, code: String)] = [:]
-    func addModel(_ typeName: String, _ path: String, _ code: String) {
-        modelSources[typeName] = (path, code)
+    var registry = ModelRegistry()
+    func addModel(_ typeName: String, schema: String, _ path: String, _ code: String) {
+        do {
+            try registry.add(typeName, schema: schema, path: path, code: code)
+        } catch {
+            // Nothing is deleted or written yet.
+            printError("Error: \(error)\n")
+            exit(1)
+        }
     }
 
     var entityCount = 0
@@ -146,7 +152,7 @@ func run() throws {
         let code = emitEntityModel(schemaName: schemaName, schemas: schemas)
         if code.isEmpty { continue }
         let typeName = swiftTypeName(schemaName)
-        addModel(typeName, modelsDir + "/\(typeName).swift", code)
+        addModel(typeName, schema: schemaName, modelsDir + "/\(typeName).swift", code)
         emittedEntities.insert(schemaName)
         entityCount += 1
     }
@@ -163,7 +169,7 @@ func run() throws {
         if !typeName.hasSuffix("Request") && !typeName.hasSuffix("Payload") {
             typeName += "Request"
         }
-        addModel(typeName, modelsDir + "/\(typeName).swift", code)
+        addModel(typeName, schema: schemaName, modelsDir + "/\(typeName).swift", code)
         requestCount += 1
     }
     print("Generated \(requestCount) request models")
@@ -184,7 +190,7 @@ func run() throws {
             problem = "target is not an object model"
         } else if !emittedEntities.contains(target) {
             problem = "target model was not emitted (it is not an entity model)"
-        } else if modelSources.values.contains(where: { $0.path.lowercased() == aliasPath.lowercased() }) {
+        } else if registry.models.values.contains(where: { $0.path.lowercased() == aliasPath.lowercased() }) {
             // Case-insensitively: on macOS Answer.swift and answer.swift are one file.
             problem = "\(alias) collides with an existing model"
         }
@@ -192,7 +198,7 @@ func run() throws {
             printError("Error: deprecated alias \(alias) -> \(target): \(problem)\n")
             exit(1)
         }
-        addModel(alias, aliasPath, emitDeprecatedAliasModel(alias: alias, target: target, schemas: schemas))
+        addModel(alias, schema: alias, aliasPath, emitDeprecatedAliasModel(alias: alias, target: target, schemas: schemas))
         print("Generated deprecated alias \(alias) = \(target)")
     }
 
@@ -228,7 +234,7 @@ func run() throws {
     let targets: [PlannedTarget]
     do {
         targets = try planTargets(
-            models: modelSources.mapValues { (relative($0.path), $0.code) },
+            models: registry.models.mapValues { (relative($0.path), $0.code) },
             services: serviceSources.mapValues { ((relative($0.service.path), $0.service.code),
                                                   (relative($0.accessor.path), $0.accessor.code)) },
             handWritten: handWritten,
@@ -242,7 +248,7 @@ func run() throws {
 
     // path -> content, in emission order.
     var rendered: [(path: String, code: String)] = []
-    for (typeName, model) in modelSources.sorted(by: { $0.key < $1.key }) {
+    for (typeName, model) in registry.models.sorted(by: { $0.key < $1.key }) {
         rendered.append((model.path, homes[typeName] == coreTargetName ? model.code : importingCore(model.code)))
     }
     for (_, source) in serviceSources.sorted(by: { $0.key < $1.key }) {
@@ -252,7 +258,7 @@ func run() throws {
     rendered.append((metadataPath, emitMetadata(configs: retryConfigs)))
     rendered.append((queryStringPath, queryStringHelper))
     rendered.append((exportsPath, emitUmbrellaExports(targets)))
-    print("Placed \(modelSources.count) models: \(homes.values.filter { $0 == coreTargetName }.count) in \(coreTargetName), the rest in \(targets.count - 2) service and composite targets")
+    print("Placed \(registry.models.count) models: \(homes.values.filter { $0 == coreTargetName }.count) in \(coreTargetName), the rest in \(targets.count - 2) service and composite targets")
 
     let block = renderManifestBlock(targets)
     var manifests: [(path: String, code: String)] = []
