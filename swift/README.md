@@ -543,8 +543,11 @@ let report = await ExecutorConformance.run(AppExecutor(session: .shared, auth: a
 XCTAssertTrue(report.passed, report.description)
 ```
 
-It checks six cases: requests sent as given, every status passed through
+It checks seven cases: requests sent as given, every status passed through
 (and mapped by a client), a non-idempotent request sent once, a cache miss,
+revalidation (two reads of one resource both succeed: an executor that sends
+`If-None-Match` must answer the 304 from its own stored 200, since a raw 304
+reaches the caller as an `api` error),
 a streamed body sent whole (progress checked only when the executor
 declares `supportsUploadProgress`), and cancellation. Point your
 executor's auth at anything; the loopback server ignores it.
