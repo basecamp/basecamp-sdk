@@ -63,7 +63,7 @@ class CalendarDateJvmTest {
         val offset = Instant.parse("2022-10-28T13:53:58.169+05:30")
         assertEquals(j, offset.toJavaInstant())
         assertEquals(java.time.OffsetDateTime.parse("2022-10-28T13:53:58.169+05:30").toInstant().toKotlinInstant(), offset)
-        // And through a model, as an app receives it.
+        // The offset is gone once converted: only the moment remains.
         val todoTime = java.time.Instant.parse("2022-10-28T02:53:58.169Z")
         assertEquals(todoTime, Instant.parse("2022-10-28T08:23:58.169+05:30").toJavaInstant())
     }
