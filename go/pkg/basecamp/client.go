@@ -43,6 +43,11 @@ type Client struct {
 	// logging layer (WithTransportWrapper). An interface, not a func: Client
 	// stays comparable.
 	transportWrapper TransportWrapper
+	// executor, when set, sends every API request (WithExecutor; SPEC §13
+	// "Request Executor") in place of the auth, retry, cache and transport
+	// stack below.
+	executor      Executor
+	httpClientSet bool
 
 	// Generated client (single shared instance, account passed per operation)
 	genOnce sync.Once
@@ -160,6 +165,7 @@ type ClientOption func(*Client)
 func WithHTTPClient(c *http.Client) ClientOption {
 	return func(client *Client) {
 		client.httpClient = c
+		client.httpClientSet = true
 	}
 }
 
@@ -250,6 +256,13 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	// Apply options (may modify httpOpts)
 	for _, opt := range opts {
 		opt(c)
+	}
+
+	// An executor replaces the transport and cache options; refuse them
+	// rather than ignore them (SPEC §13 "Request Executor").
+	c.validateExecutorOptions()
+	if c.executor != nil {
+		c.hooks = wrapExecutorHooks(c.hooks)
 	}
 
 	// Default to BearerAuth if no custom auth strategy was provided
@@ -444,6 +457,7 @@ func (c *Client) initGeneratedClient() {
 			// Per-call request options (SPEC §13): after the SDK's headers, and
 			// before etagDoer, which steps aside for a caller If-None-Match.
 			setCallerHeaders(req, callerHdr)
+			prepareStreamBody(req)
 			return nil
 		}
 		// The generated client runs its own retry loop, and until #718 it was
@@ -481,10 +495,20 @@ func (c *Client) initGeneratedClient() {
 			retryCfg.BaseDelay = 0
 		}
 
+		var doer generated.HttpRequestDoer = &etagDoer{client: c, next: c.httpClient}
+		editor := authEditor
+		if c.executor != nil {
+			// SPEC §13 "Request Executor": one execute per call, no auth, no
+			// cache. MaxRetries 0 is the generated loop's single attempt.
+			retryCfg.MaxRetries = 0
+			doer = executorDoer{c: c}
+			editor = c.executorEditor
+		}
+
 		gen, err := generated.NewClientWithResponses(serverURL,
-			generated.WithHTTPClient(&etagDoer{client: c, next: c.httpClient}),
+			generated.WithHTTPClient(doer),
 			generated.WithRetryConfig(retryCfg),
-			generated.WithRequestEditorFn(authEditor))
+			generated.WithRequestEditorFn(editor))
 		if err != nil {
 			panic(fmt.Sprintf("basecamp: failed to create generated client: %v", err))
 		}
@@ -738,6 +762,10 @@ func (c *Client) doRequestURL(ctx context.Context, method, url string, body any)
 	// Mirrors generated Go's effectiveMaxAttempts, Ruby's [cap, 1].max and
 	// Kotlin's computeMaxAttempts.
 	maxAttempts := max(c.httpOpts.MaxRetries, 1)
+	if c.executor != nil {
+		// SPEC §13 "Request Executor": each call is one execute.
+		maxAttempts = 1
+	}
 
 	for attempt = 1; attempt <= maxAttempts; attempt++ {
 		resp, err := c.singleRequest(ctx, method, url, body, attempt)
@@ -841,28 +869,43 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 	if err != nil {
 		return nil, err
 	}
-	if err := c.authStrategy.Authenticate(ctx, req); err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", c.userAgent)
-	if requestHasBody(req) && req.Header.Get("Content-Type") == "" {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	req.Header.Set("Accept", "application/json")
+	var (
+		resp     *http.Response
+		cacheKey string
+		cached   []byte
+	)
+	if c.executor != nil {
+		// SPEC §13 "Request Executor": no auth, no cache; one execute.
+		c.setDescriptiveHeaders(req)
+		setCallerHeaders(req, callerHdr)
+		resp, err = c.execute(req)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if err := c.authStrategy.Authenticate(ctx, req); err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", c.userAgent)
+		if requestHasBody(req) && req.Header.Get("Content-Type") == "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.Header.Set("Accept", "application/json")
 
-	// Per-call request options (SPEC §13), before the cache looks at the
-	// request so a caller If-None-Match makes it step aside.
-	setCallerHeaders(req, callerHdr)
+		// Per-call request options (SPEC §13), before the cache looks at the
+		// request so a caller If-None-Match makes it step aside.
+		setCallerHeaders(req, callerHdr)
 
-	// Make cached GETs conditional (see conditionalGET).
-	cacheKey, cached := c.conditionalGET(req)
+		// Make cached GETs conditional (see conditionalGET).
+		cacheKey, cached = c.conditionalGET(req)
 
-	c.logger.Debug("http request", "method", method, "url", url, "attempt", attempt)
+		c.logger.Debug("http request", "method", method, "url", url, "attempt", attempt)
 
-	// Execute request (hooks are called in transport layer)
-	resp, err := c.httpClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
-	if err != nil {
-		return nil, ErrNetwork(err)
+		// Execute request (hooks are called in transport layer)
+		resp, err = c.httpClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
+		if err != nil {
+			return nil, ErrNetwork(err)
+		}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -921,7 +964,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 
 	case http.StatusUnauthorized: // 401
 		// Try token refresh on first 401
-		if attempt == 1 {
+		if attempt == 1 && c.executor == nil {
 			if authMgr, ok := c.tokenProvider.(*AuthManager); ok {
 				if err := authMgr.Refresh(ctx); err == nil {
 					// Retry with new token
@@ -973,6 +1016,11 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		return nil, ErrAPI(500, "Server error (500)").withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
 
 	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout: // 502, 503, 504
+		// A 504 answering only-if-cached is a cache miss, never retried
+		// (SPEC §6 step 10): the request asked not to reach the origin.
+		if generated.IsCacheMissResponse(req, resp) {
+			return nil, errCacheMissStatus(requestID, parseRetryAfter(resp.Header.Get("Retry-After")))
+		}
 		// RetryAfter is carried at every status (SPEC §6 "HTTP Status Mapping
 		// Algorithm"): the retry loop above reads it off this error, so this
 		// is also what makes a 503's Retry-After govern the sleep.
