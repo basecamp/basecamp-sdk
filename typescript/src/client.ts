@@ -35,7 +35,7 @@ import {
   applyRequestOptions,
   bindOperation,
   bindRequestOptions,
-  callerSetsHeader,
+  callerHeaderNames,
   deferUntilOptions,
   operationFor,
   requestOptionsFor,
@@ -514,7 +514,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     baseUrl,
     fetch: executor
       ? (request: Request) => executeOnce(executor, request, lifecycle, "begin")
-      : createRetryingFetch(lifecycle, authStrategy, enableRetry, transport),
+      : createRetryingFetch(lifecycle, authStrategy, enableRetry, transport, etagStore),
   });
   if (executor) markExecutorClient(client);
   markClientBase(client, baseUrl);
@@ -1052,6 +1052,8 @@ interface CacheEntry {
   /** The page's Link and X-Total-Count, so a walk over stored pages still walks. */
   link: string | null;
   totalCount: string | null;
+  /** The response's final URL, which a walk resolves the page's relative links against. */
+  url: string;
 }
 
 const MAX_CACHE_ENTRIES = 1000;
@@ -1069,6 +1071,12 @@ interface ETagStore {
    * call's options and sends it.
    */
   page(request: Request, options: RequestOptions | undefined, send: (request: Request) => Promise<Response>): Promise<Response>;
+  /**
+   * Re-keys a request after a retry re-authenticated it: recomputes the key
+   * from `attempt`'s credentials and sets (or withdraws) its validator to
+   * match. `original` is the Request the middleware saw.
+   */
+  rekey(original: Request, attempt: Request): Promise<void>;
 }
 
 /**
@@ -1132,15 +1140,15 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
   const keyFor = async (request: Request): Promise<string> =>
     getCacheKey(request.url, await hashOf(identityOf(request.headers)));
 
-  /** A stored page as a 200, with the headers a walk reads, at the URL it answers. */
-  const stored = (entry: CacheEntry, url: string, base?: Headers): Response => {
+  /** A stored page as a 200, with the headers a walk reads, at its final URL. */
+  const stored = (entry: CacheEntry, base?: Headers): Response => {
     const headers = new Headers(base);
     headers.set("X-From-Cache", "1");
     if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
     if (entry.link !== null && !headers.has("Link")) headers.set("Link", entry.link);
     if (entry.totalCount !== null && !headers.has("X-Total-Count")) headers.set("X-Total-Count", entry.totalCount);
     const response = new Response(entry.body, { status: 200, headers });
-    Object.defineProperty(response, "url", { value: url });
+    Object.defineProperty(response, "url", { value: entry.url });
     return response;
   };
 
@@ -1149,8 +1157,11 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
     noteCacheDirective(new Headers({ "Cache-Control": "only-if-cached" }), new Response(null, { status: 504 }));
 
   /** Settles a revalidated GET's answer against the store. */
+  // `entry` is the one whose validator the request carried, or undefined when
+  // it carried none: a 304 to a request sent without the store's validator is
+  // not the store's to answer, even if an entry was stored meanwhile.
   const settle = async (key: string, entry: CacheEntry | undefined, response: Response, url: string): Promise<Response> => {
-    if (response.status === 304 && entry) return stored(entry, url, response.headers);
+    if (response.status === 304 && entry) return stored(entry, response.headers);
     if (EVICTING_STATUSES.has(response.status)) {
       cache.delete(key);
       return response;
@@ -1168,14 +1179,20 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
         body,
         link: response.headers.get("Link"),
         totalCount: response.headers.get("X-Total-Count"),
+        url: response.url || url,
       });
     }
     return response;
   };
 
-  /** Whether the store steps aside for a call: configure, or the caller's own conditional GET. */
+  /**
+   * Whether the store steps aside for a call (no lookup, no validator, no
+   * store): it set configure, which can rewrite what the key names, or any
+   * caller header, which can change the answer (its own conditional GET
+   * included). Nothing local answers such a call, so cache-only is a miss.
+   */
   const stepsAside = (options: RequestOptions | undefined): boolean =>
-    options?.configure !== undefined || callerConditional(options);
+    options?.configure !== undefined || callerHeaderNames(options).length > 0;
 
   const middleware: Middleware = {
     async onRequest({ request }) {
@@ -1189,17 +1206,20 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
       // The rest turns on the call's options, bound only after this middleware
       // runs; the per-call binder runs it then (SPEC §13).
       deferUntilOptions(request, (options) => {
-        // configure can rewrite the URL after the key was chosen, and a
-        // caller's own validator makes this the caller's conditional GET: the
-        // cache adds no validator and stores nothing for either.
+        // The store steps aside: it adds no validator and stores nothing, and
+        // a cache-only call is a miss, unsent.
         if (stepsAside(options)) {
           if (entry) request.headers.delete("If-None-Match");
           aside.add(request);
-          return undefined;
+          pending.delete(request);
+          if (policyOf(options) !== "cache-only") return undefined;
+          const response = miss();
+          answered.add(response);
+          return response;
         }
         // cache-only is answered from the store or is a miss, with no send.
         if (policyOf(options) === "cache-only") {
-          const response = entry ? stored(entry, request.url) : miss();
+          const response = entry ? stored(entry) : miss();
           answered.add(response);
           return response;
         }
@@ -1225,37 +1245,49 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
         return response;
       }
 
-      // Prefer the key chosen before the send; recompute it when a middleware
-      // cloned the Request and broke WeakMap identity.
-      const chosen = pending.get(request) ?? { key: await keyFor(request), entry: undefined };
-      const entry = chosen.entry ?? cache.get(chosen.key);
-      noteRevalidation(options, response.status === 304 && entry !== undefined);
-      return settle(chosen.key, entry, response, request.url);
+      // Prefer the key and entry chosen before the send (re-chosen by a retry
+      // that re-authenticated). When a middleware cloned the Request and broke
+      // WeakMap identity, recompute the key, and take the entry only if the
+      // request carried its validator.
+      let chosen = pending.get(request);
+      if (!chosen) {
+        const key = await keyFor(request);
+        const candidate = cache.get(key);
+        const sentValidator = request.headers.get("If-None-Match");
+        chosen = { key, entry: candidate && sentValidator === candidate.etag ? candidate : undefined };
+      }
+      noteRevalidation(options, response.status === 304 && chosen.entry !== undefined);
+      return settle(chosen.key, chosen.entry, response, request.url);
     },
   };
 
   return {
     middleware,
     async page(request, options, send) {
-      if (request.method !== "GET" || stepsAside(options)) {
+      if (request.method !== "GET") return send(request);
+      if (stepsAside(options)) {
+        if (policyOf(options) === "cache-only") return miss();
         const response = await send(request);
         noteRevalidation(options, false);
         return response;
       }
       const key = await keyFor(request);
       const entry = cache.get(key);
-      if (policyOf(options) === "cache-only") return entry ? stored(entry, request.url) : miss();
+      if (policyOf(options) === "cache-only") return entry ? stored(entry) : miss();
       if (entry) request.headers.set("If-None-Match", entry.etag);
       const response = await send(request);
       noteRevalidation(options, response.status === 304 && entry !== undefined);
       return settle(key, entry, response, request.url);
     },
+    async rekey(original, attempt) {
+      if (original.method !== "GET" || aside.has(original) || !pending.has(original)) return;
+      const key = await keyFor(attempt);
+      const entry = cache.get(key);
+      if (entry) attempt.headers.set("If-None-Match", entry.etag);
+      else attempt.headers.delete("If-None-Match");
+      pending.set(original, { key, entry });
+    },
   };
-}
-
-/** A caller's own conditional GET: it set If-None-Match or If-Modified-Since. */
-function callerConditional(options: RequestOptions | undefined): boolean {
-  return callerSetsHeader(options, "If-None-Match") || callerSetsHeader(options, "If-Modified-Since");
 }
 
 function getCacheKey(url: string, tokenHash: string): string {
@@ -1454,6 +1486,7 @@ function createRetryingFetch(
   authStrategy: AuthStrategy,
   enableRetry: boolean,
   transport: (request: Request) => Promise<Response>,
+  etagStore?: ETagStore,
 ): (input: Request) => Promise<Response> {
   return async (request) => {
     const { method, url } = request;
@@ -1517,6 +1550,9 @@ function createRetryingFetch(
         } catch (error) {
           throw new TerminalRetryError(error);
         }
+        // A new credential is a new identity: the store's key and validator
+        // follow it.
+        await etagStore?.rekey(request, attemptRequest);
       }
 
       // Caller headers, then configure, after the SDK's last word on this

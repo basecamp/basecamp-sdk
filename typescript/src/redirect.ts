@@ -10,10 +10,10 @@
  * - **Outside a browser** every request goes out with `redirect: "manual"`
  *   and the SDK follows at most {@link MAX_REDIRECTS} hops itself. A
  *   same-origin hop keeps every header. A hop that leaves the request's origin
- *   carries no credential (SPEC §13 "Redirect Handling"): it loses
- *   `Authorization`, `Cookie`, `Proxy-Authorization`, every header the
- *   auth strategy set (see {@link recordCredentialHeaders}) and the caller's
- *   headers, and is not followed at all
+ *   carries no credential (SPEC §13 "Redirect Handling"): it keeps only
+ *   `User-Agent`, `Accept` and, with a body, `Content-Type`, and none of
+ *   those the auth strategy set (see {@link recordCredentialHeaders}); it is
+ *   not followed at all
  *   when the call set `configure` (as in Swift and Kotlin), since the SDK
  *   cannot tell what `configure` added. A 3xx the transport does not follow
  *   (that one, a missing or invalid Location, a hop past the limit, a
@@ -22,8 +22,8 @@
  *   origin and never its path or query. A 304 is not a redirect and passes.
  * - **In a browser** a manual redirect is opaque (status 0, no Location), so
  *   its target cannot be checked. A request carrying caller headers or a
- *   `configure`, or a header the auth strategy set other than `Authorization`,
- *   is sent with `redirect: "error"`, failing closed as a network error; any
+ *   `configure`, any header the SDK does not set itself, or a header the auth
+ *   strategy set other than `Authorization`, is sent with `redirect: "error"`, failing closed as a network error; any
  *   other request follows the browser's own policy, which drops
  *   `Authorization` across origins (and a browser never lets script set
  *   `Cookie`).
@@ -38,8 +38,20 @@ export const MAX_REDIRECTS = 10;
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
-/** Credential headers a cross-origin hop always loses, whoever set them. */
-const CREDENTIAL_HEADERS = ["authorization", "cookie", "proxy-authorization"];
+/**
+ * The only headers a hop that leaves the API origin carries (an allowlist, as
+ * in Go and Swift): Content-Type only while a body goes with the hop, and none
+ * of them when the auth strategy set or changed it. Everything else, whoever
+ * set it (a caller header, configure, a raw-client header, a live map changed
+ * after validation), stays behind.
+ */
+const CROSS_ORIGIN_HEADERS = ["user-agent", "accept", "content-type"];
+
+/**
+ * Headers the SDK itself sets on a request. In a browser, whose redirects the
+ * SDK cannot see, a request carrying any other is customized and fails closed.
+ */
+const SDK_HEADERS = new Set(["authorization", "user-agent", "accept", "content-type", "if-none-match", "cache-control"]);
 
 /** Headers that describe a request body, dropped when a redirect turns the request into a GET. */
 const BODY_HEADERS = ["content-type", "content-encoding", "content-language", "content-location"];
@@ -89,10 +101,18 @@ export function isBrowserRuntime(g: RuntimeGlobals = globalThis as RuntimeGlobal
   return false;
 }
 
-/** Whether a call's options customize its requests (caller headers or configure). */
-function customizes(options: RequestOptions | undefined): boolean {
-  if (!options) return false;
-  return options.configure !== undefined || callerHeaderNames(options).length > 0;
+/**
+ * Whether a request is customized: its call set caller headers or configure,
+ * or it carries any header the SDK does not set itself, or one of the SDK's
+ * that the auth strategy set (other than Authorization, which a browser drops
+ * across origins itself).
+ */
+function customizes(request: Request, options: RequestOptions | undefined, credentialHeaders: ReadonlySet<string>): boolean {
+  if (options && (options.configure !== undefined || callerHeaderNames(options).length > 0)) return true;
+  for (const [name] of request.headers) {
+    if (!SDK_HEADERS.has(name)) return true;
+  }
+  return [...credentialHeaders].some((name) => name !== "authorization" && request.headers.has(name));
 }
 
 /**
@@ -156,8 +176,7 @@ export function createDefaultTransport(
   return async (request) => {
     const options = requestOptionsFor(request);
     if (browser()) {
-      const credentialed = [...credentialHeaders].some((name) => name !== "authorization" && request.headers.has(name));
-      return customizes(options) || credentialed ? fetchImpl(request, { redirect: "error" }) : fetchImpl(request);
+      return customizes(request, options, credentialHeaders) ? fetchImpl(request, { redirect: "error" }) : fetchImpl(request);
     }
     return followManually(request, options, fetchImpl, credentialHeaders);
   };
@@ -175,7 +194,6 @@ async function followManually(
   // caller can re-open is opened again instead; any other is cloned before the
   // first send consumes it.
   const source = !reopen && request.body !== null ? request.clone() : undefined;
-  const callerNames = callerHeaderNames(options);
 
   let current = request;
   let left = false;
@@ -222,7 +240,7 @@ async function followManually(
 
     const method = current.method.toUpperCase();
     const toGet = (status === 303 && method !== "HEAD") || ((status === 301 || status === 302) && method === "POST");
-    const headers = new Headers(current.headers);
+    let headers = new Headers(current.headers);
     let body: RequestBodyInit = null;
     if (toGet) {
       for (const name of BODY_HEADERS) headers.delete(name);
@@ -231,9 +249,14 @@ async function followManually(
       body = reopen ? reopen() : source ? source.clone().body : null;
     }
     if (crossOrigin || left) {
-      for (const name of CREDENTIAL_HEADERS) headers.delete(name);
-      for (const name of credentialHeaders) headers.delete(name);
-      for (const name of callerNames) headers.delete(name);
+      const kept = new Headers();
+      for (const name of CROSS_ORIGIN_HEADERS) {
+        const value = headers.get(name);
+        if (value === null || credentialHeaders.has(name)) continue;
+        if (name === "content-type" && body === null) continue;
+        kept.set(name, value);
+      }
+      headers = kept;
       left = true;
     }
 
