@@ -287,3 +287,71 @@ describe("download hop 1 carries §14's retry set, which a wrapped default execu
     }, 10_000);
   }
 });
+
+describe("the default executor honours the whole retry policy it is handed (SPEC §13 \"No retry\")", () => {
+  const busy = () => {
+    let hits = 0;
+    const fetch = async (r: Request) => {
+      hits++;
+      const response = json({ error: "busy" }, { status: 503, headers: { "Retry-After": "1" } });
+      Object.defineProperty(response, "url", { value: r.url });
+      return response;
+    };
+    return { fetch, hits: () => hits };
+  };
+
+  it("a wrapper that caps maxAttempts at 1: a GET answered 503 is sent once", async () => {
+    const o = busy();
+    const sdk = defaultExecutor({ accessToken: "tok", baseUrl: BASE, fetch: o.fetch });
+    const c = createBasecampClient({ accountId: "999", baseUrl: BASE, executor: (r) => sdk({ ...r, retryPolicy: { ...r.retryPolicy, maxAttempts: 1 } }) });
+    expect((await settle(c.projects.get(1))).ok).toBe(false);
+    expect(o.hits()).toBe(1);
+  });
+
+  it("a wrapper that narrows retryOn to {429}: a GET answered 503 is sent once", async () => {
+    const o = busy();
+    const sdk = defaultExecutor({ accessToken: "tok", baseUrl: BASE, fetch: o.fetch });
+    const c = createBasecampClient({ accountId: "999", baseUrl: BASE, executor: (r) => sdk({ ...r, retryPolicy: { ...r.retryPolicy, retryOn: [429] } }) });
+    expect((await settle(c.projects.get(1))).ok).toBe(false);
+    expect(o.hits()).toBe(1);
+  });
+
+  it("a wrapper's base delay and backoff are honoured", async () => {
+    let hits = 0;
+    const fetch = async (r: Request) => {
+      hits++;
+      const response = hits === 1 ? json({ error: "busy" }, { status: 503 }) : json(project);
+      Object.defineProperty(response, "url", { value: r.url });
+      return response;
+    };
+    const sdk = defaultExecutor({ accessToken: "tok", baseUrl: BASE, fetch });
+    const c = createBasecampClient({
+      accountId: "999", baseUrl: BASE,
+      executor: (r) => sdk({ ...r, retryPolicy: { ...r.retryPolicy, baseDelayMs: 1, backoff: "constant" } }),
+    });
+    const started = performance.now();
+    expect((await c.projects.get(1)).id).toBe(1);
+    expect(hits).toBe(2);
+    // The declared policy's 1 s base delay would take at least ~1 s here.
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it("unwrapped, a GET answered 503 still retries under the operation's declared policy", async () => {
+    const o = busy();
+    const c = createBasecampClient({ accountId: "999", baseUrl: BASE, executor: defaultExecutor({ accessToken: "tok", baseUrl: BASE, fetch: o.fetch }) });
+    expect((await settle(c.projects.get(1))).ok).toBe(false);
+    expect(o.hits()).toBe(3);
+  }, 15_000);
+
+  it("a hand-built request without a policy falls back to the operation's declared one", async () => {
+    const o = busy();
+    const sdk = defaultExecutor({ accessToken: "tok", baseUrl: BASE, fetch: o.fetch });
+    const response = await sdk({
+      operation: { service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false },
+      method: "GET", url: `${BASE}/projects/1.json`, headers: new Headers({ Accept: "application/json" }),
+      body: null, idempotent: true, requestOptions: {}, signal: undefined,
+    } as unknown as Parameters<RequestExecutor>[0]);
+    expect(response.status).toBe(503);
+    expect(o.hits()).toBe(3);
+  }, 15_000);
+});
