@@ -117,7 +117,12 @@ convert to java.time: `instant.toJavaInstant()` / `javaInstant.toKotlinInstant()
 (`kotlin.time`), and `date.toJavaLocalDate()` / `localDate.toCalendarDate()`
 (`com.basecamp.sdk`; from Java, `CalendarDates.toJavaLocalDate(date)`). Enums are
 `@JvmInline value class`es over the raw string with companion constants, so
-`when` needs an `else`. Request bodies keep string dates.
+`when` needs an `else`. Request bodies keep string dates. From Java, you can
+read model fields whose type is not an enum (`getId()`, `getCreatedAt()`,
+`getStartDate()`), but not enum-typed getters, enum constants, or the
+constructors and `copy` of a model with an enum field: their JVM names are
+mangled (`getStatus-9xrl9jU`) or take a synthetic marker, so call those from
+Kotlin. A Java caller of `project.getStatus()` loses it in this release.
 
 | Was | Now |
 |---|---|
