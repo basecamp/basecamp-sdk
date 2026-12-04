@@ -89,9 +89,11 @@ mod tests {
     #[test]
     fn reads_the_any_of_wrapper_back_as_one_enum() {
         let contract = contract();
+        // As strings: Value equality ignores key order, and the contract fixes it.
         assert_eq!(
-            collapse_open_enums(contract["wrapped"].clone()).unwrap(),
-            contract["collapsed"]
+            serde_json::to_string(&collapse_open_enums(contract["wrapped"].clone()).unwrap())
+                .unwrap(),
+            serde_json::to_string(&contract["collapsed"]).unwrap()
         );
     }
 
@@ -99,8 +101,9 @@ mod tests {
     fn leaves_the_collapsed_form_as_it_is() {
         let contract = contract();
         assert_eq!(
-            collapse_open_enums(contract["collapsed"].clone()).unwrap(),
-            contract["collapsed"]
+            serde_json::to_string(&collapse_open_enums(contract["collapsed"].clone()).unwrap())
+                .unwrap(),
+            serde_json::to_string(&contract["collapsed"]).unwrap()
         );
     }
 

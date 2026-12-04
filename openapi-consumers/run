@@ -12,7 +12,10 @@
 #
 # Usage: openapi-consumers/run [swift|kotlin|typescript|go|java-tools|all]... [--spec path]
 #   java-tools = kotlin typescript go (one JVM toolchain, one CI job)
+#
+# Output goes to fixed paths in this checkout, so run one at a time per checkout.
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true # bash 4.4+: set -e inside $(...) too
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(dirname "$HERE")"
@@ -25,7 +28,9 @@ CACHE="$WORK/cache"
 tools=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --spec) SPEC="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; shift 2 ;;
+    --spec)
+      [[ -f "${2:-}" ]] || { echo "--spec: no such file: ${2:-}" >&2; exit 2; }
+      SPEC="$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")"; shift 2 ;;
     all) tools+=(swift kotlin typescript go); shift ;;
     java-tools) tools+=(kotlin typescript go); shift ;;
     swift|kotlin|typescript|go) tools+=("$1"); shift ;;
@@ -37,30 +42,42 @@ mkdir -p "$CACHE"
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 
-# Downloads a Maven Central jar once and refuses it unless its digest matches.
+# Downloads a Maven Central jar once and refuses it unless its digest matches
+# its line in checksums.sha256.
 jar() {
-  local group="$1" artifact="$2" version="$3" digest="$4"
-  local path="$CACHE/$artifact-$version.jar"
+  local group="$1" artifact="$2" version="$3"
+  local name="$artifact-$version.jar"
+  local path="$CACHE/$name"
+  local digest
+  digest="$(awk -v f="$name" '$2 == f { print $1 }' "$HERE/checksums.sha256")"
+  [[ -n "$digest" ]] || { echo "ERROR: no sha256 for $name in checksums.sha256" >&2; exit 1; }
+  # A download lands at its cache path only once its digest matches; a cached
+  # jar is checked again on every run.
   if [[ ! -f "$path" ]]; then
     curl -fsSL --retry 3 -o "$path.part" \
-      "https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$artifact-$version.jar"
+      "https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$name"
+    verify "$path.part" "$digest" "$name"
     mv "$path.part" "$path"
   fi
-  local got; got="$(sha256 "$path")"
-  if [[ "$got" != "$digest" ]]; then
-    rm -f "$path"
-    echo "ERROR: $artifact-$version.jar sha256 $got, expected $digest" >&2
-    exit 1
-  fi
+  verify "$path" "$digest" "$name"
   echo "$path"
 }
 
-# A fresh output directory under .work, by a path this script alone builds.
+verify() {
+  local got; got="$(sha256 "$1")"
+  if [[ "$got" != "$2" ]]; then
+    rm -f "$1"
+    echo "ERROR: $3 sha256 $got, expected $2" >&2
+    exit 1
+  fi
+}
+
+# Empties .work/<name> (a path this script alone builds) for a tool's output.
+# Called directly, not in $(...), so a failed rm or mkdir stops the run.
 fresh() {
-  local dir="$WORK/$1"
+  local dir="$WORK/${1:?}"
   rm -rf "${dir:?}"
   mkdir -p "$dir"
-  echo "$dir"
 }
 
 run_swift() {
@@ -75,7 +92,7 @@ run_swift() {
 }
 
 run_kotlin() {
-  local fabrikt; fabrikt="$(jar io.fabrikt fabrikt "$FABRIKT_VERSION" "$FABRIKT_SHA256")"
+  local fabrikt; fabrikt="$(jar io.fabrikt fabrikt "$FABRIKT_VERSION")"
   echo "==> fabrikt $FABRIKT_VERSION"
   local project lib
   for project in jackson kotlinx; do
@@ -88,13 +105,14 @@ run_kotlin() {
 }
 
 openapi_generator() {
-  jar org.openapitools openapi-generator-cli "$OPENAPI_GENERATOR_VERSION" "$OPENAPI_GENERATOR_SHA256"
+  jar org.openapitools openapi-generator-cli "$OPENAPI_GENERATOR_VERSION"
 }
 
 run_typescript() {
   local og; og="$(openapi_generator)"
   echo "==> openapi-generator $OPENAPI_GENERATOR_VERSION typescript-fetch"
-  local out; out="$(fresh typescript)"
+  local out="$WORK/typescript"
+  fresh typescript
   java -jar "$og" generate -i "$SPEC" -g typescript-fetch -o "$out" >"$WORK/typescript.log" 2>&1 \
     || { cat "$WORK/typescript.log" >&2; exit 1; }
   cp "$HERE/tsconfig.json" "$out/tsconfig.json"
@@ -106,7 +124,8 @@ run_typescript() {
 run_go() {
   local og; og="$(openapi_generator)"
   echo "==> openapi-generator $OPENAPI_GENERATOR_VERSION go"
-  local out; out="$(fresh go)"
+  local out="$WORK/go"
+  fresh go
   java -jar "$og" generate -i "$SPEC" -g go -o "$out" --additional-properties=packageName=basecamp \
     >"$WORK/go.log" 2>&1 || { cat "$WORK/go.log" >&2; exit 1; }
   # GOWORK=off: the repo's go.work does not list this throwaway module.

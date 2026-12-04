@@ -20,9 +20,9 @@ root = File.expand_path(ARGV[ARGV.index("--root") + 1]) if ARGV.include?("--root
 
 READ = '\[\s*["\x27]enum["\x27]\s*\]|\.enum\b|get\(\s*["\x27]enum["\x27]|["\x27]enum["\x27]\s+in\b|json:"enum"|' \
        'containsKey\(\s*"enum"\s*\)|has\(\s*"enum"\s*\)|has_key\?\(\s*["\x27]enum["\x27]|fetch\(\s*["\x27]enum["\x27]|' \
-       'dig\([^)]*["\x27]enum["\x27]'
+       'dig\([^)]*["\x27]enum["\x27]|key\?\(\s*["\x27]enum["\x27]|getValue\(\s*"enum"|json:"enum[",]'
 # This checker and its test name the spellings themselves, and read no schema.
-EXCLUDE = %w[:!:**/generated/** :!:**/*.md :!:**/*.json
+EXCLUDE = %w[:!:**/generated/** :!:**/Generated/** :!:**/*.md :!:**/*.json
              :!:scripts/check-open-enum-readers.rb :!:scripts/test-check-open-enum-readers.rb].freeze
 KINDS = %w[collapse downstream wire-form collapsed-test unrelated].freeze
 

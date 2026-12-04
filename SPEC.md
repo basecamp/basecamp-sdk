@@ -2018,8 +2018,9 @@ the SDK does not know yet.
 A third-party generator reading the OpenAPI alone decodes an unknown value
 rather than failing. What it keeps of the known values varies:
 swift-openapi-generator emits a struct with the known cases as `value1` and the
-raw string as `value2`; fabrikt and openapi-generator (TypeScript, Go) type the
-member as a string. `make openapi-consumers` generates from `openapi.json` with
+raw string as `value2`; fabrikt types the member as `String`; openapi-generator
+emits a wrapper with the raw string (Go: `struct { String *string }`) or, in
+`typescript-fetch`, an empty interface whose value passes through unchecked. `make openapi-consumers` generates from `openapi.json` with
 each of them, at pinned versions, and compiles the result; the Swift run also
 decodes an unknown status (`openapi-consumers/README.md`).
 

@@ -79,7 +79,9 @@
 //	go run ./scripts/gen-catalog [openapi.json] [behavior-model.json] [output.json]
 //
 // Run from the repository root; all three arguments default to their
-// repo-relative locations. `make catalog` regenerates in place; `make
+// repo-relative locations. The openapi.json it reads must have its open enums
+// collapsed (scripts/collapse-open-enums), and it refuses the raw document, so
+// use the make targets: `make catalog` regenerates in place; `make
 // catalog-check` regenerates to a temp file and diffs, byte-for-byte.
 package main
 

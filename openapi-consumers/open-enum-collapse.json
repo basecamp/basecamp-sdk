@@ -168,6 +168,40 @@
           }
         ]
       }
+    },
+    {
+      "why": "marker is the number 1, not the boolean true",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "a"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": 1
+      }
+    },
+    {
+      "why": "marker is the string \"true\", not the boolean true",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "a"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": "true"
+      }
     }
   ]
 }

@@ -15,12 +15,12 @@ openapi-consumers/run kotlin --spec /tmp/other.json
 | Tool | Version | Pinned in | Output checked by |
 |------|---------|-----------|-------------------|
 | swift-openapi-generator (types; types + client) | 1.14.4, runtime 1.13.4 | `swift/Package.swift`, `swift/Package.resolved` | `swift build`, `swift test` |
-| fabrikt (HTTP models, Jackson and kotlinx.serialization) | 29.3.0 | `versions.env` (jar sha256) | `compileKotlin` |
-| openapi-generator `typescript-fetch` | 7.28.0 | `versions.env` (jar sha256) | `tsc --strict` |
-| openapi-generator `go` | 7.28.0 | `versions.env` (jar sha256) | `go build`, `go vet` |
+| fabrikt (HTTP models, Jackson and kotlinx.serialization) | 29.3.0 | `versions.env`, `checksums.sha256` | `compileKotlin` |
+| openapi-generator `typescript-fetch` | 7.28.0 | `versions.env`, `checksums.sha256` | `tsc --strict` |
+| openapi-generator `go` | 7.28.0 | `versions.env`, `checksums.sha256` | `go build`, `go vet` |
 
 The jars come from Maven Central into `.work/cache` and are refused unless
-their sha256 matches `versions.env`. Generated code lands in `.work/`,
+their sha256 matches `checksums.sha256`. Generated code lands in `.work/`,
 `swift/Sources/*` and `kotlin/*/src/main`, all gitignored.
 
 ## What it proves
@@ -31,7 +31,11 @@ their sha256 matches `versions.env`. Generated code lands in `.work/`,
   (`swift/Tests/TypesTests`): Basecamp adds enum values in compatible
   releases, and a closed `enum` in the document would make a generated client
   throw on the first one (SPEC.md §10, Open Enums). The Swift generator is the
-  strictest decoder of the four; the others type an open enum as a string.
+  strictest decoder of the four, and the tests check both its known case and
+  its raw-string fallback. fabrikt types an open enum as `String`;
+  openapi-generator wraps the raw string (Go `struct { String *string }`,
+  TypeScript an empty interface), so those compile and pass values through but
+  give a caller no typed known cases.
 
 It proves nothing about request building or any one endpoint's behavior.
 
@@ -53,6 +57,6 @@ OpenAPI 3.0 keyword, which it translates), and `{"type": "null"}` in an
 
 ## Bumping a tool
 
-Change the version and its sha256 in `versions.env` together (Swift: the
+Change the version in `versions.env` and its line in `checksums.sha256` together (Swift: the
 `exact:` versions in `Package.swift`, then `swift package resolve`), run
 it, and say in the PR what changed in the output.

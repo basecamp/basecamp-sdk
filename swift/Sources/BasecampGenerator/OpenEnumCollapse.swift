@@ -29,7 +29,7 @@ func collapseOpenEnums(_ spec: [String: Any]) throws -> [String: Any] {
 
 func collapseOpenEnum(name: String, _ schema: Any) throws -> Any {
     guard let schema = schema as? [String: Any] else { return schema }
-    guard (schema[openEnumKey] as? Bool) == true, !(schema[openEnumKey] is String) else {
+    guard isJSONTrue(schema[openEnumKey]) else {
         if isOpenEnumWrapper(schema["anyOf"]) {
             throw OpenEnumCollapseError(description: "\(name): anyOf [enum, string] without \(openEnumKey): true")
         }
@@ -46,6 +46,14 @@ func collapseOpenEnum(name: String, _ schema: Any) throws -> Any {
     out["type"] = known["type"]
     out["enum"] = known["enum"]
     return out
+}
+
+/// Whether a `JSONSerialization` value is the JSON boolean `true`. A JSON `1`
+/// bridges to `Bool` `true` in that tree (see `strictlyOpenEnumComponents`),
+/// so this asks how the value serializes instead, which holds on Linux too.
+private func isJSONTrue(_ value: Any?) -> Bool {
+    guard let value, let data = try? JSONSerialization.data(withJSONObject: [value]) else { return false }
+    return String(decoding: data, as: UTF8.self) == "[true]"
 }
 
 private func isOpenEnumWrapper(_ anyOf: Any?) -> Bool {

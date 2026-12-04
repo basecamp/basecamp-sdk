@@ -1,7 +1,7 @@
 import Foundation
 import OpenAPIRuntime
 import XCTest
-@testable import Types
+import Types
 
 /// What swift-openapi-generator makes of openapi.json decodes the payloads
 /// Basecamp sends, including an open-enum value this spec does not list
@@ -45,10 +45,14 @@ final class OpenEnumDecodeTests: XCTestCase {
         XCTAssertEqual(try reencoded(filing)["status"] as? String, "completed")
     }
 
-    /// The same holds for an open enum on a large record: an unknown project
-    /// status and purpose.
+    /// The same holds for open enums on a large record: an unknown project
+    /// status (required) and purpose (optional).
     func testAProjectWithUnknownStatusAndPurposeDecodes() throws {
         let project = try decoder().decode(Components.Schemas.Project.self, from: fixture("project-unknown-values"))
+        XCTAssertNil(project.status.value1)
+        XCTAssertEqual(project.status.value2, "hibernating")
+        XCTAssertNil(project.purpose?.value1)
+        XCTAssertEqual(project.purpose?.value2, "studio")
         let body = try reencoded(project)
         XCTAssertEqual(body["status"] as? String, "hibernating")
         XCTAssertEqual(body["purpose"] as? String, "studio")

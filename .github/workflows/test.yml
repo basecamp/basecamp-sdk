@@ -1351,6 +1351,15 @@ jobs:
         with:
           persist-credentials: false
 
+      # swift-openapi-generator 1.14 and its runtime need Swift 6.2 (Xcode 26),
+      # newer than the image's default Xcode.
+      - name: Select Xcode 26
+        run: |
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)"
+          if [ -z "$xcode" ]; then echo "::error::no Xcode 26 on this runner"; ls /Applications; exit 1; fi
+          sudo xcode-select -s "$xcode"
+          swift --version
+
       # Types only and types + client, then decode tests: an open-enum value
       # this spec does not list decodes and re-encodes unchanged.
       - name: swift-openapi-generator
@@ -1365,7 +1374,7 @@ jobs:
     # which includes its conformance step — did not succeed.
     name: Conformance Tests
     runs-on: ubuntu-latest
-    needs: [test-go, test-typescript, test-ruby, test-kotlin, test-python, test-swift, test-rust, spec-gates]
+    needs: [test-go, test-typescript, test-ruby, test-kotlin, test-python, test-swift, test-rust, spec-gates, openapi-consumers-jvm, openapi-consumers-swift]
     if: always()
     permissions:
       contents: read
