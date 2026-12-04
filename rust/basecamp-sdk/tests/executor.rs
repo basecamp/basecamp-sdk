@@ -205,6 +205,67 @@ async fn a_wrapped_default_executor_retries_download_hop_one_by_the_download_set
     assert_eq!(set, [429, 502, 503, 504]);
 }
 
+/// Narrows the retry policy before handing the request to the default stack.
+struct Narrows<F: Fn(&mut basecamp_sdk::routes::RetryConfig) + Send + Sync> {
+    inner: basecamp_sdk::DefaultExecutor,
+    narrow: F,
+}
+
+#[async_trait]
+impl<F: Fn(&mut basecamp_sdk::routes::RetryConfig) + Send + Sync> RequestExecutor for Narrows<F> {
+    async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        let mut policy = request.retry_policy();
+        (self.narrow)(&mut policy);
+        self.inner.execute(request.with_retry_policy(policy)).await
+    }
+}
+
+async fn sent_through(
+    narrow: impl Fn(&mut basecamp_sdk::routes::RetryConfig) + Send + Sync + 'static,
+) -> usize {
+    let script = support::Scripted::new(vec![
+        support::Answer::Status(503, vec![], ""),
+        support::Answer::Status(503, vec![], ""),
+        support::Answer::Status(503, vec![], ""),
+    ]);
+    let base = Client::builder(config())
+        .access_token("t")
+        .http_client(script.clone())
+        .build()
+        .unwrap();
+    let wrapped = Narrows {
+        inner: base.default_executor().unwrap(),
+        narrow,
+    };
+    let _ = Client::builder(config())
+        .executor(wrapped)
+        .build()
+        .unwrap()
+        .for_account("999")
+        .projects()
+        .get(1)
+        .await;
+    script.sent_count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_default_executor_honours_the_whole_retry_policy_it_is_handed() {
+    assert!(
+        sent_through(|_| {}).await > 1,
+        "unwrapped policy still retries a 503"
+    );
+    assert_eq!(
+        sent_through(|p| p.max_attempts = 1).await,
+        1,
+        "a capped policy"
+    );
+    assert_eq!(
+        sent_through(|p| p.retry_on = &[429]).await,
+        1,
+        "a narrowed set"
+    );
+}
+
 #[tokio::test]
 async fn a_503_get_is_one_execute_whatever_the_retry_policy() {
     let executor = AppExecutor::new(vec![Outcome::Status(503, vec![], "")]);

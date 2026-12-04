@@ -321,7 +321,10 @@ impl ExecutorRequest {
         }
     }
 
-    pub(crate) fn with_retry_policy(mut self, retry_policy: RetryConfig) -> ExecutorRequest {
+    /// The request with another retry policy: what a wrapper around the default executor
+    /// uses to narrow or cap the SDK's retries for this request. The default executor
+    /// honours the whole policy it is handed (SPEC §13 "No retry").
+    pub fn with_retry_policy(mut self, retry_policy: RetryConfig) -> ExecutorRequest {
         self.retry_policy = retry_policy;
         self
     }
