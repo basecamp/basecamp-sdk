@@ -781,3 +781,83 @@ func TestRedirect_CrossOriginCarriesNoStrategyCredential(t *testing.T) {
 		t.Errorf("same-origin redirect lost headers: %v", sameOrigin)
 	}
 }
+
+// SPEC §13 "Redirect Handling": a 3xx the default stack does not follow is
+// api_error with its status, naming the Location's origin and never its path
+// or query.
+func TestRedirect_UnfollowedIsAPIErrorNamingOnlyTheOrigin(t *testing.T) {
+	const secret = "TOPSECRET"
+	var loops int
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/1/projects/1"):
+			w.Header().Set("Location", "ftp://files.example.com/signed/path?sig="+secret)
+			w.WriteHeader(http.StatusFound)
+			fmt.Fprint(w, "ftp://files.example.com/signed/path?sig="+secret)
+		case strings.HasPrefix(r.URL.Path, "/1/projects/2"):
+			w.WriteHeader(http.StatusFound) // no Location
+		case strings.HasPrefix(r.URL.Path, "/1/projects/3"):
+			loops++
+			http.Redirect(w, r, "/1/projects/3.json?sig="+secret, http.StatusFound)
+		case strings.HasPrefix(r.URL.Path, "/1/projects/4"):
+			w.Header().Set("Location", "https://mirror.example.com/signed/path?sig="+secret)
+			w.WriteHeader(http.StatusMultipleChoices)
+		}
+	}))
+	defer plain.Close()
+	var downgraded bool
+	insecure := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { downgraded = true }))
+	defer insecure.Close()
+	tls := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, insecure.URL+"/signed/path?sig="+secret, http.StatusFound)
+	}))
+	defer tls.Close()
+
+	check := func(t *testing.T, err error, status int, origin string) {
+		t.Helper()
+		var e *Error
+		if !errors.As(err, &e) || e.Code != CodeAPI || e.HTTPStatus != status || e.Retryable {
+			t.Fatalf("want a non-retryable api_error %d, got %T %v", status, err, err)
+		}
+		if strings.Contains(e.Message, secret) || strings.Contains(e.Message, "/signed/") || strings.Contains(e.Message, "/1/projects") {
+			t.Fatalf("message leaks the Location's path or query: %q", e.Message)
+		}
+		if origin != "" && !strings.Contains(e.Message, origin) {
+			t.Fatalf("message %q does not name the origin %s", e.Message, origin)
+		}
+	}
+
+	client := NewClient(&Config{BaseURL: plain.URL}, &StaticTokenProvider{Token: "t"})
+	account := client.ForAccount("1")
+	t.Run("scheme the stack cannot follow", func(t *testing.T) {
+		_, err := account.Projects().Get(context.Background(), 1)
+		check(t, err, 302, "ftp://files.example.com")
+		_, err = client.Get(context.Background(), "/1/projects/1.json")
+		check(t, err, 302, "ftp://files.example.com")
+	})
+	t.Run("no Location", func(t *testing.T) {
+		_, err := account.Projects().Get(context.Background(), 2)
+		check(t, err, 302, "")
+		_, err = client.Get(context.Background(), "/1/projects/2.json")
+		check(t, err, 302, "")
+	})
+	t.Run("hop budget spent", func(t *testing.T) {
+		_, err := account.Projects().Get(context.Background(), 3)
+		check(t, err, 302, plain.URL)
+		if loops != 10 {
+			t.Fatalf("%d hops, want 10", loops)
+		}
+	})
+	t.Run("a status the stack does not follow", func(t *testing.T) {
+		_, err := account.Projects().Get(context.Background(), 4)
+		check(t, err, 300, "https://mirror.example.com")
+	})
+	t.Run("https down to http", func(t *testing.T) {
+		secure := NewClient(&Config{BaseURL: tls.URL}, &StaticTokenProvider{Token: "t"}, WithTransport(tls.Client().Transport))
+		_, err := secure.ForAccount("1").Projects().Get(context.Background(), 5)
+		check(t, err, 302, insecure.URL)
+		if downgraded {
+			t.Fatal("the stack followed a redirect from https down to http")
+		}
+	})
+}
