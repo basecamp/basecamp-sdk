@@ -451,6 +451,14 @@ package final class HTTPClient: Sendable {
                     // and the attempt is finalized above so start/end stay
                     // paired.
                     directive = .fail(error)
+                } else if Self.isCacheLoadRefusal(error),
+                    BasecampError.directivesIncludeOnlyIfCached(outgoing.value(forHTTPHeaderField: "Cache-Control"))
+                {
+                    // URLSession answers an only-if-cached request it has
+                    // nothing stored for with this error instead of a 504: the
+                    // same cache miss, never retried (SPEC §6 step 10).
+                    directive = .fail(BasecampError.cacheMiss(
+                        message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil))
                 } else if attempt < maxAttempts {
                     let delaySeconds = calculateDelay(
                         attempt: attempt,
@@ -959,8 +967,23 @@ extension HTTPClient {
     /// Swift's own `CancellationError`; a `BasecampError` (a wrapped
     /// `DefaultExecutor`'s verdict) surfaces as it is; anything else is a
     /// failure to send, rendered without credentials (§9).
+    /// URLSession's "nothing stored for this only-if-cached request"
+    /// (`URLError.cannotLoadFromNetwork`), raw or as a `.network` cause.
+    static func isCacheLoadRefusal(_ error: any Error) -> Bool {
+        if (error as? URLError)?.code == .cannotLoadFromNetwork { return true }
+        if case .network(_, let cause)? = error as? BasecampError,
+            (cause as? URLError)?.code == .cannotLoadFromNetwork
+        {
+            return true
+        }
+        return false
+    }
+
     static func mapExecutorError(_ error: any Error, isDownload: Bool) -> any Error {
         if isCancellation(error) { return CancellationError() }
+        if isCacheLoadRefusal(error) {
+            return BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
+        }
         if let executorError = error as? ExecutorError {
             switch executorError {
             case .cacheMiss:

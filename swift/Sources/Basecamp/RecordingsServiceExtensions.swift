@@ -518,12 +518,12 @@ extension RecordingsService {
     ///   ``RecordingSummaryError/campfireDiscoveryIncomplete(_:)`` (candidates
     ///   were left unsearched); ``RecordingSummaryError/bucketMismatch(_:_:)``
     ///   when the read returned a recording from another bucket.
-    public func summarize(_ ref: RecordingRef) async throws -> RecordingSummary {
+    public func summarize(_ ref: RecordingRef, requestOptions: RequestOptions = .init()) async throws -> RecordingSummary {
         guard ref.bucketId > 0, ref.recordingId > 0 else {
             throw BasecampError.usage(
                 message: "bucket id and recording id are required", hint: nil)
         }
-        let summary = try await readSummary(ref, Self.route(ref))
+        let summary = try await readSummary(ref, Self.route(ref), requestOptions: requestOptions)
         if let bucket = summary.bucket, bucket.id != 0, bucket.id != ref.bucketId {
             throw RecordingSummaryError.bucketMismatch(ref, bucket.id)
         }
@@ -534,7 +534,9 @@ extension RecordingsService {
     ///
     /// Every arm is one generated wire method under its own hook identity — no
     /// path is built here, and no verb is chosen (§18 rules 1 and 3).
-    private func readSummary(_ ref: RecordingRef, _ kind: RecordingSummaryKind) async throws
+    private func readSummary(
+        _ ref: RecordingRef, _ kind: RecordingSummaryKind, requestOptions: RequestOptions
+    ) async throws
         -> RecordingSummary
     {
         let account = accountClient
@@ -542,14 +544,14 @@ extension RecordingsService {
 
         switch kind {
         case .comment:
-            let comment = try await account.comments.get(commentId: id)
+            let comment = try await account.comments.get(commentId: id, requestOptions: requestOptions)
             return project(
                 id: comment.id, status: comment.status, type: comment.type, title: comment.title,
                 appUrl: comment.appUrl, parent: RecordingSummaryParent(comment.parent), bucket: RecordingSummaryBucket(comment.bucket),
                 creator: comment.creator, content: comment.content, updatedAt: comment.updatedAt)
 
         case .message:
-            let message = try await account.messages.get(messageId: id)
+            let message = try await account.messages.get(messageId: id, requestOptions: requestOptions)
             return project(
                 id: message.id, status: message.status, type: message.type,
                 title: firstNonEmpty(message.title, message.subject), appUrl: message.appUrl,
@@ -559,7 +561,7 @@ extension RecordingsService {
         case .todo:
             // A to-do's content is its plain title; the rich text — where
             // mentions live — is the description.
-            let todo = try await account.todos.get(todoId: id)
+            let todo = try await account.todos.get(todoId: id, requestOptions: requestOptions)
             return project(
                 id: todo.id, status: todo.status, type: todo.type,
                 title: firstNonEmpty(todo.title, todo.content), appUrl: todo.appUrl,
@@ -568,7 +570,7 @@ extension RecordingsService {
                 updatedAt: todo.updatedAt)
 
         case .card:
-            let card = try await account.cards.get(cardId: id)
+            let card = try await account.cards.get(cardId: id, requestOptions: requestOptions)
             return project(
                 id: card.id, status: card.status, type: card.type, title: card.title,
                 appUrl: card.appUrl, parent: RecordingSummaryParent(card.parent), bucket: RecordingSummaryBucket(card.bucket),
@@ -577,7 +579,7 @@ extension RecordingsService {
 
         case .chatLine:
             let (line, campfireId) = try await resolveChatLine(
-                bucketId: ref.bucketId, lineId: id)
+                bucketId: ref.bucketId, lineId: id, requestOptions: requestOptions)
             // A plain-text or code line's content is text BC3 never read as
             // markup, so a literal "<bc-attachment>" in it mentions nobody.
             let content = line.content ?? ""
@@ -590,7 +592,7 @@ extension RecordingsService {
                 content: content, updatedAt: line.updatedAt, campfireId: campfireId)
 
         case .document:
-            let document = try await account.documents.get(documentId: id)
+            let document = try await account.documents.get(documentId: id, requestOptions: requestOptions)
             return project(
                 id: document.id, status: document.status, type: document.type,
                 title: document.title, appUrl: document.appUrl, parent: RecordingSummaryParent(document.parent),
@@ -598,7 +600,7 @@ extension RecordingsService {
                 content: document.content ?? "", updatedAt: document.updatedAt)
 
         case .upload:
-            let upload = try await account.uploads.get(uploadId: id)
+            let upload = try await account.uploads.get(uploadId: id, requestOptions: requestOptions)
             return project(
                 id: upload.id, status: upload.status, type: upload.type,
                 title: firstNonEmpty(upload.title, upload.filename), appUrl: upload.appUrl,
@@ -607,7 +609,7 @@ extension RecordingsService {
                 updatedAt: upload.updatedAt)
 
         case .scheduleEntry:
-            let entry = try await account.schedules.getEntry(entryId: id)
+            let entry = try await account.schedules.getEntry(entryId: id, requestOptions: requestOptions)
             return project(
                 id: entry.id, status: entry.status, type: entry.type,
                 title: firstNonEmpty(entry.title, entry.summary), appUrl: entry.appUrl,
@@ -615,7 +617,7 @@ extension RecordingsService {
                 content: entry.description ?? "", updatedAt: entry.updatedAt)
 
         case .question:
-            let question = try await account.checkins.getQuestion(questionId: id)
+            let question = try await account.checkins.getQuestion(questionId: id, requestOptions: requestOptions)
             return project(
                 id: question.id, status: question.status, type: question.type,
                 title: question.title, appUrl: question.appUrl, parent: RecordingSummaryParent(question.parent),
@@ -623,14 +625,14 @@ extension RecordingsService {
                 updatedAt: question.updatedAt)
 
         case .questionAnswer:
-            let answer = try await account.checkins.getAnswer(answerId: id)
+            let answer = try await account.checkins.getAnswer(answerId: id, requestOptions: requestOptions)
             return project(
                 id: answer.id, status: answer.status, type: answer.type, title: answer.title,
                 appUrl: answer.appUrl, parent: RecordingSummaryParent(answer.parent), bucket: RecordingSummaryBucket(answer.bucket),
                 creator: answer.creator, content: answer.content, updatedAt: answer.updatedAt)
 
         case .todolist:
-            let todolist = try await account.todolists.get(id: id)
+            let todolist = try await account.todolists.get(id: id, requestOptions: requestOptions)
             return project(
                 id: todolist.id, status: todolist.status, type: todolist.type,
                 title: firstNonEmpty(todolist.title, todolist.name), appUrl: todolist.appUrl,
@@ -639,14 +641,14 @@ extension RecordingsService {
                 updatedAt: todolist.updatedAt)
 
         case .vault:
-            let vault = try await account.vaults.get(vaultId: id)
+            let vault = try await account.vaults.get(vaultId: id, requestOptions: requestOptions)
             return project(
                 id: vault.id, status: vault.status, type: vault.type, title: vault.title,
                 appUrl: vault.appUrl, parent: vault.parent.flatMap { RecordingSummaryParent($0) }, bucket: RecordingSummaryBucket(vault.bucket),
                 creator: vault.creator, content: "", updatedAt: vault.updatedAt)
 
         case .forward:
-            let forward = try await account.forwards.get(forwardId: id)
+            let forward = try await account.forwards.get(forwardId: id, requestOptions: requestOptions)
             return project(
                 id: forward.id, status: forward.status, type: forward.type,
                 title: firstNonEmpty(forward.title, forward.subject), appUrl: forward.appUrl,
@@ -655,7 +657,7 @@ extension RecordingsService {
                 updatedAt: forward.updatedAt)
 
         case .clientApproval:
-            let approval = try await account.clientApprovals.get(approvalId: id)
+            let approval = try await account.clientApprovals.get(approvalId: id, requestOptions: requestOptions)
             return project(
                 id: approval.id, status: approval.status, type: approval.type,
                 title: firstNonEmpty(approval.title, approval.subject), appUrl: approval.appUrl,
@@ -664,7 +666,7 @@ extension RecordingsService {
                 updatedAt: approval.updatedAt)
 
         case .clientCorrespondence:
-            let correspondence = try await account.clientCorrespondences.get(correspondenceId: id)
+            let correspondence = try await account.clientCorrespondences.get(correspondenceId: id, requestOptions: requestOptions)
             return project(
                 id: correspondence.id, status: correspondence.status, type: correspondence.type,
                 title: firstNonEmpty(correspondence.title, correspondence.subject),
@@ -673,7 +675,7 @@ extension RecordingsService {
                 content: correspondence.content ?? "", updatedAt: correspondence.updatedAt)
 
         case .googleDocument:
-            let document = try await account.googleDocuments.googleDocument(googleDocumentId: id)
+            let document = try await account.googleDocuments.googleDocument(googleDocumentId: id, requestOptions: requestOptions)
             return project(
                 id: document.id, status: document.status, type: document.type,
                 title: document.title, appUrl: document.appUrl, parent: RecordingSummaryParent(document.parent),
@@ -681,14 +683,14 @@ extension RecordingsService {
                 content: document.description ?? "", updatedAt: document.updatedAt)
 
         case .cloudFile:
-            let file = try await account.cloudFiles.cloudFile(cloudFileId: id)
+            let file = try await account.cloudFiles.cloudFile(cloudFileId: id, requestOptions: requestOptions)
             return project(
                 id: file.id, status: file.status, type: file.type, title: file.title,
                 appUrl: file.appUrl, parent: RecordingSummaryParent(file.parent), bucket: RecordingSummaryBucket(file.bucket),
                 creator: file.creator, content: file.description ?? "", updatedAt: file.updatedAt)
 
         case .cardStep:
-            let step = try await account.cardSteps.get(stepId: id)
+            let step = try await account.cardSteps.get(stepId: id, requestOptions: requestOptions)
             return project(
                 id: step.id, status: step.status, type: step.type, title: step.title,
                 appUrl: step.appUrl, parent: RecordingSummaryParent(step.parent), bucket: RecordingSummaryBucket(step.bucket),
@@ -696,7 +698,7 @@ extension RecordingsService {
                 updatedAt: step.updatedAt)
 
         case .questionnaire:
-            let questionnaire = try await account.checkins.getQuestionnaire(questionnaireId: id)
+            let questionnaire = try await account.checkins.getQuestionnaire(questionnaireId: id, requestOptions: requestOptions)
             return project(
                 id: questionnaire.id, status: questionnaire.status, type: questionnaire.type,
                 title: firstNonEmpty(questionnaire.title, questionnaire.name),
@@ -704,7 +706,7 @@ extension RecordingsService {
                 creator: questionnaire.creator, content: "", updatedAt: questionnaire.updatedAt)
 
         case .schedule:
-            let schedule = try await account.schedules.get(scheduleId: id)
+            let schedule = try await account.schedules.get(scheduleId: id, requestOptions: requestOptions)
             return project(
                 id: schedule.id, status: schedule.status, type: schedule.type,
                 title: schedule.title, appUrl: schedule.appUrl, parent: nil,
@@ -712,7 +714,7 @@ extension RecordingsService {
                 updatedAt: schedule.updatedAt)
 
         case .todoset:
-            let todoset = try await account.todosets.get(todosetId: id)
+            let todoset = try await account.todosets.get(todosetId: id, requestOptions: requestOptions)
             return project(
                 id: todoset.id, status: todoset.status, type: todoset.type,
                 title: firstNonEmpty(todoset.title, todoset.name), appUrl: todoset.appUrl,
@@ -720,21 +722,21 @@ extension RecordingsService {
                 updatedAt: todoset.updatedAt)
 
         case .messageBoard:
-            let board = try await account.messageBoards.get(boardId: id)
+            let board = try await account.messageBoards.get(boardId: id, requestOptions: requestOptions)
             return project(
                 id: board.id, status: board.status, type: board.type, title: board.title,
                 appUrl: board.appUrl, parent: nil, bucket: RecordingSummaryBucket(board.bucket),
                 creator: board.creator, content: "", updatedAt: board.updatedAt)
 
         case .cardTable:
-            let table = try await account.cardTables.get(cardTableId: id)
+            let table = try await account.cardTables.get(cardTableId: id, requestOptions: requestOptions)
             return project(
                 id: table.id, status: table.status, type: table.type, title: table.title,
                 appUrl: table.appUrl, parent: nil, bucket: RecordingSummaryBucket(table.bucket),
                 creator: table.creator, content: "", updatedAt: table.updatedAt)
 
         case .cardColumn:
-            let column = try await account.cardColumns.get(columnId: id)
+            let column = try await account.cardColumns.get(columnId: id, requestOptions: requestOptions)
             return project(
                 id: column.id, status: column.status, type: column.type, title: column.title,
                 appUrl: column.appUrl, parent: RecordingSummaryParent(column.parent), bucket: RecordingSummaryBucket(column.bucket),
@@ -742,14 +744,14 @@ extension RecordingsService {
                 updatedAt: column.updatedAt)
 
         case .inbox:
-            let inbox = try await account.forwards.getInbox(inboxId: id)
+            let inbox = try await account.forwards.getInbox(inboxId: id, requestOptions: requestOptions)
             return project(
                 id: inbox.id, status: inbox.status, type: inbox.type, title: inbox.title,
                 appUrl: inbox.appUrl, parent: nil, bucket: RecordingSummaryBucket(inbox.bucket),
                 creator: inbox.creator, content: "", updatedAt: inbox.updatedAt)
 
         case .campfire:
-            let campfire = try await account.campfires.get(campfireId: id)
+            let campfire = try await account.campfires.get(campfireId: id, requestOptions: requestOptions)
             return project(
                 id: campfire.id, status: campfire.status, type: campfire.type,
                 title: campfire.title, appUrl: campfire.appUrl, parent: nil,
@@ -791,11 +793,14 @@ extension RecordingsService {
     /// see", and the error reports the cached candidates that the refreshed
     /// sources no longer list, so a consumer can see when visibility, not
     /// existence, is what changed.
-    private func resolveChatLine(bucketId: Int, lineId: Int) async throws -> (CampfireLine, Int) {
+    private func resolveChatLine(
+        bucketId: Int, lineId: Int, requestOptions: RequestOptions
+    ) async throws -> (CampfireLine, Int) {
         let account = accountClient
         let index = account.client.campfireIndex
         let search = ChatLineSearch(
-            service: self, lineId: lineId, budget: Self.maxCampfireCandidates)
+            service: self, lineId: lineId, budget: Self.maxCampfireCandidates,
+            requestOptions: requestOptions)
 
         func incomplete(_ reason: String) -> RecordingSummaryError {
             .campfireDiscoveryIncomplete(
@@ -812,7 +817,7 @@ extension RecordingsService {
         // or stalled never stands between a project's line and the one project
         // read that finds it.
         var dock = try await index.dockCampfires(
-            account: account, bucketId: bucketId, refresh: false)
+            account: account, bucketId: bucketId, refresh: false, requestOptions: requestOptions)
         if let found = try await search.read(dock.ids) { return found }
 
         let cachedListing = await index.cachedListedCampfires(
@@ -851,7 +856,7 @@ extension RecordingsService {
 
         if await search.budgetRemaining > 0, dock.cached {
             let again = try await index.dockCampfires(
-                account: account, bucketId: bucketId, refresh: true)
+                account: account, bucketId: bucketId, refresh: true, requestOptions: requestOptions)
             if again.fetchedAt > dock.fetchedAt || !again.cached { refreshed = true }
             dock = again
             if let found = try await search.read(dock.ids) { return found }
@@ -867,7 +872,8 @@ extension RecordingsService {
             let againListed: CampfireIndex.SourceRead
             do {
                 againListed = try await index.listedCampfires(
-                    account: account, bucketId: bucketId, refresh: listingWasCached)
+                    account: account, bucketId: bucketId, refresh: listingWasCached,
+                    requestOptions: requestOptions)
             } catch let overflow as CampfireListingOverflow {
                 throw incomplete(overflow.description)
             }
@@ -901,6 +907,7 @@ extension RecordingsService {
 private actor ChatLineSearch {
     private let service: RecordingsService
     private let lineId: Int
+    private let requestOptions: RequestOptions
     /// Candidates that answered 404, in order.
     private(set) var tried: [Int] = []
     private var budget: Int
@@ -913,9 +920,10 @@ private actor ChatLineSearch {
     /// Candidates this call may still try.
     var budgetRemaining: Int { budget }
 
-    init(service: RecordingsService, lineId: Int, budget: Int) {
+    init(service: RecordingsService, lineId: Int, budget: Int, requestOptions: RequestOptions) {
         self.service = service
         self.lineId = lineId
+        self.requestOptions = requestOptions
         self.budget = budget
     }
 
@@ -933,7 +941,7 @@ private actor ChatLineSearch {
             budget -= 1
             do {
                 let line = try await service.accountClient.campfires.getLine(
-                    campfireId: campfireId, lineId: lineId)
+                    campfireId: campfireId, lineId: lineId, requestOptions: requestOptions)
                 return (line, campfireId)
             } catch let error as BasecampError {
                 guard case .notFound = error else { throw error }
