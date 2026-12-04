@@ -55,6 +55,7 @@ import { EventFeedService } from "./generated/services/event-feed.js";
 import { BubbleUpsService } from "./generated/services/bubble-ups.js";
 import { FoldersService } from "./generated/services/folders.js";
 import { DraftsService } from "./generated/services/drafts.js";
+import { InternalService } from "./generated/services/internal.js";
 import { CalendarsService } from "./generated/services/calendars.js";
 import { MyNotesService } from "./generated/services/my-notes.js";
 import { SubscriptionsService } from "./generated/services/subscriptions.js";
@@ -180,6 +181,13 @@ export interface BasecampClient extends RawClient {
 
   /** Drafts service - the current user's unpublished drafts */
   readonly drafts: DraftsService;
+
+  /**
+   * Internal service - operations only Basecamp's own apps may call. Other
+   * OAuth clients are refused (404), and these may change or disappear
+   * without a major version.
+   */
+  readonly internal: InternalService;
 
   /** Calendars service - per-account calendars (show + update) */
   readonly calendars: CalendarsService;
@@ -506,6 +514,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   defineService("bubbleUps", () => new BubbleUpsService(client, hooks, fetchPage, maxPages));
   defineService("folders", () => new FoldersService(client, hooks, fetchPage, maxPages));
   defineService("drafts", () => new DraftsService(client, hooks, fetchPage, maxPages));
+  defineService("internal", () => new InternalService(client, hooks, fetchPage, maxPages));
   defineService("calendars", () => new CalendarsService(client, hooks, fetchPage, maxPages));
   defineService("myNotes", () => new MyNotesService(client, hooks, fetchPage, maxPages));
   defineService("subscriptions", () => new SubscriptionsService(client, hooks, fetchPage, maxPages));

@@ -557,6 +557,13 @@ module Basecamp
       service(:drafts) { Services::DraftsService.new(self) }
     end
 
+    # Operations only Basecamp's own apps may call. Other OAuth clients are
+    # refused (404), and these may change or disappear without a major version.
+    # @return [Services::InternalService]
+    def internal
+      service(:internal) { Services::InternalService.new(self) }
+    end
+
     # @return [Services::CalendarsService]
     def calendars
       service(:calendars) { Services::CalendarsService.new(self) }

@@ -105,6 +105,7 @@ type AccountClient struct {
 	bubbleUps             *BubbleUpsService
 	folders               *FoldersService
 	drafts                *DraftsService
+	internal              *InternalService
 	myNotes               *MyNotesService
 	calendars             *CalendarsService
 	boosts                *BoostsService
@@ -1521,6 +1522,18 @@ func (ac *AccountClient) Drafts() *DraftsService {
 		ac.drafts = NewDraftsService(ac)
 	}
 	return ac.drafts
+}
+
+// Internal returns the InternalService, for operations only Basecamp's own
+// apps may call. Other OAuth clients are refused (404), and the operations
+// may change or disappear without a major version.
+func (ac *AccountClient) Internal() *InternalService {
+	ac.mu.Lock()
+	defer ac.mu.Unlock()
+	if ac.internal == nil {
+		ac.internal = NewInternalService(ac)
+	}
+	return ac.internal
 }
 
 // Bookmarks returns the BookmarksService for the current user's bookmarks.

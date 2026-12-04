@@ -37,6 +37,10 @@ type Folder struct {
 	// no image create or update in v1.
 	ImageURL *string `json:"image_url"`
 	URL      string  `json:"url"`
+	// Bookmarked is true when the folder is pinned on the caller's home
+	// screen. Only ProjectsService.Home's Stacks carry it; it is false
+	// everywhere else.
+	Bookmarked bool `json:"bookmarked,omitempty"`
 }
 
 // FolderWithProjects is one folder plus the projects grouped inside it, as Get,
@@ -260,7 +264,7 @@ func (s *FoldersService) Delete(ctx context.Context, folderID int64) (err error)
 }
 
 func folderFromGenerated(gf generated.Folder) Folder {
-	return Folder{
+	f := Folder{
 		ID:              gf.Id,
 		Name:            gf.Name,
 		Type:            gf.Type,
@@ -274,6 +278,10 @@ func folderFromGenerated(gf generated.Folder) Folder {
 		ImageURL:        gf.ImageUrl,
 		URL:             gf.Url,
 	}
+	if gf.Bookmarked != nil {
+		f.Bookmarked = *gf.Bookmarked
+	}
+	return f
 }
 
 func folderWithProjectsFromGenerated(gf generated.FolderWithProjects) FolderWithProjects {

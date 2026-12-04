@@ -445,6 +445,17 @@ class AccountClient:
         return self._service("drafts", lambda: DraftsService(self))
 
     @property
+    def internal(self):
+        """Operations only Basecamp's own apps may call.
+
+        Other OAuth clients are refused (404), and these may change or
+        disappear without a major version.
+        """
+        from basecamp.generated.services.internal import InternalService
+
+        return self._service("internal", lambda: InternalService(self))
+
+    @property
     def my_notes(self):
         from basecamp.generated.services.my_notes import MyNotesService
 

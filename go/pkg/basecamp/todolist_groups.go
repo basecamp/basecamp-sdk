@@ -349,6 +349,32 @@ func (s *TodolistGroupsService) Reposition(ctx context.Context, groupID int64, p
 	return checkResponse(resp.HTTPResponse, resp.Body)
 }
 
+// Ungroup dissolves a todolist group: its to-dos move into the list that
+// holds it, and the group is trashed unless it still has comments, when it is
+// archived. It always sends ungroup=true; without it the same route would
+// archive the group with its to-dos still in it.
+func (s *TodolistGroupsService) Ungroup(ctx context.Context, todolistID, groupID int64) (err error) {
+	op := OperationInfo{
+		Service: "TodolistGroups", Operation: "Ungroup",
+		ResourceType: "todolist_group", IsMutation: true,
+		ResourceID: groupID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.UngroupTodolistGroupWithResponse(ctx, s.client.accountID, todolistID, groupID)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
+}
+
 // Trash moves a todolist group to the trash.
 // Trashed groups can be recovered from the trash.
 func (s *TodolistGroupsService) Trash(ctx context.Context, groupID int64) (err error) {
