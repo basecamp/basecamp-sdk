@@ -11,6 +11,28 @@ from basecamp.hooks import OperationInfo
 
 
 class ReportsService(BaseService):
+    def get_my_upcoming_schedule(self, *, window_starts_on: str, window_ends_on: str) -> dict[str, Any]:
+        """Get the current user's own upcoming schedule: the same report as
+        GetUpcomingSchedule, scoped to what is on the current person's calendar
+        (BC3's `Recording::Scheduled.for_person`) rather than to every active
+        project they are on. Both window bounds are required; an omitted or
+        malformed one answers `400 Bad Request`. The response has the same three
+        arrays, in the same shapes, as GetUpcomingSchedule.
+
+        Args:
+            window_starts_on: Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3
+                answers 400 without it.
+            window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
+                400 without it.
+        """
+        return self._request(
+            OperationInfo(service="reports", operation="get_my_upcoming_schedule", is_mutation=False),
+            "GET",
+            "/my/schedules/upcoming.json",
+            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
+            operation="GetMyUpcomingSchedule",
+        )
+
     def progress(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
         """Get account-wide activity feed (progress report).
 
@@ -117,6 +139,28 @@ class ReportsService(BaseService):
 
 
 class AsyncReportsService(AsyncBaseService):
+    async def get_my_upcoming_schedule(self, *, window_starts_on: str, window_ends_on: str) -> dict[str, Any]:
+        """Get the current user's own upcoming schedule: the same report as
+        GetUpcomingSchedule, scoped to what is on the current person's calendar
+        (BC3's `Recording::Scheduled.for_person`) rather than to every active
+        project they are on. Both window bounds are required; an omitted or
+        malformed one answers `400 Bad Request`. The response has the same three
+        arrays, in the same shapes, as GetUpcomingSchedule.
+
+        Args:
+            window_starts_on: Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3
+                answers 400 without it.
+            window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
+                400 without it.
+        """
+        return await self._request(
+            OperationInfo(service="reports", operation="get_my_upcoming_schedule", is_mutation=False),
+            "GET",
+            "/my/schedules/upcoming.json",
+            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
+            operation="GetMyUpcomingSchedule",
+        )
+
     async def progress(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
         """Get account-wide activity feed (progress report).
 

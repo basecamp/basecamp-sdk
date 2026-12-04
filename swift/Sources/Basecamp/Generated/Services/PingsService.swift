@@ -1,6 +1,22 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 
+public struct ListPingAutocompletablesPingOptions: Sendable {
+    /// Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it.
+    public var peopleOnly: Bool?
+    /// Offer existing group Pings as `circle` entries and add `rank` to every entry.
+    public var includeCircleEntries: Bool?
+    /// With include_circle_entries, also offer group Pings nobody has named.
+    public var includeUnnamedCircles: Bool?
+
+    public init(peopleOnly: Bool? = nil, includeCircleEntries: Bool? = nil, includeUnnamedCircles: Bool? = nil) {
+        self.peopleOnly = peopleOnly
+        self.includeCircleEntries = includeCircleEntries
+        self.includeUnnamedCircles = includeUnnamedCircles
+    }
+}
+
+
 public final class PingsService: BaseService, @unchecked Sendable {
     public func create(req: CreatePingRequest) async throws -> Ping {
         return try await request(
@@ -18,6 +34,25 @@ public final class PingsService: BaseService, @unchecked Sendable {
             method: "GET",
             path: "/circles/\(pingId)",
             retryConfig: Metadata.retryConfig(for: "GetPing")
+        )
+    }
+
+    public func listPingAutocompletables(options: ListPingAutocompletablesPingOptions? = nil) async throws -> [PingAutocompletable] {
+        var queryItems: [URLQueryItem] = []
+        if let peopleOnly = options?.peopleOnly {
+            queryItems.append(URLQueryItem(name: "people_only", value: String(peopleOnly)))
+        }
+        if let includeCircleEntries = options?.includeCircleEntries {
+            queryItems.append(URLQueryItem(name: "include_circle_entries", value: String(includeCircleEntries)))
+        }
+        if let includeUnnamedCircles = options?.includeUnnamedCircles {
+            queryItems.append(URLQueryItem(name: "include_unnamed_circles", value: String(includeUnnamedCircles)))
+        }
+        return try await request(
+            OperationInfo(service: "Pings", operation: "ListPingAutocompletables", resourceType: "ping_autocompletable", isMutation: false),
+            method: "GET",
+            path: "/autocompletables/circles/people.json" + queryString(queryItems),
+            retryConfig: Metadata.retryConfig(for: "ListPingAutocompletables")
         )
     }
 

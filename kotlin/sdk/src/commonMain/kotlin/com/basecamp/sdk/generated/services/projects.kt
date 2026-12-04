@@ -13,6 +13,25 @@ import kotlinx.serialization.json.JsonElement
 class ProjectsService(client: AccountClient) : BaseService(client) {
 
     /**
+     * Get the current user's home screen: the projects on it (pinned first, then
+     */
+    suspend fun home(): JsonElement {
+        val info = OperationInfo(
+            service = "Projects",
+            operation = "GetHome",
+            resourceType = "home",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        return request(info, {
+            httpGet("/home.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<JsonElement>(body)
+        }
+    }
+
+    /**
      * List the projects the current user has most recently visited, most recent visit first.
      */
     suspend fun listRecentProjects(): List<Project> {
@@ -80,6 +99,31 @@ class ProjectsService(client: AccountClient) : BaseService(client) {
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Project>(body)
+        }
+    }
+
+    /**
+     * List the project directory: every project the current user can see in the
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listProjectsDirectory(options: ListProjectsDirectoryOptions? = null): ListResult<ProjectDirectoryEntry> {
+        val info = OperationInfo(
+            service = "Projects",
+            operation = "ListProjectsDirectory",
+            resourceType = "projects_directory",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "name_filter" to options?.nameFilter,
+            "show_archived_and_trashed" to options?.showArchivedAndTrashed,
+            "page" to options?.page,
+        )
+        return requestPaginated(info, options?.toPaginationOptions(), {
+            httpGet("/projects/directory.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<ProjectDirectoryEntry>>(body)
         }
     }
 

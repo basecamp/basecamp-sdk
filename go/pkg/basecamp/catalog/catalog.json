@@ -6547,6 +6547,37 @@
       ]
     },
     {
+      "operationId": "GetHome",
+      "tag": "Projects",
+      "method": "GET",
+      "path": "/{accountId}/home.json",
+      "doc": "Get the current user's home screen: the projects on it (pinned first, then\nrecently visited), their folders, and the order of everything at the root.\nThis endpoint is not paginated.\n\n`projects` is one array built from two lists, pinned projects then recent\nones; each entry is the shared project projection plus `bookmarked`.\n`stacks` are the user's folders (the Folder shape ListFolders returns,\nplus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order\nof the top-level items, projects and folders together, by bucket id.\nListRecentProjects reads the raw visit log behind the recent half;\nListFolders and GetFolder manage the folders.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "GetInbox",
       "tag": "Forwards",
       "method": "GET",
@@ -6956,6 +6987,131 @@
             "description": "Basecamp account ID (numeric string)",
             "pattern": "^[0-9]+$",
             "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "GetMyUpcomingSchedule",
+      "tag": "Reports",
+      "method": "GET",
+      "path": "/{accountId}/my/schedules/upcoming.json",
+      "doc": "Get the current user's own upcoming schedule: the same report as\nGetUpcomingSchedule, scoped to what is on the current person's calendar\n(BC3's `Recording::Scheduled.for_person`) rather than to every active\nproject they are on. Both window bounds are required; an omitted or\nmalformed one answers `400 Bad Request`. The response has the same three\narrays, in the same shapes, as GetUpcomingSchedule.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "window_starts_on",
+          "in": "query",
+          "required": true,
+          "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+          "schema": {
+            "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "window_ends_on",
+          "in": "query",
+          "required": true,
+          "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+          "schema": {
+            "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "GetNavigationAssignments",
+      "tag": "Internal",
+      "method": "GET",
+      "path": "/{accountId}/my/navigation/assignment.json",
+      "doc": "Get the navigation menu's assignments: the current user's prioritized\nassignments and up to ten more that are due soon, recently due, or\nundated. Internal: what Basecamp's own apps render in their assignments\nmenu. This endpoint is not paginated.\n\nEntries are the MyAssignment shape GetMyAssignments returns, built from\nthe same partial. The difference is the selection: a step is shown as the\ncard that holds it, and an item already among the priorities is left out of\nnon_priorities.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "GetNavigationPings",
+      "tag": "Internal",
+      "method": "GET",
+      "path": "/{accountId}/my/navigation/pings.json",
+      "doc": "Get the navigation menu's Pings: the current user's unread Pings and, when\nthey have any, their most recently active Pings. Internal: what Basecamp's\nown apps render in their Pings menu.\n\n`unreads` is every unread Ping, each with its reading state and the latest\nline's excerpt and author. `recents` holds up to `limit` active Pings that\nhave a line, most recently updated first, and is absent (not empty) when\nthere are none. Both entry shapes are the Ping projection GetPing returns,\nflattened together with the extra keys.\n\nAnswers `403 Forbidden` when the caller cannot ping.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "description": "How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.",
+          "schema": {
+            "description": "How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.",
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
           }
         }
       ]
@@ -10000,6 +10156,64 @@
       ]
     },
     {
+      "operationId": "ListPingAutocompletables",
+      "tag": "Pings",
+      "method": "GET",
+      "path": "/{accountId}/autocompletables/circles/people.json",
+      "doc": "List the people, groups and Pings the current user can start a Ping with:\nthe Pings people-picker. One unpaginated array, people first.\n\nEntries are polymorphic on `type`:\n\n- `person`: `value` is the person's id as a JSON **integer**.\n- `group`: a user group, or a Ping rendered as a group of its people;\n  `value` is a **string** of comma-joined person ids (`\"1,2,3\"`).\n- `circle`: an existing group Ping, offered only with\n  `include_circle_entries`; `value` is the **string** `\"circle:<id>\"`.\n\nBecause `value` changes JSON type with `type`, it is modeled as a document\n(raw JSON); switch on `type` before reading it. `rank` (1 for people, 2\nfor groups and Pings) is present only with `include_circle_entries`.\n`out_of_office` dates are display strings localized for the viewer\n(`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.\n\nAnswers `403 Forbidden` when the caller cannot ping.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "people_only",
+          "in": "query",
+          "description": "Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it.",
+          "schema": {
+            "description": "Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it.",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "include_circle_entries",
+          "in": "query",
+          "description": "Offer existing group Pings as `circle` entries and add `rank` to every entry.",
+          "schema": {
+            "description": "Offer existing group Pings as `circle` entries and add `rank` to every entry.",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "include_unnamed_circles",
+          "in": "query",
+          "description": "With include_circle_entries, also offer group Pings nobody has named.",
+          "schema": {
+            "description": "With include_circle_entries, also offer group Pings nobody has named.",
+            "type": "boolean"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "ListPingablePeople",
       "tag": "People",
       "method": "GET",
@@ -10159,6 +10373,69 @@
           "schema": {
             "description": "active|archived|trashed",
             "type": "string"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+          "schema": {
+            "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+            "format": "int32",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "ListProjectsDirectory",
+      "tag": "Projects",
+      "method": "GET",
+      "path": "/{accountId}/projects/directory.json",
+      "doc": "List the project directory: every project the current user can see in the\naccount, including all-access projects they have not joined, alphabetical\nby name, 100 per page. Each entry says whether the user can join it\n(`can_join`) and whether it is on their home screen (`bookmarked`).\nActive and playground projects by default; `show_archived_and_trashed`\nadds archived and trashed ones.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 100
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "name_filter",
+          "in": "query",
+          "description": "Only projects whose name contains this fragment.",
+          "schema": {
+            "description": "Only projects whose name contains this fragment.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "show_archived_and_trashed",
+          "in": "query",
+          "description": "Include archived and trashed projects alongside active ones.",
+          "schema": {
+            "description": "Include archived and trashed projects alongside active ones.",
+            "type": "boolean"
           }
         },
         {
@@ -13144,6 +13421,57 @@
         },
         {
           "name": "todoId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "UngroupTodolistGroup",
+      "tag": "Todos",
+      "method": "DELETE",
+      "path": "/{accountId}/todolists/{todolistId}/groups/{groupId}?ungroup=true",
+      "doc": "Ungroup a to-do list group: move its to-dos into the list that holds it and\ntrash the now-empty group (returns 204 No Content).\n\nThe `ungroup=true` query parameter is part of the operation's URI rather\nthan an input, so a caller cannot leave it off: the same route without it\narchives the group instead, and with `status=trashed` trashes it with its\nto-dos (TrashRecording covers that). A group that still carries comments is\nleft in place, emptied, rather than trashed.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "todolistId",
+          "in": "path",
+          "required": true,
+          "description": "The to-do list that holds the group.",
+          "schema": {
+            "description": "The to-do list that holds the group.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "groupId",
           "in": "path",
           "required": true,
           "schema": {

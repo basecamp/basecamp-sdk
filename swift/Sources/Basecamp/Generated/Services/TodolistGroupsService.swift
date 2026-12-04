@@ -47,4 +47,13 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
             retryConfig: Metadata.retryConfig(for: "RepositionTodolistGroup")
         )
     }
+
+    public func ungroupTodolistGroup(todolistId: Int, groupId: Int) async throws {
+        try await requestVoid(
+            OperationInfo(service: "TodolistGroups", operation: "UngroupTodolistGroup", resourceType: "resource", isMutation: true, resourceId: groupId),
+            method: "DELETE",
+            path: "/todolists/\(todolistId)/groups/\(groupId)?ungroup=true",
+            retryConfig: Metadata.retryConfig(for: "UngroupTodolistGroup")
+        )
+    }
 }

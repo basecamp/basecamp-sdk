@@ -7,6 +7,16 @@ module Basecamp
     # @generated from OpenAPI spec
     class ReportsService < BaseService
 
+      # Get the current user's own upcoming schedule: the same report as
+      # @param window_starts_on [String] Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+      # @param window_ends_on [String] Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+      # @return [Hash] response data
+      def get_my_upcoming_schedule(window_starts_on:, window_ends_on:)
+        with_operation(service: "reports", operation: "get_my_upcoming_schedule", is_mutation: false) do
+          http_get("/my/schedules/upcoming.json", params: compact_query_params(window_starts_on: window_starts_on, window_ends_on: window_ends_on), operation: "GetMyUpcomingSchedule").json(operation: "GetMyUpcomingSchedule")
+        end
+      end
+
       # Get account-wide activity feed (progress report)
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap

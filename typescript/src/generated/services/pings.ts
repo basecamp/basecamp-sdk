@@ -12,6 +12,20 @@ import { Errors } from "../../errors.js";
 // Types
 // =============================================================================
 
+/** PingAutocompletable entity from the Basecamp API. */
+export type PingAutocompletable = components["schemas"]["PingAutocompletable"];
+
+/**
+ * Options for listPingAutocompletables.
+ */
+export interface ListPingAutocompletablesPingOptions {
+  /** Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it. */
+  peopleOnly?: boolean;
+  /** Offer existing group Pings as `circle` entries and add `rank` to every entry. */
+  includeCircleEntries?: boolean;
+  /** With include_circle_entries, also offer group Pings nobody has named. */
+  includeUnnamedCircles?: boolean;
+}
 
 /**
  * Request parameters for create.
@@ -33,6 +47,37 @@ dropped. */
  * Service for Pings operations.
  */
 export class PingsService extends BaseService {
+
+  /**
+   * List the people, groups and Pings the current user can start a Ping with:
+   * @param options - Optional query parameters
+   * @returns Array of PingAutocompletable
+   *
+   * @example
+   * ```ts
+   * const result = await client.pings.listPingAutocompletables();
+   *
+   * // With options
+   * const filtered = await client.pings.listPingAutocompletables({ peopleOnly: true });
+   * ```
+   */
+  async listPingAutocompletables(options?: ListPingAutocompletablesPingOptions): Promise<PingAutocompletable[]> {
+    const response = await this.request(
+      {
+        service: "Pings",
+        operation: "ListPingAutocompletables",
+        resourceType: "ping_autocompletable",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/autocompletables/circles/people.json", {
+          params: {
+            query: { "people_only": options?.peopleOnly, "include_circle_entries": options?.includeCircleEntries, "include_unnamed_circles": options?.includeUnnamedCircles },
+          },
+        })
+    );
+    return response ?? [];
+  }
 
   /**
    * Get Pings: the caller's active Pings that have a line in them, most

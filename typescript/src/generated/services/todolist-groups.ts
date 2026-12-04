@@ -154,4 +154,34 @@ export class TodolistGroupsService extends BaseService {
     );
     return response;
   }
+
+  /**
+   * Ungroup a to-do list group: move its to-dos into the list that holds it and
+   * @param todolistId - The to-do list that holds the group.
+   * @param groupId - The group ID
+   * @returns void
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * await client.todolistGroups.ungroupTodolistGroup(123, 123);
+   * ```
+   */
+  async ungroupTodolistGroup(todolistId: number, groupId: number): Promise<void> {
+    await this.request(
+      {
+        service: "TodolistGroups",
+        operation: "UngroupTodolistGroup",
+        resourceType: "resource",
+        isMutation: true,
+        resourceId: groupId,
+      },
+      () =>
+        this.client.DELETE("/todolists/{todolistId}/groups/{groupId}?ungroup=true", {
+          params: {
+            path: { todolistId, groupId },
+          },
+        })
+    );
+  }
 }

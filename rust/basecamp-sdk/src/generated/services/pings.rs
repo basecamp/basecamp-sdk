@@ -14,6 +14,17 @@ use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
 
+/// Optional query parameters for `ListPingAutocompletables`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListPingAutocompletablesParams {
+    /// Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it.
+    pub people_only: Option<bool>,
+    /// Offer existing group Pings as `circle` entries and add `rank` to every entry.
+    pub include_circle_entries: Option<bool>,
+    /// With include_circle_entries, also offer group Pings nobody has named.
+    pub include_unnamed_circles: Option<bool>,
+}
+
 /// `Pings` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
 pub struct PingsService<'a> {
@@ -75,6 +86,45 @@ impl<'a> PingsService<'a> {
     /// `GET /circles.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn list(&self) -> Result<ListPingsResponseContent, Error> {
         let operation = self.client.operation(&routes::LIST_PINGS, &[]);
+        self.client.send(operation).await
+    }
+
+    /// List the people, groups and Pings the current user can start a Ping with:
+    /// the Pings people-picker. One unpaginated array, people first.
+    ///
+    /// Entries are polymorphic on `type`:
+    ///
+    /// - `person`: `value` is the person's id as a JSON **integer**.
+    /// - `group`: a user group, or a Ping rendered as a group of its people;
+    /// `value` is a **string** of comma-joined person ids (`"1,2,3"`).
+    /// - `circle`: an existing group Ping, offered only with
+    /// `include_circle_entries`; `value` is the **string** `"circle:\<id\>"`.
+    ///
+    /// Because `value` changes JSON type with `type`, it is modeled as a document
+    /// (raw JSON); switch on `type` before reading it. `rank` (1 for people, 2
+    /// for groups and Pings) is present only with `include_circle_entries`.
+    /// `out_of_office` dates are display strings localized for the viewer
+    /// (`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.
+    ///
+    /// Answers `403 Forbidden` when the caller cannot ping.
+    ///
+    /// `GET /autocompletables/circles/people.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_ping_autocompletables(
+        &self,
+        params: &ListPingAutocompletablesParams,
+    ) -> Result<ListPingAutocompletablesResponseContent, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_PING_AUTOCOMPLETABLES, &[]);
+        operation.query_optional("people_only", params.people_only.as_ref());
+        operation.query_optional(
+            "include_circle_entries",
+            params.include_circle_entries.as_ref(),
+        );
+        operation.query_optional(
+            "include_unnamed_circles",
+            params.include_unnamed_circles.as_ref(),
+        );
         self.client.send(operation).await
     }
 }

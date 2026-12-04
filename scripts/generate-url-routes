@@ -117,7 +117,9 @@ refuse_unreadable_operations |
   routes: [
     .paths | to_entries[] |
     .key as $raw_path |
-    (.key | gsub("\\.json$"; "")) as $pattern |
+    # A query literal the URI fixes (UngroupTodolistGroup, ?ungroup=true) is
+    # not part of any URL path this table matches, so the pattern drops it.
+    (.key | sub("\\?.*$"; "") | gsub("\\.json$"; "")) as $pattern |
     .value as $path_item |
 
     # Collect all operations on this path.

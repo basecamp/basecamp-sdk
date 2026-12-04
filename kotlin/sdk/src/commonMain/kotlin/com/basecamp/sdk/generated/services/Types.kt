@@ -744,6 +744,13 @@ data class CreateHillChartVersionBody(
     val subscriptions: List<Long>? = null
 )
 
+/** Options for GetNavigationPings. */
+data class GetNavigationPingsOptions(
+    /** How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range. */
+    val limit: Long? = null
+) {
+}
+
 /** Request body for CreateLineupMarker. */
 data class CreateLineupMarkerBody(
     val name: String,
@@ -899,6 +906,17 @@ data class UpdateProjectAccessBody(
     val create: List<JsonObject>? = null
 )
 
+/** Options for ListPingAutocompletables. */
+data class ListPingAutocompletablesOptions(
+    /** Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it. */
+    val peopleOnly: Boolean? = null,
+    /** Offer existing group Pings as `circle` entries and add `rank` to every entry. */
+    val includeCircleEntries: Boolean? = null,
+    /** With include_circle_entries, also offer group Pings nobody has named. */
+    val includeUnnamedCircles: Boolean? = null
+) {
+}
+
 /** Request body for CreatePing. */
 data class CreatePingBody(
     val userIds: List<Long>,
@@ -926,6 +944,19 @@ data class CreateProjectBody(
     val timesheetEnabled: Boolean? = null,
     val wallpaperMode: String? = null
 )
+
+/** Options for ListProjectsDirectory. */
+data class ListProjectsDirectoryOptions(
+    /** Only projects whose name contains this fragment. */
+    val nameFilter: String? = null,
+    /** Include archived and trashed projects alongside active ones. */
+    val showArchivedAndTrashed: Boolean? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null,
+    val maxItems: Int? = null
+) {
+    fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
 
 /** Request body for UpdateProject. */
 data class UpdateProjectBody(

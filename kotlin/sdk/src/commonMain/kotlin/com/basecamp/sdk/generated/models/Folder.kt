@@ -23,5 +23,6 @@ data class Folder(
     @SerialName("gauges_url") val gaugesUrl: String?,
     val color: String?,
     @SerialName("image_url") val imageUrl: String?,
-    val url: String
+    val url: String,
+    val bookmarked: Boolean? = null
 )

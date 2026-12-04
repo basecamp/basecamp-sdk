@@ -22,6 +22,8 @@ struct ParsedOperation {
     let resourceType: String
     let hasPagination: Bool
     let paginationKey: String?
+    /// Marked x-basecamp-visibility: internal (SPEC.md section 5, "Internal Operations").
+    let isInternal: Bool
 }
 
 struct PathParam {
@@ -231,6 +233,17 @@ func parseOperation(
         fatalError("\(operationId): unsupported pagination style \(paginationStyle ?? "nil") (expected \"link\" or \"cursor\")")
     }
     let hasPagination = paginationStyle == "link"
+    // Any visibility but "internal" is refused rather than read as public: a
+    // typo must not publish an operation.
+    let isInternal: Bool
+    if let visibility = operation["x-basecamp-visibility"] {
+        guard (visibility as? String) == "internal" else {
+            fatalError("\(operationId): x-basecamp-visibility must be \"internal\" or absent, got \(visibility)")
+        }
+        isInternal = true
+    } else {
+        isInternal = false
+    }
     // Link-style only: getEntityTypeName unwraps an envelope whenever the key is
     // set and ServiceEmitter calls it without checking hasPagination, so a cursor
     // operation would take the item type as its public return type.
@@ -259,7 +272,8 @@ func parseOperation(
         isMutation: isMutation,
         resourceType: resourceType,
         hasPagination: hasPagination,
-        paginationKey: paginationKey
+        paginationKey: paginationKey,
+        isInternal: isInternal
     )
 }
 

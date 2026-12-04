@@ -11,6 +11,51 @@ from basecamp.hooks import OperationInfo
 
 
 class PingsService(BaseService):
+    def list_ping_autocompletables(
+        self,
+        *,
+        people_only: bool | None = None,
+        include_circle_entries: bool | None = None,
+        include_unnamed_circles: bool | None = None,
+    ) -> ListResult:
+        """List the people, groups and Pings the current user can start a Ping with:
+        the Pings people-picker. One unpaginated array, people first.
+
+        Entries are polymorphic on `type`:
+
+        - `person`: `value` is the person's id as a JSON **integer**.
+        - `group`: a user group, or a Ping rendered as a group of its people;
+          `value` is a **string** of comma-joined person ids (`"1,2,3"`).
+        - `circle`: an existing group Ping, offered only with
+          `include_circle_entries`; `value` is the **string** `"circle:<id>"`.
+
+        Because `value` changes JSON type with `type`, it is modeled as a document
+        (raw JSON); switch on `type` before reading it. `rank` (1 for people, 2
+        for groups and Pings) is present only with `include_circle_entries`.
+        `out_of_office` dates are display strings localized for the viewer
+        (`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.
+
+        Answers `403 Forbidden` when the caller cannot ping.
+
+        Args:
+            people_only: Only people: no groups or Pings. BC3 treats any value as true, so pass true
+                or omit it.
+            include_circle_entries: Offer existing group Pings as `circle` entries and add `rank` to
+                every entry.
+            include_unnamed_circles: With include_circle_entries, also offer group Pings nobody has
+                named.
+        """
+        return self._request_list(
+            OperationInfo(service="pings", operation="list_ping_autocompletables", is_mutation=False),
+            "/autocompletables/circles/people.json",
+            params=self._compact(
+                people_only=people_only,
+                include_circle_entries=include_circle_entries,
+                include_unnamed_circles=include_unnamed_circles,
+            ),
+            operation="ListPingAutocompletables",
+        )
+
     def list(self) -> ListResult:
         """Get Pings: the caller's active Pings that have a line in them, most
         recently updated first, in one unpaginated response. Archived Pings, and
@@ -70,6 +115,51 @@ class PingsService(BaseService):
 
 
 class AsyncPingsService(AsyncBaseService):
+    async def list_ping_autocompletables(
+        self,
+        *,
+        people_only: bool | None = None,
+        include_circle_entries: bool | None = None,
+        include_unnamed_circles: bool | None = None,
+    ) -> ListResult:
+        """List the people, groups and Pings the current user can start a Ping with:
+        the Pings people-picker. One unpaginated array, people first.
+
+        Entries are polymorphic on `type`:
+
+        - `person`: `value` is the person's id as a JSON **integer**.
+        - `group`: a user group, or a Ping rendered as a group of its people;
+          `value` is a **string** of comma-joined person ids (`"1,2,3"`).
+        - `circle`: an existing group Ping, offered only with
+          `include_circle_entries`; `value` is the **string** `"circle:<id>"`.
+
+        Because `value` changes JSON type with `type`, it is modeled as a document
+        (raw JSON); switch on `type` before reading it. `rank` (1 for people, 2
+        for groups and Pings) is present only with `include_circle_entries`.
+        `out_of_office` dates are display strings localized for the viewer
+        (`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.
+
+        Answers `403 Forbidden` when the caller cannot ping.
+
+        Args:
+            people_only: Only people: no groups or Pings. BC3 treats any value as true, so pass true
+                or omit it.
+            include_circle_entries: Offer existing group Pings as `circle` entries and add `rank` to
+                every entry.
+            include_unnamed_circles: With include_circle_entries, also offer group Pings nobody has
+                named.
+        """
+        return await self._request_list(
+            OperationInfo(service="pings", operation="list_ping_autocompletables", is_mutation=False),
+            "/autocompletables/circles/people.json",
+            params=self._compact(
+                people_only=people_only,
+                include_circle_entries=include_circle_entries,
+                include_unnamed_circles=include_unnamed_circles,
+            ),
+            operation="ListPingAutocompletables",
+        )
+
     async def list(self) -> ListResult:
         """Get Pings: the caller's active Pings that have a line in them, most
         recently updated first, in one unpaginated response. Archived Pings, and

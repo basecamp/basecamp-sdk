@@ -62,6 +62,18 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         )
     }
 
+    public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String) async throws -> GetMyUpcomingScheduleResponseContent {
+        var queryItems: [URLQueryItem] = []
+        queryItems.append(URLQueryItem(name: "window_starts_on", value: windowStartsOn))
+        queryItems.append(URLQueryItem(name: "window_ends_on", value: windowEndsOn))
+        return try await request(
+            OperationInfo(service: "Reports", operation: "GetMyUpcomingSchedule", resourceType: "my_upcoming_schedule", isMutation: false),
+            method: "GET",
+            path: "/my/schedules/upcoming.json" + queryString(queryItems),
+            retryConfig: Metadata.retryConfig(for: "GetMyUpcomingSchedule")
+        )
+    }
+
     public func overdue(options: OverdueReportOptions? = nil) async throws -> GetOverdueTodosResponseContent {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {

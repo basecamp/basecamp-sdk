@@ -50,6 +50,7 @@ interface Operation {
   "x-basecamp-multipart"?: {
     field: string;
   };
+  "x-basecamp-visibility"?: unknown;
 }
 
 interface Parameter {
@@ -93,6 +94,8 @@ interface Schema {
 
 interface ParsedOperation {
   operationId: string;
+  /** Marked x-basecamp-visibility: internal (SPEC.md section 5, "Internal Operations"). */
+  internal: boolean;
   methodName: string;
   httpMethod: "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
   path: string;
@@ -252,7 +255,7 @@ const SERVICE_SPLITS: Record<string, Record<string, string[]>> = {
     Todolists: ["GetTodolistOrGroup", "UpdateTodolistOrGroup", "ListTodolists", "CreateTodolist", "RepositionTodolist"],
     Todosets: ["GetTodoset"],
     HillCharts: ["GetHillChart", "UpdateHillChartSettings", "ListHillChartVersions", "GetHillChartVersion", "CreateHillChartVersion"],
-    TodolistGroups: ["ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup"],
+    TodolistGroups: ["ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup", "UngroupTodolistGroup"],
   },
   Untagged: {
     Timeline: ["GetProjectTimeline"],
@@ -535,6 +538,8 @@ const TYPE_ALIASES: Record<string, [string, "response" | "request" | "entity"]> 
   Folder: ["Folder", "entity"],
   FolderWithProjects: ["FolderWithProjects", "entity"],
   Draft: ["Draft", "entity"],
+  ProjectDirectoryEntry: ["ProjectDirectoryEntry", "entity"],
+  PingAutocompletable: ["PingAutocompletable", "entity"],
   MyNote: ["MyNote", "entity"],
   Calendar: ["Calendar", "entity"],
   Forward: ["Forward", "entity"],
@@ -948,6 +953,7 @@ function parseOperation(
 
   return {
     operationId,
+    internal: operation["x-basecamp-visibility"] === "internal",
     methodName,
     httpMethod,
     path: convertPath(path),
@@ -972,6 +978,46 @@ function parseOperation(
 
 const EMITTABLE_VERBS = generatedVerbs();
 
+// =============================================================================
+// Internal operations (SPEC.md section 5, "Internal Operations")
+// =============================================================================
+
+/** The one service internal operations generate into, and the only thing in it. */
+const INTERNAL_SERVICE = "Internal";
+
+/** Said on every internal method and on the Internal service itself. */
+const INTERNAL_NOTICE =
+  "Internal: first-party clients only (Basecamp's own apps); other OAuth clients are refused (404). Unstable: may change or disappear without a major version.";
+
+/**
+ * Fail closed on visibility. An operation marked x-basecamp-visibility:
+ * internal must land in the Internal service and nothing else may, so a marked
+ * operation can never surface on a public service and an unmarked one never
+ * hides among the internal ones. Any value but "internal" is refused rather
+ * than read as public: a typo must not publish an operation.
+ */
+function assertVisibility(operation: Operation, serviceName: string): void {
+  const id = String(operation.operationId);
+  const visibility = operation["x-basecamp-visibility"];
+  if (visibility !== undefined && visibility !== "internal") {
+    throw new Error(
+      `${id}: x-basecamp-visibility must be "internal" or absent, got ${JSON.stringify(visibility)}`,
+    );
+  }
+  const internal = visibility === "internal";
+  if (internal && serviceName !== INTERNAL_SERVICE) {
+    throw new Error(
+      `${id} is marked x-basecamp-visibility: internal but would generate into the public ${serviceName} service; ` +
+        `internal operations belong to the ${INTERNAL_SERVICE} service (tag them ${INTERNAL_SERVICE})`,
+    );
+  }
+  if (!internal && serviceName === INTERNAL_SERVICE) {
+    throw new Error(
+      `${id} would generate into the ${INTERNAL_SERVICE} service but is not marked x-basecamp-visibility: internal`,
+    );
+  }
+}
+
 function groupOperations(spec: OpenAPISpec): Map<string, ServiceDefinition> {
   const services = new Map<string, ServiceDefinition>();
 
@@ -993,6 +1039,7 @@ function groupOperations(spec: OpenAPISpec): Map<string, ServiceDefinition> {
         ? Object.entries(split).find(([, opIds]) => opIds.includes(operation.operationId))?.[0]
         : undefined;
       const serviceName = splitService ?? (TAG_TO_SERVICE[tag] || tag.replace(/\s+/g, ""));
+      assertVisibility(operation, serviceName);
 
       if (!services.has(serviceName)) {
         services.set(serviceName, {
@@ -1108,6 +1155,10 @@ function generateService(service: ServiceDefinition): string {
   lines.push(``);
   lines.push(`/**`);
   lines.push(` * Service for ${serviceName} operations.`);
+  if (serviceName === INTERNAL_SERVICE) {
+    lines.push(` *`);
+    lines.push(` * ${INTERNAL_NOTICE}`);
+  }
   lines.push(` */`);
   lines.push(`export class ${service.className} extends BaseService {`);
 
@@ -1325,6 +1376,10 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   // JSDoc
   lines.push(`  /**`);
   lines.push(`   * ${enrichDescription(op.description.split("\n")[0])}`);
+  if (op.internal) {
+    lines.push(`   *`);
+    lines.push(`   * ${INTERNAL_NOTICE}`);
+  }
 
   // @param tags
   for (const p of op.pathParams) {

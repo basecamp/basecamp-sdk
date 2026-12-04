@@ -7,6 +7,14 @@ module Basecamp
     # @generated from OpenAPI spec
     class ProjectsService < BaseService
 
+      # Get the current user's home screen: the projects on it (pinned first, then
+      # @return [Hash] response data
+      def get_home()
+        with_operation(service: "projects", operation: "get_home", is_mutation: false) do
+          http_get("/home.json", operation: "GetHome").json(operation: "GetHome")
+        end
+      end
+
       # List the projects the current user has most recently visited, most recent visit first.
       # @return [Array<Hash>] response data
       def list_recent_projects()
@@ -47,6 +55,19 @@ module Basecamp
       def create(name:, description: nil, color: nil, purpose: nil, admissions: nil, timesheet_enabled: nil, wallpaper_mode: nil)
         with_operation(service: "projects", operation: "create", is_mutation: true) do
           http_post("/projects.json", body: compact_params(name: name, description: description, color: color, purpose: purpose, admissions: admissions, timesheet_enabled: timesheet_enabled, wallpaper_mode: wallpaper_mode)).json(operation: "CreateProject")
+        end
+      end
+
+      # List the project directory: every project the current user can see in the
+      # @param name_filter [String, nil] Only projects whose name contains this fragment.
+      # @param show_archived_and_trashed [Boolean, nil] Include archived and trashed projects alongside active ones.
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
+      def list_projects_directory(name_filter: nil, show_archived_and_trashed: nil, page: nil, max_items: nil)
+        wrap_paginated(service: "projects", operation: "list_projects_directory", is_mutation: false) do
+          params = compact_query_params(name_filter: name_filter, show_archived_and_trashed: show_archived_and_trashed, page: page)
+          paginate("/projects/directory.json", params: params, operation: "ListProjectsDirectory", max_items: max_items)
         end
       end
 

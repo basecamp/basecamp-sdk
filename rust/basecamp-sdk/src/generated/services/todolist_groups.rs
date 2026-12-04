@@ -85,4 +85,25 @@ impl<'a> TodolistGroupsService<'a> {
         operation.json(body)?;
         self.client.send_unit(operation).await
     }
+
+    /// Ungroup a to-do list group: move its to-dos into the list that holds it and
+    /// trash the now-empty group (returns 204 No Content).
+    ///
+    /// The `ungroup=true` query parameter is part of the operation's URI rather
+    /// than an input, so a caller cannot leave it off: the same route without it
+    /// archives the group instead, and with `status=trashed` trashes it with its
+    /// to-dos (TrashRecording covers that). A group that still carries comments is
+    /// left in place, emptied, rather than trashed.
+    ///
+    /// `DELETE /todolists/{todolistId}/groups/{groupId}?ungroup=true` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn ungroup_todolist_group(
+        &self,
+        todolist_id: i64,
+        group_id: i64,
+    ) -> Result<(), Error> {
+        let operation = self
+            .client
+            .operation(&routes::UNGROUP_TODOLIST_GROUP, &[&todolist_id, &group_id]);
+        self.client.send_unit(operation).await
+    }
 }

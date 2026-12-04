@@ -1,7 +1,9 @@
 use std::fmt::Write;
 
 use crate::emit::{HEADER, doc_comment, string_literal, wrapped_items};
-use crate::model::{Body, Model, Operation, ParamKind, Response, Service};
+use crate::model::{
+    Body, INTERNAL_NOTICE, INTERNAL_SERVICE, Model, Operation, ParamKind, Response, Service,
+};
 use crate::naming::{constant_name, field_ident};
 
 pub(crate) fn render_mod(model: &Model) -> String {
@@ -51,6 +53,9 @@ pub(crate) fn render_service(service: &Service, model: &Model) -> Result<String,
         service.name
     )
     .unwrap();
+    if service.name == INTERNAL_SERVICE {
+        writeln!(out, "///\n/// {INTERNAL_NOTICE}").unwrap();
+    }
     out.push_str("#[derive(Debug, Clone, Copy)]\n");
     writeln!(out, "pub struct {name}<'a> {{").unwrap();
     out.push_str("    client: &'a AccountClient,\n}\n\n");
@@ -136,6 +141,9 @@ fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Resu
     out.push_str(&doc_comment(operation.description.as_deref(), "    "));
     if operation.description.is_some() {
         out.push_str("    ///\n");
+    }
+    if operation.internal {
+        writeln!(out, "    /// {INTERNAL_NOTICE}\n    ///").unwrap();
     }
     if let Some((key, _)) = wrapped_items(operation, model)? {
         writeln!(

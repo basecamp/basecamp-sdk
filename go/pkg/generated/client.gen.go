@@ -1775,6 +1775,11 @@ type FirstWeekDay string
 // optional `projects` member would make every list item declare a field the
 // list response never populates.
 type Folder struct {
+	// Bookmarked True when the folder is pinned on the current user's home screen. Only
+	// GetHome's `stacks` carry it; ListFolders and the single-folder operations
+	// omit it.
+	Bookmarked *bool `json:"bookmarked,omitempty"`
+
 	// BucketIds IDs of the projects filed into this folder. Same ids as `project_ids` on
 	// create, and the ids FolderWithProjects expands under `projects`.
 	BucketIds []int64 `json:"bucket_ids"`
@@ -2143,6 +2148,18 @@ type GetHillChartResponseContent = HillChart
 // updated the chart, and where each tracked todolist sat at that moment.
 type GetHillChartVersionResponseContent = HillChartVersion
 
+// GetHomeResponseContent defines model for GetHomeResponseContent.
+type GetHomeResponseContent struct {
+	// OrderedRootBucketIds Bucket ids of the home screen's top-level items, projects and folders, in display order.
+	OrderedRootBucketIds []int64 `json:"ordered_root_bucket_ids"`
+
+	// Projects Pinned projects, then recently visited ones.
+	Projects []Project `json:"projects"`
+
+	// Stacks The current user's folders.
+	Stacks []Folder `json:"stacks"`
+}
+
 // GetInboxResponseContent defines model for GetInboxResponseContent.
 type GetInboxResponseContent = Inbox
 
@@ -2208,6 +2225,36 @@ type GetMyPreferencesResponseContent = Preferences
 
 // GetMyProfileResponseContent defines model for GetMyProfileResponseContent.
 type GetMyProfileResponseContent = Person
+
+// GetMyUpcomingScheduleResponseContent Identical to GetUpcomingScheduleOutput, member for member.
+type GetMyUpcomingScheduleResponseContent struct {
+	// Assignables Dated to-dos, cards and steps falling in the window. Always present.
+	Assignables []UpcomingAssignable `json:"assignables"`
+
+	// RecurringScheduleEntryOccurrences Realized occurrences of recurring entries falling in the window. Always present.
+	RecurringScheduleEntryOccurrences []UpcomingScheduleEntry `json:"recurring_schedule_entry_occurrences"`
+
+	// ScheduleEntries Non-recurring entries starting in the window, chronological. Always present.
+	ScheduleEntries []UpcomingScheduleEntry `json:"schedule_entries"`
+}
+
+// GetNavigationAssignmentsResponseContent defines model for GetNavigationAssignmentsResponseContent.
+type GetNavigationAssignmentsResponseContent struct {
+	// NonPriorities Up to ten other assignments: due recently or soon, then undated.
+	NonPriorities []MyAssignment `json:"non_priorities"`
+
+	// Priorities Prioritized assignments, in Up Next order; each carries priority_recording_id.
+	Priorities []MyAssignment `json:"priorities"`
+}
+
+// GetNavigationPingsResponseContent defines model for GetNavigationPingsResponseContent.
+type GetNavigationPingsResponseContent struct {
+	// Recents The most recently active Pings, up to limit. Absent when there are none.
+	Recents []NavigationPingRecent `json:"recents,omitempty"`
+
+	// Unreads Every unread Ping.
+	Unreads []NavigationPingUnread `json:"unreads"`
+}
 
 // GetOutOfOfficeResponseContent When out of office is not enabled, `enabled` is `false` and
 // `start_date`, `end_date`, and `back_on_date` are omitted.
@@ -2629,6 +2676,9 @@ type ListMyDraftsResponseContent = []Draft
 // ListPeopleResponseContent defines model for ListPeopleResponseContent.
 type ListPeopleResponseContent = []Person
 
+// ListPingAutocompletablesResponseContent defines model for ListPingAutocompletablesResponseContent.
+type ListPingAutocompletablesResponseContent = []PingAutocompletable
+
 // ListPingablePeopleResponseContent defines model for ListPingablePeopleResponseContent.
 type ListPingablePeopleResponseContent = []Person
 
@@ -2637,6 +2687,9 @@ type ListPingsResponseContent = []Ping
 
 // ListProjectPeopleResponseContent defines model for ListProjectPeopleResponseContent.
 type ListProjectPeopleResponseContent = []Person
+
+// ListProjectsDirectoryResponseContent defines model for ListProjectsDirectoryResponseContent.
+type ListProjectsDirectoryResponseContent = []ProjectDirectoryEntry
 
 // ListProjectsResponseContent defines model for ListProjectsResponseContent.
 type ListProjectsResponseContent = []Project
@@ -2880,6 +2933,77 @@ type MyNoteAttributes struct {
 	Content string `json:"content"`
 }
 
+// NavigationPingRecent A recently active Ping in the navigation menu: the Ping projection (see
+// Ping) plus the latest line's excerpt and author.
+type NavigationPingRecent struct {
+	AppUrl       string    `json:"app_url"`
+	AvatarUrl    string    `json:"avatar_url"`
+	BookmarkUrl  string    `json:"bookmark_url"`
+	CreatedAt    time.Time `json:"created_at"`
+	EditTitleUrl *string   `json:"edit_title_url,omitempty"`
+
+	// Id The Ping's id, which is also its bucket's id.
+	Id       int64   `json:"id"`
+	ImageUrl *string `json:"image_url,omitempty"`
+
+	// Links The Ping's Campfire endpoints, so a client need not derive them from
+	// `room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`
+	// and `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those
+	// are read from the Ping's own fields.
+	Links   PingLinks `json:"links"`
+	Named   bool      `json:"named"`
+	People  []Person  `json:"people"`
+	RoomUrl string    `json:"room_url"`
+
+	// TextExcerpt Plain-text excerpt of the latest line.
+	TextExcerpt       *string `json:"text_excerpt,omitempty"`
+	TextExcerptAuthor *Person `json:"text_excerpt_author,omitempty"`
+	Title             string  `json:"title"`
+
+	// UnreadUrl Marks the Ping's transcript read (or unread) for the current user.
+	UnreadUrl *string   `json:"unread_url,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Url       string    `json:"url"`
+}
+
+// NavigationPingUnread An unread Ping in the navigation menu: the Ping projection (see Ping) plus
+// the reading's unread state and the latest line's excerpt and author.
+type NavigationPingUnread struct {
+	AppUrl       string    `json:"app_url"`
+	AvatarUrl    string    `json:"avatar_url"`
+	BookmarkUrl  string    `json:"bookmark_url"`
+	CreatedAt    time.Time `json:"created_at"`
+	EditTitleUrl *string   `json:"edit_title_url,omitempty"`
+
+	// Id The Ping's id, which is also its bucket's id.
+	Id       int64   `json:"id"`
+	ImageUrl *string `json:"image_url,omitempty"`
+
+	// Links The Ping's Campfire endpoints, so a client need not derive them from
+	// `room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`
+	// and `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those
+	// are read from the Ping's own fields.
+	Links   PingLinks  `json:"links"`
+	Named   bool       `json:"named"`
+	People  []Person   `json:"people"`
+	ReadAt  *time.Time `json:"read_at,omitempty"`
+	RoomUrl string     `json:"room_url"`
+
+	// TextExcerpt Plain-text excerpt of the latest line.
+	TextExcerpt       *string    `json:"text_excerpt,omitempty"`
+	TextExcerptAuthor *Person    `json:"text_excerpt_author,omitempty"`
+	Title             string     `json:"title"`
+	UnreadAt          *time.Time `json:"unread_at,omitempty"`
+
+	// UnreadCount Unread lines in the Ping.
+	UnreadCount *int32 `json:"unread_count,omitempty"`
+
+	// UnreadUrl Marks the Ping read (or unread) for the current user.
+	UnreadUrl *string   `json:"unread_url,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Url       string    `json:"url"`
+}
+
 // NotFoundErrorResponseContent defines model for NotFoundErrorResponseContent.
 type NotFoundErrorResponseContent struct {
 	Error   string  `json:"error"`
@@ -3058,6 +3182,74 @@ type Ping struct {
 	Url       string    `json:"url"`
 }
 
+// PingAutocompletable One entry of the Pings people-picker, as bc3's
+// `Autocompletables::PeopleSerializer` renders it. Which keys are present
+// depends on `type`; see ListPingAutocompletables.
+type PingAutocompletable struct {
+	// Agent Person only: true for an agent.
+	Agent     *bool  `json:"agent,omitempty"`
+	AvatarUrl string `json:"avatar_url"`
+
+	// Client Person only.
+	Client *bool `json:"client,omitempty"`
+
+	// CompanyId Person only; `null` when the person has no company.
+	CompanyId *int64 `json:"company_id,omitempty"`
+
+	// CompanyName Person only; `null` when the person has no company.
+	CompanyName *string `json:"company_name,omitempty"`
+
+	// Description Circle only: the names of the Ping's other people, comma-separated.
+	Description *string `json:"description,omitempty"`
+
+	// Employee Person only.
+	Employee    *bool                           `json:"employee,omitempty"`
+	Mentionable *PingAutocompletableMentionable `json:"mentionable,omitempty"`
+
+	// Name Display name. For a group or a named Ping it ends in the member count,
+	// `"Design (4)"`.
+	Name string `json:"name"`
+
+	// OutOfOffice Out-of-office dates as display strings localized for the viewer, such as
+	// `Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.
+	OutOfOffice *PingAutocompletableOutOfOffice `json:"out_of_office,omitempty"`
+
+	// Rank 1 for people, 2 for groups and Pings; only with include_circle_entries.
+	Rank *int32 `json:"rank,omitempty"`
+
+	// Status Person only: `removed` for a deleted person, else absent.
+	Status *string `json:"status,omitempty"`
+
+	// Type `person`, `group` or `circle`.
+	Type string `json:"type"`
+
+	// Url Circle only: the Ping's path in the web sidebar, not a full URL.
+	Url *string `json:"url,omitempty"`
+
+	// Value What a picker sends back: an integer person id for `person`, a string
+	// for `group` (`"1,2,3"`) and `circle` (`"circle:<id>"`). Raw JSON
+	// because its type changes with `type`.
+	Value json.RawMessage `json:"value"`
+}
+
+// PingAutocompletableMentionable defines model for PingAutocompletableMentionable.
+type PingAutocompletableMentionable struct {
+	Gid  string `json:"gid"`
+	Name string `json:"name"`
+	Sgid string `json:"sgid"`
+
+	// Type Always `person`.
+	Type string `json:"type"`
+}
+
+// PingAutocompletableOutOfOffice Out-of-office dates as display strings localized for the viewer, such as
+// `Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.
+type PingAutocompletableOutOfOffice struct {
+	BackOnDate string `json:"back_on_date"`
+	EndDate    string `json:"end_date"`
+	StartDate  string `json:"start_date"`
+}
+
 // PingLinks The Ping's Campfire endpoints, so a client need not derive them from
 // `room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`
 // and `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those
@@ -3231,6 +3423,38 @@ type ProjectConstructionAttributes struct {
 	// caller can't use timesheets (the account lacks them, or the caller is a
 	// client).
 	TimesheetEnabled *bool `json:"timesheet_enabled,omitempty"`
+}
+
+// ProjectDirectoryEntry One project in the directory, as bc3's
+// `api/projects/directories/_project.jbuilder` renders it plus the three
+// per-viewer keys `show.jbuilder` adds. A narrower projection than Project:
+// no timestamps, dock or people.
+type ProjectDirectoryEntry struct {
+	AppUrl      string `json:"app_url"`
+	BookmarkUrl string `json:"bookmark_url"`
+
+	// Bookmarked True when the project is on the current user's home screen.
+	Bookmarked bool `json:"bookmarked"`
+
+	// CanJoin True when the current user is not on the project and could join it (an
+	// all-access project they can see but have not joined).
+	CanJoin bool `json:"can_join"`
+
+	// ClientName The client company's name; present only on a client project that has one.
+	ClientName     *string `json:"client_name,omitempty"`
+	ClientsEnabled *bool   `json:"clients_enabled,omitempty"`
+
+	// Color The current user's colour for the project; always emitted, `null` when
+	// unset. Required-and-nullable, like Folder.color.
+	Color       *string `json:"color"`
+	Description *string `json:"description,omitempty"`
+	Id          int64   `json:"id"`
+	Name        string  `json:"name"`
+	Purpose     *string `json:"purpose,omitempty"`
+	StarUrl     string  `json:"star_url"`
+
+	// Status active|archived|trashed
+	Status string `json:"status"`
 }
 
 // ProjectLimitErrorResponseContent The account has reached its project limit. Raised by CreateProject and by
@@ -5659,6 +5883,18 @@ type CreateAttachmentParams struct {
 	Name string `form:"name" json:"name"`
 }
 
+// ListPingAutocompletablesParams defines parameters for ListPingAutocompletables.
+type ListPingAutocompletablesParams struct {
+	// PeopleOnly Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it.
+	PeopleOnly *bool `form:"people_only,omitempty" json:"people_only,omitempty"`
+
+	// IncludeCircleEntries Offer existing group Pings as `circle` entries and add `rank` to every entry.
+	IncludeCircleEntries *bool `form:"include_circle_entries,omitempty" json:"include_circle_entries,omitempty"`
+
+	// IncludeUnnamedCircles With include_circle_entries, also offer group Pings nobody has named.
+	IncludeUnnamedCircles *bool `form:"include_unnamed_circles,omitempty" json:"include_unnamed_circles,omitempty"`
+}
+
 // ListClientApprovalsParams defines parameters for ListClientApprovals.
 type ListClientApprovalsParams struct {
 	// Sort created_at|updated_at
@@ -5951,6 +6187,12 @@ type ListMyDraftsParams struct {
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
+// GetNavigationPingsParams defines parameters for GetNavigationPings.
+type GetNavigationPingsParams struct {
+	// Limit How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.
+	Limit *int32 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetQuestionRemindersParams defines parameters for GetQuestionReminders.
 type GetQuestionRemindersParams struct {
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -5977,6 +6219,15 @@ type GetBubbleUpsParams struct {
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
+// GetMyUpcomingScheduleParams defines parameters for GetMyUpcomingSchedule.
+type GetMyUpcomingScheduleParams struct {
+	// WindowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+	WindowStartsOn string `form:"window_starts_on" json:"window_starts_on"`
+
+	// WindowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+	WindowEndsOn string `form:"window_ends_on" json:"window_ends_on"`
+}
+
 // ListPeopleParams defines parameters for ListPeople.
 type ListPeopleParams struct {
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -5987,6 +6238,18 @@ type ListPeopleParams struct {
 type ListProjectsParams struct {
 	// Status active|archived|trashed
 	Status *string `form:"status,omitempty" json:"status,omitempty"`
+
+	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// ListProjectsDirectoryParams defines parameters for ListProjectsDirectory.
+type ListProjectsDirectoryParams struct {
+	// NameFilter Only projects whose name contains this fragment.
+	NameFilter *string `form:"name_filter,omitempty" json:"name_filter,omitempty"`
+
+	// ShowArchivedAndTrashed Include archived and trashed projects alongside active ones.
+	ShowArchivedAndTrashed *bool `form:"show_archived_and_trashed,omitempty" json:"show_archived_and_trashed,omitempty"`
 
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
@@ -7235,6 +7498,9 @@ type ClientInterface interface {
 	// CreateAttachmentWithBody request with any body
 	CreateAttachmentWithBody(ctx context.Context, accountId string, params *CreateAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListPingAutocompletables request
+	ListPingAutocompletables(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteBoost request
 	DeleteBoost(ctx context.Context, accountId string, boostId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -7606,6 +7872,9 @@ type ClientInterface interface {
 
 	UpdateGoogleDocument(ctx context.Context, accountId string, googleDocumentId int64, body UpdateGoogleDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetHome request
+	GetHome(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PollInbox request
 	PollInbox(ctx context.Context, accountId string, params *PollInboxParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -7683,6 +7952,12 @@ type ClientInterface interface {
 	// ListMyDrafts request
 	ListMyDrafts(ctx context.Context, accountId string, params *ListMyDraftsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetNavigationAssignments request
+	GetNavigationAssignments(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetNavigationPings request
+	GetNavigationPings(ctx context.Context, accountId string, params *GetNavigationPingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetMyNote request
 	GetMyNote(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -7732,6 +8007,9 @@ type ClientInterface interface {
 	// ListRecentProjects request
 	ListRecentProjects(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetMyUpcomingSchedule request
+	GetMyUpcomingSchedule(ctx context.Context, accountId string, params *GetMyUpcomingScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// MarkAsReadWithBody request with any body
 	MarkAsReadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -7761,6 +8039,9 @@ type ClientInterface interface {
 	CreateProjectWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	CreateProject(ctx context.Context, accountId string, body CreateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListProjectsDirectory request
+	ListProjectsDirectory(ctx context.Context, accountId string, params *ListProjectsDirectoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRecordings request
 	ListRecordings(ctx context.Context, accountId string, params *ListRecordingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8197,6 +8478,9 @@ type ClientInterface interface {
 
 	CreateTodolistGroup(ctx context.Context, accountId string, todolistId int64, body CreateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UngroupTodolistGroup request
+	UngroupTodolistGroup(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListTodos request
 	ListTodos(ctx context.Context, accountId string, todolistId int64, params *ListTodosParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -8395,6 +8679,16 @@ func (c *Client) CreateAttachmentWithBody(ctx context.Context, accountId string,
 		return nil, err
 	}
 	return c.Client.Do(req)
+
+}
+
+// ListPingAutocompletables is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListPingAutocompletables(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListPingAutocompletablesRequest(c.Server, accountId, params)
+	}, true, "ListPingAutocompletables", reqEditors...)
 
 }
 
@@ -9906,6 +10200,16 @@ func (c *Client) UpdateGoogleDocument(ctx context.Context, accountId string, goo
 
 }
 
+// GetHome is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetHome(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetHomeRequest(c.Server, accountId)
+	}, true, "GetHome", reqEditors...)
+
+}
+
 // PollInbox is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) PollInbox(ctx context.Context, accountId string, params *PollInboxParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10192,6 +10496,26 @@ func (c *Client) ListMyDrafts(ctx context.Context, accountId string, params *Lis
 
 }
 
+// GetNavigationAssignments is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetNavigationAssignments(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetNavigationAssignmentsRequest(c.Server, accountId)
+	}, true, "GetNavigationAssignments", reqEditors...)
+
+}
+
+// GetNavigationPings is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetNavigationPings(ctx context.Context, accountId string, params *GetNavigationPingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetNavigationPingsRequest(c.Server, accountId, params)
+	}, true, "GetNavigationPings", reqEditors...)
+
+}
+
 // GetMyNote is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) GetMyNote(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10374,6 +10698,16 @@ func (c *Client) ListRecentProjects(ctx context.Context, accountId string, reqEd
 
 }
 
+// GetMyUpcomingSchedule is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetMyUpcomingSchedule(ctx context.Context, accountId string, params *GetMyUpcomingScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetMyUpcomingScheduleRequest(c.Server, accountId, params)
+	}, true, "GetMyUpcomingSchedule", reqEditors...)
+
+}
+
 // MarkAsReadWithBody is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) MarkAsReadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10499,6 +10833,16 @@ func (c *Client) CreateProject(ctx context.Context, accountId string, body Creat
 		return nil, err
 	}
 	return c.Client.Do(req)
+
+}
+
+// ListProjectsDirectory is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListProjectsDirectory(ctx context.Context, accountId string, params *ListProjectsDirectoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListProjectsDirectoryRequest(c.Server, accountId, params)
+	}, true, "ListProjectsDirectory", reqEditors...)
 
 }
 
@@ -12244,6 +12588,16 @@ func (c *Client) CreateTodolistGroup(ctx context.Context, accountId string, todo
 
 }
 
+// UngroupTodolistGroup is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) UngroupTodolistGroup(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUngroupTodolistGroupRequest(c.Server, accountId, todolistId, groupId)
+	}, true, "UngroupTodolistGroup", reqEditors...)
+
+}
+
 // ListTodos is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) ListTodos(ctx context.Context, accountId string, todolistId int64, params *ListTodosParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -13001,6 +13355,94 @@ func NewCreateAttachmentRequestWithBody(server string, accountId string, params 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListPingAutocompletablesRequest generates requests for ListPingAutocompletables
+func NewListPingAutocompletablesRequest(server string, accountId string, params *ListPingAutocompletablesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/autocompletables/circles/people.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.PeopleOnly != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "people_only", runtime.ParamLocationQuery, *params.PeopleOnly); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.IncludeCircleEntries != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "include_circle_entries", runtime.ParamLocationQuery, *params.IncludeCircleEntries); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.IncludeUnnamedCircles != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "include_unnamed_circles", runtime.ParamLocationQuery, *params.IncludeUnnamedCircles); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -18493,6 +18935,40 @@ func NewUpdateGoogleDocumentRequestWithBody(server string, accountId string, goo
 	return req, nil
 }
 
+// NewGetHomeRequest generates requests for GetHome
+func NewGetHomeRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/home.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPollInboxRequest generates requests for PollInbox
 func NewPollInboxRequest(server string, accountId string, params *PollInboxParams) (*http.Request, error) {
 	var err error
@@ -19724,6 +20200,96 @@ func NewListMyDraftsRequest(server string, accountId string, params *ListMyDraft
 	return req, nil
 }
 
+// NewGetNavigationAssignmentsRequest generates requests for GetNavigationAssignments
+func NewGetNavigationAssignmentsRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/navigation/assignment.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetNavigationPingsRequest generates requests for GetNavigationPings
+func NewGetNavigationPingsRequest(server string, accountId string, params *GetNavigationPingsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/navigation/pings.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "limit", runtime.ParamLocationQuery, *params.Limit); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetMyNoteRequest generates requests for GetMyNote
 func NewGetMyNoteRequest(server string, accountId string) (*http.Request, error) {
 	var err error
@@ -20320,6 +20886,70 @@ func NewListRecentProjectsRequest(server string, accountId string) (*http.Reques
 	return req, nil
 }
 
+// NewGetMyUpcomingScheduleRequest generates requests for GetMyUpcomingSchedule
+func NewGetMyUpcomingScheduleRequest(server string, accountId string, params *GetMyUpcomingScheduleParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/schedules/upcoming.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "window_starts_on", runtime.ParamLocationQuery, params.WindowStartsOn); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "window_ends_on", runtime.ParamLocationQuery, params.WindowEndsOn); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewMarkAsReadRequest calls the generic MarkAsRead builder with application/json body
 func NewMarkAsReadRequest(server string, accountId string, body MarkAsReadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -20715,6 +21345,94 @@ func NewCreateProjectRequestWithBody(server string, accountId string, contentTyp
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListProjectsDirectoryRequest generates requests for ListProjectsDirectory
+func NewListProjectsDirectoryRequest(server string, accountId string, params *ListProjectsDirectoryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/projects/directory.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.NameFilter != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "name_filter", runtime.ParamLocationQuery, *params.NameFilter); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.ShowArchivedAndTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "show_archived_and_trashed", runtime.ParamLocationQuery, *params.ShowArchivedAndTrashed); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -27022,6 +27740,54 @@ func NewCreateTodolistGroupRequestWithBody(server string, accountId string, todo
 	return req, nil
 }
 
+// NewUngroupTodolistGroupRequest generates requests for UngroupTodolistGroup
+func NewUngroupTodolistGroupRequest(server string, accountId string, todolistId int64, groupId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "todolistId", runtime.ParamLocationPath, todolistId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithLocation("simple", false, "groupId", runtime.ParamLocationPath, groupId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/todolists/%s/groups/%s?ungroup=true", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListTodosRequest generates requests for ListTodos
 func NewListTodosRequest(server string, accountId string, todolistId int64, params *ListTodosParams) (*http.Request, error) {
 	var err error
@@ -29117,6 +29883,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"UpdateAccountLogo":                  {Idempotent: true, HasSensitiveParams: false},
 	"UpdateAccountName":                  {Idempotent: true, HasSensitiveParams: false},
 	"CreateAttachment":                   {Idempotent: false, HasSensitiveParams: false},
+	"ListPingAutocompletables":           {Idempotent: true, HasSensitiveParams: false},
 	"DeleteBoost":                        {Idempotent: true, HasSensitiveParams: false},
 	"GetBoost":                           {Idempotent: true, HasSensitiveParams: false},
 	"UpdateBoost":                        {Idempotent: true, HasSensitiveParams: false},
@@ -29216,6 +29983,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"UpdateGaugeNeedle":                  {Idempotent: true, HasSensitiveParams: false},
 	"GetGoogleDocument":                  {Idempotent: true, HasSensitiveParams: false},
 	"UpdateGoogleDocument":               {Idempotent: true, HasSensitiveParams: false},
+	"GetHome":                            {Idempotent: true, HasSensitiveParams: false},
 	"PollInbox":                          {Idempotent: true, HasSensitiveParams: false},
 	"GetForward":                         {Idempotent: true, HasSensitiveParams: false},
 	"ListForwardReplies":                 {Idempotent: true, HasSensitiveParams: false},
@@ -29239,6 +30007,8 @@ var operationMetadata = map[string]OperationMetadata{
 	"UpdateMyAvatar":                     {Idempotent: true, HasSensitiveParams: false},
 	"ListMyBookmarks":                    {Idempotent: true, HasSensitiveParams: false},
 	"ListMyDrafts":                       {Idempotent: true, HasSensitiveParams: false},
+	"GetNavigationAssignments":           {Idempotent: true, HasSensitiveParams: false},
+	"GetNavigationPings":                 {Idempotent: true, HasSensitiveParams: false},
 	"GetMyNote":                          {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyNote":                       {Idempotent: true, HasSensitiveParams: false},
 	"GetMyPreferences":                   {Idempotent: true, HasSensitiveParams: false},
@@ -29252,6 +30022,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetMyNotifications":                 {Idempotent: true, HasSensitiveParams: false},
 	"GetBubbleUps":                       {Idempotent: true, HasSensitiveParams: false},
 	"ListRecentProjects":                 {Idempotent: true, HasSensitiveParams: false},
+	"GetMyUpcomingSchedule":              {Idempotent: true, HasSensitiveParams: false},
 	"MarkAsRead":                         {Idempotent: true, HasSensitiveParams: false},
 	"ListPeople":                         {Idempotent: true, HasSensitiveParams: false},
 	"GetPerson":                          {Idempotent: true, HasSensitiveParams: false},
@@ -29260,6 +30031,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"EnableOutOfOffice":                  {Idempotent: false, HasSensitiveParams: false},
 	"ListProjects":                       {Idempotent: true, HasSensitiveParams: false},
 	"CreateProject":                      {Idempotent: false, HasSensitiveParams: false},
+	"ListProjectsDirectory":              {Idempotent: true, HasSensitiveParams: false},
 	"ListRecordings":                     {Idempotent: true, HasSensitiveParams: false},
 	"TrashProject":                       {Idempotent: true, HasSensitiveParams: false},
 	"GetProject":                         {Idempotent: true, HasSensitiveParams: false},
@@ -29379,6 +30151,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"UpdateTodolistOrGroup":              {Idempotent: true, HasSensitiveParams: false},
 	"ListTodolistGroups":                 {Idempotent: true, HasSensitiveParams: false},
 	"CreateTodolistGroup":                {Idempotent: false, HasSensitiveParams: false},
+	"UngroupTodolistGroup":               {Idempotent: true, HasSensitiveParams: false},
 	"ListTodos":                          {Idempotent: true, HasSensitiveParams: false},
 	"CreateTodo":                         {Idempotent: false, HasSensitiveParams: false},
 	"GetEverythingCompletedTodos":        {Idempotent: true, HasSensitiveParams: false},
@@ -29429,6 +30202,7 @@ var operationRetryMax = map[string]int{
 	"UpdateAccountLogo":                  2,
 	"UpdateAccountName":                  2,
 	"CreateAttachment":                   3,
+	"ListPingAutocompletables":           3,
 	"DeleteBoost":                        3,
 	"GetBoost":                           3,
 	"UpdateBoost":                        3,
@@ -29528,6 +30302,7 @@ var operationRetryMax = map[string]int{
 	"UpdateGaugeNeedle":                  2,
 	"GetGoogleDocument":                  3,
 	"UpdateGoogleDocument":               3,
+	"GetHome":                            3,
 	"PollInbox":                          3,
 	"GetForward":                         3,
 	"ListForwardReplies":                 3,
@@ -29551,6 +30326,8 @@ var operationRetryMax = map[string]int{
 	"UpdateMyAvatar":                     2,
 	"ListMyBookmarks":                    3,
 	"ListMyDrafts":                       3,
+	"GetNavigationAssignments":           3,
+	"GetNavigationPings":                 3,
 	"GetMyNote":                          3,
 	"UpdateMyNote":                       3,
 	"GetMyPreferences":                   3,
@@ -29564,6 +30341,7 @@ var operationRetryMax = map[string]int{
 	"GetMyNotifications":                 3,
 	"GetBubbleUps":                       3,
 	"ListRecentProjects":                 3,
+	"GetMyUpcomingSchedule":              3,
 	"MarkAsRead":                         2,
 	"ListPeople":                         3,
 	"GetPerson":                          3,
@@ -29572,6 +30350,7 @@ var operationRetryMax = map[string]int{
 	"EnableOutOfOffice":                  2,
 	"ListProjects":                       3,
 	"CreateProject":                      3,
+	"ListProjectsDirectory":              3,
 	"ListRecordings":                     3,
 	"TrashProject":                       3,
 	"GetProject":                         3,
@@ -29691,6 +30470,7 @@ var operationRetryMax = map[string]int{
 	"UpdateTodolistOrGroup":              3,
 	"ListTodolistGroups":                 3,
 	"CreateTodolistGroup":                2,
+	"UngroupTodolistGroup":               3,
 	"ListTodos":                          3,
 	"CreateTodo":                         3,
 	"GetEverythingCompletedTodos":        3,
@@ -29739,6 +30519,7 @@ var operationRetryOn = map[string][]int{
 	"UpdateAccountLogo":                  {429, 503},
 	"UpdateAccountName":                  {429, 503},
 	"CreateAttachment":                   {429, 503},
+	"ListPingAutocompletables":           {429, 503},
 	"DeleteBoost":                        {429, 503},
 	"GetBoost":                           {429, 503},
 	"UpdateBoost":                        {429, 503},
@@ -29838,6 +30619,7 @@ var operationRetryOn = map[string][]int{
 	"UpdateGaugeNeedle":                  {429, 503},
 	"GetGoogleDocument":                  {429, 503},
 	"UpdateGoogleDocument":               {429, 503},
+	"GetHome":                            {429, 503},
 	"PollInbox":                          {429, 503},
 	"GetForward":                         {429, 503},
 	"ListForwardReplies":                 {429, 503},
@@ -29861,6 +30643,8 @@ var operationRetryOn = map[string][]int{
 	"UpdateMyAvatar":                     {429, 503},
 	"ListMyBookmarks":                    {429, 503},
 	"ListMyDrafts":                       {429, 503},
+	"GetNavigationAssignments":           {429, 503},
+	"GetNavigationPings":                 {429, 503},
 	"GetMyNote":                          {429, 503},
 	"UpdateMyNote":                       {429, 503},
 	"GetMyPreferences":                   {429, 503},
@@ -29874,6 +30658,7 @@ var operationRetryOn = map[string][]int{
 	"GetMyNotifications":                 {429, 503},
 	"GetBubbleUps":                       {429, 503},
 	"ListRecentProjects":                 {429, 503},
+	"GetMyUpcomingSchedule":              {429, 503},
 	"MarkAsRead":                         {429, 503},
 	"ListPeople":                         {429, 503},
 	"GetPerson":                          {429, 503},
@@ -29882,6 +30667,7 @@ var operationRetryOn = map[string][]int{
 	"EnableOutOfOffice":                  {429, 503},
 	"ListProjects":                       {429, 503},
 	"CreateProject":                      {429, 503},
+	"ListProjectsDirectory":              {429, 503},
 	"ListRecordings":                     {429, 503},
 	"TrashProject":                       {429, 503},
 	"GetProject":                         {429, 503},
@@ -30001,6 +30787,7 @@ var operationRetryOn = map[string][]int{
 	"UpdateTodolistOrGroup":              {429, 503},
 	"ListTodolistGroups":                 {429, 503},
 	"CreateTodolistGroup":                {429, 503},
+	"UngroupTodolistGroup":               {429, 503},
 	"ListTodos":                          {429, 503},
 	"CreateTodo":                         {429, 503},
 	"GetEverythingCompletedTodos":        {429, 503},
@@ -31204,6 +31991,9 @@ type ClientWithResponsesInterface interface {
 	// CreateAttachmentWithBodyWithResponse request with any body
 	CreateAttachmentWithBodyWithResponse(ctx context.Context, accountId string, params *CreateAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAttachmentResponse, error)
 
+	// ListPingAutocompletablesWithResponse request
+	ListPingAutocompletablesWithResponse(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*ListPingAutocompletablesResponse, error)
+
 	// DeleteBoostWithResponse request
 	DeleteBoostWithResponse(ctx context.Context, accountId string, boostId int64, reqEditors ...RequestEditorFn) (*DeleteBoostResponse, error)
 
@@ -31575,6 +32365,9 @@ type ClientWithResponsesInterface interface {
 
 	UpdateGoogleDocumentWithResponse(ctx context.Context, accountId string, googleDocumentId int64, body UpdateGoogleDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGoogleDocumentResponse, error)
 
+	// GetHomeWithResponse request
+	GetHomeWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetHomeResponse, error)
+
 	// PollInboxWithResponse request
 	PollInboxWithResponse(ctx context.Context, accountId string, params *PollInboxParams, reqEditors ...RequestEditorFn) (*PollInboxResponse, error)
 
@@ -31652,6 +32445,12 @@ type ClientWithResponsesInterface interface {
 	// ListMyDraftsWithResponse request
 	ListMyDraftsWithResponse(ctx context.Context, accountId string, params *ListMyDraftsParams, reqEditors ...RequestEditorFn) (*ListMyDraftsResponse, error)
 
+	// GetNavigationAssignmentsWithResponse request
+	GetNavigationAssignmentsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetNavigationAssignmentsResponse, error)
+
+	// GetNavigationPingsWithResponse request
+	GetNavigationPingsWithResponse(ctx context.Context, accountId string, params *GetNavigationPingsParams, reqEditors ...RequestEditorFn) (*GetNavigationPingsResponse, error)
+
 	// GetMyNoteWithResponse request
 	GetMyNoteWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyNoteResponse, error)
 
@@ -31701,6 +32500,9 @@ type ClientWithResponsesInterface interface {
 	// ListRecentProjectsWithResponse request
 	ListRecentProjectsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListRecentProjectsResponse, error)
 
+	// GetMyUpcomingScheduleWithResponse request
+	GetMyUpcomingScheduleWithResponse(ctx context.Context, accountId string, params *GetMyUpcomingScheduleParams, reqEditors ...RequestEditorFn) (*GetMyUpcomingScheduleResponse, error)
+
 	// MarkAsReadWithBodyWithResponse request with any body
 	MarkAsReadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error)
 
@@ -31730,6 +32532,9 @@ type ClientWithResponsesInterface interface {
 	CreateProjectWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateProjectResponse, error)
 
 	CreateProjectWithResponse(ctx context.Context, accountId string, body CreateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateProjectResponse, error)
+
+	// ListProjectsDirectoryWithResponse request
+	ListProjectsDirectoryWithResponse(ctx context.Context, accountId string, params *ListProjectsDirectoryParams, reqEditors ...RequestEditorFn) (*ListProjectsDirectoryResponse, error)
 
 	// ListRecordingsWithResponse request
 	ListRecordingsWithResponse(ctx context.Context, accountId string, params *ListRecordingsParams, reqEditors ...RequestEditorFn) (*ListRecordingsResponse, error)
@@ -32166,6 +32971,9 @@ type ClientWithResponsesInterface interface {
 
 	CreateTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, body CreateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTodolistGroupResponse, error)
 
+	// UngroupTodolistGroupWithResponse request
+	UngroupTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*UngroupTodolistGroupResponse, error)
+
 	// ListTodosWithResponse request
 	ListTodosWithResponse(ctx context.Context, accountId string, todolistId int64, params *ListTodosParams, reqEditors ...RequestEditorFn) (*ListTodosResponse, error)
 
@@ -32468,6 +33276,40 @@ func (r CreateAttachmentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateAttachmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPingAutocompletablesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListPingAutocompletablesResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPingAutocompletablesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPingAutocompletablesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPingAutocompletablesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -35887,6 +36729,40 @@ func (r UpdateGoogleDocumentResponse) ContentType() string {
 	return ""
 }
 
+type GetHomeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetHomeResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHomeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHomeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetHomeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PollInboxResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -36671,6 +37547,76 @@ func (r ListMyDraftsResponse) ContentType() string {
 	return ""
 }
 
+type GetNavigationAssignmentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetNavigationAssignmentsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetNavigationAssignmentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetNavigationAssignmentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetNavigationAssignmentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetNavigationPingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetNavigationPingsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetNavigationPingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetNavigationPingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetNavigationPingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetMyNoteResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -37113,6 +38059,41 @@ func (r ListRecentProjectsResponse) ContentType() string {
 	return ""
 }
 
+type GetMyUpcomingScheduleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetMyUpcomingScheduleResponseContent
+	JSON400      *BadRequestErrorResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMyUpcomingScheduleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMyUpcomingScheduleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMyUpcomingScheduleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type MarkAsReadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -37381,6 +38362,40 @@ func (r CreateProjectResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateProjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListProjectsDirectoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListProjectsDirectoryResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListProjectsDirectoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListProjectsDirectoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListProjectsDirectoryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -41484,6 +42499,40 @@ func (r CreateTodolistGroupResponse) ContentType() string {
 	return ""
 }
 
+type UngroupTodolistGroupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r UngroupTodolistGroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UngroupTodolistGroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UngroupTodolistGroupResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListTodosResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -42777,6 +43826,15 @@ func (c *ClientWithResponses) CreateAttachmentWithBodyWithResponse(ctx context.C
 	return ParseCreateAttachmentResponse(rsp)
 }
 
+// ListPingAutocompletablesWithResponse request returning *ListPingAutocompletablesResponse
+func (c *ClientWithResponses) ListPingAutocompletablesWithResponse(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*ListPingAutocompletablesResponse, error) {
+	rsp, err := c.ListPingAutocompletables(ctx, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPingAutocompletablesResponse(rsp)
+}
+
 // DeleteBoostWithResponse request returning *DeleteBoostResponse
 func (c *ClientWithResponses) DeleteBoostWithResponse(ctx context.Context, accountId string, boostId int64, reqEditors ...RequestEditorFn) (*DeleteBoostResponse, error) {
 	rsp, err := c.DeleteBoost(ctx, accountId, boostId, reqEditors...)
@@ -43964,6 +45022,15 @@ func (c *ClientWithResponses) UpdateGoogleDocumentWithResponse(ctx context.Conte
 	return ParseUpdateGoogleDocumentResponse(rsp)
 }
 
+// GetHomeWithResponse request returning *GetHomeResponse
+func (c *ClientWithResponses) GetHomeWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetHomeResponse, error) {
+	rsp, err := c.GetHome(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHomeResponse(rsp)
+}
+
 // PollInboxWithResponse request returning *PollInboxResponse
 func (c *ClientWithResponses) PollInboxWithResponse(ctx context.Context, accountId string, params *PollInboxParams, reqEditors ...RequestEditorFn) (*PollInboxResponse, error) {
 	rsp, err := c.PollInbox(ctx, accountId, params, reqEditors...)
@@ -44203,6 +45270,24 @@ func (c *ClientWithResponses) ListMyDraftsWithResponse(ctx context.Context, acco
 	return ParseListMyDraftsResponse(rsp)
 }
 
+// GetNavigationAssignmentsWithResponse request returning *GetNavigationAssignmentsResponse
+func (c *ClientWithResponses) GetNavigationAssignmentsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetNavigationAssignmentsResponse, error) {
+	rsp, err := c.GetNavigationAssignments(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetNavigationAssignmentsResponse(rsp)
+}
+
+// GetNavigationPingsWithResponse request returning *GetNavigationPingsResponse
+func (c *ClientWithResponses) GetNavigationPingsWithResponse(ctx context.Context, accountId string, params *GetNavigationPingsParams, reqEditors ...RequestEditorFn) (*GetNavigationPingsResponse, error) {
+	rsp, err := c.GetNavigationPings(ctx, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetNavigationPingsResponse(rsp)
+}
+
 // GetMyNoteWithResponse request returning *GetMyNoteResponse
 func (c *ClientWithResponses) GetMyNoteWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyNoteResponse, error) {
 	rsp, err := c.GetMyNote(ctx, accountId, reqEditors...)
@@ -44360,6 +45445,15 @@ func (c *ClientWithResponses) ListRecentProjectsWithResponse(ctx context.Context
 	return ParseListRecentProjectsResponse(rsp)
 }
 
+// GetMyUpcomingScheduleWithResponse request returning *GetMyUpcomingScheduleResponse
+func (c *ClientWithResponses) GetMyUpcomingScheduleWithResponse(ctx context.Context, accountId string, params *GetMyUpcomingScheduleParams, reqEditors ...RequestEditorFn) (*GetMyUpcomingScheduleResponse, error) {
+	rsp, err := c.GetMyUpcomingSchedule(ctx, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMyUpcomingScheduleResponse(rsp)
+}
+
 // MarkAsReadWithBodyWithResponse request with arbitrary body returning *MarkAsReadResponse
 func (c *ClientWithResponses) MarkAsReadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error) {
 	rsp, err := c.MarkAsReadWithBody(ctx, accountId, contentType, body, reqEditors...)
@@ -44454,6 +45548,15 @@ func (c *ClientWithResponses) CreateProjectWithResponse(ctx context.Context, acc
 		return nil, err
 	}
 	return ParseCreateProjectResponse(rsp)
+}
+
+// ListProjectsDirectoryWithResponse request returning *ListProjectsDirectoryResponse
+func (c *ClientWithResponses) ListProjectsDirectoryWithResponse(ctx context.Context, accountId string, params *ListProjectsDirectoryParams, reqEditors ...RequestEditorFn) (*ListProjectsDirectoryResponse, error) {
+	rsp, err := c.ListProjectsDirectory(ctx, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListProjectsDirectoryResponse(rsp)
 }
 
 // ListRecordingsWithResponse request returning *ListRecordingsResponse
@@ -45839,6 +46942,15 @@ func (c *ClientWithResponses) CreateTodolistGroupWithResponse(ctx context.Contex
 	return ParseCreateTodolistGroupResponse(rsp)
 }
 
+// UngroupTodolistGroupWithResponse request returning *UngroupTodolistGroupResponse
+func (c *ClientWithResponses) UngroupTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*UngroupTodolistGroupResponse, error) {
+	rsp, err := c.UngroupTodolistGroup(ctx, accountId, todolistId, groupId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUngroupTodolistGroupResponse(rsp)
+}
+
 // ListTodosWithResponse request returning *ListTodosResponse
 func (c *ClientWithResponses) ListTodosWithResponse(ctx context.Context, accountId string, todolistId int64, params *ListTodosParams, reqEditors ...RequestEditorFn) (*ListTodosResponse, error) {
 	rsp, err := c.ListTodos(ctx, accountId, todolistId, params, reqEditors...)
@@ -46528,6 +47640,56 @@ func ParseCreateAttachmentResponse(rsp *http.Response) (*CreateAttachmentRespons
 		var dest StorageLimitErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListPingAutocompletablesResponse parses an HTTP response from a ListPingAutocompletablesWithResponse call
+func ParseListPingAutocompletablesResponse(rsp *http.Response) (*ListPingAutocompletablesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPingAutocompletablesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListPingAutocompletablesResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
 		}
 
 	}
@@ -51801,6 +52963,56 @@ func ParseUpdateGoogleDocumentResponse(rsp *http.Response) (*UpdateGoogleDocumen
 	return response, nil
 }
 
+// ParseGetHomeResponse parses an HTTP response from a GetHomeWithResponse call
+func ParseGetHomeResponse(rsp *http.Response) (*GetHomeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHomeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetHomeResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParsePollInboxResponse parses an HTTP response from a PollInboxWithResponse call
 func ParsePollInboxResponse(rsp *http.Response) (*PollInboxResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -52972,6 +54184,118 @@ func ParseListMyDraftsResponse(rsp *http.Response) (*ListMyDraftsResponse, error
 	return response, nil
 }
 
+// ParseGetNavigationAssignmentsResponse parses an HTTP response from a GetNavigationAssignmentsWithResponse call
+func ParseGetNavigationAssignmentsResponse(rsp *http.Response) (*GetNavigationAssignmentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetNavigationAssignmentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetNavigationAssignmentsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseGetNavigationPingsResponse parses an HTTP response from a GetNavigationPingsWithResponse call
+func ParseGetNavigationPingsResponse(rsp *http.Response) (*GetNavigationPingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetNavigationPingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetNavigationPingsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseGetMyNoteResponse parses an HTTP response from a GetMyNoteWithResponse call
 func ParseGetMyNoteResponse(rsp *http.Response) (*GetMyNoteResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -53633,6 +54957,62 @@ func ParseListRecentProjectsResponse(rsp *http.Response) (*ListRecentProjectsRes
 	return response, nil
 }
 
+// ParseGetMyUpcomingScheduleResponse parses an HTTP response from a GetMyUpcomingScheduleWithResponse call
+func ParseGetMyUpcomingScheduleResponse(rsp *http.Response) (*GetMyUpcomingScheduleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMyUpcomingScheduleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetMyUpcomingScheduleResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON400 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseMarkAsReadResponse parses an HTTP response from a MarkAsReadWithResponse call
 func ParseMarkAsReadResponse(rsp *http.Response) (*MarkAsReadResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -54042,6 +55422,56 @@ func ParseCreateProjectResponse(rsp *http.Response) (*CreateProjectResponse, err
 		var dest ProjectLimitErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListProjectsDirectoryResponse parses an HTTP response from a ListProjectsDirectoryWithResponse call
+func ParseListProjectsDirectoryResponse(rsp *http.Response) (*ListProjectsDirectoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListProjectsDirectoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListProjectsDirectoryResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
 		}
 
 	}
@@ -60362,6 +61792,58 @@ func ParseCreateTodolistGroupResponse(rsp *http.Response) (*CreateTodolistGroupR
 		var dest ValidationErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseUngroupTodolistGroupResponse parses an HTTP response from a UngroupTodolistGroupWithResponse call
+func ParseUngroupTodolistGroupResponse(rsp *http.Response) (*UngroupTodolistGroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UngroupTodolistGroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:

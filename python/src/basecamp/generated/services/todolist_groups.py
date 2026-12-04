@@ -60,6 +60,29 @@ class TodolistGroupsService(BaseService):
             operation="CreateTodolistGroup",
         )
 
+    def ungroup_todolist_group(self, *, todolist_id: int, group_id: int) -> None:
+        """Ungroup a to-do list group: move its to-dos into the list that holds it and
+        trash the now-empty group (returns 204 No Content).
+
+        The `ungroup=true` query parameter is part of the operation's URI rather
+        than an input, so a caller cannot leave it off: the same route without it
+        archives the group instead, and with `status=trashed` trashes it with its
+        to-dos (TrashRecording covers that). A group that still carries comments is
+        left in place, emptied, rather than trashed.
+
+        Args:
+            todolist_id: The to-do list that holds the group.
+            group_id: The group id.
+        """
+        self._request_void(
+            OperationInfo(
+                service="todolistgroups", operation="ungroup_todolist_group", is_mutation=True, resource_id=group_id
+            ),
+            "DELETE",
+            f"/todolists/{todolist_id}/groups/{group_id}?ungroup=true",
+            operation="UngroupTodolistGroup",
+        )
+
 
 class AsyncTodolistGroupsService(AsyncBaseService):
     async def reposition(self, *, group_id: int, position: int) -> None:
@@ -109,4 +132,27 @@ class AsyncTodolistGroupsService(AsyncBaseService):
             f"/todolists/{todolist_id}/groups.json",
             json_body=self._compact(name=name),
             operation="CreateTodolistGroup",
+        )
+
+    async def ungroup_todolist_group(self, *, todolist_id: int, group_id: int) -> None:
+        """Ungroup a to-do list group: move its to-dos into the list that holds it and
+        trash the now-empty group (returns 204 No Content).
+
+        The `ungroup=true` query parameter is part of the operation's URI rather
+        than an input, so a caller cannot leave it off: the same route without it
+        archives the group instead, and with `status=trashed` trashes it with its
+        to-dos (TrashRecording covers that). A group that still carries comments is
+        left in place, emptied, rather than trashed.
+
+        Args:
+            todolist_id: The to-do list that holds the group.
+            group_id: The group id.
+        """
+        await self._request_void(
+            OperationInfo(
+                service="todolistgroups", operation="ungroup_todolist_group", is_mutation=True, resource_id=group_id
+            ),
+            "DELETE",
+            f"/todolists/{todolist_id}/groups/{group_id}?ungroup=true",
+            operation="UngroupTodolistGroup",
         )

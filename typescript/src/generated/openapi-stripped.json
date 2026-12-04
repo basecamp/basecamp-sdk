@@ -443,6 +443,105 @@
         }
       }
     },
+    "/autocompletables/circles/people.json": {
+      "get": {
+        "description": "List the people, groups and Pings the current user can start a Ping with:\nthe Pings people-picker. One unpaginated array, people first.\n\nEntries are polymorphic on `type`:\n\n- `person`: `value` is the person's id as a JSON **integer**.\n- `group`: a user group, or a Ping rendered as a group of its people;\n  `value` is a **string** of comma-joined person ids (`\"1,2,3\"`).\n- `circle`: an existing group Ping, offered only with\n  `include_circle_entries`; `value` is the **string** `\"circle:<id>\"`.\n\nBecause `value` changes JSON type with `type`, it is modeled as a document\n(raw JSON); switch on `type` before reading it. `rank` (1 for people, 2\nfor groups and Pings) is present only with `include_circle_entries`.\n`out_of_office` dates are display strings localized for the viewer\n(`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.\n\nAnswers `403 Forbidden` when the caller cannot ping.",
+        "operationId": "ListPingAutocompletables",
+        "parameters": [
+          {
+            "name": "people_only",
+            "in": "query",
+            "description": "Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it.",
+            "schema": {
+              "type": "boolean",
+              "description": "Only people: no groups or Pings. BC3 treats any value as true, so pass true or omit it."
+            }
+          },
+          {
+            "name": "include_circle_entries",
+            "in": "query",
+            "description": "Offer existing group Pings as `circle` entries and add `rank` to every entry.",
+            "schema": {
+              "type": "boolean",
+              "description": "Offer existing group Pings as `circle` entries and add `rank` to every entry."
+            }
+          },
+          {
+            "name": "include_unnamed_circles",
+            "in": "query",
+            "description": "With include_circle_entries, also offer group Pings nobody has named.",
+            "schema": {
+              "type": "boolean",
+              "description": "With include_circle_entries, also offer group Pings nobody has named."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListPingAutocompletables 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPingAutocompletablesResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Pings"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/boosts/{boostId}": {
       "delete": {
         "description": "Delete a boost",
@@ -10089,6 +10188,77 @@
         }
       }
     },
+    "/home.json": {
+      "get": {
+        "description": "Get the current user's home screen: the projects on it (pinned first, then\nrecently visited), their folders, and the order of everything at the root.\nThis endpoint is not paginated.\n\n`projects` is one array built from two lists, pinned projects then recent\nones; each entry is the shared project projection plus `bookmarked`.\n`stacks` are the user's folders (the Folder shape ListFolders returns,\nplus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order\nof the top-level items, projects and folders together, by bucket id.\nListRecentProjects reads the raw visit log behind the recent half;\nListFolders and GetFolder manage the folders.",
+        "operationId": "GetHome",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "GetHome 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetHomeResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Projects"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/inbox.json": {
       "get": {
         "description": "Poll the authenticated agent's inbox for the items that addressed it (oldest first, strict item-id order); people receive 403.\n\nThe inbox is the low-noise \"someone addressed you\" lane as its own resource\nrather than a filter over the account feed. **Agents only for now**: any\nother principal receives 403.\n\nAn item is a first-class delivery with its own identity: one event can\naddress the same principal for several reasons, and each reason is its own\nitem. Deduplicate by `addressing_id`, never by event id. Items are never\nself-addressed, are kept for 30 days, and are dropped at read time when the\nevent is no longer readable.\n\n**Entry**: `since=0` replays the earliest retained items, `since=now` enters\nat the present, `position` resumes. Inbox positions are bound to the\naccount, the principal, and the filter set, and are never interchangeable\nwith feed positions.\n\n**Pagination**: cursor style, exactly as PollEvents — the body envelope\n(`items`, `position`, `next`), not the Link header and not the generic\npaginator. Up to 100 items per page.\n\n**Errors** follow PollEvents (FeedRequestError 400, FeedFilterMismatchError\n409), except that 403 carries no body — the agent guard's bare\n`head :forbidden` (BareForbiddenError) — and that the 410 is the inbox's own\nInboxPositionGoneError: the position fell behind the retention window, there\nis no epoch, and `resume` re-enters at `since=0`, the earliest retained item\n— not the feed's recovery, and not interchangeable with it.",
@@ -12138,6 +12308,183 @@
         }
       }
     },
+    "/my/navigation/assignment.json": {
+      "get": {
+        "description": "Get the navigation menu's assignments: the current user's prioritized\nassignments and up to ten more that are due soon, recently due, or\nundated. Internal: what Basecamp's own apps render in their assignments\nmenu. This endpoint is not paginated.\n\nEntries are the MyAssignment shape GetMyAssignments returns, built from\nthe same partial. The difference is the selection: a step is shown as the\ncard that holds it, and an item already among the priorities is left out of\nnon_priorities.",
+        "operationId": "GetNavigationAssignments",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "GetNavigationAssignments 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetNavigationAssignmentsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Internal"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        },
+        "x-basecamp-visibility": "internal"
+      }
+    },
+    "/my/navigation/pings.json": {
+      "get": {
+        "description": "Get the navigation menu's Pings: the current user's unread Pings and, when\nthey have any, their most recently active Pings. Internal: what Basecamp's\nown apps render in their Pings menu.\n\n`unreads` is every unread Ping, each with its reading state and the latest\nline's excerpt and author. `recents` holds up to `limit` active Pings that\nhave a line, most recently updated first, and is absent (not empty) when\nthere are none. Both entry shapes are the Ping projection GetPing returns,\nflattened together with the extra keys.\n\nAnswers `403 Forbidden` when the caller cannot ping.",
+        "operationId": "GetNavigationPings",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.",
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetNavigationPings 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetNavigationPingsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Internal"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        },
+        "x-basecamp-visibility": "internal"
+      }
+    },
     "/my/notes.json": {
       "get": {
         "description": "Get the authenticated user's note — a per-person notebook singleton at\n/my/notes.json. If the user has not yet written anything, the shape is the\nsame with empty content and null id/created_at/updated_at; the record is\ncreated on first update.",
@@ -13195,6 +13542,108 @@
         }
       }
     },
+    "/my/schedules/upcoming.json": {
+      "get": {
+        "description": "Get the current user's own upcoming schedule: the same report as\nGetUpcomingSchedule, scoped to what is on the current person's calendar\n(BC3's `Recording::Scheduled.for_person`) rather than to every active\nproject they are on. Both window bounds are required; an omitted or\nmalformed one answers `400 Bad Request`. The response has the same three\narrays, in the same shapes, as GetUpcomingSchedule.",
+        "operationId": "GetMyUpcomingSchedule",
+        "parameters": [
+          {
+            "name": "window_starts_on",
+            "in": "query",
+            "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "schema": {
+              "type": "string",
+              "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it."
+            },
+            "required": true
+          },
+          {
+            "name": "window_ends_on",
+            "in": "query",
+            "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "schema": {
+              "type": "string",
+              "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it."
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetMyUpcomingSchedule 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMyUpcomingScheduleResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Reports"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/my/unreads.json": {
       "put": {
         "description": "Mark specified items as read\n\nA batch is capped at 500 readables; a larger one is refused with 422\nbefore any per-item work (bc3 `f3437f5c732`).",
@@ -13889,6 +14338,110 @@
         "tags": [
           "Projects"
         ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/projects/directory.json": {
+      "get": {
+        "description": "List the project directory: every project the current user can see in the\naccount, including all-access projects they have not joined, alphabetical\nby name, 100 per page. Each entry says whether the user can join it\n(`can_join`) and whether it is on their home screen (`bookmarked`).\nActive and playground projects by default; `show_archived_and_trashed`\nadds archived and trashed ones.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages.",
+        "operationId": "ListProjectsDirectory",
+        "parameters": [
+          {
+            "name": "name_filter",
+            "in": "query",
+            "description": "Only projects whose name contains this fragment.",
+            "schema": {
+              "type": "string",
+              "description": "Only projects whose name contains this fragment."
+            }
+          },
+          {
+            "name": "show_archived_and_trashed",
+            "in": "query",
+            "description": "Include archived and trashed projects alongside active ones.",
+            "schema": {
+              "type": "boolean",
+              "description": "Include archived and trashed projects alongside active ones."
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+            "schema": {
+              "type": "integer",
+              "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListProjectsDirectory 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListProjectsDirectoryResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Projects"
+        ],
+        "x-basecamp-pagination": {
+          "style": "link",
+          "maxPageSize": 100
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -25613,6 +26166,104 @@
         }
       }
     },
+    "/todolists/{todolistId}/groups/{groupId}?ungroup=true": {
+      "delete": {
+        "description": "Ungroup a to-do list group: move its to-dos into the list that holds it and\ntrash the now-empty group (returns 204 No Content).\n\nThe `ungroup=true` query parameter is part of the operation's URI rather\nthan an input, so a caller cannot leave it off: the same route without it\narchives the group instead, and with `status=trashed` trashes it with its\nto-dos (TrashRecording covers that). A group that still carries comments is\nleft in place, emptied, rather than trashed.",
+        "operationId": "UngroupTodolistGroup",
+        "parameters": [
+          {
+            "name": "todolistId",
+            "in": "path",
+            "description": "The to-do list that holds the group.",
+            "schema": {
+              "type": "integer",
+              "description": "The to-do list that holds the group.",
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "UngroupTodolistGroup 204 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Todos"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/todolists/{todolistId}/todos.json": {
       "get": {
         "description": "List todos in a todolist\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages. X-Total-Count header provides total count.",
@@ -32914,6 +33565,10 @@
           },
           "url": {
             "type": "string"
+          },
+          "bookmarked": {
+            "type": "boolean",
+            "description": "True when the folder is pinned on the current user's home screen. Only\nGetHome's `stacks` carry it; ListFolders and the single-folder operations\nomit it."
           }
         },
         "required": [
@@ -33666,6 +34321,38 @@
       "GetHillChartVersionResponseContent": {
         "$ref": "#/components/schemas/HillChartVersion"
       },
+      "GetHomeResponseContent": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            },
+            "description": "Pinned projects, then recently visited ones."
+          },
+          "stacks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            },
+            "description": "The current user's folders."
+          },
+          "ordered_root_bucket_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Bucket ids of the home screen's top-level items, projects and folders, in display order."
+          }
+        },
+        "required": [
+          "ordered_root_bucket_ids",
+          "projects",
+          "stacks"
+        ]
+      },
       "GetInboxResponseContent": {
         "$ref": "#/components/schemas/Inbox"
       },
@@ -33774,6 +34461,84 @@
       },
       "GetMyProfileResponseContent": {
         "$ref": "#/components/schemas/Person"
+      },
+      "GetMyUpcomingScheduleResponseContent": {
+        "type": "object",
+        "description": "Identical to GetUpcomingScheduleOutput, member for member.",
+        "properties": {
+          "schedule_entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpcomingScheduleEntry"
+            },
+            "description": "Non-recurring entries starting in the window, chronological. Always present."
+          },
+          "recurring_schedule_entry_occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpcomingScheduleEntry"
+            },
+            "description": "Realized occurrences of recurring entries falling in the window. Always present."
+          },
+          "assignables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpcomingAssignable"
+            },
+            "description": "Dated to-dos, cards and steps falling in the window. Always present."
+          }
+        },
+        "required": [
+          "assignables",
+          "recurring_schedule_entry_occurrences",
+          "schedule_entries"
+        ]
+      },
+      "GetNavigationAssignmentsResponseContent": {
+        "type": "object",
+        "properties": {
+          "priorities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyAssignment"
+            },
+            "description": "Prioritized assignments, in Up Next order; each carries priority_recording_id."
+          },
+          "non_priorities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyAssignment"
+            },
+            "description": "Up to ten other assignments: due recently or soon, then undated."
+          }
+        },
+        "required": [
+          "non_priorities",
+          "priorities"
+        ]
+      },
+      "GetNavigationPingsResponseContent": {
+        "type": "object",
+        "properties": {
+          "unreads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigationPingUnread"
+            },
+            "description": "Every unread Ping."
+          },
+          "recents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigationPingRecent"
+            },
+            "description": "The most recently active Pings, up to limit. Absent when there are none.",
+            "x-go-type-skip-optional-pointer": true
+          }
+        },
+        "required": [
+          "unreads"
+        ]
       },
       "GetOutOfOfficeResponseContent": {
         "$ref": "#/components/schemas/OutOfOffice"
@@ -34655,6 +35420,12 @@
           "$ref": "#/components/schemas/Person"
         }
       },
+      "ListPingAutocompletablesResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/PingAutocompletable"
+        }
+      },
       "ListPingablePeopleResponseContent": {
         "type": "array",
         "items": {
@@ -34671,6 +35442,12 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/Person"
+        }
+      },
+      "ListProjectsDirectoryResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ProjectDirectoryEntry"
         }
       },
       "ListProjectsResponseContent": {
@@ -35292,6 +36069,207 @@
           "content"
         ]
       },
+      "NavigationPingRecent": {
+        "type": "object",
+        "description": "A recently active Ping in the navigation menu: the Ping projection (see\nPing) plus the latest line's excerpt and author.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The Ping's id, which is also its bucket's id.",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "named": {
+            "type": "boolean"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "bookmark_url": {
+            "type": "string"
+          },
+          "room_url": {
+            "type": "string"
+          },
+          "edit_title_url": {
+            "type": "string"
+          },
+          "links": {
+            "$ref": "#/components/schemas/PingLinks"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            }
+          },
+          "text_excerpt": {
+            "type": "string",
+            "description": "Plain-text excerpt of the latest line."
+          },
+          "text_excerpt_author": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "unread_url": {
+            "type": "string",
+            "description": "Marks the Ping's transcript read (or unread) for the current user."
+          }
+        },
+        "required": [
+          "app_url",
+          "avatar_url",
+          "bookmark_url",
+          "created_at",
+          "id",
+          "links",
+          "named",
+          "people",
+          "room_url",
+          "title",
+          "updated_at",
+          "url"
+        ]
+      },
+      "NavigationPingUnread": {
+        "type": "object",
+        "description": "An unread Ping in the navigation menu: the Ping projection (see Ping) plus\nthe reading's unread state and the latest line's excerpt and author.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The Ping's id, which is also its bucket's id.",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "named": {
+            "type": "boolean"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "bookmark_url": {
+            "type": "string"
+          },
+          "room_url": {
+            "type": "string"
+          },
+          "edit_title_url": {
+            "type": "string"
+          },
+          "links": {
+            "$ref": "#/components/schemas/PingLinks"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            }
+          },
+          "unread_count": {
+            "type": "integer",
+            "description": "Unread lines in the Ping.",
+            "format": "int32"
+          },
+          "unread_at": {
+            "type": "string",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "read_at": {
+            "type": "string",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "unread_url": {
+            "type": "string",
+            "description": "Marks the Ping read (or unread) for the current user."
+          },
+          "text_excerpt": {
+            "type": "string",
+            "description": "Plain-text excerpt of the latest line."
+          },
+          "text_excerpt_author": {
+            "$ref": "#/components/schemas/Person"
+          }
+        },
+        "required": [
+          "app_url",
+          "avatar_url",
+          "bookmark_url",
+          "created_at",
+          "id",
+          "links",
+          "named",
+          "people",
+          "room_url",
+          "title",
+          "updated_at",
+          "url"
+        ]
+      },
       "NotFoundErrorResponseContent": {
         "type": "object",
         "properties": {
@@ -35772,6 +36750,146 @@
           "url"
         ]
       },
+      "PingAutocompletable": {
+        "type": "object",
+        "description": "One entry of the Pings people-picker, as bc3's\n`Autocompletables::PeopleSerializer` renders it. Which keys are present\ndepends on `type`; see ListPingAutocompletables.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "`person`, `group` or `circle`."
+          },
+          "value": {
+            "description": "What a picker sends back: an integer person id for `person`, a string\nfor `group` (`\"1,2,3\"`) and `circle` (`\"circle:<id>\"`). Raw JSON\nbecause its type changes with `type`.",
+            "x-go-type": "json.RawMessage"
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name. For a group or a named Ping it ends in the member count,\n`\"Design (4)\"`.",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "rank": {
+            "type": "integer",
+            "description": "1 for people, 2 for groups and Pings; only with include_circle_entries.",
+            "format": "int32"
+          },
+          "client": {
+            "type": "boolean",
+            "description": "Person only."
+          },
+          "agent": {
+            "type": "boolean",
+            "description": "Person only: true for an agent."
+          },
+          "employee": {
+            "type": "boolean",
+            "description": "Person only."
+          },
+          "company_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Person only; `null` when the person has no company.",
+            "format": "int64",
+            "x-go-type": "int64"
+          },
+          "company_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Person only; `null` when the person has no company.",
+            "x-go-type": "string"
+          },
+          "mentionable": {
+            "$ref": "#/components/schemas/PingAutocompletableMentionable"
+          },
+          "status": {
+            "type": "string",
+            "description": "Person only: `removed` for a deleted person, else absent."
+          },
+          "out_of_office": {
+            "$ref": "#/components/schemas/PingAutocompletableOutOfOffice"
+          },
+          "description": {
+            "type": "string",
+            "description": "Circle only: the names of the Ping's other people, comma-separated.",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "url": {
+            "type": "string",
+            "description": "Circle only: the Ping's path in the web sidebar, not a full URL."
+          }
+        },
+        "required": [
+          "avatar_url",
+          "name",
+          "type",
+          "value"
+        ]
+      },
+      "PingAutocompletableMentionable": {
+        "type": "object",
+        "properties": {
+          "sgid": {
+            "type": "string"
+          },
+          "gid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "type": {
+            "type": "string",
+            "description": "Always `person`."
+          }
+        },
+        "required": [
+          "gid",
+          "name",
+          "sgid",
+          "type"
+        ]
+      },
+      "PingAutocompletableOutOfOffice": {
+        "type": "object",
+        "description": "Out-of-office dates as display strings localized for the viewer, such as\n`Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.",
+        "properties": {
+          "start_date": {
+            "type": "string"
+          },
+          "end_date": {
+            "type": "string"
+          },
+          "back_on_date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "back_on_date",
+          "end_date",
+          "start_date"
+        ]
+      },
       "PingLinks": {
         "type": "object",
         "description": "The Ping's Campfire endpoints, so a client need not derive them from\n`room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`\nand `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those\nare read from the Ping's own fields.",
@@ -36100,6 +37218,72 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "ProjectDirectoryEntry": {
+        "type": "object",
+        "description": "One project in the directory, as bc3's\n`api/projects/directories/_project.jbuilder` renders it plus the three\nper-viewer keys `show.jbuilder` adds. A narrower projection than Project:\nno timestamps, dock or people.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "description": "active|archived|trashed"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "clients_enabled": {
+            "type": "boolean"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "bookmark_url": {
+            "type": "string"
+          },
+          "star_url": {
+            "type": "string"
+          },
+          "client_name": {
+            "type": "string",
+            "description": "The client company's name; present only on a client project that has one."
+          },
+          "bookmarked": {
+            "type": "boolean",
+            "description": "True when the project is on the current user's home screen."
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The current user's colour for the project; always emitted, `null` when\nunset. Required-and-nullable, like Folder.color.",
+            "x-go-type": "string"
+          },
+          "can_join": {
+            "type": "boolean",
+            "description": "True when the current user is not on the project and could join it (an\nall-access project they can see but have not joined)."
+          }
+        },
+        "required": [
+          "app_url",
+          "bookmark_url",
+          "bookmarked",
+          "can_join",
+          "color",
+          "id",
+          "name",
+          "star_url",
+          "status"
         ]
       },
       "ProjectLimitErrorResponseContent": {

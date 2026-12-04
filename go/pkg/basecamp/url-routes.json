@@ -57,6 +57,19 @@
       }
     },
     {
+      "pattern": "/{accountId}/autocompletables/circles/people",
+      "resource": "Pings",
+      "operations": {
+        "GET": "ListPingAutocompletables"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/boosts/{boostId}",
       "resource": "Boosts",
       "operations": {
@@ -1220,6 +1233,19 @@
       }
     },
     {
+      "pattern": "/{accountId}/home",
+      "resource": "Projects",
+      "operations": {
+        "GET": "GetHome"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/inbox",
       "resource": "EventFeed",
       "operations": {
@@ -1499,6 +1525,32 @@
       }
     },
     {
+      "pattern": "/{accountId}/my/navigation/assignment",
+      "resource": "Internal",
+      "operations": {
+        "GET": "GetNavigationAssignments"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/my/navigation/pings",
+      "resource": "Internal",
+      "operations": {
+        "GET": "GetNavigationPings"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/my/notes",
       "resource": "MyNotes",
       "operations": {
@@ -1636,6 +1688,19 @@
       }
     },
     {
+      "pattern": "/{accountId}/my/schedules/upcoming",
+      "resource": "Reports",
+      "operations": {
+        "GET": "GetMyUpcomingSchedule"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/my/unreads",
       "resource": "MyNotifications",
       "operations": {
@@ -1703,6 +1768,19 @@
       "operations": {
         "GET": "ListProjects",
         "POST": "CreateProject"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/projects/directory",
+      "resource": "Projects",
+      "operations": {
+        "GET": "ListProjectsDirectory"
       },
       "params": {
         "accountId": {
@@ -2999,6 +3077,27 @@
         "accountId": {
           "role": "account",
           "type": "string"
+        },
+        "todolistId": {
+          "role": "parent",
+          "type": "int64"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/todolists/{todolistId}/groups/{groupId}",
+      "resource": "Todos",
+      "operations": {
+        "DELETE": "UngroupTodolistGroup"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "groupId": {
+          "role": "recording",
+          "type": "int64"
         },
         "todolistId": {
           "role": "parent",

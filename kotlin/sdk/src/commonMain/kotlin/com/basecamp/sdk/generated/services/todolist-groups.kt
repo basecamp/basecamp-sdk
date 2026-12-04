@@ -92,4 +92,23 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client) {
             json.decodeFromString<Todolist>(body)
         }
     }
+
+    /**
+     * Ungroup a to-do list group: move its to-dos into the list that holds it and
+     * @param todolistId The to-do list that holds the group.
+     * @param groupId The group ID
+     */
+    suspend fun ungroupTodolistGroup(todolistId: Long, groupId: Long): Unit {
+        val info = OperationInfo(
+            service = "TodolistGroups",
+            operation = "UngroupTodolistGroup",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = null,
+            resourceId = groupId,
+        )
+        request(info, {
+            httpDelete("/todolists/${todolistId}/groups/${groupId}?ungroup=true", operationName = info.operation)
+        }) { Unit }
+    }
 }

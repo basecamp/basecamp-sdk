@@ -16,6 +16,8 @@ import { Errors } from "../../errors.js";
 
 /** Project entity from the Basecamp API. */
 export type Project = components["schemas"]["Project"];
+/** ProjectDirectoryEntry entity from the Basecamp API. */
+export type ProjectDirectoryEntry = components["schemas"]["ProjectDirectoryEntry"];
 
 /**
  * Options for list.
@@ -53,6 +55,18 @@ can't use timesheets (the account lacks them, or the caller is a client). */
   /** How a wallpaper uploaded later is laid out. UpdateProjectWallpaper
 uploads one. */
   wallpaperMode?: string;
+}
+
+/**
+ * Options for listProjectsDirectory.
+ */
+export interface ListProjectsDirectoryProjectOptions extends PaginationOptions {
+  /** Only projects whose name contains this fragment. */
+  nameFilter?: string;
+  /** Include archived and trashed projects alongside active ones. */
+  showArchivedAndTrashed?: boolean;
+  /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+  page?: number;
 }
 
 /**
@@ -107,6 +121,30 @@ export interface UpdateProjectWallpaperProjectOptions {
  * Service for Projects operations.
  */
 export class ProjectsService extends BaseService {
+
+  /**
+   * Get the current user's home screen: the projects on it (pinned first, then
+   * @returns The home
+   *
+   * @example
+   * ```ts
+   * const result = await client.projects.home();
+   * ```
+   */
+  async home(): Promise<components["schemas"]["GetHomeResponseContent"]> {
+    const response = await this.request(
+      {
+        service: "Projects",
+        operation: "GetHome",
+        resourceType: "home",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/home.json", {
+        })
+    );
+    return response;
+  }
 
   /**
    * List the projects the current user has most recently visited, most recent visit first.
@@ -199,6 +237,37 @@ export class ProjectsService extends BaseService {
         })
     );
     return response;
+  }
+
+  /**
+   * List the project directory: every project the current user can see in the
+   * @param options - Optional query parameters
+   * @returns Every ProjectDirectoryEntry across all pages, with .meta.totalCount
+   *
+   * @example
+   * ```ts
+   * const result = await client.projects.listProjectsDirectory();
+   *
+   * // With options
+   * const filtered = await client.projects.listProjectsDirectory({ nameFilter: "example" });
+   * ```
+   */
+  async listProjectsDirectory(options?: ListProjectsDirectoryProjectOptions): Promise<ListResult<ProjectDirectoryEntry>> {
+    return this.requestPaginated(
+      {
+        service: "Projects",
+        operation: "ListProjectsDirectory",
+        resourceType: "projects_directory",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/projects/directory.json", {
+          params: {
+            query: { "name_filter": options?.nameFilter, "show_archived_and_trashed": options?.showArchivedAndTrashed, page: options?.page },
+          },
+        })
+      , options
+    );
   }
 
   /**

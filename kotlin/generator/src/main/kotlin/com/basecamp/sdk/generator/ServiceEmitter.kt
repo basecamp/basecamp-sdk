@@ -61,6 +61,10 @@ class ServiceEmitter(private val api: OpenApiParser) {
         sb.appendLine("/**")
         sb.appendLine(" * Service for ${service.name} operations.")
         sb.appendLine(" *")
+        if (service.name == INTERNAL_SERVICE) {
+            sb.appendLine(" * $INTERNAL_NOTICE")
+            sb.appendLine(" *")
+        }
         sb.appendLine(" * @generated from OpenAPI spec — do not edit directly")
         sb.appendLine(" */")
         val classKeyword = if (service.name in EXTENSIBLE_SERVICES) "open class" else "class"
@@ -86,6 +90,10 @@ class ServiceEmitter(private val api: OpenApiParser) {
         // KDoc
         sb.appendLine("    /**")
         sb.appendLine("     * $description")
+        if (op.internal) {
+            sb.appendLine("     *")
+            sb.appendLine("     * $INTERNAL_NOTICE")
+        }
         for (p in op.pathParams) {
             sb.appendLine("     * @param ${p.name.snakeToCamelCase()} ${p.description ?: "The ${p.name.toHumanReadable()}"}")
         }

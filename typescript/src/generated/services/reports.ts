@@ -63,6 +63,35 @@ export interface PersonProgressReportOptions extends PaginationOptions {
 export class ReportsService extends BaseService {
 
   /**
+   * Get the current user's own upcoming schedule: the same report as
+   * @param windowStartsOn - Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+   * @param windowEndsOn - Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+   * @returns The my_upcoming_schedule
+   *
+   * @example
+   * ```ts
+   * const result = await client.reports.myUpcomingSchedule("window_starts_on", "window_ends_on");
+   * ```
+   */
+  async myUpcomingSchedule(windowStartsOn: string, windowEndsOn: string): Promise<components["schemas"]["GetMyUpcomingScheduleResponseContent"]> {
+    const response = await this.request(
+      {
+        service: "Reports",
+        operation: "GetMyUpcomingSchedule",
+        resourceType: "my_upcoming_schedule",
+        isMutation: false,
+      },
+      () =>
+        this.client.GET("/my/schedules/upcoming.json", {
+          params: {
+            query: { "window_starts_on": windowStartsOn, "window_ends_on": windowEndsOn },
+          },
+        })
+    );
+    return response;
+  }
+
+  /**
    * Get account-wide activity feed (progress report)
    * @param options - Optional query parameters
    * @returns Every TimelineEvent across all pages, with .meta.totalCount

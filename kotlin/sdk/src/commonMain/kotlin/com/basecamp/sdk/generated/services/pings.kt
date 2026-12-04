@@ -13,6 +13,31 @@ import kotlinx.serialization.json.JsonElement
 class PingsService(client: AccountClient) : BaseService(client) {
 
     /**
+     * List the people, groups and Pings the current user can start a Ping with:
+     * @param options Optional query parameters and pagination control
+     */
+    suspend fun listPingAutocompletables(options: ListPingAutocompletablesOptions? = null): List<PingAutocompletable> {
+        val info = OperationInfo(
+            service = "Pings",
+            operation = "ListPingAutocompletables",
+            resourceType = "ping_autocompletable",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "people_only" to options?.peopleOnly,
+            "include_circle_entries" to options?.includeCircleEntries,
+            "include_unnamed_circles" to options?.includeUnnamedCircles,
+        )
+        return request(info, {
+            httpGet("/autocompletables/circles/people.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<PingAutocompletable>>(body)
+        }
+    }
+
+    /**
      * Get Pings: the caller's active Pings that have a line in them, most
      */
     suspend fun list(): List<Ping> {

@@ -36,7 +36,7 @@ export interface MetadataOutput {
 const metadata: MetadataOutput = {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-11-30T06:31:59.415Z",
+  "generated": "2026-12-04T00:34:02.742Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -95,6 +95,17 @@ const metadata: MetadataOutput = {
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 2000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListPingAutocompletables": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
         "backoff": "exponential",
         "retryOn": [
           429,
@@ -1391,6 +1402,17 @@ const metadata: MetadataOutput = {
         "natural": true
       }
     },
+    "GetHome": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "PollInbox": {
       "retry": {
         "maxAttempts": 3,
@@ -1694,6 +1716,28 @@ const metadata: MetadataOutput = {
         "maxPageSize": 50
       }
     },
+    "GetNavigationAssignments": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "GetNavigationPings": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "GetMyNote": {
       "retry": {
         "maxAttempts": 3,
@@ -1861,6 +1905,17 @@ const metadata: MetadataOutput = {
         ]
       }
     },
+    "GetMyUpcomingSchedule": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "MarkAsRead": {
       "retry": {
         "maxAttempts": 2,
@@ -1963,6 +2018,21 @@ const metadata: MetadataOutput = {
           429,
           503
         ]
+      }
+    },
+    "ListProjectsDirectory": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 100
       }
     },
     "ListRecordings": {
@@ -3530,6 +3600,20 @@ const metadata: MetadataOutput = {
           429,
           503
         ]
+      }
+    },
+    "UngroupTodolistGroup": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
       }
     },
     "ListTodos": {

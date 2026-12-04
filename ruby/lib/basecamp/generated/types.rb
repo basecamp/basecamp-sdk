@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-11-30T06:32:00Z
+# Generated: 2026-12-04T00:34:06Z
 
 require "json"
 require "time"
@@ -2100,7 +2100,7 @@ module Basecamp
     # Folder
     class Folder
       include TypeHelpers
-      attr_accessor :bucket_ids, :color, :created_at, :gauges_url, :id, :image_url, :is_emoji_only_name, :name, :star_url, :type, :updated_at, :url
+      attr_accessor :bucket_ids, :color, :created_at, :gauges_url, :id, :image_url, :is_emoji_only_name, :name, :star_url, :type, :updated_at, :url, :bookmarked
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -2120,6 +2120,7 @@ module Basecamp
         @type = data["type"]
         @updated_at = parse_datetime(data["updated_at"])
         @url = data["url"]
+        @bookmarked = parse_boolean(data["bookmarked"])
       end
 
       def to_h
@@ -2136,6 +2137,7 @@ module Basecamp
           "type" => @type,
           "updated_at" => @updated_at,
           "url" => @url,
+          "bookmarked" => @bookmarked,
         }.reject { |k, v| v.nil? && !["color", "gauges_url", "image_url"].include?(k) }
       end
 
@@ -3278,6 +3280,126 @@ module Basecamp
       end
     end
 
+    # NavigationPingRecent
+    class NavigationPingRecent
+      include TypeHelpers
+      attr_accessor :app_url, :avatar_url, :bookmark_url, :created_at, :id, :links, :named, :people, :room_url, :title, :updated_at, :url, :edit_title_url, :image_url, :text_excerpt, :text_excerpt_author, :unread_url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url avatar_url bookmark_url created_at id links named people room_url title updated_at url].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @avatar_url = data["avatar_url"]
+        @bookmark_url = data["bookmark_url"]
+        @created_at = parse_datetime(data["created_at"])
+        @id = parse_integer(data["id"])
+        @links = parse_type(data["links"], "PingLinks")
+        @named = parse_boolean(data["named"])
+        @people = parse_array(data["people"], "Person")
+        @room_url = data["room_url"]
+        @title = data["title"]
+        @updated_at = parse_datetime(data["updated_at"])
+        @url = data["url"]
+        @edit_title_url = data["edit_title_url"]
+        @image_url = data["image_url"]
+        @text_excerpt = data["text_excerpt"]
+        @text_excerpt_author = parse_type(data["text_excerpt_author"], "Person")
+        @unread_url = data["unread_url"]
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "avatar_url" => @avatar_url,
+          "bookmark_url" => @bookmark_url,
+          "created_at" => @created_at,
+          "id" => @id,
+          "links" => @links,
+          "named" => @named,
+          "people" => @people,
+          "room_url" => @room_url,
+          "title" => @title,
+          "updated_at" => @updated_at,
+          "url" => @url,
+          "edit_title_url" => @edit_title_url,
+          "image_url" => @image_url,
+          "text_excerpt" => @text_excerpt,
+          "text_excerpt_author" => @text_excerpt_author,
+          "unread_url" => @unread_url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # NavigationPingUnread
+    class NavigationPingUnread
+      include TypeHelpers
+      attr_accessor :app_url, :avatar_url, :bookmark_url, :created_at, :id, :links, :named, :people, :room_url, :title, :updated_at, :url, :edit_title_url, :image_url, :read_at, :text_excerpt, :text_excerpt_author, :unread_at, :unread_count, :unread_url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url avatar_url bookmark_url created_at id links named people room_url title updated_at url].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @avatar_url = data["avatar_url"]
+        @bookmark_url = data["bookmark_url"]
+        @created_at = parse_datetime(data["created_at"])
+        @id = parse_integer(data["id"])
+        @links = parse_type(data["links"], "PingLinks")
+        @named = parse_boolean(data["named"])
+        @people = parse_array(data["people"], "Person")
+        @room_url = data["room_url"]
+        @title = data["title"]
+        @updated_at = parse_datetime(data["updated_at"])
+        @url = data["url"]
+        @edit_title_url = data["edit_title_url"]
+        @image_url = data["image_url"]
+        @read_at = parse_datetime(data["read_at"])
+        @text_excerpt = data["text_excerpt"]
+        @text_excerpt_author = parse_type(data["text_excerpt_author"], "Person")
+        @unread_at = parse_datetime(data["unread_at"])
+        @unread_count = parse_integer(data["unread_count"])
+        @unread_url = data["unread_url"]
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "avatar_url" => @avatar_url,
+          "bookmark_url" => @bookmark_url,
+          "created_at" => @created_at,
+          "id" => @id,
+          "links" => @links,
+          "named" => @named,
+          "people" => @people,
+          "room_url" => @room_url,
+          "title" => @title,
+          "updated_at" => @updated_at,
+          "url" => @url,
+          "edit_title_url" => @edit_title_url,
+          "image_url" => @image_url,
+          "read_at" => @read_at,
+          "text_excerpt" => @text_excerpt,
+          "text_excerpt_author" => @text_excerpt_author,
+          "unread_at" => @unread_at,
+          "unread_count" => @unread_count,
+          "unread_url" => @unread_url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
     # Notification
     class Notification
       include TypeHelpers
@@ -3587,6 +3709,119 @@ module Basecamp
       end
     end
 
+    # PingAutocompletable
+    class PingAutocompletable
+      include TypeHelpers
+      attr_accessor :avatar_url, :name, :type, :value, :agent, :client, :company_id, :company_name, :description, :employee, :mentionable, :out_of_office, :rank, :status, :url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[avatar_url name type value].freeze
+      end
+
+      def initialize(data = {})
+        @avatar_url = data["avatar_url"]
+        @name = data["name"]
+        @type = data["type"]
+        @value = data["value"]
+        @agent = parse_boolean(data["agent"])
+        @client = parse_boolean(data["client"])
+        @company_id = data["company_id"]
+        @company_name = data["company_name"]
+        @description = data["description"]
+        @employee = parse_boolean(data["employee"])
+        @mentionable = parse_type(data["mentionable"], "PingAutocompletableMentionable")
+        @out_of_office = parse_type(data["out_of_office"], "PingAutocompletableOutOfOffice")
+        @rank = parse_integer(data["rank"])
+        @status = data["status"]
+        @url = data["url"]
+      end
+
+      def to_h
+        {
+          "avatar_url" => @avatar_url,
+          "name" => @name,
+          "type" => @type,
+          "value" => @value,
+          "agent" => @agent,
+          "client" => @client,
+          "company_id" => @company_id,
+          "company_name" => @company_name,
+          "description" => @description,
+          "employee" => @employee,
+          "mentionable" => @mentionable,
+          "out_of_office" => @out_of_office,
+          "rank" => @rank,
+          "status" => @status,
+          "url" => @url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # PingAutocompletableMentionable
+    class PingAutocompletableMentionable
+      include TypeHelpers
+      attr_accessor :gid, :name, :sgid, :type
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[gid name sgid type].freeze
+      end
+
+      def initialize(data = {})
+        @gid = data["gid"]
+        @name = data["name"]
+        @sgid = data["sgid"]
+        @type = data["type"]
+      end
+
+      def to_h
+        {
+          "gid" => @gid,
+          "name" => @name,
+          "sgid" => @sgid,
+          "type" => @type,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # PingAutocompletableOutOfOffice
+    class PingAutocompletableOutOfOffice
+      include TypeHelpers
+      attr_accessor :back_on_date, :end_date, :start_date
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[back_on_date end_date start_date].freeze
+      end
+
+      def initialize(data = {})
+        @back_on_date = data["back_on_date"]
+        @end_date = data["end_date"]
+        @start_date = data["start_date"]
+      end
+
+      def to_h
+        {
+          "back_on_date" => @back_on_date,
+          "end_date" => @end_date,
+          "start_date" => @start_date,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
     # PingLinks
     class PingLinks
       include TypeHelpers
@@ -3873,6 +4108,55 @@ module Basecamp
           "start_date" => @start_date,
           "timesheet_enabled" => @timesheet_enabled,
         }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # ProjectDirectoryEntry
+    class ProjectDirectoryEntry
+      include TypeHelpers
+      attr_accessor :app_url, :bookmark_url, :bookmarked, :can_join, :color, :id, :name, :star_url, :status, :client_name, :clients_enabled, :description, :purpose
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url bookmark_url bookmarked can_join color id name star_url status].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @bookmark_url = data["bookmark_url"]
+        @bookmarked = parse_boolean(data["bookmarked"])
+        @can_join = parse_boolean(data["can_join"])
+        @color = data["color"]
+        @id = parse_integer(data["id"])
+        @name = data["name"]
+        @star_url = data["star_url"]
+        @status = data["status"]
+        @client_name = data["client_name"]
+        @clients_enabled = parse_boolean(data["clients_enabled"])
+        @description = data["description"]
+        @purpose = data["purpose"]
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "bookmark_url" => @bookmark_url,
+          "bookmarked" => @bookmarked,
+          "can_join" => @can_join,
+          "color" => @color,
+          "id" => @id,
+          "name" => @name,
+          "star_url" => @star_url,
+          "status" => @status,
+          "client_name" => @client_name,
+          "clients_enabled" => @clients_enabled,
+          "description" => @description,
+          "purpose" => @purpose,
+        }.reject { |k, v| v.nil? && !["color"].include?(k) }
       end
 
       def to_json(*args)

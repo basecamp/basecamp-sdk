@@ -1405,6 +1405,17 @@
       ]
     }
   },
+  "GetHome": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "GetInbox": {
     "retry": {
       "backoff": "exponential",
@@ -1516,6 +1527,39 @@
     }
   },
   "GetMyProfile": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "GetMyUpcomingSchedule": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "GetNavigationAssignments": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "GetNavigationPings": {
     "retry": {
       "backoff": "exponential",
       "base_delay_ms": 1000,
@@ -2219,6 +2263,17 @@
       ]
     }
   },
+  "ListPingAutocompletables": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "ListPingablePeople": {
     "retry": {
       "backoff": "exponential",
@@ -2253,6 +2308,17 @@
     }
   },
   "ListProjects": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "ListProjectsDirectory": {
     "retry": {
       "backoff": "exponential",
       "base_delay_ms": 1000,
@@ -2875,6 +2941,18 @@
     }
   },
   "UncompleteTodo": {
+    "idempotent": true,
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "UngroupTodolistGroup": {
     "idempotent": true,
     "retry": {
       "backoff": "exponential",

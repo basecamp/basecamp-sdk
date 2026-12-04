@@ -25,6 +25,11 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
     }
 
     // Service class
+    if service.name == internalService {
+        lines.append("/// Service for \(internalService) operations.")
+        lines.append("///")
+        lines.append("/// \(internalNotice)")
+    }
     lines.append("public final class \(service.className): BaseService, @unchecked Sendable {")
 
     let sortedOps = service.operations.sorted { $0.operationId < $1.operationId }
@@ -148,6 +153,10 @@ private func emitMethod(_ op: ParsedOperation, serviceName: String, schemas: [St
             indent: "    ",
             leader: "- Parameter \(toCamelCase(q.name)): Deprecated: ",
         )
+    }
+
+    if op.isInternal {
+        lines.append("    /// \(internalNotice)")
     }
 
     // Method signature

@@ -32,6 +32,7 @@ extension AccountClient {
     public var gauges: GaugesService { service("gauges") { GaugesService(accountClient: self) } }
     public var googleDocuments: GoogleDocumentsService { service("googleDocuments") { GoogleDocumentsService(accountClient: self) } }
     public var hillCharts: HillChartsService { service("hillCharts") { HillChartsService(accountClient: self) } }
+    public var internal: InternalService { service("internal") { InternalService(accountClient: self) } }
     public var lineup: LineupService { service("lineup") { LineupService(accountClient: self) } }
     public var messageBoards: MessageBoardsService { service("messageBoards") { MessageBoardsService(accountClient: self) } }
     public var messageTypes: MessageTypesService { service("messageTypes") { MessageTypesService(accountClient: self) } }

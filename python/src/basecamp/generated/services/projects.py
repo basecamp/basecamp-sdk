@@ -11,6 +11,26 @@ from basecamp.hooks import OperationInfo
 
 
 class ProjectsService(BaseService):
+    def get_home(self) -> dict[str, Any]:
+        """Get the current user's home screen: the projects on it (pinned first, then
+        recently visited), their folders, and the order of everything at the root.
+        This endpoint is not paginated.
+
+        `projects` is one array built from two lists, pinned projects then recent
+        ones; each entry is the shared project projection plus `bookmarked`.
+        `stacks` are the user's folders (the Folder shape ListFolders returns,
+        plus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order
+        of the top-level items, projects and folders together, by bucket id.
+        ListRecentProjects reads the raw visit log behind the recent half;
+        ListFolders and GetFolder manage the folders.
+        """
+        return self._request(
+            OperationInfo(service="projects", operation="get_home", is_mutation=False),
+            "GET",
+            "/home.json",
+            operation="GetHome",
+        )
+
     def list_recent_projects(self) -> ListResult:
         """List the projects the current user has most recently visited, most recent visit first.
         Reads the per-user visit log — capped at the 50 most recent visits, keeping
@@ -89,6 +109,40 @@ class ProjectsService(BaseService):
                 wallpaper_mode=wallpaper_mode,
             ),
             operation="CreateProject",
+        )
+
+    def list_projects_directory(
+        self,
+        *,
+        name_filter: str | None = None,
+        show_archived_and_trashed: bool | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+    ) -> ListResult:
+        """List the project directory: every project the current user can see in the
+        account, including all-access projects they have not joined, alphabetical
+        by name, 100 per page. Each entry says whether the user can join it
+        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        Active and playground projects by default; `show_archived_and_trashed`
+        adds archived and trashed ones.
+
+        Args:
+            name_filter: Only projects whose name contains this fragment.
+            show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            max_items: Client-side cap on the number of items collected across pages; None or a
+                non-positive value means no item cap. Collection is always bounded by
+                config.max_pages. A positive page argument fetches exactly that one page.
+        """
+        return self._request_paginated(
+            OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
+            "/projects/directory.json",
+            params=self._compact(
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, page=page
+            ),
+            max_items=max_items,
+            operation="ListProjectsDirectory",
         )
 
     def get(self, *, project_id: int) -> dict[str, Any]:
@@ -301,6 +355,26 @@ class ProjectsService(BaseService):
 
 
 class AsyncProjectsService(AsyncBaseService):
+    async def get_home(self) -> dict[str, Any]:
+        """Get the current user's home screen: the projects on it (pinned first, then
+        recently visited), their folders, and the order of everything at the root.
+        This endpoint is not paginated.
+
+        `projects` is one array built from two lists, pinned projects then recent
+        ones; each entry is the shared project projection plus `bookmarked`.
+        `stacks` are the user's folders (the Folder shape ListFolders returns,
+        plus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order
+        of the top-level items, projects and folders together, by bucket id.
+        ListRecentProjects reads the raw visit log behind the recent half;
+        ListFolders and GetFolder manage the folders.
+        """
+        return await self._request(
+            OperationInfo(service="projects", operation="get_home", is_mutation=False),
+            "GET",
+            "/home.json",
+            operation="GetHome",
+        )
+
     async def list_recent_projects(self) -> ListResult:
         """List the projects the current user has most recently visited, most recent visit first.
         Reads the per-user visit log — capped at the 50 most recent visits, keeping
@@ -381,6 +455,40 @@ class AsyncProjectsService(AsyncBaseService):
                 wallpaper_mode=wallpaper_mode,
             ),
             operation="CreateProject",
+        )
+
+    async def list_projects_directory(
+        self,
+        *,
+        name_filter: str | None = None,
+        show_archived_and_trashed: bool | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+    ) -> ListResult:
+        """List the project directory: every project the current user can see in the
+        account, including all-access projects they have not joined, alphabetical
+        by name, 100 per page. Each entry says whether the user can join it
+        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        Active and playground projects by default; `show_archived_and_trashed`
+        adds archived and trashed ones.
+
+        Args:
+            name_filter: Only projects whose name contains this fragment.
+            show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            max_items: Client-side cap on the number of items collected across pages; None or a
+                non-positive value means no item cap. Collection is always bounded by
+                config.max_pages. A positive page argument fetches exactly that one page.
+        """
+        return await self._request_paginated(
+            OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
+            "/projects/directory.json",
+            params=self._compact(
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, page=page
+            ),
+            max_items=max_items,
+            operation="ListProjectsDirectory",
         )
 
     async def get(self, *, project_id: int) -> dict[str, Any]:
