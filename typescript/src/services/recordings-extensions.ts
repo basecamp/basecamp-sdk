@@ -717,12 +717,14 @@ class TtlCache<K, V> {
     // context.DeadlineExceeded)` with the owner still live. TypeScript has the
     // same ambiguity in a sharper form, since an aborted `fetch` rejects with
     // an `AbortError` whether a timeout or a caller fired the signal. There is
-    // nothing to attribute: the services take no per-call signal, so no caller
-    // can be dead while another is live, and no waiter ever re-runs a load.
+    // nothing to attribute: no caller sharing this cache carries a signal (a
+    // summarize() given request options discovers through an index of its own),
+    // so no caller can be dead while another is live, and no waiter ever re-runs
+    // a load.
     //
     // That is a property of the CALL SITES, not of the client — client.ts does
-    // thread an AbortSignal through its middleware and retry loop. Giving
-    // summarize() a per-call signal would make a load abortable by one caller
+    // thread an AbortSignal through its middleware and retry loop. Letting a
+    // call's signal reach THIS cache would make a load abortable by one caller
     // while another still waits, and this paragraph would stop being true: Go's
     // attribution would have to be ported with it, and it cannot be done from
     // the rejection, since an aborted fetch rejects with an AbortError

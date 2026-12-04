@@ -306,6 +306,7 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
 
     const makeAttempt = async (): Promise<Response> => {
       const headers = new Headers(request.headers);
+      if (body && !headers.has("Content-Type")) headers.set("Content-Type", body.contentType);
       try {
         await authStrategy.authenticate(headers);
       } catch (error) {
