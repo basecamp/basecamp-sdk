@@ -218,7 +218,7 @@ internal class BasecampHttpClient(
                 request(method, url, body, requestOptions)
             }
         }
-        if (policy == CachePolicy.CacheOnly) return cacheOnlyAnswer(store, url)
+        if (policy == CachePolicy.CacheOnly) return cacheOnlyAnswer(store, url, requestOptions)
         return cachedGet(store, url, attempt, operationName, requestOptions, policy)
     }
 
@@ -231,8 +231,11 @@ internal class BasecampHttpClient(
      * signs with nothing has no partition, so nothing can be stored for it:
      * a miss.
      */
-    private suspend fun cacheOnlyAnswer(store: ResponseCache, url: String): HttpResponse {
+    private suspend fun cacheOnlyAnswer(store: ResponseCache, url: String, requestOptions: RequestOptions): HttpResponse {
         requireSameOrigin(url)
+        // A configure may sign the call as someone else, and a cache-only read
+        // runs none: only a named identity binds the partition without it.
+        if (requestOptions.configure != null && config.cacheIdentity == null) throw BasecampException.CacheMiss()
         val partition = partition() ?: throw BasecampException.CacheMiss()
         val entry = lookUp(store, partition, url) ?: throw BasecampException.CacheMiss()
         return replay(url, entry.headers, entry.body, CacheOrigin(partition, url, revalidated = false))
@@ -342,19 +345,22 @@ internal class BasecampHttpClient(
                     body = entry.body,
                     headers = headers,
                 )
-                storeAnswer(store, startedAt, partition, url, refreshed)
+                // A 304 that says no-store (or varies past the key) keeps nothing.
+                if (storable(response.headers)) storeAnswer(store, startedAt, partition, url, refreshed)
+                else safely { store.remove(partition, url) }
                 return replay(url, headers, entry.body, CacheOrigin(partition, url, revalidated = true))
             }
             status in 200..299 -> {
                 val etag = response.headers[HttpHeaders.ETag]
                 val lastModified = response.headers[HttpHeaders.LastModified]
-                if (etag != null || lastModified != null) {
+                if ((etag != null || lastModified != null) && storable(response.headers)) {
                     val body = response.readRawBytes()
                     val headers = mutableMapOf<String, List<String>>()
                     response.headers.forEach { name, values -> if (isStoredHeader(name)) headers[name] = values }
                     storeAnswer(store, startedAt, partition, url, CachedResponse(etag, lastModified, body, headers))
                 } else {
-                    // A 2xx without a validator: whatever was stored is stale.
+                    // A 2xx without a validator, or one that may not be kept:
+                    // whatever was stored is stale.
                     safely { store.remove(partition, url) }
                 }
             }
@@ -367,6 +373,23 @@ internal class BasecampHttpClient(
         }
         return response
     }
+
+    /**
+     * SPEC §17 step 8: whether a response may be stored. Not when it says
+     * `no-store`, nor when it varies on a request header the (partition, url)
+     * key cannot tell apart (anything but the SDK's fixed Accept, the
+     * engine's Accept-Encoding and the partition's credential).
+     */
+    private fun storable(headers: Headers): Boolean {
+        val directives = headers.getAll(HttpHeaders.CacheControl).orEmpty()
+            .flatMap { it.split(",") }.map { it.substringBefore("=").trim().lowercase() }
+        if ("no-store" in directives) return false
+        val vary = headers.getAll(HttpHeaders.Vary).orEmpty()
+            .flatMap { it.split(",") }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        return vary.all { it in KEYED_VARY }
+    }
+
+    private val KEYED_VARY = setOf("accept", "accept-encoding", "authorization")
 
     /** A store read, a miss on any failure or on an entry with neither validator (removed). */
     private suspend fun lookUp(store: ResponseCache, partition: String, url: String): CachedResponse? {

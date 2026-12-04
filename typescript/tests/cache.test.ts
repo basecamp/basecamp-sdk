@@ -482,7 +482,8 @@ describe("response cache (SPEC §17)", () => {
     it("the diverted request carries no validator from the read's entry and is not stored under it", async () => {
       const store = new InMemoryCache();
       const t = scripted([json(project(1, "one"), { ETag: '"one"' }), json(project(2, "two"), { ETag: '"two"' })]);
-      const c = client(t.fetch, { cache: store });
+      // A named identity: without one, a cache-only read with configure set misses.
+      const c = client(t.fetch, { cache: store, cacheIdentity: "me" });
       await c.projects.get(1);
       expect((await c.projects.get(1, { configure: to2 })).name).toBe("two");
       expect(t.seen[1]!.request.url).toBe(`${BASE}/projects/2`);
@@ -759,6 +760,56 @@ describe("response cache (SPEC §17)", () => {
       expect(store.size).toBe(1);
       await expect(a.projects.get(1, cacheOnly)).rejects.toMatchObject({ code: "cache_miss" });
       await b.projects.get(1, cacheOnly);
+    });
+  });
+
+  describe("responses the store may not keep", () => {
+    it("a 200 that says no-store is not stored and evicts what was", async () => {
+      const t = scripted([
+        json(project(1, "Old"), { ETag: '"v1"' }),
+        json(project(1, "New"), { ETag: '"v2"', "Cache-Control": "private, no-store" }),
+      ]);
+      const c = client(t.fetch);
+      await c.projects.get(1);
+      expect((await c.projects.get(1)).name).toBe("New");
+      await expect(c.projects.get(1, cacheOnly)).rejects.toMatchObject({ code: "cache_miss" });
+    });
+
+    it("a 304 that says no-store answers from the entry, then evicts it", async () => {
+      const t = scripted([json(project(1, "Old"), { ETag: '"v1"' }), notModified({ "Cache-Control": "no-store" })]);
+      const c = client(t.fetch);
+      await c.projects.get(1);
+      expect((await c.projects.get(1)).name).toBe("Old");
+      await expect(c.projects.get(1, cacheOnly)).rejects.toMatchObject({ code: "cache_miss" });
+    });
+
+    it("a response varying on a header the key cannot tell apart is not stored", async () => {
+      const t = scripted([
+        json(project(1, "Tagged"), { ETag: '"v1"', Vary: "Accept, X-Request-Tag" }),
+        json(project(1, "Plain"), { ETag: '"v2"', Vary: "Accept, Accept-Encoding, Authorization" }),
+      ]);
+      const c = client(t.fetch);
+      await c.projects.get(1);
+      await expect(c.projects.get(1, cacheOnly)).rejects.toMatchObject({ code: "cache_miss" });
+      await c.projects.get(1);
+      expect((await c.projects.get(1, cacheOnly)).name).toBe("Plain");
+    });
+  });
+
+  describe("cache-only with configure", () => {
+    it("misses without a cacheIdentity, since configure could sign as someone else", async () => {
+      const t = scripted([json(project(1, "Mine"), { ETag: '"v1"' })]);
+      const c = client(t.fetch);
+      await c.projects.get(1);
+      await expect(c.projects.get(1, { ...cacheOnly, configure: () => {} })).rejects.toMatchObject({ code: "cache_miss" });
+      expect(t.seen).toHaveLength(1);
+    });
+
+    it("answers under a cacheIdentity, which binds the partition", async () => {
+      const t = scripted([json(project(1, "Mine"), { ETag: '"v1"' })]);
+      const c = client(t.fetch, { cacheIdentity: "me" });
+      await c.projects.get(1);
+      expect((await c.projects.get(1, { ...cacheOnly, configure: () => {} })).name).toBe("Mine");
     });
   });
 

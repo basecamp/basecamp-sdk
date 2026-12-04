@@ -258,6 +258,21 @@ export interface AttemptHooks {
  * The client's cache step (SPEC §17 "Cache Algorithm"), one per client.
  * {@link send} wraps every GET the client makes.
  */
+/** Vary fields the key already separates: the SDK's fixed Accept, the transport's Accept-Encoding, the partition's credential. */
+const KEYED_VARY = new Set(["accept", "accept-encoding", "authorization"]);
+
+/**
+ * SPEC §17 step 8: whether a response may be stored. Not when it says
+ * `no-store`, nor when it varies on a request header the (partition, url)
+ * key cannot tell apart.
+ */
+function storable(headers: Headers): boolean {
+  const directives = (headers.get("Cache-Control") ?? "").split(",").map((d) => d.split("=")[0]!.trim().toLowerCase());
+  if (directives.includes("no-store")) return false;
+  const vary = (headers.get("Vary") ?? "").split(",").map((v) => v.trim().toLowerCase()).filter((v) => v !== "");
+  return vary.every((field) => KEYED_VARY.has(field));
+}
+
 export class CacheLayer {
   readonly store: ResponseCache | undefined;
   readonly cacheIdentity: string | undefined;
@@ -411,13 +426,18 @@ export class CacheLayer {
     // 5 (first, since it never sends). cache-only answers from the store or
     // fails cache_miss, whatever the caller's headers, and never signs.
     if (policy === "cache-only") {
-      const stored = partition === undefined ? undefined : await this.#get(partition, url);
+      // A configure may sign the call as someone else, and a cache-only read
+      // runs none: only a named identity binds the partition without it.
+      const unbound = options?.configure !== undefined && this.cacheIdentity === undefined;
+      const stored = partition === undefined || unbound ? undefined : await this.#get(partition, url);
       if (stored && decodes(stored)) return answer(stored, toHeaders(stored.headers), url);
       if (stored) await this.#remove(partition!, url);
       throw new BasecampError("cache_miss", `Nothing stored for ${url}`, {
         hint: partition === undefined
           ? "No cacheIdentity and no Authorization header, so nothing is stored; name a cacheIdentity to use the store with this auth strategy."
-          : "A cache-only read sends no request; read with the default policy to fetch it.",
+          : unbound
+            ? "A cache-only read runs no configure, so it cannot tell whose partition a configure would choose; name a cacheIdentity to read the store with configure set."
+            : "A cache-only read sends no request; read with the default policy to fetch it.",
       });
     }
 
@@ -508,7 +528,9 @@ export class CacheLayer {
           body: entry.body,
           headers: storedHeaders(headers),
         };
-        await this.#set(partition, url, updated, startedAt);
+        // A 304 that says no-store (or varies past the key) keeps nothing.
+        if (storable(response.headers)) await this.#set(partition, url, updated, startedAt);
+        else await this.#remove(partition, url);
         if (recorder) recorder.notModified++;
         response.body?.cancel().catch(() => {});
         return answer(entry, headers, url);
@@ -538,7 +560,7 @@ export class CacheLayer {
     if (status >= 200 && status < 300) {
       const etag = response.headers.get("ETag") ?? undefined;
       const lastModified = response.headers.get("Last-Modified") ?? undefined;
-      if (etag || lastModified) {
+      if ((etag || lastModified) && storable(response.headers)) {
         let body: Uint8Array | undefined;
         try {
           body = new Uint8Array(await response.clone().arrayBuffer());
@@ -554,7 +576,7 @@ export class CacheLayer {
           }, startedAt);
         }
       } else {
-        await this.#remove(partition, url); // its old validator is stale
+        await this.#remove(partition, url); // its old validator is stale, or it may not be kept
       }
     } else if (status === 401 || status === 403 || status === 404 || status === 410) {
       await this.#remove(partition, url);

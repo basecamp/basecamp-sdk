@@ -284,6 +284,53 @@ class ResponseCacheTest {
     }
 
     @Test
+    fun aResponseThatSaysNoStoreIsNotStoredAndEvictsWhatWas() = runTest {
+        val server = Server(
+            ok(project("Old"), "ETag" to "\"v1\""),
+            ok(project("New"), "ETag" to "\"v2\"", "Cache-Control" to "private, no-store"),
+        )
+        val account = client(server).forAccount("12345")
+        account.projects.get(1L)
+        assertEquals("New", account.projects.get(1L).name)
+        assertFailsWith<BasecampException.CacheMiss> { account.projects.get(1L, requestOptions = cacheOnly) }
+    }
+
+    @Test
+    fun aNotModifiedThatSaysNoStoreAnswersFromTheEntryThenEvictsIt() = runTest {
+        val server = Server(ok(project("Old"), "ETag" to "\"v1\""), status(304, "Cache-Control" to "no-store"))
+        val account = client(server).forAccount("12345")
+        account.projects.get(1L)
+        assertEquals("Old", account.projects.get(1L).name)
+        assertFailsWith<BasecampException.CacheMiss> { account.projects.get(1L, requestOptions = cacheOnly) }
+    }
+
+    @Test
+    fun aResponseVaryingOnAHeaderTheKeyCannotTellApartIsNotStored() = runTest {
+        val server = Server(
+            ok(project("Tagged"), "ETag" to "\"v1\"", "Vary" to "Accept, X-Request-Tag"),
+            ok(project("Plain"), "ETag" to "\"v2\"", "Vary" to "Accept, Accept-Encoding, Authorization"),
+        )
+        val account = client(server).forAccount("12345")
+        account.projects.get(1L)
+        assertFailsWith<BasecampException.CacheMiss> { account.projects.get(1L, requestOptions = cacheOnly) }
+        account.projects.get(1L)
+        assertEquals("Plain", account.projects.get(1L, requestOptions = cacheOnly).name)
+    }
+
+    @Test
+    fun aCacheOnlyReadWithConfigureMissesUnlessAnIdentityBindsThePartition() = runTest {
+        val noop: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {}
+        val unbound = client(Server(ok(project("Mine"), "ETag" to "\"v1\""))).forAccount("12345")
+        unbound.projects.get(1L)
+        assertFailsWith<BasecampException.CacheMiss> {
+            unbound.projects.get(1L, requestOptions = cacheOnly.withConfigure(noop))
+        }
+        val bound = client(Server(ok(project("Mine"), "ETag" to "\"v1\"")), identity = "u1").forAccount("12345")
+        bound.projects.get(1L)
+        assertEquals("Mine", bound.projects.get(1L, requestOptions = cacheOnly.withConfigure(noop)).name)
+    }
+
+    @Test
     fun clearCacheClearsOnlyTheClientsOwnDerivedPartition() = runTest {
         val store = InMemoryCache()
         val a = client(Server(ok(project("A"), "ETag" to "\"a\"")), store = store, token = "token-a")

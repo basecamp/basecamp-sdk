@@ -405,6 +405,54 @@ final class ResponseCacheBehaviorTests: XCTestCase {
         }
     }
 
+    func testAResponseThatSaysNoStoreIsNotStoredAndEvictsWhatWas() async throws {
+        let transport = server { n, _ in
+            n == 1 ? (200, Self.project("Old"), ["ETag": "\"v1\""])
+                : (200, Self.project("New"), ["ETag": "\"v2\"", "Cache-Control": "private, no-store"])
+        }
+        let account = client(transport)
+        _ = try await account.projects.get(projectId: 1)
+        let fresh = try await account.projects.get(projectId: 1)
+        XCTAssertEqual(fresh.name, "New")
+        await assertCacheMiss { _ = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+    }
+
+    func testANotModifiedThatSaysNoStoreAnswersFromTheEntryThenEvictsIt() async throws {
+        let transport = server { n, _ in
+            n == 1 ? (200, Self.project("Old"), ["ETag": "\"v1\""]) : (304, Data(), ["Cache-Control": "no-store"])
+        }
+        let account = client(transport)
+        _ = try await account.projects.get(projectId: 1)
+        let answered = try await account.projects.get(projectId: 1)
+        XCTAssertEqual(answered.name, "Old")
+        await assertCacheMiss { _ = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+    }
+
+    func testAResponseVaryingOnAHeaderTheKeyCannotTellApartIsNotStored() async throws {
+        let transport = server { n, _ in
+            n == 1 ? (200, Self.project("Tagged"), ["ETag": "\"v1\"", "Vary": "Accept, X-Request-Tag"])
+                : (200, Self.project("Plain"), ["ETag": "\"v2\"", "Vary": "Accept, Accept-Encoding, Authorization"])
+        }
+        let account = client(transport)
+        _ = try await account.projects.get(projectId: 1)
+        await assertCacheMiss { _ = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+        _ = try await account.projects.get(projectId: 1)
+        let plain = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+        XCTAssertEqual(plain.name, "Plain")
+    }
+
+    func testACacheOnlyReadWithConfigureMissesUnlessAnIdentityBindsThePartition() async throws {
+        var withConfigure = Self.cacheOnly
+        withConfigure.configure = { _ in }
+        let unbound = client(server { _, _ in (200, Self.project("Mine"), ["ETag": "\"v1\""]) })
+        _ = try await unbound.projects.get(projectId: 1)
+        await assertCacheMiss { _ = try await unbound.projects.get(projectId: 1, requestOptions: withConfigure) }
+        let bound = client(server { _, _ in (200, Self.project("Mine"), ["ETag": "\"v1\""]) }, identity: "me")
+        _ = try await bound.projects.get(projectId: 1)
+        let mine = try await bound.projects.get(projectId: 1, requestOptions: withConfigure)
+        XCTAssertEqual(mine.name, "Mine")
+    }
+
     func testNoAuthorizationAndNoIdentityStepsAsideFromTheStore() async throws {
         let store = InMemoryCache()
         let transport = server { _, _ in (200, Self.project("p"), ["ETag": "\"v\""]) }

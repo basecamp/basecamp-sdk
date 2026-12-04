@@ -3268,6 +3268,10 @@ FUNCTION cachedSend(request, options, store) → Response
      `observe`'s cache emission can only come from the store.
   4. key ← (partition, request.url); entry ← store.get(key), a miss on any failure.
   5. If policy = cacheOnly:
+       options.configure ≠ null and no cacheIdentity →
+                      ⊥ BasecampError(code: "cache_miss"); no request is sent.
+                      -- configure may sign the call as someone else, and a cacheOnly
+                      -- read runs none, so only a named identity binds its partition
        entry ≠ null → (cached response: status 200, entry.headers, entry.body); no
                       request is sent.
        otherwise    → ⊥ BasecampError(code: "cache_miss"); no request is sent.
@@ -3275,14 +3279,19 @@ FUNCTION cachedSend(request, options, store) → Response
        entry.etag          ≠ null → request.headers["If-None-Match"] ← entry.etag
        entry.last_modified ≠ null → request.headers["If-Modified-Since"] ← entry.last_modified
   7. response ← send(request)            -- with §4 refresh, §7 retry, §12 hooks as always
-  8. Match response.status:
+  8. keepable ← the response's Cache-Control has no `no-store` directive, and every
+       field its Vary names is Accept, Accept-Encoding or Authorization (the SDK's
+       fixed Accept, the transport's encoding, the partition's credential: what the
+       key already tells apart; `*` or any other field is not keepable)
+     Match response.status:
        304 and entry ≠ null →
          headers ← entry.headers, each STORED_HEADER the 304 carried replacing its namesake
-         store.set(key, entry with those headers and the 304's validators, if any)
+         keepable → store.set(key, entry with those headers and the 304's validators, if any)
+         otherwise → store.remove(key)
          → (status 200, headers, entry.body), from_cache = true
-       2xx with ETag or Last-Modified →
+       2xx with ETag or Last-Modified, keepable →
          store.set(key, CachedResponse(etag, last_modified, body, STORED_HEADERS of response))
-       2xx without either → store.remove(key)          -- its old validator is stale
+       other 2xx → store.remove(key)   -- its old validator is stale, or it may not be kept
        401 (after §4's refresh, if any, has failed; Kotlin and TypeScript have no
          refresh, so any 401), 403, 404, 410 → store.remove(key)
        anything else (429, 5xx, a network error) → the entry stays

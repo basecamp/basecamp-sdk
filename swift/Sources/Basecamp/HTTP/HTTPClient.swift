@@ -439,6 +439,9 @@ package final class HTTPClient: Sendable {
 
         switch policy {
         case .cacheOnly:
+            // A configure may sign the call as someone else, and a cache-only
+            // read runs none: only a named identity binds the partition without it.
+            if requestOptions.configure != nil && cacheIdentity == nil { throw Self.cacheMiss(url) }
             return .answered(try answerFromStore(store, partition: partition, url: url))
         case .networkOnly:
             return .send(partition: partition, url: url, entry: nil)
@@ -506,6 +509,24 @@ package final class HTTPClient: Sendable {
         return .bypass
     }
 
+    /// Vary fields the key already separates: the SDK's fixed Accept, the
+    /// transport's Accept-Encoding, the partition's credential.
+    private static let keyedVary: Set<String> = ["accept", "accept-encoding", "authorization"]
+
+    /// SPEC §17 step 8: whether a response may be stored. Not when it says
+    /// `no-store`, nor when it varies on a request header the
+    /// (partition, url) key cannot tell apart.
+    private static func storable(_ response: HTTPURLResponse) -> Bool {
+        let directives = (response.value(forHTTPHeaderField: "Cache-Control") ?? "").split(separator: ",")
+            .map { $0.split(separator: "=", maxSplits: 1).first.map(String.init) ?? "" }
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        if directives.contains("no-store") { return false }
+        let vary = (response.value(forHTTPHeaderField: "Vary") ?? "").split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            .filter { !$0.isEmpty }
+        return vary.allSatisfy { keyedVary.contains($0) }
+    }
+
     /// Whether a 304 to this plan is answered from its entry.
     private static func answersNotModified(_ plan: CachePlan) -> Bool {
         if case .send(_, _, let entry) = plan { entry != nil } else { false }
@@ -533,7 +554,12 @@ package final class HTTPClient: Sendable {
                 lastModified: response.value(forHTTPHeaderField: "Last-Modified") ?? entry.lastModified,
                 body: entry.body,
                 headers: headers)
-            storeAnswer(store, partition: partition, url: url, response: refreshed, startedAt: startedAt)
+            // A 304 that says no-store (or varies past the key) keeps nothing.
+            if Self.storable(response) {
+                storeAnswer(store, partition: partition, url: url, response: refreshed, startedAt: startedAt)
+            } else {
+                removeQuietly(partition: partition, url: url)
+            }
             recorder?.record(notModified: true)
             return Exchange(
                 data: entry.body,
@@ -546,12 +572,12 @@ package final class HTTPClient: Sendable {
         case 200..<300:
             let etag = response.value(forHTTPHeaderField: "ETag")
             let lastModified = response.value(forHTTPHeaderField: "Last-Modified")
-            if etag != nil || lastModified != nil {
+            if (etag != nil || lastModified != nil) && Self.storable(response) {
                 storeAnswer(store, partition: partition, url: url, response: CachedResponse(
                     etag: etag, lastModified: lastModified, body: data,
                     headers: CachedResponse.storedHeaders(of: response)), startedAt: startedAt)
             } else {
-                // Its old validator is stale.
+                // Its old validator is stale, or it may not be kept.
                 removeQuietly(partition: partition, url: url)
             }
         case 401, 403, 404, 410:
