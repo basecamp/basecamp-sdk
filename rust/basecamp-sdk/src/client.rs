@@ -749,7 +749,7 @@ impl Shared {
     fn supports_upload_progress(&self) -> bool {
         self.executor
             .as_ref()
-            .is_none_or(|executor| executor.supports_upload_progress())
+            .is_none_or(RequestExecutor::supports_upload_progress)
     }
 
     /// SPEC §13's app-executor path: one `execute`, hooks around it, the answer mapped.
