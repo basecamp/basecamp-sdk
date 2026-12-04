@@ -77,6 +77,13 @@ module Basecamp
 
     STREAM_LENGTH = 1024 * 1024
     REVALIDATED_ID = 4242
+    # How long the cancellation case waits for the held request to arrive,
+    # and for the cancelled call to return.
+    ARRIVAL_LIMIT = 5
+
+    # The cancellation case's own: like Timeout.timeout's, not a StandardError.
+    class Cancelled < Exception # rubocop:disable Lint/InheritException -- a cancellation, not an error
+    end
     STATUSES = [ 304, 401, 403, 404, 422, 429, 500, 503 ].freeze
     EXPECTED_CODES = {
       304 => ErrorCode::API, 401 => ErrorCode::AUTH, 403 => ErrorCode::FORBIDDEN, 404 => ErrorCode::NOT_FOUND,
@@ -259,20 +266,28 @@ module Basecamp
         end
       end
 
+      # Cancels only once the server has the request: a call cancelled before
+      # its request is on the wire proves nothing about the executor's
+      # transport. The cancellation is Ruby's own, Thread#raise with an
+      # exception outside StandardError (as Timeout.timeout's is), and must
+      # come back unwrapped.
       def cancellation
         client, = counted_client
-        outcome = begin
-          Timeout.timeout(0.5) { client.get("/hold") }
-        rescue Timeout::Error => e
+        worker = Thread.new do
+          client.get("/hold")
+        rescue Exception => e # rubocop:disable Lint/RescueException -- the outcome under test
           e
-        rescue StandardError => e
-          e
-        ensure
-          @server.release_held
         end
-        check(outcome.is_a?(Timeout::Error),
-          "cancelling a call held by the server gave #{describe(outcome)}, expected Timeout::Error " \
-          "(Ruby's cancellation, propagated unwrapped)")
+        arrived = arrived?("/hold")
+        worker.raise(Cancelled) if arrived
+        outcome = worker.join(ARRIVAL_LIMIT) ? worker.value : :still_running
+        worker.kill if outcome == :still_running
+        @server.release_held
+        check(arrived, "the held request never reached the server within #{ARRIVAL_LIMIT}s, so there was no " \
+          "call in flight to cancel (send the request over the network to the URL given)")
+        check(outcome.is_a?(Cancelled),
+          "cancelling a call held by the server gave #{describe(outcome)}, expected the cancellation " \
+          "(#{Cancelled}, raised into the calling thread) propagated unwrapped")
       end
 
       private
@@ -297,6 +312,13 @@ module Basecamp
         end
         config = Config.new(base_url: @server.base_url)
         [ Client.new(config: config, executor: counting).for_account("1"), calls ]
+      end
+
+      # Whether a request for suffix reached the server within ARRIVAL_LIMIT.
+      def arrived?(suffix)
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + ARRIVAL_LIMIT
+        sleep 0.01 until @server.requests_for(suffix).any? || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        @server.requests_for(suffix).any?
       end
 
       def values_of(sent, name)
