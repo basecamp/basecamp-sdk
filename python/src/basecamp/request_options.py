@@ -132,6 +132,10 @@ def _is_async_callable(configure: object) -> bool:
 
 
 def _validated_headers(headers: Mapping[str, str] | None) -> Mapping[str, str]:
+    if headers is None:
+        return _EMPTY_HEADERS
+    if not isinstance(headers, Mapping):
+        raise UsageError(f"request_options headers must be a mapping of name to value, not {type(headers).__name__}")
     if not headers:
         return _EMPTY_HEADERS
     snapshot: dict[str, str] = {}
@@ -203,7 +207,7 @@ def apply(request: httpx.Request, options: RequestOptions, *, set_headers: bool 
             raise UsageError("request_options configure may not change the request's origin (scheme, host, port)")
         # Retry eligibility and the cache were decided for this method: a
         # GET's retries applied to a write would repeat it when a response is lost.
-        if request.method.upper() != method.upper():
+        if not isinstance(request.method, str) or request.method.upper() != method.upper():
             raise UsageError("request_options configure may not change the request's method")
 
 
