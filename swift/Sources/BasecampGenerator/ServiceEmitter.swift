@@ -455,7 +455,7 @@ private func buildReturnType(_ op: ParsedOperation, serviceName: String, schemas
         }
 
         // Last fallback: use schema name directly
-        return responseRef
+        return swiftTypeName(responseRef)
     }
 
     return "Void"

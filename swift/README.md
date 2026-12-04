@@ -109,7 +109,9 @@ its extensions share: the executables shrink to their own code (69 KB for the
 one-call app above) and the framework is 3,912 KB, once, in the app bundle.
 Choose it when two or more of your binaries use the SDK and the per-service
 products would still add up to more than that; import `Basecamp` in code either
-way.
+way. Link it instead of the static products, never beside them: a process that
+holds both carries two copies of every SDK type, and Swift treats them as
+different types.
 
 ### Names an app shares with the SDK
 

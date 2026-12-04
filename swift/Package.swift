@@ -832,6 +832,19 @@ let package = Package(
                 .swiftLanguageMode(.v6),
             ]
         ),
+        // Models a customer of the composite products alone: each file imports
+        // one composite module and nothing else, so the module must re-export
+        // what its API is spelled in (BasecampCore, the service it extends).
+        // Like BasecampPublicAPIConsumer, a non-test target `swift build`
+        // compiles and no product builds.
+        .target(
+            name: "BasecampCompositeConsumer",
+            dependencies: ["BasecampRecordingSummaries"],
+            path: "Sources/BasecampCompositeConsumer",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+            ]
+        ),
         .executableTarget(
             name: "BasecampGenerator",
             path: "Sources/BasecampGenerator",

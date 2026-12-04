@@ -31,8 +31,11 @@ both, a bare `Calendar` or `Notification` was "ambiguous for type lookup":
 | `Calendar` (Basecamp's model) | `BasecampCalendar` |
 | `Notification` (Basecamp's model) | `BasecampNotification` |
 
-Code that meant Basecamp's type fails to compile, with a fix-it to the new
-name. The old names are unavailable rather than deprecated on purpose: a
+Code that meant Basecamp's type fails to compile. Where it was spelled
+`Basecamp.Calendar`, or in a file that doesn't import Foundation, the error
+carries a fix-it to the new name. A bare `Calendar` in a file that imports
+Foundation now means Foundation's, so the error is a type mismatch where the
+value is used: rename it to `BasecampCalendar` (or `BasecampNotification`). The old names are unavailable rather than deprecated on purpose: a
 deprecated alias would still be a type named `Calendar`, keeping the ambiguity
 for every file that means Foundation's. Code that meant Foundation's now
 compiles unqualified. Only Swift changes; the wire, the spec and the other SDKs

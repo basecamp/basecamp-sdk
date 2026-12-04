@@ -381,7 +381,7 @@ def read_accessors(relative, pattern)
   path = File.join(ROOT, relative)
   # A directory is read whole, its .swift files in name order. An empty one is as
   # missing as an absent file: it vouches for nothing.
-  files = File.directory?(path) ? Dir.glob(File.join(path, "*.swift")).sort : [path].select { |p| File.file?(p) }
+  files = File.directory?(path) ? Dir.children(path).select { |f| f.end_with?(".swift") }.sort.map { |f| File.join(path, f) } : [path].select { |p| File.file?(p) }
   if files.empty?
     raise Failure, "missing #{relative}, which is where the account-scoped service surface is " \
                    "derived from — regenerate it, or the roster in the marked block is vouched " \

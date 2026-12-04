@@ -1,5 +1,8 @@
 import Foundation
-import BasecampCore
+// Re-exported so `import BasecampRecordingSummaries` alone names what this
+// module's API is spelled in: the client and Person (core), and RecordingsService.
+@_exported import BasecampCore
+@_exported import BasecampRecordings
 import BasecampCampfires
 import BasecampCardColumns
 import BasecampCardSteps
@@ -18,7 +21,6 @@ import BasecampMessageBoards
 import BasecampMessages
 import BasecampPings
 import BasecampProjects
-import BasecampRecordings
 import BasecampSchedules
 import BasecampTodolists
 import BasecampTodos

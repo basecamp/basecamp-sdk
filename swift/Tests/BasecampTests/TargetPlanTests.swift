@@ -53,13 +53,55 @@ final class TargetPlanTests: XCTestCase {
     }
 
     func testACoreModelPullsWhatItNamesIntoCore() throws {
-        // Shared reaches Detail; only Todos reaches Detail directly too. Shared
-        // is core (two services), so Detail must be, or core would import a
-        // service target.
+        // Only Todos reaches Shared and Detail, so both would live with Todos.
+        // A core source names Shared, which pins it to core; Detail must follow
+        // it there, or core would import a service target. Only the closure
+        // pass moves Detail: no service reaches it a second time.
         let targets = try plan(
             models: [model("Shared", refs: ["Detail"]), model("Detail")],
-            services: [service("Todos", uses: ["Shared"]), service("Cards", uses: ["Shared"])])
+            services: [service("Todos", uses: ["Shared"]), service("Cards", uses: [])],
+            handWritten: ["BasecampClient.swift": "public final class BasecampClient { var s: Shared? }"])
+        XCTAssertEqual(modelHomes(targets)["Shared"], "BasecampCore")
         XCTAssertEqual(modelHomes(targets)["Detail"], "BasecampCore")
+    }
+
+    func testTheScanSeesCodeThatAStringOrCommentWouldHide() throws {
+        // A model named only inside an interpolation, or after a string holding
+        // "//" or "/*", is still a reference from core.
+        let cases = [
+            #"let s = "\(Bookmark.self)""#,
+            #"func f(url: String = "https://x") -> Bookmark { fatalError() }"#,
+            #"let a = "/*"; let b: Bookmark? = nil; let c = "*/""#,
+        ]
+        for code in cases {
+            let targets = try plan(
+                models: [model("Bookmark")],
+                services: [service("Bookmarks", uses: ["Bookmark"])],
+                handWritten: ["BasecampClient.swift": "public final class BasecampClient {}", "Helper.swift": code])
+            XCTAssertEqual(modelHomes(targets)["Bookmark"], "BasecampCore", code)
+        }
+    }
+
+    func testACompositeDoesNotDependOnAccessorsNamedInStringsOrComments() throws {
+        let targets = try plan(
+            models: [],
+            services: [service("Todos", uses: []), service("Cards", uses: []), service("People", uses: [])],
+            handWritten: [
+                "BasecampClient.swift": "public final class BasecampClient {}",
+                "Summary.swift": #"let s = "foo.todos"; /* .cards */ let u = "https://x"; func f(a: AccountClient) { _ = a.people }"#,
+            ],
+            composites: [("BasecampSummaries", ["Summary.swift"], [coreTargetName])])
+        let composite = try XCTUnwrap(targets.first { $0.name == "BasecampSummaries" })
+        XCTAssertEqual(composite.dependencies, ["BasecampCore", "BasecampPeople"])
+    }
+
+    func testTwoServicesClaimingOneSourceIsRefused() {
+        XCTAssertThrowsError(try plan(
+            models: [], services: [service("Todos", uses: []), service("Cards", uses: [])],
+            handWritten: ["BasecampClient.swift": "public final class BasecampClient {}", "Shared.swift": ""],
+            serviceHandWritten: ["Todos": ["Shared.swift"], "Cards": ["Shared.swift"]])) { error in
+            XCTAssertTrue("\(error)".contains("Shared.swift"), "\(error)")
+        }
     }
 
     func testAModelACoreSourceNamesIsCore() throws {

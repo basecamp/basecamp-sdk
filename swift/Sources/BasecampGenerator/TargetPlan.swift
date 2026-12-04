@@ -77,13 +77,110 @@ struct TargetPlanError: Error, CustomStringConvertible {
     let description: String
 }
 
-/// Strips comments and string literals so a scan sees only code.
-func codeTokens(_ source: String) -> Set<String> {
-    var text = source
-    // Block comments, line comments, then string literals (multi-line first).
-    for pattern in [#"/\*[\s\S]*?\*/"#, #"//[^\n]*"#, #"\"\"\"[\s\S]*?\"\"\""#, #""(?:[^"\\\n]|\\.)*""#] {
-        text = text.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
+/// Swift source with comments and string-literal text blanked, keeping the code
+/// inside interpolations, so a scan sees only code.
+///
+/// One left-to-right pass, because the order matters: `"https://x"` is a
+/// string, not a comment, and `"\(Model.self)"` names Model. Handles nested
+/// block comments, multi-line and raw (`#"…"#`) strings and nested
+/// interpolations. A miss here under-counts references, which the build then
+/// catches as a missing import; an over-count only costs size.
+func codeOnly(_ source: String) -> String {
+    var scanner = CodeScanner(Array(source.unicodeScalars))
+    scanner.code(inInterpolation: false)
+    return String(scanner.out)
+}
+
+private struct CodeScanner {
+    let chars: [Unicode.Scalar]
+    var i = 0
+    var out = String.UnicodeScalarView()
+
+    init(_ chars: [Unicode.Scalar]) { self.chars = chars }
+
+    func at(_ s: String, _ j: Int) -> Bool {
+        var k = j
+        for u in s.unicodeScalars {
+            guard k < chars.count, chars[k] == u else { return false }
+            k += 1
+        }
+        return true
     }
+
+    /// Code up to the end, or inside an interpolation up to its closing paren.
+    mutating func code(inInterpolation: Bool) {
+        var depth = 0
+        while i < chars.count {
+            let c = chars[i]
+            if at("//", i) {
+                while i < chars.count, chars[i] != "\n" { i += 1 }
+                out.append(" ")
+            } else if at("/*", i) {
+                var nesting = 0
+                repeat {
+                    if at("/*", i) { nesting += 1; i += 2 } else if at("*/", i) { nesting -= 1; i += 2 } else { i += 1 }
+                } while nesting > 0 && i < chars.count
+                out.append(" ")
+            } else if c == "#" || c == "\"" {
+                var j = i
+                while j < chars.count, chars[j] == "#" { j += 1 }
+                if j < chars.count, chars[j] == "\"" {
+                    let hashes = j - i
+                    i = j
+                    string(hashes: hashes)
+                    out.append(" ")
+                } else {
+                    out.append(c)
+                    i += 1
+                }
+            } else {
+                if inInterpolation {
+                    if c == "(" {
+                        depth += 1
+                    } else if c == ")" {
+                        if depth == 0 { i += 1; return }
+                        depth -= 1
+                    }
+                }
+                out.append(c)
+                i += 1
+            }
+        }
+    }
+
+    /// A string literal from its opening quote; only interpolations are kept.
+    mutating func string(hashes: Int) {
+        let multiLine = at("\"\"\"", i)
+        i += multiLine ? 3 : 1
+        let close = (multiLine ? "\"\"\"" : "\"") + String(repeating: "#", count: hashes)
+        let escape = "\\" + String(repeating: "#", count: hashes)
+        while i < chars.count {
+            if at(close, i) {
+                i += close.unicodeScalars.count
+                return
+            }
+            if at(escape, i) {
+                i += escape.unicodeScalars.count
+                if i < chars.count, chars[i] == "(" {
+                    i += 1
+                    out.append(" ")
+                    code(inInterpolation: true)
+                    out.append(" ")
+                } else if i < chars.count {
+                    i += 1
+                }
+            } else if !multiLine, chars[i] == "\n" {
+                return
+            } else {
+                i += 1
+            }
+        }
+    }
+}
+
+/// Identifier tokens of a source's code (see `codeOnly`).
+func codeTokens(_ source: String) -> Set<String> {
+    let text = codeOnly(source)
     var tokens = Set<String>()
     var current = ""
     for ch in text.unicodeScalars {
@@ -100,8 +197,7 @@ func codeTokens(_ source: String) -> Set<String> {
 
 /// Accessor names a source reaches as `.name` (`account.todos`).
 func memberTokens(_ source: String) -> Set<String> {
-    let stripped = source
-        .replacingOccurrences(of: #"//[^\n]*"#, with: " ", options: .regularExpression)
+    let stripped = codeOnly(source)
     let regex = try! NSRegularExpression(pattern: #"\.([a-z][A-Za-z0-9_]*)"#)
     let range = NSRange(stripped.startIndex..., in: stripped)
     return Set(regex.matches(in: stripped, range: range).compactMap {
@@ -150,9 +246,14 @@ func planTargets(
 
     // Which service targets reach each model: the generated service, its
     // accessor, and the hand-written sources placed with it.
-    let claimedByService = Dictionary(uniqueKeysWithValues: serviceHandWrittenSources.flatMap { service, files in
-        files.map { ($0, service) }
-    })
+    var claimedByService: [String: String] = [:]
+    for (service, files) in serviceHandWrittenSources.sorted(by: { $0.key < $1.key }) {
+        for file in files {
+            if let other = claimedByService.updateValue(service, forKey: file) {
+                throw TargetPlanError(description: "TargetPlan.swift places \(file) with both \(other) and \(service); a source lives in one target")
+            }
+        }
+    }
     let compositeFiles = Set(compositeTargets.flatMap(\.sources))
     let umbrellaFiles = Set(umbrellaHandWrittenSources)
     for file in claimedByService.keys.sorted() + compositeFiles.sorted() + umbrellaFiles.sorted()
@@ -233,6 +334,7 @@ func planTargets(
             }
         }
         deps.remove(composite.name)
+        deps.remove(coreTargetName)
         targets.append(PlannedTarget(
             name: composite.name, sources: composite.sources.sorted(),
             dependencies: [coreTargetName] + deps.sorted()))
