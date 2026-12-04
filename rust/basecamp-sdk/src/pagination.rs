@@ -1,6 +1,7 @@
 //! SPEC §8: `Link`-header pagination.
 
 use std::ops::Deref;
+use std::sync::Arc;
 
 use futures_util::Stream;
 use serde::de::DeserializeOwned;
@@ -10,6 +11,7 @@ use crate::client::{AccountClient, Response};
 use crate::error::Error;
 use crate::hooks::OperationInfo;
 use crate::operation::Operation;
+use crate::request_options::{Carried, RequestOptions};
 use crate::route::Route;
 
 /// One page of a paginated read, with the cursor Basecamp handed out for the next one.
@@ -29,6 +31,8 @@ pub struct Page<T> {
     /// The request asked for exactly this page (SPEC §8's positive `page`): the cursor is
     /// reported, never followed.
     pinned: bool,
+    /// The read's request options (SPEC §13), which every follow-on page carries.
+    options: Carried,
 }
 
 impl<T> Page<T> {
@@ -54,7 +58,18 @@ impl<T> Page<T> {
             info,
             origin: response.url.clone(),
             pinned,
+            options: Carried::default(),
         }
+    }
+
+    /// The page, carrying the request options of the read that fetched it.
+    pub(crate) fn carrying(mut self, options: Option<Arc<RequestOptions>>) -> Page<T> {
+        self.options = Carried(options);
+        self
+    }
+
+    pub(crate) fn options(&self) -> Option<&Arc<RequestOptions>> {
+        self.options.0.as_ref()
     }
 
     pub(crate) fn route(&self) -> &'static Route {
@@ -207,6 +222,7 @@ impl AccountClient {
         let route = page.route();
         let info = page.info().clone();
         let origin = page.origin().clone();
+        let options = page.options().cloned();
         loop {
             // The successor is resolved and validated only once it is about to be
             // fetched: a page the caps end the walk on may name one the walk never needs.
@@ -248,7 +264,7 @@ impl AccountClient {
                     },
                 });
             }
-            let operation = self.follow_up_at(route, &info, &origin, &next)?;
+            let operation = self.follow_up_at(route, &info, &origin, &next, options.as_ref())?;
             page = self.send_page(operation).await?;
             pages += 1;
         }
