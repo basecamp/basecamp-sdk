@@ -868,7 +868,8 @@ impl Shared {
                         span.record("request_id", id);
                     }
                 }
-                let finished = self.finish_answer(plan, response, only_if_cached);
+                let finished = crate::executor::final_status(status)
+                    .and_then(|()| self.finish_answer(plan, response, only_if_cached));
                 pending.end(&RequestResult {
                     status: Some(status),
                     duration,
